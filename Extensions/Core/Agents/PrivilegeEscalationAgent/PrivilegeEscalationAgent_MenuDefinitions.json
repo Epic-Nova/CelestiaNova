@@ -5,44 +5,32 @@
   "menus": [
     {
       "id": "escalation_menu",
-      "title": "Administrative Authentication",
-      "subtitle": "Elevation Required",
+      "title": "Administrator permissions",
       "icon": "SECURITY",
       "pageRequirements": [],
       "sections": [
         {
-          "id": "auth_section",
-          "title": "Credentials",
-          "description": "Please provide administrative credentials to proceed with the requested operation.",
+          "id": "permissions",
+          "title": "Operating system",
+          "description": "Open an administrator terminal to run privileged operations.",
           "fields": [
             {
               "id": "auth_reason",
               "label": "Reason",
               "description": "Information about the elevation request",
               "type": "TextLabel",
-              "defaultValue": "The system requires elevated privileges.",
+              "defaultValue": "This operation requires administrator privileges.",
               "validations": [],
               "valueStorage": "RuntimeOnly"
             },
             {
-              "id": "password",
-              "label": "Password",
-              "description": "System administrator password",
-              "type": "PasswordString",
-              "defaultValue": "",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "privilege.password"
-            },
-            {
-              "id": "authenticate_btn",
-              "label": "Authenticate",
-              "description": "Elevate privileges",
+              "id": "check_permissions",
+              "label": "Check permissions",
               "type": "ActionButton",
-              "defaultValue": "authenticate",
+              "defaultValue": "privilege.action.check",
               "validations": [],
               "valueStorage": "RuntimeOnly",
-              "outputKey": "privilege.action.authenticate"
+              "outputKey": "privilege.action.check"
             }
           ]
         }

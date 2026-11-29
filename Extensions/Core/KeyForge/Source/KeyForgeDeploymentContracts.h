@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <map>
 #include <string>
 #include <vector>
@@ -63,6 +64,7 @@ struct DeviceTokenResponse {
     std::string accessToken;
     std::uint32_t expiresInSeconds = 0;
     std::string receipt;
+    std::string authorityOrigin;
 };
 
 // Runtime materialization is an explicit deployment boundary. Public values
@@ -92,6 +94,8 @@ struct OAuthAuthenticatedRequest {
     std::string method = "GET";
     std::string body;
     std::map<std::string, std::string> headers;
+    std::uint32_t timeoutMs = 10000;
+    std::size_t maxResponseBytes = 65536;
 };
 
 struct OAuthAuthenticatedResponse {

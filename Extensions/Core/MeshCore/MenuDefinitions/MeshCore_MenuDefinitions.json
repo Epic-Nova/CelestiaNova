@@ -10,6 +10,77 @@
       "icon": "NETWORK",
       "sections": [
         {
+          "id": "network_connections",
+          "title": "Connected instances",
+          "fields": [
+            {
+              "id": "connectedPeers",
+              "label": "Instance status",
+              "type": "TextLabel",
+              "defaultValue": "Waiting for the local Mesh status provider.",
+              "valueStorage": "RuntimeOnly",
+              "dataRequirementKey": "mesh.connections.peers"
+            },
+            {"id":"openRegistry","label":"Open network registry","type":"ActionButton","defaultValue":"meshcore.registry.open","valueStorage":"RuntimeOnly"},
+            {"id":"openDashboard","label":"Network Dashboard","type":"ActionButton","defaultValue":"aegis_network_dashboard","valueStorage":"RuntimeOnly"},
+            {"id":"openLocal","label":"Manage local containers","type":"ActionButton","defaultValue":"meshcore_local","valueStorage":"RuntimeOnly"},
+            {"id":"openRemote","label":"Send a remote command","type":"ActionButton","defaultValue":"meshcore_remote","valueStorage":"RuntimeOnly"}
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    },
+    {
+      "id": "meshcore_local",
+      "title": "Local containers",
+      "subtitle": "Discover and connect to a local container",
+      "icon": "NETWORK",
+      "sections": [
+        {
+          "id": "local_containers",
+          "title": "Local container management",
+          "description": "Local container agents use a scoped KeyForge operator identity.",
+          "fields": [
+            {"id":"localStatus","label":"Connection","type":"TextLabel","dataRequirementKey":"mesh.local.status","defaultValue":"Disconnected","valueStorage":"RuntimeOnly"},
+            {"id":"localDiscovery","label":"Discovery","type":"TextLabel","dataRequirementKey":"mesh.local.discovery","valueStorage":"RuntimeOnly"},
+            {"id":"localCapabilities","label":"Capabilities","type":"TextLabel","dataRequirementKey":"mesh.local.capabilities","valueStorage":"RuntimeOnly"},
+            {"id":"discoverLocal","label":"Discover local containers","type":"ActionButton","defaultValue":"meshcore.local.discover","valueStorage":"RuntimeOnly"},
+            {"id":"connectAuth","label":"Connect Auth API container","type":"ActionButton","defaultValue":"meshcore.local.connect-auth","valueStorage":"RuntimeOnly"},
+            {"id":"connectNova","label":"Connect Novaverse container","type":"ActionButton","defaultValue":"meshcore.local.connect-nova","valueStorage":"RuntimeOnly"},
+            {"id":"openMaintenance","label":"Container maintenance","type":"ActionButton","defaultValue":"meshcore_maintenance","valueStorage":"RuntimeOnly"}
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    },
+    {
+      "id": "meshcore_maintenance",
+      "title": "Container maintenance",
+      "subtitle": "Actions for the selected local container",
+      "icon": "NETWORK",
+      "sections": [
+        {
+          "id": "local_container_maintenance",
+          "title": "Selected container",
+          "description": "Restart actions require a verified agent that advertises them.",
+          "fields": [
+            {"id":"localStatus","label":"Connection","type":"TextLabel","dataRequirementKey":"mesh.local.status","defaultValue":"Disconnected","valueStorage":"RuntimeOnly"},
+            {"id":"refreshLocal","label":"Refresh live status and capabilities","type":"ActionButton","defaultValue":"meshcore.local.refresh","valueStorage":"RuntimeOnly"},
+            {"id":"disconnectLocal","label":"Disconnect","type":"ActionButton","defaultValue":"meshcore.local.disconnect","valueStorage":"RuntimeOnly"},
+            {"id":"restartLocalPhp","label":"Restart selected container PHP","type":"ActionButton","defaultValue":"meshcore.local.restart-php","valueStorage":"RuntimeOnly"},
+            {"id":"restartLocalMail","label":"Restart selected authentication mail worker","type":"ActionButton","defaultValue":"meshcore.local.restart-authentication-mail-worker","valueStorage":"RuntimeOnly"}
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    },
+    {
+      "id": "meshcore_remote",
+      "title": "Remote command",
+      "subtitle": "Capability-bound commands between trusted Celestia Nova instances",
+      "icon": "NETWORK",
+      "sections": [
+        {
           "id": "remote_command",
           "title": "Remote Command",
           "description": "Targets and commands are resolved from verified ContentForge content. An approved AegisCore session is mandatory.",
@@ -19,6 +90,32 @@
             {"id": "remoteStatus", "label": "Status", "description": "The local command receipt; tokens and command payloads are never displayed.", "type": "TextLabel", "defaultValue": "Mesh: awaiting target selection", "valueStorage": "RuntimeOnly"},
             {"id": "submitCommand", "label": "Send Command", "description": "Queues an authenticated request without blocking Canvas.", "type": "ActionButton", "defaultValue": "meshcore.command.submit", "valueStorage": "RuntimeOnly"},
             {"id": "refreshReceipt", "label": "Refresh Receipt", "description": "Shows the local status of the selected receipt.", "type": "ActionButton", "defaultValue": "meshcore.command.status", "valueStorage": "RuntimeOnly"}
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    },
+    {
+      "id": "meshcore_registry",
+      "title": "Celestia Network Registry",
+      "subtitle": "Authenticated instance registrations and primary election",
+      "icon": "NETWORK",
+      "sections": [
+        {
+          "id": "network_registry",
+          "title": "Registry status",
+          "fields": [
+            {
+              "id": "registryStatus",
+              "label": "Current observation",
+              "type": "TerminalView",
+              "defaultValue": "Refresh to read active Celestia instance registrations.",
+              "valueStorage": "RuntimeOnly",
+              "dataRequirementKey": "mesh.registry.election"
+            },
+            {"id":"refreshRegistry","label":"Refresh registry","type":"ActionButton","defaultValue":"meshcore.registry.refresh","valueStorage":"RuntimeOnly"},
+            {"id":"previousRegistryPage","label":"Previous page","type":"ActionButton","defaultValue":"meshcore.registry.previous","valueStorage":"RuntimeOnly"},
+            {"id":"nextRegistryPage","label":"Next page","type":"ActionButton","defaultValue":"meshcore.registry.next","valueStorage":"RuntimeOnly"}
           ]
         }
       ],

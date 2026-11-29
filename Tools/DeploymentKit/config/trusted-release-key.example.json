@@ -1,0 +1,8 @@
+{
+  "fingerprint": "REPLACE_WITH_FULL_OPENPGP_PRIMARY_OR_SIGNING_FINGERPRINT",
+  "cardSerial": "REPLACE_WITH_YUBIKEY_OPENPGP_CARD_SERIAL",
+  "publicKeyring": "/etc/celestia-nova/trust/release-key.gpg",
+  "allowedChannels": ["stable"],
+  "minimumVersionPolicy": "monotonic",
+  "note": "The keyring contains public material only. Never copy a private key or PIN to a server."
+}

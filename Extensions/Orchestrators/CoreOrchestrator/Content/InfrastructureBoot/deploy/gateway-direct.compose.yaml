@@ -1,0 +1,39 @@
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_DEFAULT_HOST: "${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set the Gateway certificate hostname}"
+      GATEWAY_TLS_CERT_FILE: /run/tls/gateway-chain.pem
+      GATEWAY_TLS_KEY_FILE: /run/tls/gateway-key.pem
+    ports:
+      - target: 8090
+        published: "443"
+        host_ip: "${CELESTIA_GATEWAY_INGRESS_ADDRESS:?Set the dedicated Gateway host address}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${CELESTIA_GATEWAY_TLS_CERT_FILE:?Set the provisioned Gateway PEM certificate chain}"
+        target: /run/tls/gateway-chain.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_GATEWAY_TLS_KEY_FILE:?Set the provisioned Gateway PEM private key}"
+        target: /run/tls/gateway-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - --output
+        - /dev/null
+        - --max-time
+        - "2"
+        - --noproxy
+        - "*"
+        - --connect-to
+        - "${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set the Gateway certificate hostname}:443:127.0.0.1:8090"
+        - "https://${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set the Gateway certificate hostname}/gateway/v1/status"

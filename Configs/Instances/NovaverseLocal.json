@@ -1,0 +1,13 @@
+{
+  "instance_id": "novaverse-local",
+  "display_name": "Novaverse",
+  "listen_host": "0.0.0.0",
+  "port": 9180,
+  "auth_api_base": "http://celestia-auth-api",
+  "credential_file": "/run/celestia/client.json",
+  "supervisor_socket": "/var/run/supervisor-novaverse.sock",
+  "managed_programs": [
+    "php"
+  ],
+  "local_mode": true
+}

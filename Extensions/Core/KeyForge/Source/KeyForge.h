@@ -1,13 +1,20 @@
-﻿#pragma once
+#pragma once
 
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
+#include "ExtensionSpecific/INovaCapabilityProvider.h"
+#include "ExtensionSpecific/IPkceChallengeProvider.h"
+#include "ExtensionSpecific/IOperatorCredentialVault.h"
 #include "KeyForgeDeploymentContracts.h"
-#include "KeyForgeEnvironmentHandoff.h"
+#include "OAuthAccessTokenCache.h"
 
 #include <map>
 #include <mutex>
 #include <optional>
+#include <memory>
+
+namespace KeyForge { class WorkloadService; }
 
 #ifdef KeyForge_EXPORTS
 #  define KEYFORGE_API NOVA_EXPORT
@@ -16,18 +23,27 @@
 #endif
 
 class KEYFORGE_API KeyForgeModule : public IExtensionInterface,
-                                   public KeyForge::IEnvironmentHandoff,
-                                   public KeyForge::IDeploymentSecretBroker {
+                                   public Core::IExtensionCliProvider,
+                                   public KeyForge::IDeploymentSecretBroker,
+                                   public Core::INovaCapabilityProvider,
+                                   public Core::IPkceChallengeProvider,
+                                   public Core::IOperatorCredentialVault {
 public:
     KeyForgeModule();
     ~KeyForgeModule() override;
 
     void StartupModule() override;
     void ShutdownModule() override;
+    std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
 
-    bool AcceptEnvironmentTargetHandoff(const std::string& requestorExtensionId,
-                                        const std::string& environmentTarget,
-                                        std::string& outReceipt) override;
+    Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
+    Core::NovaHealthSnapshot GetHealthSnapshot() const override;
+    std::optional<Core::PkceChallenge> GeneratePkceChallenge() const override;
+    bool SaveOperatorSession(const std::string& session) override;
+    std::optional<std::string> ReadOperatorSession() const override;
+    void ClearOperatorSession() override;
+
 
     KeyForge::OAuthApplicationLease EnsureOAuthApplication(
         const KeyForge::OAuthApplicationRequest& request) override;
@@ -46,6 +62,8 @@ private:
     std::string VaultPath() const;
     std::mutex OAuthLeaseMutex_;
     std::map<std::string, KeyForge::OAuthApplicationLease> OAuthLeases_;
+    std::shared_ptr<KeyForge::OAuthAccessTokenCache> OAuthTokens_;
+    std::shared_ptr<KeyForge::WorkloadService> WorkloadService_;
 };
 
 #ifdef KeyForge_EXPORTS

@@ -141,8 +141,8 @@ bool IsWithin(const std::filesystem::path& candidate, const std::filesystem::pat
 
 std::filesystem::path ResolveRuntimeRoot(const std::filesystem::path& applicationRoot) {
     const char* configuredRoot = std::getenv("CELESTIA_RUNTIME_ROOT");
-    if (configuredRoot != nullptr && configuredRoot[0] == '/') {
-        return std::filesystem::path(configuredRoot);
+    if (configuredRoot != nullptr && std::filesystem::u8path(configuredRoot).is_absolute()) {
+        return std::filesystem::u8path(configuredRoot);
     }
     return applicationRoot / "Content" / ".runtime";
 }
@@ -239,6 +239,18 @@ extern "C" CONTENTFORGE_API bool ContentForge_ResolveRequirement(const void* req
     return Core::RequirementResolver::DispatchResolveRequest(requestPtr, resultPtr,
         [](const ContentForgeResolveRequest& request) {
             ContentForgeResolveResult result;
+            if (request.RequirementKey == "contentforge.package.status") {
+                auto* live = dynamic_cast<Core::ICanvasLiveFieldProvider*>(
+                    Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("contentforge"));
+                Core::RequirementResolver::CoreRequirementResolvedOption option;
+                result.Success = live && live->ReadCanvasLiveField(request.RequirementKey, option.Value);
+                if (result.Success) result.Options.push_back(std::move(option));
+                else {
+                    result.ErrorCode = "ContentForgeUnavailable";
+                    result.ErrorMessage = "ContentForge package status is unavailable.";
+                }
+                return result;
+            }
             if (request.RequirementKey != "contentforge.local.content") {
                 result.ErrorCode = "UnsupportedRequirement";
                 result.ErrorMessage = "ContentForge does not support requirement key '" + request.RequirementKey + "'.";
@@ -283,15 +295,17 @@ extern "C" CONTENTFORGE_API bool ContentForge_ResolveRequirement(const void* req
 
 ContentForgeModule::ContentForgeModule() {
     std::lock_guard<std::mutex> lock(ProviderMutex_);
-    ContentProviders_ = { "LocalFileSystem", "GitRemote", "S3Static" };
+    ContentProviders_ = { "LocalFileSystem", "GitRemote", "S3Static", "VerifiedPackageRegistry" };
 }
 
-ContentForgeModule::~ContentForgeModule() {}
+ContentForgeModule::~ContentForgeModule() { StopPackageWork(); }
 
 void ContentForgeModule::StartupModule() {
     NOVA_LOG("[ContentForge] StartupModule called", LogType::Log);
     const auto applicationRoot = ResolveApplicationRoot();
     ApplicationRoot_ = applicationRoot.string();
+    PackageRuntimeRoot_ = ResolveRuntimeRoot(applicationRoot);
+    InitializePackageRegistry();
     std::vector<std::filesystem::path> manifestPaths;
     const auto collectManifests = [&manifestPaths](const std::filesystem::path& root) {
         std::error_code error;
@@ -324,6 +338,7 @@ void ContentForgeModule::StartupModule() {
 }
 
 void ContentForgeModule::ShutdownModule() {
+    StopPackageWork();
     NOVA_LOG("[ContentForge] ShutdownModule called", LogType::Log);
 }
 
@@ -332,7 +347,7 @@ Core::NovaCapabilityDescriptor ContentForgeModule::GetCapabilityDescriptor() con
     descriptor.providerId = "contentforge";
     descriptor.displayName = "ContentForge";
     descriptor.description = "Content pack and extension asset lifecycle core.";
-    descriptor.serviceCapabilities = { "content.fetch", "content.install", "content.list" };
+    descriptor.serviceCapabilities = { "content.fetch", "content.install", "content.list", "content.package.fetch.verified" };
     descriptor.healthEndpoints = { "/api/v1/health/contentforge" };
     descriptor.contentPacks = { "ContentPackRuntime" };
     descriptor.telemetryStreams = { "contentforge.fetch.count", "contentforge.pack.count" };

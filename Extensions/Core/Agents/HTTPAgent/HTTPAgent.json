@@ -1,38 +1,50 @@
 {
-    "id":  "httpagent",
-    "name":  "HTTPAgent",
-    "file":  "libHTTPAgent.so",
-    "version":  "0.1.0",
-    "autostart":  false,
-    "startupDelayMs":  0,
-    "description":  "HTTP transport agent for API requests, health checks, and remote orchestration traffic.",
-    "longDescription":  "HTTPAgent centralizes HTTP operations for extensions, including authenticated request execution, endpoint health probing, retry-aware calls, and response forwarding to higher-level orchestrators.",
-    "dependencies":  [
-                         "canvascore",
-                         "terminalagent",
-                         "packagemanageragent"
-                     ],
-    "publicIncludePaths":  [
-                               "Source"
-                           ],
-    "targetName":  "HTTPAgent",
-    "projectName":  "HTTPAgent",
-    "outputName":  "HTTPAgent",
-    "linkNovaCore":  true,
-    "canvas": {
-        "supportsDirectInvocation": true,
-        "menuDefinitions": {
-            "schema": "canvas.menu.definitions.v1",
-            "file": "HTTPAgent_MenuDefinitions.json",
-            "ownerExtensionId": "httpagent"
-        }
+  "id": "httpagent",
+  "name": "HTTPAgent",
+  "file": "libHTTPAgent.so",
+  "version": "0.1.0",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "description": "HTTP transport agent for API requests, health checks, and remote orchestration traffic.",
+  "longDescription": "HTTPAgent centralizes HTTP operations for extensions, including authenticated request execution, endpoint health probing, retry-aware calls, and response forwarding to higher-level orchestrators.",
+  "dependencies": [
+    "canvascore",
+    "terminalagent",
+    "packagemanageragent",
+    "novahttptransportservice"
+  ],
+  "publicIncludePaths": [
+    "Source"
+  ],
+  "targetName": "HTTPAgent",
+  "projectName": "HTTPAgent",
+  "outputName": "HTTPAgent",
+  "linkNovaCore": true,
+  "canvas": {
+    "supportsDirectInvocation": true,
+    "menuDefinitions": {
+      "schema": "canvas.menu.definitions.v1",
+      "file": "HTTPAgent_MenuDefinitions.json",
+      "ownerExtensionId": "httpagent"
     },
-    "optional": {
-        "serviceCapabilities": [
-            "http.get",
-            "http.post",
-            "http.download",
-            "http.secure-https.dispatch"
-        ]
+    "requirements": {
+      "resolver": {
+        "supportedKeys": ["http.logs"],
+        "resolverApi": {
+          "cAbiBridge": { "export": "HTTPAgent_Resolve" }
+        }
+      }
     }
+  },
+  "optional": {
+    "serviceCapabilities": [
+      "http.get",
+      "http.post",
+      "http.download",
+      "http.secure-https.dispatch"
+    ]
+  },
+  "windowsSystemLibraries": [
+    "Winhttp"
+  ]
 }

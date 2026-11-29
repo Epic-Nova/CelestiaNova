@@ -5,7 +5,6 @@
 #include "ExtensionSpecific/IPrivilegeEscalationAgent.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
 #include <string>
-#include <mutex>
 
 #ifdef PrivilegeEscalationAgent_EXPORTS
 #  define PRIVILEGEESCALATIONAGENT_API NOVA_EXPORT
@@ -45,15 +44,4 @@ public:
     // IMenuActionProvider Implementation
     Core::CanvasMenuActionResult OnMenuAction(const Core::CanvasMenuActionRequest& request) override;
 
-private:
-    std::string CachedPassword_;
-    mutable std::mutex AuthMutex_;
-    bool bIsAuthenticated_ = false;
-
-    bool PlatformCheckElevation() const;
-    bool PlatformVerifyCredentials(const std::string& password);
 };
-
-#ifdef PrivilegeEscalationAgent_EXPORTS
-NOVA_DECLARE_MODULE_FACTORY(PRIVILEGEESCALATIONAGENT_API, PrivilegeEscalationAgentModule)
-#endif

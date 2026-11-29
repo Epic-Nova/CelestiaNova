@@ -10,16 +10,19 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 #include "Utils/CommandLineParsing.h"
+#include "Utils/ExtensionParameterDescription.h"
 #include "Utils/TerminalUtils.h"
 #include <atomic>
 #include <array>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <thread>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <string_view>
 #include <vector>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/component/component.hpp>
@@ -38,6 +41,14 @@ using namespace Core;
 using namespace Utils;
 
 #include <csignal>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 namespace {
 
@@ -49,11 +60,34 @@ void ServiceStopSignalHandler(int) {
     GServiceStopRequested = 1;
 }
 
+// Transport callbacks own code in dependent DLLs. Drain while all modules
+// remain loaded, for both the headless host and the interactive client.
+struct ScopedModuleShutdown {
+    ~ScopedModuleShutdown() noexcept {
+        // Stop incoming snapshots before any provider can disappear.
+        for (const auto* id : {"novaapiservice", "novagatewayservice"}) {
+            try {
+                if (auto* listener = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id)) listener->ShutdownModule();
+            } catch (...) { }
+        }
+        for (const auto* id : {"httpagent", "terminalagent"}) {
+            try {
+                if (auto* worker = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id)) worker->ShutdownModule();
+            } catch (...) { }
+        }
+        // Explicitly unload while the Core ticker and other function-local
+        // services are alive, rather than relying on static destructor order.
+        try { Core::ExtensionRegistry::Instance().UnloadAllExtensions(); } catch (...) { }
+    }
+};
 struct ServiceModeOptions {
     bool Enabled = false;
     bool RunOnce = false;
     std::filesystem::path StatusFile = "Runtime/status/service-status.json";
     int StatusIntervalSeconds = 15;
+    std::filesystem::path StopFile;
+    std::vector<std::string> RequiredExtensions;
+    bool InvalidExtensionArgument = false;
 };
 
 enum class CelestCommand { None, Help, Status, Progress, Complete, Interactive };
@@ -63,36 +97,40 @@ struct CelestInvocation {
     std::vector<std::string> translatedArguments;
 };
 
-// A double-clicked Windows executable starts with Binaries as its working
-// directory.  Extensions and Content live one level above it, while a Linux
-// package starts from /opt/celestianova.  Resolve that runtime root from the
-// executable location before any registry or logging work begins.
-void EnsureRuntimeWorkingDirectory(const char* executablePath) {
+std::filesystem::path RuntimeExecutable() {
+#ifdef _WIN32
+    std::vector<wchar_t> path(32768);
+    const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (length > 0 && length < path.size()) return std::filesystem::path(std::wstring(path.data(), length));
+#elif defined(__linux__)
     std::error_code error;
-    const auto executable = std::filesystem::absolute(
-        executablePath ? std::filesystem::path(executablePath) : std::filesystem::path{}, error);
-    if (!error && !executable.empty()) {
-        const auto binaryDirectory = executable.parent_path();
-        const std::array<std::filesystem::path, 2> candidates{
-            binaryDirectory,
-            binaryDirectory.parent_path()
-        };
-        for (const auto& candidate : candidates) {
-            error.clear();
-            if (std::filesystem::is_directory(candidate / "Extensions", error)) {
-                std::filesystem::current_path(candidate, error);
-                return;
-            }
+    return std::filesystem::read_symlink("/proc/self/exe", error);
+#elif defined(__APPLE__)
+    std::array<char, 4096> path{};
+    auto size = static_cast<std::uint32_t>(path.size());
+    if (_NSGetExecutablePath(path.data(), &size) == 0) return std::filesystem::path(path.data());
+    std::vector<char> expanded(size);
+    if (_NSGetExecutablePath(expanded.data(), &size) == 0) return std::filesystem::path(expanded.data());
+#endif
+    return {};
+}
+
+std::filesystem::path EnsureRuntimeWorkingDirectory() {
+    std::error_code error;
+    const auto executable = std::filesystem::canonical(RuntimeExecutable(), error);
+    if (error || executable.empty()) return {};
+
+    const auto binaryDirectory = executable.parent_path();
+    const auto parent = binaryDirectory.parent_path();
+    const auto developmentRoot = parent.filename() == "Binaries" ? parent.parent_path() : std::filesystem::path{};
+    const std::array<std::filesystem::path, 3> candidates{binaryDirectory, parent, developmentRoot};
+    for (const auto& candidate : candidates) {
+        if (!candidate.empty() && std::filesystem::is_directory(candidate / "Extensions", error)) {
+            std::filesystem::current_path(candidate, error);
+            if (!error) return candidate;
         }
     }
-
-    // Only use the caller's working directory when the executable path could
-    // not identify a package root. This fallback keeps embedded/test launches
-    // functional without letting a source checkout hijack a direct run of a
-    // packaged GUI binary.
-    error.clear();
-    const auto current = std::filesystem::current_path(error);
-    if (!error && std::filesystem::is_directory(current / "Extensions", error)) return;
+    return {};
 }
 
 CelestInvocation ParseCelestInvocation(int argc, const char* argv[]) {
@@ -283,7 +321,7 @@ void RunInteractiveCelestConsole() {
                     std::vector<const char*> effective;
                     effective.push_back(argvStorage.front().c_str());
                     for (const auto& item : invocation.translatedArguments) effective.push_back(item.c_str());
-                    Core::ProgressTracker::Publish({"interactive-cli", "celest", "Dispatching " + commandLine, 10, true});
+                    Core::ProgressTracker::Publish({"interactive-cli", "celest", "Dispatching extension command", 10, true});
                     Core::ExtensionRegistry::Instance().ApplyCliArguments(static_cast<int>(effective.size()), effective.data());
                     Core::ProgressTracker::Publish({"interactive-cli", "celest", "Command dispatch complete", 100, false});
                     transcript = "Dispatched: " + commandLine;
@@ -310,6 +348,21 @@ ServiceModeOptions ParseServiceModeOptions(int argc, const char* argv[]) {
             options.Enabled = true;
         } else if (argument == "--run-once") {
             options.RunOnce = true;
+        } else if (argument == "--load-extension") {
+            if (index + 1 >= argc || !argv[index + 1]) {
+                options.InvalidExtensionArgument = true;
+                continue;
+            }
+            const std::string id = argv[++index];
+            if (id.empty() || id.size() > 128 || !std::all_of(id.begin(), id.end(), [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            })) {
+                options.InvalidExtensionArgument = true;
+                continue;
+            }
+            options.RequiredExtensions.push_back(id);
+        } else if (argument == "--stop-file" && index + 1 < argc) {
+            options.StopFile = argv[++index];
         } else if (argument == "--status-file" && index + 1 < argc) {
             options.StatusFile = argv[++index];
         } else if (argument == "--status-interval-seconds" && index + 1 < argc) {
@@ -334,8 +387,18 @@ bool WriteServiceStatusSnapshot(const std::filesystem::path& statusFile) {
         }
         output << Core::StatusApiSurface::BuildExtensionsStatusJson();
         output << '\n';
+        output.flush();
+        if (!output.good()) throw std::runtime_error("Status snapshot write failed");
         output.close();
+        if (output.fail()) throw std::runtime_error("Status snapshot close failed");
+#ifdef _WIN32
+        if (!MoveFileExW(std::filesystem::path(temporaryFile).c_str(), statusFile.c_str(),
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            throw std::runtime_error("Atomic status snapshot replacement failed");
+        }
+#else
         std::filesystem::rename(temporaryFile, statusFile);
+#endif
         std::error_code permissionError;
         std::filesystem::permissions(statusFile.parent_path(),
             std::filesystem::perms::owner_all |
@@ -361,6 +424,7 @@ int RunServiceMode(const ServiceModeOptions& options) {
     auto nextStatusWrite = std::chrono::steady_clock::now();
     auto lastTick = std::chrono::steady_clock::now();
     while (!GServiceStopRequested) {
+        if (!options.StopFile.empty() && std::filesystem::exists(options.StopFile)) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         const auto now = std::chrono::steady_clock::now();
         Core::FTSTicker::GetCoreTicker().Tick(std::chrono::duration<float>(now - lastTick).count());
@@ -370,6 +434,12 @@ int RunServiceMode(const ServiceModeOptions& options) {
             WriteServiceStatusSnapshot(options.StatusFile);
             nextStatusWrite = now + std::chrono::seconds(options.StatusIntervalSeconds);
         }
+    }
+
+    // Drain callback-bearing transports while every callback-owner DLL remains loaded.
+    // Registry teardown later unloads dependents before their dependencies.
+    if (auto* transport = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("httpagent")) {
+        transport->ShutdownModule();
     }
 
     // Always leave a final snapshot so the API/dashboard can distinguish a
@@ -410,8 +480,22 @@ void RegisterCrashHandler()
 
 int main(int argc, const char* argv[])
 {
+    const auto runtimeRoot = EnsureRuntimeWorkingDirectory();
+    if (argc > 1 && std::string_view(argv[1]) == "--describe-parameters") {
+        if (argc != 4 || std::string_view(argv[3]) != "--json") {
+            std::cerr << "Usage: CelestiaNova --describe-parameters <extension-id> --json\n";
+            return 2;
+        }
+        try {
+            std::cout << Utils::DescribeExtensionParameters("Extensions", argv[2]) << '\n';
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "CelestiaNova: " << error.what() << '\n';
+            return 1;
+        }
+    }
+
     RegisterCrashHandler();
-    EnsureRuntimeWorkingDirectory(argc > 0 ? argv[0] : nullptr);
 
     const CelestInvocation celestInvocation = ParseCelestInvocation(argc, argv);
     std::vector<const char*> effectiveArgv;
@@ -427,6 +511,14 @@ int main(int argc, const char* argv[])
     // dimensions to align mouse hitboxes with rendered components.
 
     const ServiceModeOptions serviceModeOptions = ParseServiceModeOptions(effectiveArgc, effectiveArgv.data());
+    if (serviceModeOptions.InvalidExtensionArgument) {
+        std::cerr << "CelestiaNova: --load-extension requires a valid extension identifier.\n";
+        return 2;
+    }
+    if (serviceModeOptions.Enabled && runtimeRoot.empty()) {
+        std::cerr << "CelestiaNova: no extension directory was found beside the service executable.\n";
+        return 1;
+    }
 
     // Initialize Logging system & Default directories
     NovaLog::StartLogFile();
@@ -435,11 +527,6 @@ int main(int argc, const char* argv[])
     // Initialize command-line options structure
     CommandLineOptionsStruct cmdOptions;
     {
-        NOVA_LOG("Command line arguments received:", LogType::Log);
-        for (int i = 0; i < effectiveArgc; ++i) {
-            NOVA_LOG(("Argument " + std::to_string(i) + ": " + effectiveArgv[i]).c_str(), LogType::Log);
-        }
-
         // Register Core command-line options dynamically
         auto* manager = CommandLineOptions::GetSingletonInstance();
         manager->RegisterBoolOption("verbose", &cmdOptions.verbose, []() {
@@ -473,8 +560,28 @@ int main(int argc, const char* argv[])
     }
 
     // CanvasCore is expected to autostart and provide app menu definitions.
-    Core::InitializeExtensions("Extensions");
-    {
+    Core::InitializeExtensions((runtimeRoot / "Extensions").string(), serviceModeOptions.Enabled);
+    ScopedModuleShutdown transportDrain;
+    if (serviceModeOptions.Enabled && Core::ExtensionRegistry::Instance().ListExtensionDescriptors().empty()) {
+        std::cerr << "CelestiaNova: no trusted service extensions could be registered.\n";
+        return 1;
+    }
+    for (const auto& extension : serviceModeOptions.RequiredExtensions) {
+        if (!Core::ExtensionRegistry::Instance().LoadExtensionById(extension)) {
+            std::cerr << "CelestiaNova: required extension '" << extension << "' could not load.\n";
+            return 1;
+        }
+    }
+    // Local ingress is opt-in; normal and production startup remain unchanged.
+    const auto* localIntegration = std::getenv("CELESTIA_LOCAL_INTEGRATION");
+    const auto* localUiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
+    const bool isUiClient = localUiClient && std::string(localUiClient) == "1";
+    if (localIntegration && std::string(localIntegration) == "1" && !isUiClient) {
+        Core::ExtensionRegistry::Instance().LoadExtensionById("novafirewallservice");
+        Core::ExtensionRegistry::Instance().LoadExtensionById("novagatewayservice");
+        Core::ExtensionRegistry::Instance().LoadExtensionById("novaauthenticationproviderservice");
+    }
+    if (!serviceModeOptions.Enabled && !serviceModeOptions.RunOnce) {
         const int kWaitSliceMs = 25;
         const int kMaxWaitMs = 2000;
         int waitedMs = 0;
@@ -491,7 +598,7 @@ int main(int argc, const char* argv[])
     }
 
     // Dispatch CLI arguments to all loaded extensions
-    if (celestInvocation.command == CelestCommand::Interactive) {
+    if (celestInvocation.command == CelestCommand::Interactive && !isUiClient) {
         RunInteractiveCelestConsole();
         return 0;
     }
@@ -576,7 +683,7 @@ int main(int argc, const char* argv[])
     });
 
     std::string canvasRenderError;
-    if (!canvasRuntimeSurface->RunCanvasMenuLoop("main", canvasRenderError)) {
+    if (!canvasRuntimeSurface->RunCanvasMenuLoop(isUiClient ? "meshcore_main" : "main", canvasRenderError)) {
         const std::string logMessage = canvasRenderError.empty()
             ? std::string("CanvasCore failed to render the menu loop.")
             : std::string("CanvasCore failed to render the menu loop: ") + canvasRenderError;

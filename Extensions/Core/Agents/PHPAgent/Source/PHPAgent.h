@@ -5,16 +5,21 @@
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "Core/RequirementResolver.h"
 #include <mutex>
 #include <vector>
 #include <functional>
+#include <thread>
 
 namespace Core {
 
 class PHPAgentModule : public IExtensionInterface, 
                        public IPHPAgent,
-                       public IMenuActionProvider {
+                       public IMenuActionProvider,
+                       public ICanvasLiveFieldProvider,
+                       public IExtensionCliProvider {
 public:
     PHPAgentModule();
     ~PHPAgentModule() override;
@@ -42,12 +47,17 @@ public:
 
     // IMenuActionProvider
     CanvasMenuActionResult OnMenuAction(const CanvasMenuActionRequest& request) override;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
+    std::vector<FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<FExtensionCliArg>& args) override;
 
     // Requirement Resolver
     Core::RequirementResolver::CoreRequirementResolveResult Resolve(const Core::RequirementResolver::CoreRequirementResolveRequest& request);
 
 private:
-    void AddLog(const std::string& message);
+    void AddLog(const std::string& message) const;
+    bool StartJob(std::function<void()> work);
+    void StopJob();
 
     struct LogEntry {
         std::string Timestamp;
@@ -55,7 +65,11 @@ private:
     };
 
     mutable std::mutex ProgressMutex_;
-    std::vector<LogEntry> Logs_;
+    mutable std::vector<LogEntry> Logs_;
+    std::mutex JobMutex_;
+    std::thread Worker_;
+    bool Busy_ = false;
+    bool Stopping_ = false;
 };
 
 } // namespace Core

@@ -47,5 +47,34 @@
             "laravel.remote.stage",
             "laravel.remote.status"
         ]
+    },
+    "parameterSchema": {
+        "schema_version": 1,
+        "required": [
+            {
+                "key": "APP_KEY",
+                "label": "Laravel application key",
+                "type": "string",
+                "description": "KeyForge supplies the existing Laravel encryption key for this deployment.",
+                "secret": true,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "APP_KEY"
+                }
+            }
+        ],
+        "optional": [
+            {
+                "key": "APP_URL",
+                "label": "Application URL",
+                "type": "url",
+                "description": "Canonical URL of the Laravel application.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "APP_URL"
+                }
+            }
+        ]
     }
 }

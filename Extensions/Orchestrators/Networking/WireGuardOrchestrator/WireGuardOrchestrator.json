@@ -5,11 +5,11 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Orchestrator for WireGuard tunnel setup and configuration.",
-  "longDescription": "WireGuardOrchestrator automates the lifecycle of WireGuard interfaces, including key generation, peer configuration, interface bring-up/down, and routing table management.",
+  "description": "Prepares protected WireGuard configuration and measures local peer handshakes.",
+  "longDescription": "Validates and previews a private IPv4 tunnel plan, resolves its private key through KeyForge, prepares wg0.conf for the packaged tunnel container, and reads ready state from the local kernel.",
   "dependencies": [
-    "coreorchestrator",
-    "signalcore"
+    "keyforge",
+    "terminalagent"
   ],
   "publicIncludePaths": [
     "Source"
@@ -19,11 +19,90 @@
   "outputName": "WireGuardOrchestrator",
   "linkNovaCore": true,
   "optional": {
+    "contentRoots": ["Content"],
     "serviceCapabilities": [
-      "wireguard.interface.create",
-      "wireguard.peer.add",
-      "wireguard.key.generate",
-      "wireguard.health"
+      "wireguard.validate",
+      "wireguard.preview",
+      "wireguard.prepare",
+      "wireguard.probe"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "WIREGUARD_ADDRESS",
+        "label": "Local tunnel IPv4 address and prefix",
+        "type": "string",
+        "description": "Local RFC1918 host address with a prefix from /24 through /31. Use different private networks for each tunnel and deployment layer.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_ADDRESS"}
+      },
+      {
+        "key": "WIREGUARD_LISTEN_PORT",
+        "label": "WireGuard listen port",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535,
+        "description": "UDP port inside the WireGuard container.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_LISTEN_PORT"}
+      },
+      {
+        "key": "WIREGUARD_PRIVATE_KEY",
+        "label": "WireGuard private key reference",
+        "type": "string",
+        "description": "KeyForge reference to the local peer's WireGuard private key.",
+        "secret": true,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_PRIVATE_KEY"}
+      },
+      {
+        "key": "WIREGUARD_PEER_ADDRESS",
+        "label": "Peer tunnel IPv4 address",
+        "type": "string",
+        "description": "Different host address in the local tunnel subnet. The peer is assigned this address only.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_PEER_ADDRESS"}
+      },
+      {
+        "key": "WIREGUARD_PEER_PUBLIC_KEY",
+        "label": "WireGuard peer public key",
+        "type": "string",
+        "description": "32-byte WireGuard public key encoded in canonical Base64 and supplied by the authorized peer.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_PEER_PUBLIC_KEY"}
+      }
+    ],
+    "optional": [
+      {
+        "key": "WIREGUARD_CONFIGURATION_DIRECTORY",
+        "label": "WireGuard configuration directory",
+        "type": "string",
+        "description": "Private directory containing the existing mode-0600 wg0.conf when the tunnel role is enabled.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "WIREGUARD_CONFIGURATION_DIRECTORY"
+        }
+      },
+      {
+        "key": "WIREGUARD_PEER_ENDPOINT",
+        "label": "Peer UDP endpoint",
+        "type": "string",
+        "description": "Explicit IPv4 address and UDP port of an authorized peer. Leave empty to accept an incoming handshake from the configured peer.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_PEER_ENDPOINT"}
+      },
+      {
+        "key": "WIREGUARD_KEEPALIVE_SECONDS",
+        "label": "Peer keepalive interval (seconds)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535,
+        "description": "Defaults to zero (disabled). A nonzero interval requires an explicit peer UDP endpoint.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_KEEPALIVE_SECONDS"}
+      }
     ]
   }
 }

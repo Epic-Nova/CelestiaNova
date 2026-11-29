@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Service extension for load-balancer lifecycle and balancing policy management.",
-  "longDescription": "NovaLoadBalancerService provides operational control for balancing policy, backend health, and rollout-safe routing changes for hosted workloads.",
+  "description": "Extension registration for the planned managed load balancer.",
+  "longDescription": "The managed load-balancer role needs a versioned backend and health policy before it can own routing.",
   "dependencies": [
     "coreservice",
     "signalcore",
@@ -20,31 +20,5 @@
   "targetName": "NovaLoadBalancerService",
   "projectName": "NovaLoadBalancerService",
   "outputName": "NovaLoadBalancerService",
-  "linkNovaCore": true,
-  "optional": {
-    "contentRoots": [
-      "Content"
-    ],
-    "contentPacks": [
-      "LoadBalancerPolicyPack"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/loadbalancer-service"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/novaloadbalancerservice"
-    ],
-    "contentEndpoints": [
-      "/api/v1/content/novaloadbalancerservice",
-      "/api/v1/content/novaloadbalancerservice/policies"
-    ],
-    "telemetryStreams": [
-      "novalb.backend.healthy"
-    ],
-    "serviceCapabilities": [
-      "loadbalancer.backends.list",
-      "loadbalancer.policy.apply",
-      "loadbalancer.health"
-    ]
-  }
+  "linkNovaCore": true
 }

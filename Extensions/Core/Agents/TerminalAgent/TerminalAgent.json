@@ -8,7 +8,8 @@
   "description": "Central extension for securely executing and managing OS-level commands.",
   "longDescription": "TerminalAgent provides a secure, centralized interface for other extensions to interact with the underlying host OS shell. It supports synchronous/asynchronous execution, output streaming, and process lifecycle management.",
   "dependencies": [
-    "aegiscore"
+    "aegiscore",
+    "privilegeescalationagent"
   ],
   "publicIncludePaths": [
     "Source"

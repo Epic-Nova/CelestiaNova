@@ -1,8 +1,11 @@
 #pragma once
 
+#include <atomic>
+
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
 #include "Core/RequirementResolver.h"
+#include "ExtensionSpecific/INovaCapabilityProvider.h"
 
 #ifdef CoreService_EXPORTS
 #  define CORESERVICE_API NOVA_EXPORT
@@ -15,16 +18,14 @@ using CoreServiceRequirementResolveResult = Core::RequirementResolver::CoreRequi
 
 CoreServiceRequirementResolveResult ResolveRequirementForCoreService(const CoreServiceRequirementResolveRequest& request);
 
-// CoreService_ResolveRequirement is handled by the ABI export in the .cpp file.
-
-class CORESERVICE_API CoreServiceModule : public IExtensionInterface {
+class CORESERVICE_API CoreServiceModule : public IExtensionInterface, public Core::INovaCapabilityProvider {
 public:
-    CoreServiceModule();
-    ~CoreServiceModule() override;
-
     void StartupModule() override;
     void ShutdownModule() override;
 
-    void RunStartupSequence();
-};
+    Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
+    Core::NovaHealthSnapshot GetHealthSnapshot() const override;
 
+private:
+    std::atomic_bool running_{false};
+};

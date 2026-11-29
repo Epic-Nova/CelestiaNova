@@ -24,6 +24,14 @@
             "schema": "canvas.menu.definitions.v1",
             "file": "ComposerAgent_MenuDefinitions.json",
             "ownerExtensionId": "composeragent"
+        },
+        "requirements": {
+            "resolver": {
+              "supportedKeys": ["composer.logs"],
+              "resolverApi": {
+                "cAbiBridge": { "export": "ComposerAgent_Resolve" }
+              }
+            }
         }
     },
     "optional": {

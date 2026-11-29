@@ -1,0 +1,10 @@
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.sqlite
+**/*.sqlite-*
+**/*.key
+**/*.pem
+**/.git
+**/node_modules

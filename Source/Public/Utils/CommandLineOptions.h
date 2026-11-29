@@ -20,7 +20,7 @@ namespace Utils
         // (disables the "Light Party" cursor-tracking animation).
         // Persisted to Config/app_options.json via OptionsMenu.
         bool disableMousePartyMode = false;
-        std::string mkdocsProjectPath = "Rawr, I am a Dinosaur!"; // Path to MkDocs project
+        std::string mkdocsProjectPath; // Optional path to a MkDocs project
     };
     
 

@@ -26,6 +26,14 @@
             "schema": "canvas.menu.definitions.v1",
             "file": "Python3Agent_MenuDefinitions.json",
             "ownerExtensionId": "python3agent"
+        },
+        "requirements": {
+            "resolver": {
+              "supportedKeys": ["python.logs"],
+              "resolverApi": {
+                "cAbiBridge": { "export": "Python3Agent_Resolve" }
+              }
+            }
         }
     },
     "optional": {

@@ -1,16 +1,15 @@
-﻿{
+{
     "id":  "rabbitmqorchestrator",
     "name":  "RabbitMQOrchestrator",
     "file":  "libRabbitMQOrchestrator.so",
     "version":  "0.1.0",
     "autostart":  false,
     "startupDelayMs":  0,
-    "description":  "Messaging orchestrator for RabbitMQ installation, broker configuration, and queue topology setup.",
-    "longDescription":  "RabbitMQOrchestrator automates broker lifecycle and messaging setup tasks, including install and config stages, secure credential handling, and queue/exchange bootstrap workflows.",
+    "description":  "Manages local RabbitMQ deployment topology and checks broker readiness.",
+    "longDescription":  "Validate a typed topology, resolve credentials through KeyForge, and operate an isolated RabbitMQ Compose project with a public topic exchange and an optional Shard-private queue.",
     "dependencies":  [
-                         "coreorchestrator",
                          "keyforge",
-                         "signalcore"
+                         "terminalagent"
                      ],
     "publicIncludePaths":  [
                                "Source"
@@ -18,5 +17,114 @@
     "targetName":  "RabbitMQOrchestrator",
     "projectName":  "RabbitMQOrchestrator",
     "outputName":  "RabbitMQOrchestrator",
-    "linkNovaCore":  true
+    "linkNovaCore":  true,
+    "parameterSchema": {
+        "schema_version": 1,
+        "required": [
+            {
+                "key": "RABBITMQ_USER",
+                "default": "infra_public",
+                "label": "RabbitMQ application user",
+                "type": "string",
+                "description": "Application principal in the service virtual host.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_USER"
+                }
+            },
+            {
+                "key": "RABBITMQ_PASSWORD",
+                "label": "RabbitMQ application password",
+                "type": "string",
+                "description": "KeyForge reference for the RabbitMQ application principal password.",
+                "secret": true,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PASSWORD"
+                }
+            }
+        ],
+        "optional": [
+            {
+                "key": "RABBITMQ_PUBLIC_SHARDS",
+                "default": "infra.auth-api",
+                "label": "Public inbox Shards",
+                "type": "string",
+                "description": "Comma-separated Shard identifiers for durable, exactly addressed public inboxes.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PUBLIC_SHARDS"
+                }
+            },
+            {
+                "key": "RABBITMQ_PRIVATE_SHARD",
+                "label": "Private route Shard",
+                "type": "string",
+                "description": "Shard identifier that owns the optional queue and routing namespace.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PRIVATE_SHARD"
+                }
+            },
+            {
+                "key": "RABBITMQ_VHOST",
+                "default": "celestia",
+                "label": "RabbitMQ virtual host",
+                "type": "string",
+                "description": "Override the isolated virtual host used by Celestia.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_VHOST"
+                }
+            },
+            {
+                "key": "RABBITMQ_PRIVATE_QUEUE",
+                "label": "Private queue",
+                "type": "string",
+                "description": "Queue in the declared Shard namespace. Defaults to celestia.private.<shard>.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PRIVATE_QUEUE"
+                }
+            },
+            {
+                "key": "RABBITMQ_PRIVATE_ROUTING_KEY",
+                "label": "Private routing key",
+                "type": "string",
+                "description": "Exact routing key in the declared Shard namespace. Defaults to the queue name.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PRIVATE_ROUTING_KEY"
+                }
+            },
+            {
+                "key": "RABBITMQ_PRIVATE_USER",
+                "label": "Private queue user",
+                "type": "string",
+                "description": "Optional separate principal for the private queue.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PRIVATE_USER"
+                }
+            },
+            {
+                "key": "RABBITMQ_PRIVATE_PASSWORD",
+                "label": "Private queue password",
+                "type": "string",
+                "description": "KeyForge reference for the optional private principal password.",
+                "secret": true,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "RABBITMQ_PRIVATE_PASSWORD"
+                }
+            }
+        ]
+    }
 }

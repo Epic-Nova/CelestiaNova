@@ -62,7 +62,22 @@ Extensions/**/Intermediate/
 # Local environment folders
 .venv/
 venv/
+__pycache__/
+*.pyc
+
+# Local release artifacts and provisioned trust/runtime configuration
+Artifacts/Releases/
+Saved/Deployment/
+Configs/Deployment/package-and-deploy.json
+Configs/Deployment/*.gpg
 
 # Legacy local folders
 OLD/
 PlanningDocumentation/
+
+# Local dependencies, build fixtures and runtime state
+node_modules/
+/Runtime/
+.test-tmp/
+.build/
+._*

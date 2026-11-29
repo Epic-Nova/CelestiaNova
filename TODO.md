@@ -75,3 +75,103 @@ Each completed item needs an owning extension, schema/typed input, dry-run,
 policy/confirmation class, asynchronous structured result, redacted logs,
 health/status integration, tests, and a documented rollback or explicit
 statement that rollback is unavailable.
+
+## Extension implementation inventory
+
+The catalog contains 52 native descriptors, including two build fixtures. Read
+the current source and tests for each extension before implementation. Start
+with the concrete work in this table and retain the existing service contracts.
+The descriptions in the descriptors specify intent. Build and runtime results
+are recorded separately by the extension owner.
+
+References for owners
+
+- [Discovery, traffic policy, and overlay networking](../PlanningDocumentation/DISCOVERY_SERVICE_ARCHITECTURE.md)
+- [Nexus, Mesh, Pulse, ContentForge, and scaling](../PlanningDocumentation/PROPOSED_EXTENSIONS.md)
+- [Laravel hosting and platform agents](../PlanningDocumentation/LARAVEL_API_HOSTING_ROADMAP.md)
+- [Declarative infrastructure composition](Docs/DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md)
+- [Linux service mode](Docs/LINUX_SERVICE_MODE.md)
+- [KeyForge contracts](Docs/KEYFORGE.md) and [signed updates](Docs/SYNCFORGE_SIGNED_UPDATES.md)
+- [Auth API server login](../../Auth-API/docs/SERVER-LOGIN-TODO.md) takes precedence over the [ecosystem proposal](../../Auth-API/docs/ECOSYSTEM.md) for server identity and Shard policy.
+- [Epic Nova architecture goals](../../Epic-Nova-Conclusion-Updated.md)
+
+### Core
+
+| Extension | Source evidence | Next acceptance check |
+| --- | --- | --- |
+| AegisCore | Provider and device-flow entry points | Complete the non-bypass Auth API login and verify scoped credentials and expiry across client and daemon. |
+| AstraLogCore | Bounded local metadata ingestion and redacted atomic snapshots verified in Shipping | Define a Core log subscriber or an authenticated remote intake before central collection. |
+| AstraScaleCore | Shard policy and read-only recommendations verified against a labelled Docker workload with measured CPU and memory | Deliver the authenticated profile to Celestia and link owner-controlled resource actuation, rollback and durable cooldown history. |
+| CanvasCore | Terminal, Git and Python actions, Apply and Back verified in a Shipping terminal | Cover the remaining menu actions, plan topology and replay under declarative composition. |
+| ContentForge | Content inspection, pack validation and local release materialization | Verify signed packs and release rollback with secrets resolved by reference. |
+| EtherCore | Observed local handshakes through the WireGuard status provider | Deliver an authenticated Mesh membership contract for creating and revoking peer configurations. |
+| KeyForge | Native workload custody, per-instance enrollment, JWE, PS512 and Shard-scoped KVS verified with the Auth API | Complete schema-driven credential rotation and certificate lifecycle against declared providers. |
+| MeshCore | Client discovery and typed connection requests | Verify Windows plus daemon operation with mutual trust, bounded receipts and read-only actions before remote mutation. |
+| NexusCore | Bounded redacted status verified through NovaAPIService in a Shipping daemon | Implement the authenticated Mesh receiver before publishing reports to trusted peers. |
+| PulseCore | Seven native streams, bounded typed ingestion and durable snapshots verified on Windows and Ubuntu | Connect the authenticated dashboard adapter and its retention policy. |
+| SignalCore | Notification providers and policy-aware dispatch | Verify event delivery, deduplication and failure reporting across instances. |
+| SyncForge | Signed update handoff and CLI | Verify a full signed package install, regression rollback and retention against the staged release contract. |
+| ValveCore | Local token/leaky buckets and bounded policy state verified on Windows and Ubuntu | Connect the gateway caller and add an authorized shared Redis backend for distributed counters. |
+
+### Agents
+
+| Extension | Source evidence | Next acceptance check |
+| --- | --- | --- |
+| ComposerAgent | Composer detection and command wrappers | Verify an install from a locked local fixture and structured failure output on both supported platforms. |
+| GitAgent | Existing Linux Shipping GUI smoke invokes Git and renders its version output. | Verify typed clone and pull with local fixtures. Add an extension-owned noninteractive version command and verify cancellation and shutdown of Git jobs. |
+| HTTPAgent | HTTP actions and bounded secure request interface | Verify trusted TLS and secure provider calls on Linux, using the service-owned transport. |
+| NodeAgent | Node and package command wrappers | Verify lockfile-driven builds and report negotiated runtime and package-manager versions. |
+| PackageManagerAgent | Typed package names are validated and status checks distinguish installed packages. The PHP Shipping sandbox verifies noninteractive APT delegation for install and removal with stand-ins. | Verify Chocolatey and Homebrew execution in isolated hosts. Add structured dry-run results, package source policy and cancellation. |
+| PHPAgent | Linux Shipping CLI and Canvas smoke verify version output, package installation and removal with stand-ins, exact argument delivery and rejection of a missing script. Windows process code passes syntax compilation. | Exercise Windows and macOS runtime and package operations on disposable systems. Verify the declared Laravel extensions and report their availability. |
+| PrivilegeEscalationAgent | Escalation handle and platform dispatch | Verify grants and timeouts for typed idempotent bootstrap actions in an isolated host. |
+| Python3Agent | Runtime detection and actions | Verify actual interpreter/version and virtual-environment configuration from the Canvas invocation. |
+| TerminalAgent | Linux Shipping chooser smoke executes a local fixture command and renders its output. The startup CLI uses the explicit command action and logs execution without recording the command text. | Verify CLI completion status, privilege handoff and bounded cancellation, including process lifetime when the extension unloads. |
+
+### Orchestrators
+
+Use the existing agent and service interfaces to control applications. Each
+orchestrator needs typed configuration, measured readiness and a verifiable
+cleanup or rollback path.
+
+| Extension | Source evidence | Next acceptance check |
+| --- | --- | --- |
+| ApacheOrchestrator | Extension registration with no startup side effects | Declare a vhost plan, validate using Apache, then verify runtime ownership and apply/reload/rollback on an isolated instance. |
+| AstroJSOrchestrator | Lifecycle registration and descriptor | Add a bounded synchronous NodeAgent build action, verify static and standalone artifacts, then test readiness and rollback for a hosted release. |
+| CoreDNSOrchestrator | Typed authoritative zone plans, revision checks and atomic activation/rollback verified with two zones on an isolated CoreDNS 1.15.0 instance. [Runtime contract](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) | Integrate managed-domain ownership, production service startup, observed health and TLS/DNSSEC credentials in a composed deployment. |
+| CoreFrameworkOrchestrator | Environment and entry-point policy | Verify concrete Laravel/Astro handoffs and reject invalid runtime targets. |
+| CoreOrchestrator | Typed setup surfaces and interaction lifecycle | Verify composed plan order, preview, approval, and resume using real orchestrator results. |
+| CoreWebServerOrchestrator | Virtual-host and proxy directive generation | Verify host/path validation and provider-specific config output against running test servers. |
+| DockerOrchestrator | Compose lifecycle implemented | Verify idempotent network, volume, deploy, and rollback operations with an isolated Docker project. |
+| LaravelOrchestrator | Local release, environment handoff and deploy logic | Run a scoped production PHP-FPM deployment with readiness, verified image and rollback. |
+| MariaDBOrchestrator | Typed local lifecycle verified with KeyForge credentials, scoped grants, measured readiness and persistence in Docker | Attach the Auth workload to the managed network and verify credential rotation, backup and restore. |
+| NginxOrchestrator | Explicit `--nginx-plan` validates names and ports before rendering a plain HTTP reverse proxy | Validate with the target Nginx version, then stage configuration, reload, observe the route and roll back on failure. |
+| PostgreSQLOrchestrator | Lifecycle registration only | Verify declared users and databases, least-privilege grants, readiness, and restore on a scoped instance. |
+| ProxmoxVEOrchestrator | Lifecycle registration only | Verify a declared VM plan against a consenting host and a scoped API token, starting with read-only validation. |
+| RabbitMQOrchestrator | Typed local lifecycle verified with the declared internal exchange and optional Shard-private queue and permissions in a broker | Reconcile a broker from a composed plan and verify controlled credential rotation. |
+| RedisOrchestrator | Typed local lifecycle verified with KeyForge credentials, authenticated readiness and AOF persistence in Docker | Reconcile a Redis instance from a composed plan and verify credential rotation and recovery. |
+| SurrealDBOrchestrator | Lifecycle registration only | Verify a documented deployment profile, least-privilege identities and backup/restore on a scoped instance. |
+| TraefikOrchestrator | Native extension registration. InfrastructureBoot runs Traefik through its container and checks its readiness. | Connect the native orchestrator to revisioned route/TLS configuration and last-good restore. |
+| WireGuardOrchestrator | Typed single-peer plans and KeyForge-backed configuration verified with both sides of a Docker tunnel handshake | Connect Shard and EtherCore membership and reconcile a declared multi-peer deployment. |
+
+### Services
+
+| Extension | Source evidence | Next acceptance check |
+| --- | --- | --- |
+| CoreService | Registry-managed dependency activation, environment resolution and actual lifecycle status | Verify lifecycle status throughout a Shipping daemon startup and shutdown. |
+| NovaAPIService | Native health/status API and service runtime | Verify configured API hosting with stable manifests, health reporting and least-privilege execution. |
+| NovaAuthenticationProviderService | Read-only Auth component health and parameter schema | Verify a real provider and typed health/discovery contract through a declared Auth service instance. |
+| NovaCDNService | Native HTTP resolution and content delivery verified using a pinned index, public assets and exact Auth grant fixtures | Add ADC release publication and multi-host replication. |
+| NovaStorageService | Native private object storage, transactional SPDS grants, Auth capabilities and pinned CDN item definitions | Add gameplay event rules, an outbox and cross-host replication. |
+| NovaHttpTransportService | Native Linux HTTP and HTTPS verified through KeyForge's OAuth calls, including TLS hostname checks | Extend verified deployment coverage to managed remote nodes. |
+| NovaCommunityAPIService | Lifecycle registration only | Supply the Community API operation and policy contract, then verify Shard-scoped data access and health. |
+| NovaFirewallService | Opt-in typed loopback ingress policy with tests | Implement a separately approved host firewall adapter with explicit rules, observed denial and reversible changes. |
+| NovaGameServerService | Lifecycle registration only | Supply the typed game lifecycle and event contract, then verify registration and shutdown against a test application. |
+| NovaGatewayService | Role package passed live Auth authorization, distinct query and command paths, revision checks and bounded HTTP keep-alive | Add provider bindings against documented APIs and measure production capacity against workload targets. |
+| NovaLoadBalancerService | Extension registration, with status unknown until a managed backend exists | Define the backend membership and health contract, then verify weighted routing and stale target exclusion. |
+
+### Build fixtures
+
+| Extension | Purpose |
+| --- | --- |
+| ExamplePlugin | Verify the extension factory and lifecycle. |
+| ExampleDependentPlugin | Verify declared dependency resolution. |

@@ -5,6 +5,7 @@
 
 #include "ModuleAPI.h"
 #include "NovaMinimal.h"
+#include "NovaLogMetadata.h"
 
 #include <string>
 #include <vector>
@@ -15,16 +16,6 @@
 #define NOVA_LOG_VERBOSE(message, type) Core::NovaLog::TypeVerbose(message, type)
 
 namespace Core {
-	enum class LogType
-	{
-		Log,
-		Debug,
-		Warning,
-		Error,
-		FatalError,
-		Assert
-	};
-
 	class NOVA_CORE_API NovaLog
 	{
 	public:

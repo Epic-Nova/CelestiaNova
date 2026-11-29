@@ -5,18 +5,25 @@
   "version": "0.2.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Environment-aware scaling core for policy-driven autoscale orchestration.",
-  "longDescription": "AstraScaleCore manages multi-environment scaling policy, injects setup UI surfaces for scaling decisions, and exposes a DB-orchestrator-backed persistence surface scaffold that services and orchestrators can share.",
+  "description": "Validates Shard vertical scaling policy and previews recommendations from local workload measurements.",
+  "longDescription": "AstraScaleCore evaluates CPU and memory limits using a Shard profile, Docker measurements, and bounded observation windows. It also provides the existing environment setup and persistence surfaces.",
   "dependencies": [
     "coreorchestrator",
     "signalcore",
     "keyforge",
-    "contentforge"
+    "contentforge",
+    "terminalagent"
   ],
   "publicIncludePaths": [
     "Source"
   ],
   "canvas": {
+    "supportsDirectInvocation": true,
+    "menuDefinitions": {
+      "schema": "canvas.menu.definitions.v1",
+      "file": "AstraScaleCore_MenuDefinitions.json",
+      "ownerExtensionId": "astrascalecore"
+    },
     "requirements": {
       "resolver": {
         "descriptorResolutionStrategy": {
@@ -88,8 +95,9 @@
       "astrascale.policy.evals"
     ],
     "serviceCapabilities": [
-      "scaling.policy.apply",
-      "scaling.recommendations.list",
+      "scaling.policy.validate",
+      "scaling.vertical.preview",
+      "scaling.vertical.status",
       "environments.manage",
       "environments.promote",
       "environments.rollback",

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "packageId": "net.epicnova.novaverse",
+  "version": "1.0.0",
+  "runtime": {
+    "kind": "docker-compose",
+    "projectName": "novaverse",
+    "composeFiles": ["docker/docker-compose.yml"],
+    "profiles": ["queue"]
+  },
+  "artifacts": [
+    {"id": "website", "kind": "source-build", "path": "."},
+    {"id": "login-ui", "kind": "build-dependency", "required": false, "slot": "packages/login-ui"}
+  ],
+  "operations": [
+    {"kind": "compose-config"},
+    {"kind": "compose-build"},
+    {"kind": "compose-up"},
+    {"kind": "laravel-migrate", "service": "app"}
+  ],
+  "healthChecks": [
+    {"kind": "compose-service", "service": "app", "timeoutSeconds": 30},
+    {"kind": "http", "url": "https://novaverse.example.invalid/up", "expectedStatus": 200, "timeoutSeconds": 10}
+  ],
+  "persistentVolumes": ["storage-data", "certbot-etc", "certbot-var", "certbot-log"],
+  "secrets": {
+    "mode": "external-env-file",
+    "requiredKeys": ["APP_KEY", "APP_URL", "DB_HOST", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "REDIS_HOST", "RABBITMQ_USER", "RABBITMQ_PASSWORD"]
+  },
+  "routing": {
+    "adapter": "traefik-labels",
+    "publicBaseUrl": "https://novaverse.example.invalid",
+    "authBaseUrl": "https://auth.example.invalid",
+    "security": {"cors": "explicit-origin-allowlist", "cookies": "Secure; HttpOnly; SameSite=Lax", "csrf": "required-for-cookie-auth"}
+  },
+  "migration": {"policy": "forward-only", "rollbackRequiresDatabaseRestore": true},
+  "rollback": {"supported": true, "retainReleases": 5}
+}

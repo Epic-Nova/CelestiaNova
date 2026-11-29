@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "services": {
+    "keyforge": {
+      "extension_id": "keyforge",
+      "services": ["keyforge"],
+      "default": true,
+      "legacy": true
+    },
+    "mariadb": {
+      "extension_id": "mariadborchestrator",
+      "services": ["mariadb"],
+      "default": true,
+      "legacy": true
+    },
+    "redis": {
+      "extension_id": "redisorchestrator",
+      "services": ["redis"],
+      "default": true,
+      "legacy": true
+    },
+    "rabbitmq": {
+      "extension_id": "rabbitmqorchestrator",
+      "services": ["rabbitmq"],
+      "default": true,
+      "legacy": true,
+      "parameters": {
+        "RABBITMQ_PUBLIC_SHARDS": { "environment": "RABBITMQ_PUBLIC_SHARDS", "type": "rabbitmq-shard-list" }
+      }
+    },
+    "auth-api": {
+      "extension_id": "novaauthenticationproviderservice",
+      "services": ["auth-api"],
+      "requires": ["mariadb", "redis", "keyforge"],
+      "default": true,
+      "legacy": true,
+      "parameters": {
+        "APP_URL": { "environment": "INFRA_AUTH_APP_URL", "type": "loopback-origin" },
+        "INFRA_AUTH_JWK_FILE": { "reference": "keyforge://auth-api/signing-jwk" }
+      }
+    },
+    "gateway": {
+      "extension_id": "novagatewayservice",
+      "services": ["gateway", "gateway-runtime"],
+      "requires": ["auth-api"],
+      "default": true,
+      "legacy": true,
+      "parameters": {
+        "INFRA_GATEWAY_PORT": { "environment": "INFRA_GATEWAY_PORT", "type": "integer", "minimum": 1, "maximum": 65535 },
+        "GATEWAY_HTTP_MAX_WORKERS": { "environment": "GATEWAY_HTTP_MAX_WORKERS", "type": "integer", "minimum": 8, "maximum": 256 },
+        "GATEWAY_HTTP_PENDING_CONNECTIONS": { "environment": "GATEWAY_HTTP_PENDING_CONNECTIONS", "type": "integer", "minimum": 1, "maximum": 1024 },
+        "GATEWAY_HTTP_KEEP_ALIVE_SECONDS": { "environment": "GATEWAY_HTTP_KEEP_ALIVE_SECONDS", "type": "integer", "minimum": 1, "maximum": 5 }
+      }
+    },
+    "celestia": {
+      "extension_id": "novaapiservice",
+      "services": ["celestia-primary"],
+      "profiles": ["native"],
+      "requires": ["auth-api"],
+      "legacy": true
+    },
+    "registry": {
+      "extension_id": "novacdnservice",
+      "services": ["registry"],
+      "profiles": ["packages"],
+      "default": true,
+      "legacy": true
+    },
+    "wireguard": {
+      "extension_id": "wireguardorchestrator",
+      "services": ["wireguard"],
+      "profiles": ["wireguard"],
+      "legacy": true
+    },
+    "cdn": {
+      "extension_id": "novacdnservice",
+      "services": ["cdn"],
+      "profiles": ["cdn"],
+      "requires": ["auth-api"],
+      "release": { "environment": "CELESTIA_CDN_RELEASE_DIRECTORY", "directory": ".runtime/celestia-cdn-shipping" }
+    },
+    "storage-api": {
+      "extension_id": "novastorageservice",
+      "services": ["storage-api"],
+      "profiles": ["storage"],
+      "requires": ["auth-api", "cdn"],
+      "parameters": {
+        "STORAGE_CDN_ENVIRONMENT": { "type": "enum", "options": ["production", "staging", "development"], "default": "production", "environment": "CELESTIA_STORAGE_CDN_ENVIRONMENT" },
+        "STORAGE_CDN_DEPLOYMENT": { "type": "enum", "options": ["release", "beta", "alpha", "testing"], "default": "release", "environment": "CELESTIA_STORAGE_CDN_DEPLOYMENT" }
+      },
+      "release": { "environment": "CELESTIA_STORAGE_RELEASE_DIRECTORY", "directory": ".runtime/celestia-storage-shipping" }
+    }
+  }
+}

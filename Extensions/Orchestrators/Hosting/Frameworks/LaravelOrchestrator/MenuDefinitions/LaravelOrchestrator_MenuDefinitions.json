@@ -111,6 +111,29 @@
               "valueStorage": "RuntimeOnly"
             }
           ]
+        },
+        {
+          "id": "signed_release",
+          "title": "Package & Deploy",
+          "description": "Build a deterministic release, request a physical YubiKey signature, verify it locally, upload over TLS, and report server acceptance.",
+          "fields": [
+            {
+              "id": "packageDeployStatus",
+              "label": "Release Status",
+              "description": "No private key, PIN, bearer token, or secret value is displayed or persisted here.",
+              "type": "TextLabel",
+              "defaultValue": "Release Status: Not started",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "packageAndDeploy",
+              "label": "Package & Deploy",
+              "description": "Requires Configs/Deployment/package-and-deploy.json, the pinned YubiKey, PIN/touch confirmation, public trust key, and an HTTPS release server.",
+              "type": "ActionButton",
+              "defaultValue": "laravel.release.package-and-deploy",
+              "valueStorage": "RuntimeOnly"
+            }
+          ]
         }
       ],
       "cancelAction": "menu.back"

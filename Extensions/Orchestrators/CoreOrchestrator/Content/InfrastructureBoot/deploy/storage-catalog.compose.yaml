@@ -1,0 +1,46 @@
+services:
+  auth-api:
+    environment:
+      INFRA_STORAGE_CATALOG_ORIGIN: http://storage-api:8075
+      INFRA_STORAGE_CATALOG_ALLOW_INTERNAL_HTTP: "true"
+      INFRA_STORAGE_CATALOG_TOKEN_FILE: /run/auth/storage-catalog.token
+      INFRA_STORAGE_CATALOG_APPLICATION_UUID: ${CELESTIA_STORAGE_APPLICATION_UUID:?Stage the registered Storage Application}
+      INFRA_STORAGE_CATALOG_SHARD: infra.storage-api
+      INFRA_STORAGE_DASHBOARD_FILE: /run/auth/storage-dashboard.json
+      INFRA_STORAGE_DEV_PROFILE_KEY_FILE: /run/auth/storage-profile.pem
+    volumes:
+      - type: bind
+        source: ./.runtime/storage-portal-profile/dashboard.json
+        target: /run/storage-input/dashboard.json
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./.runtime/storage-portal-profile/public.pem
+        target: /run/storage-input/profile.pem
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ./.runtime/storage-catalog.token
+        target: /run/storage-input/catalog.token
+        read_only: true
+        bind: { create_host_path: false }
+  celestia-primary:
+    environment:
+      CELESTIA_STORAGE_CATALOG_DESCRIPTOR: /etc/celestia/storage/NovaStorageService.json
+    volumes:
+      - type: bind
+        source: ${CELESTIA_STORAGE_CATALOG_DESCRIPTOR:?Stage the Storage service descriptor}
+        target: /etc/celestia/storage/NovaStorageService.json
+        read_only: true
+        bind: { create_host_path: false }
+  storage-api:
+    environment:
+      STORAGE_CATALOG_TOKEN_FILE: /run/celestia/catalog.token
+      STORAGE_CDN_ENVIRONMENT: development
+      STORAGE_CDN_DEPLOYMENT: testing
+    volumes:
+      - type: bind
+        source: ./.runtime/storage-catalog.token
+        target: /run/input/catalog.token
+        read_only: true
+        bind: { create_host_path: false }

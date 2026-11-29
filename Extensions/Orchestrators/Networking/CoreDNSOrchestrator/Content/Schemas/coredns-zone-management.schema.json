@@ -1,79 +1,108 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "celestianova://corednsorchestrator/schemas/coredns-zone-management/v1",
-  "title": "CoreDNS zone-management dry-run input",
+  "title": "CoreDNS authoritative configuration",
   "type": "object",
   "additionalProperties": false,
-  "required": ["mode", "runtimeRoot", "bindAddress", "zones"],
+  "required": [
+    "schema_version",
+    "bindAddress",
+    "listenPort",
+    "zones"
+  ],
   "properties": {
-    "mode": {
-      "type": "string",
-      "const": "dry-run",
-      "description": "This scaffold supports planning and rendering only; it must never apply a DNS change."
+    "schema_version": {
+      "const": 1
     },
-    "runtimeRoot": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Target CoreDNS runtime root, e.g. /etc/coredns."
+    "bindAddress": {
+      "enum": [
+        "127.0.0.1",
+        "::1"
+      ]
     },
-    "bindAddress": { "type": "string", "minLength": 1 },
-    "forwarders": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "minItems": 1
+    "listenPort": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
     },
     "zones": {
       "type": "array",
-      "items": { "$ref": "#/$defs/zone" },
-      "minItems": 1
-    },
-    "dnssec": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "keyReference": {
-          "type": "string",
-          "pattern": "^keyforge://",
-          "description": "Reference only. Key material is resolved by KeyForge at apply time in a future implementation."
-        }
+      "items": {
+        "$ref": "#/$defs/zone"
       },
-      "required": ["enabled"]
-    },
-    "tls": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "certificateReference": { "type": "string", "pattern": "^keyforge://" },
-        "privateKeyReference": { "type": "string", "pattern": "^keyforge://" },
-        "caBundleReference": { "type": "string", "pattern": "^keyforge://" }
-      },
-      "required": ["enabled"]
+      "minItems": 1,
+      "maxItems": 32
     }
   },
   "$defs": {
+    "domain": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.-]+$",
+      "minLength": 1,
+      "maxLength": 254
+    },
     "zone": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "records"],
+      "required": [
+        "name",
+        "records"
+      ],
       "properties": {
-        "name": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$" },
+        "name": {
+          "$ref": "#/$defs/domain"
+        },
+        "primaryNameServer": {
+          "$ref": "#/$defs/domain"
+        },
+        "responsibleMailbox": {
+          "$ref": "#/$defs/domain"
+        },
         "records": {
           "type": "array",
-          "items": { "$ref": "#/$defs/record" }
+          "items": {
+            "$ref": "#/$defs/record"
+          },
+          "maxItems": 512
         }
       }
     },
     "record": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "type", "value"],
+      "required": [
+        "name",
+        "type",
+        "value"
+      ],
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "type": { "type": "string", "enum": ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "CAA"] },
-        "value": { "type": "string", "minLength": 1 },
-        "ttl": { "type": "integer", "minimum": 0, "default": 3600 }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "type": {
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "MX",
+            "NS",
+            "TXT",
+            "CAA"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800,
+          "default": 3600
+        }
       }
     }
   }

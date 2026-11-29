@@ -18,33 +18,20 @@
     "Source"
   ],
   "targetName": "NexusCore",
+  "canvas": {
+    "supportsDirectInvocation": true,
+    "menuDefinitions": {
+      "schema": "canvas.menu.definitions.v1",
+      "file": "NexusCore_MenuDefinitions.json",
+      "ownerExtensionId": "nexuscore"
+    }
+  },
   "projectName": "NexusCore",
   "outputName": "NexusCore",
   "linkNovaCore": true,
   "optional": {
-    "contentRoots": [
-      "Content"
-    ],
-    "contentPacks": [
-      "NexusStatusAPI"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/nexuscore-overview"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/nexuscore"
-    ],
-    "contentEndpoints": [
-      "/api/v1/content/nexuscore",
-      "/api/v1/content/nexuscore/index"
-    ],
-    "telemetryStreams": [
-      "nexus.requests",
-      "nexus.snapshot.size"
-    ],
     "serviceCapabilities": [
       "extensions.list",
-      "services.list",
       "status.snapshot",
       "status.aggregate.daemon",
       "contentpacks.list",

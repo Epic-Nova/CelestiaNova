@@ -48,28 +48,71 @@ see [Docs/KEYFORGE.md](Docs/KEYFORGE.md#local-nova-id-bootstrap-flow). It
 creates the explicit local-only `Admin` identity and shows the Postman device
 approval request; no password is used by that test-only bypass flow.
 
-## Signed daemon updates
+## Role-specific Shipping packages
 
-Build the normal Linux package first, then create a signed update artifact:
-
-```bash
-bash Utilities/linux/package_update_artifact.sh \
-  Artifacts/CelestiaNova-Linux-Production 1.0.0 /secure/path/update-signing-key.pem
-```
-
-It produces a ZIP, detached signature, SHA-256 manifest template, and public
-key in `Artifacts/Updates`. Host the ZIP and `.sig` over HTTPS, put their URLs
-and the SHA-256 into Auth API's update manifest, and install the generated
-public key once on each daemon:
+Select extension IDs to build and install a smaller native package.
 
 ```bash
-sudo install -D -m 0644 Artifacts/Updates/celestianova-1.0.0-linux.public.pem \
-  /etc/celestianova/update-trust.pem
+NOVA_SHIPPING_EXTENSIONS=novagatewayservice bash Utilities/linux/build_and_package_linux.sh
+NOVA_SHIPPING_EXTENSIONS=keyforge bash Utilities/linux/build_and_package_linux.sh
 ```
 
-`celest run --check-updates` then asks SyncForge to fetch the protected
-manifest. A verified package is applied in a separate root-owned systemd unit,
-so stopping the old daemon cannot interrupt its own upgrade.
+Use a quoted semicolon-separated list to put multiple roles in one package. The
+build follows descriptor dependencies, runtime extension dependencies, and
+parameter-schema parents. The resulting package lists its requested and included
+extensions in `share/celestianova/shipping-extensions.json`. The package script
+prints the output directory. An empty selection still builds the full package.
+
+For custom build pipelines, pass `-DNOVA_SHIPPING_EXTENSIONS=novagatewayservice`
+to CMake and install with `cmake --install <build> --prefix <package> --component CelestiaRuntime`.
+The role-specific runtime includes the host, selected modules and their runtime
+assets. Services declare external libraries in their own `Source/Dependencies.cmake`
+and link them privately. A Core extension declaring service ownership uses
+`"extensionKind": "service"` in its descriptor. OpenSSL-dependent roles require
+the OpenSSL 3 runtime libraries on the target host.
+
+## Deployment parameters
+
+Use the packaged binary to inspect the deployment inputs an extension declares:
+
+```text
+bin/CelestiaNova --describe-parameters novaauthenticationproviderservice --json
+```
+
+The JSON contains required and optional parameter definitions. Explicit descriptor
+parents contribute their definitions. Conflicting declarations and cyclic
+inheritance return an error. The command reads descriptors directly without
+starting extensions. It reports injection targets and logical KeyForge references
+without reading runtime credentials or configuration values.
+
+For Auth API, the `INFRA_AUTH_JWK_FILE` declaration identifies the
+`keyforge://auth-api/signing-jwk` secret. The deployment adapter mounts the
+materialized signer and sets the environment variable to its container path.
+
+## Signed updates and application releases
+
+The former PEM-file signing helper is disabled. All production release
+manifests must be signed by the pinned OpenPGP signing key on the configured
+YubiKey; the private key may never leave that device. See
+`Tools/DeploymentKit/README.md` for provisioning, `Package & Deploy`, the TLS
+release channel, instance-side verification/update, healthchecks, and rollback.
+
+## Possible improvements for web deployments
+
+- Evaluate Caddy for standalone web deployments. Use automatic HTTPS and
+  certificate renewal with persistent certificate storage. For shared hosts
+  that already use Traefik, keep TLS and renewal in the existing gateway.
+- Add a `.node-version` file to projects with a Node.js build. Pin a patched LTS
+  version and align the version used by local tools, CI, and Docker builds.
+  For static sites, use Node.js in a multi-stage build and serve the generated
+  files from the web server image.
+- For Docker-hosted websites, start Docker at boot, set an explicit restart
+  policy, and add a health check. Provide repeatable deploy, status, and log
+  commands. Verify the HTTPS redirect, certificate storage across restarts,
+  and application startup after a host reboot.
+- Run the web container as a non-root user with a read-only filesystem where
+  practical. Add security headers compatible with the application and check
+  dependencies and base images for known vulnerabilities.
 
 ## Windows
 

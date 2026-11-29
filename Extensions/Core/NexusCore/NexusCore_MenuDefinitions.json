@@ -1,0 +1,33 @@
+{
+  "$schema": "../CanvasCore/MenuDefinitions/CanvasMenuDefinitions.schema.json",
+  "schema": "canvas.menu.definitions.v1",
+  "ownerExtensionId": "nexuscore",
+  "menus": [
+    {
+      "id": "status",
+      "title": "NexusCore",
+      "subtitle": "Local daemon status",
+      "sections": [
+        {
+          "id": "daemon_health",
+          "title": "Status aggregation",
+          "fields": [
+            {
+              "id": "daemon_status",
+              "label": "Daemon and connectivity status",
+              "type": "TerminalView",
+              "defaultValue": "Waiting for the local status provider.",
+              "valueStorage": "RuntimeOnly",
+              "requirementBinding": {
+                "key": "nexus.local.status",
+                "source": "Agent",
+                "strategy": "RegistryLookup"
+              }
+            }
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    }
+  ]
+}

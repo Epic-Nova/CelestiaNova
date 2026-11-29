@@ -1,0 +1,14 @@
+{
+  "id": "novahttptransportservice",
+  "name": "NovaHttpTransportService",
+  "file": "libNovaHttpTransportService.so",
+  "version": "0.1.0",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "description": "Bounded HTTP and TLS transport for internal extensions and verified artifact acquisition.",
+  "targetName": "NovaHttpTransportService",
+  "projectName": "NovaHttpTransportService",
+  "outputName": "NovaHttpTransportService",
+  "linkNovaCore": true,
+  "windowsSystemLibraries": ["winhttp", "bcrypt"]
+}

@@ -9,8 +9,7 @@
     "longDescription":  "PHPAgent provides PHP runtime orchestration capabilities required by framework workflows, including version checks, package installation hooks, and command execution pipelines.",
     "dependencies":  [
                          "canvascore",
-                         "terminalagent",
-                         "nexuscore"
+                         "packagemanageragent"
                      ],
     "publicIncludePaths":  [
                                "Source"
@@ -25,13 +24,23 @@
             "schema": "canvas.menu.definitions.v1",
             "file": "PHPAgent_MenuDefinitions.json",
             "ownerExtensionId": "phpagent"
+        },
+        "requirements": {
+            "resolver": {
+              "supportedKeys": ["php.logs"],
+              "resolverApi": {
+                "cAbiBridge": { "export": "PHPAgent_Resolve" }
+              }
+            }
         }
     },
     "optional": {
         "serviceCapabilities": [
             "php.version.get",
             "php.extension.check",
-            "php.script.run"
+            "php.script.run",
+            "php.runtime.install",
+            "php.runtime.remove"
         ]
     }
 }

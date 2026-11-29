@@ -1,26 +1,9 @@
-# Rendered by CoreDNSOrchestrator from the `coredns-zone-management` action contract.
-# Do not place private keys, certificate bodies, or provider credentials in this file.
-
-(base) {
+# Celestia CoreDNS revision {{soaSerial}}
+{{zoneName}}:{{listenPort}} {
     bind {{bindAddress}}
-    root {{runtimeRoot}}
-    log
     errors
-    reload
-    cache {{cacheSeconds}}
-    loop
-    minimal
-    metadata
-
-    ready :{{readyPort}}
-    health :{{healthPort}} {
-        lameduck {{lameduckDuration}}
+    reload 2s 0s
+    file {{revisionDirectory}}/{{zoneName}}.zone {{zoneName}} {
+        reload 0
     }
-    prometheus :{{metricsPort}}
 }
-
-(forwarding) {
-    forward . {{forwarders}}
-}
-
-import {{generatedConfigDirectory}}/*.conf

@@ -175,9 +175,8 @@ ModuleManager& ModuleManager::Instance() {
     return inst;
 }
 
-int ModuleManager::DiscoverAndLoad(const std::string& pluginsDir) {
-    // Delegate discovery to PluginRegistry and then load autostart plugins.
-    int registered = ExtensionRegistry::Instance().Discover(pluginsDir);
+int ModuleManager::DiscoverAndLoad(const std::string& pluginsDir, bool serviceMode) {
+    int registered = ExtensionRegistry::Instance().Discover(pluginsDir, serviceMode);
     if (registered <= 0) return 0;
 
     auto descs = ExtensionRegistry::Instance().ListExtensionDescriptors();

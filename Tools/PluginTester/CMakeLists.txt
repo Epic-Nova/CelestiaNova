@@ -27,6 +27,10 @@ endif()
 
 set_target_properties(PluginTester PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
 
+if(UNIX AND NOT APPLE)
+  set_target_properties(PluginTester PROPERTIES INSTALL_RPATH "\$ORIGIN/../Binaries")
+endif()
+
 if (WIN32)
   set_target_properties(PluginTester PROPERTIES OUTPUT_NAME "PluginTester-${BUILD_CONFIGURATION}")
 endif()

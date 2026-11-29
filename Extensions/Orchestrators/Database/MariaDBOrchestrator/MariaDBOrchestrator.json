@@ -5,13 +5,11 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Database orchestrator for MariaDB installation, configuration, and secure integration workflows.",
-  "longDescription": "MariaDBOrchestrator provides MariaDB-specific setup and management pipelines, including install-time provisioning, secure credential wiring, schema bootstrap, environment mapping, and runtime connectivity checks.",
+  "description": "Manages isolated MariaDB deployments with KeyForge credentials and application schema readiness checks.",
+  "longDescription": "Validates local MariaDB plans, provisions the application, Auth and Restrictions schemas through Docker Compose, verifies access as the application user, and stops instances while retaining their data volumes.",
   "dependencies": [
-    "coreorchestrator",
     "keyforge",
-    "signalcore",
-    "contentforge"
+    "terminalagent"
   ],
   "publicIncludePaths": [
     "Source"
@@ -24,28 +22,88 @@
     "contentRoots": [
       "Content"
     ],
-    "contentPacks": [
-      "MariaDBBootstrapPack",
-      "MariaDBPolicyPack"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/mariadb-orchestrator"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/mariadborchestrator"
-    ],
-    "contentEndpoints": [
-      "/api/v1/content/mariadborchestrator",
-      "/api/v1/content/mariadborchestrator/packs"
-    ],
-    "telemetryStreams": [
-      "mariadb.orchestrator.jobs"
-    ],
     "serviceCapabilities": [
-      "mariadb.setup",
-      "mariadb.env.rules",
-      "mariadb.credentials.inject",
-      "mariadb.health"
+      "mariadb.validate",
+      "mariadb.apply",
+      "mariadb.probe",
+      "mariadb.stop"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "MARIADB_ROOT_PASSWORD",
+        "label": "MariaDB root password",
+        "type": "string",
+        "description": "KeyForge reference for the local MariaDB root credential, such as keyforge://mariadb/example-root.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "MARIADB_ROOT_PASSWORD"
+        }
+      },
+      {
+        "key": "MARIADB_USER",
+        "default": "infra_app",
+        "label": "MariaDB application user",
+        "type": "string",
+        "description": "Non-root principal for the application schemas.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "MARIADB_USER"
+        }
+      },
+      {
+        "key": "MARIADB_PASSWORD",
+        "label": "MariaDB application password",
+        "type": "string",
+        "description": "KeyForge reference for the application credential, such as keyforge://mariadb/example-app.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "MARIADB_PASSWORD"
+        }
+      }
+    ],
+    "optional": [
+      {
+        "key": "DB_DATABASE",
+        "default": "application",
+        "label": "Application schema name",
+        "type": "string",
+        "description": "Override the application schema created at bootstrap.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "DB_DATABASE"
+        }
+      },
+      {
+        "key": "AUTH_DB_DATABASE",
+        "default": "Auth",
+        "label": "Auth schema name",
+        "type": "string",
+        "description": "Override the Auth schema created at bootstrap.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_DATABASE"
+        }
+      },
+      {
+        "key": "RESTRICTIONS_DB_DATABASE",
+        "default": "Restrictions",
+        "label": "Restrictions schema name",
+        "type": "string",
+        "description": "Override the Restrictions schema created at bootstrap.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_DATABASE"
+        }
+      }
     ]
   }
 }

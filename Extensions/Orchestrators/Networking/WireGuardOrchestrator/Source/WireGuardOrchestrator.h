@@ -2,10 +2,13 @@
 
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
-#include "ExtensionSpecific/IOrchestrationSurfaces.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 
+#include <mutex>
+
 class WireGuardOrchestratorModule : public IExtensionInterface,
+                                    public Core::IExtensionCliProvider,
                                     public Core::INovaCapabilityProvider {
 public:
     WireGuardOrchestratorModule();
@@ -14,7 +17,15 @@ public:
     void StartupModule() override;
     void ShutdownModule() override;
 
-    // INovaCapabilityProvider
+    std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
     Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
     Core::NovaHealthSnapshot GetHealthSnapshot() const override;
+
+private:
+#ifndef _WIN32
+    void ProbeInterface(const std::string& interface);
+#endif
+    mutable std::mutex healthMutex_;
+    Core::NovaHealthSnapshot health_;
 };

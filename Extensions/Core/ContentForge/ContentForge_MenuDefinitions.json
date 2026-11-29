@@ -1,0 +1,71 @@
+{
+  "$schema": "../CanvasCore/MenuDefinitions/CanvasMenuDefinitions.schema.json",
+  "schema": "canvas.menu.definitions.v1",
+  "ownerExtensionId": "contentforge",
+  "menus": [
+    {
+      "id": "packages",
+      "title": "Package Registry",
+      "subtitle": "Fetch a pinned package",
+      "icon": "ARCHIVE",
+      "pageRequirements": [],
+      "sections": [
+        {
+          "id": "registry",
+          "title": "Server",
+          "fields": [
+            {
+              "id": "package_registry", "label": "Package server address", "type": "String",
+              "description": "Leave blank to use the configured network registry.",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "use_registry", "label": "Use server address", "type": "ActionButton",
+              "description": "Select the registry used for this session.",
+              "defaultValue": "contentforge.package.use-registry", "validations": [],
+              "outputKey": "contentforge.package.use-registry", "valueStorage": "RuntimeOnly"
+            }
+          ]
+        },
+        {
+          "id": "artifact",
+          "title": "Package",
+          "fields": [
+            {
+              "id": "package_name", "label": "Package name", "type": "String",
+              "description": "Use the registry directory key or the filename prefix for a flat npm archive.",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "package_version", "label": "Exact version", "type": "String",
+              "description": "Enter the exact published version.",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "package_file", "label": "Archive filename", "type": "String",
+              "description": "Use the filename from the version manifest. Leave empty for a flat npm archive.",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "package_sha256", "label": "Trusted SHA-256", "type": "String",
+              "description": "Use the digest from a trusted source independent of this registry.",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "fetch_package", "label": "Fetch and verify package", "type": "ActionButton",
+              "description": "Save the verified artifact to the package cache.",
+              "defaultValue": "contentforge.package.fetch", "validations": [],
+              "outputKey": "contentforge.package.fetch", "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "package_activity", "label": "Package status", "type": "TerminalView",
+              "defaultValue": "", "validations": [], "valueStorage": "RuntimeOnly",
+              "requirementBinding": { "key": "contentforge.package.status", "source": "Agent", "strategy": "RegistryLookup" }
+            }
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    }
+  ]
+}

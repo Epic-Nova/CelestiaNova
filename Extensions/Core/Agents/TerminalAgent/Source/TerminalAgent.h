@@ -4,10 +4,12 @@
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
 #include "ExtensionSpecific/IPrivilegeEscalationAgent.h"
-#include "ExtensionSpecific/ISignalCoreSurfaces.h"
 #include "ExtensionSpecific/IExtensionCliProvider.h"
+#include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <functional>
 #include <memory>
@@ -97,6 +99,7 @@ class TERMINALAGENT_API TerminalAgentModule :
     public Core::INovaCapabilityProvider,
     public CoreTerminal::ITerminalAgent,
     public Core::IMenuActionProvider,
+    public Core::ICanvasLiveFieldProvider,
     public Core::IExtensionCliProvider {
 public:
     TerminalAgentModule();
@@ -119,33 +122,34 @@ public:
     bool TerminateCommand(const std::string& commandId) override;
     bool CheckHostCapability(const std::string& executable) override;
     std::string GetHistory() const;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
 
     // IMenuActionProvider Implementation
     Core::CanvasMenuActionResult OnMenuAction(const Core::CanvasMenuActionRequest& request) override;
 
 private:
-    Core::ISignalNotificationBus* ResolveSignalNotificationBus() const;
-    // ... history moved to bottom with mutex ...
+    void PollProcesses();
+    void AppendHistory(std::string_view text);
 
     struct AsyncProcessContext {
         std::string CommandId;
         std::thread Thread;
         std::atomic<bool> ShouldTerminate{false};
         std::atomic<CoreTerminal::CommandStatus> Status{CoreTerminal::CommandStatus::Running};
-        int ExitCode = -1;
-
         std::mutex BufferMutex;
         std::queue<std::string> OutputBuffer;
-        std::string FullOutput;
+        CoreTerminal::TerminalCommandResult Result;
 
         std::function<void(CoreTerminal::TerminalCommandResult)> CompletionCallback;
         std::function<void(const std::string&)> StreamCallback;
 
-        Core::FTSTicker::FDelegateHandle TickerHandle;
     };
 
     mutable std::mutex ProcessMapMutex_;
     std::map<std::string, std::shared_ptr<AsyncProcessContext>> ActiveProcesses_;
+    Core::FTSTicker::FDelegateHandle ProcessTicker_;
+    std::uint64_t NextCommandId_ = 1;
+    bool AcceptingCommands_ = false;
 
     mutable std::mutex HistoryMutex_;
     std::string CommandHistory_;

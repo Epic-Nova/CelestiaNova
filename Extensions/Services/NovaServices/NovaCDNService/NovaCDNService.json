@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Service for CDN endpoint management, content delivery integration, and cache orchestration.",
-  "longDescription": "NovaCDNService handles CDN-oriented platform responsibilities including content endpoint wiring, cache/control integrations, and operational signaling for content distribution workflows.",
+  "description": "Native read-only CDN delivery and local package registry verification.",
+  "longDescription": "NovaCDNService browses authorized versioned assets and resolves typed references from a pinned publication. It migrates the durable metadata catalog, verifies asset bytes before delivery, and checks versioned local registry archives.",
   "dependencies": [
     "coreservice",
     "keyforge",
@@ -21,7 +21,153 @@
   "projectName": "NovaCDNService",
   "outputName": "NovaCDNService",
   "linkNovaCore": true,
+  "windowsSystemLibraries": ["Ws2_32", "Crypt32"],
   "optional": {
+    "publicApi": {
+      "environment": "production",
+      "deployment": "release",
+      "layer": "artifacts",
+      "portal": { "label": "CDN" },
+      "dashboard": {
+        "version": 1,
+        "sections": [
+          {
+            "id": "asset-browser",
+            "label": "Media library",
+            "operations": [
+              {
+                "operation": "cdn.assets.browse",
+                "label": "Browse files",
+                "resultPath": "data",
+                "columns": [
+                  { "key": "name", "label": "Name" },
+                  { "key": "version", "label": "Version" },
+                  { "key": "size", "label": "Size" },
+                  { "key": "visibility", "label": "Visibility" }
+                ]
+              },
+              {
+                "operation": "cdn.assets.list",
+                "label": "Public metadata",
+                "resultPath": "data",
+                "columns": [
+                  { "key": "reference", "label": "Reference" },
+                  { "key": "version", "label": "Version" },
+                  { "key": "environment", "label": "Environment" },
+                  { "key": "deployment", "label": "Deployment" },
+                  { "key": "content_type", "label": "File type" },
+                  { "key": "size", "label": "Bytes" },
+                  { "key": "sha256", "label": "SHA-256" }
+                ]
+              },
+              {
+                "operation": "cdn.resolve",
+                "label": "Resolve file",
+                "columns": [
+                  { "key": "reference", "label": "Reference" },
+                  { "key": "version", "label": "Version" },
+                  { "key": "environment", "label": "Environment" },
+                  { "key": "deployment", "label": "Deployment" },
+                  { "key": "visibility", "label": "Visibility" },
+                  { "key": "content_type", "label": "File type" },
+                  { "key": "size", "label": "Bytes" },
+                  { "key": "sha256", "label": "SHA-256" },
+                  { "key": "asset_path", "label": "CDN path" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "access-policies",
+            "label": "Access policies",
+            "operations": [
+              { "operation": "cdn.policies.show", "label": "View access policy", "resultPath": "policy" },
+              { "operation": "cdn.policies.update", "label": "Edit access policy", "resultPath": "policy" },
+              { "operation": "cdn.policies.revoke", "label": "Revoke access policy" }
+            ]
+          }
+        ]
+      },
+      "endpoints": [
+        {
+          "operation": "cdn.assets.browse",
+          "method": "GET",
+          "path": "/api/cdn/v1/browse",
+          "description": "Browse immediate folders and versioned files authorized for the current Account. Public entries are available without a bearer.",
+          "authentication": "none",
+          "required": [],
+          "optional": [
+            { "name": "prefix", "type": "string", "location": "query", "description": "Canonical folder path ending in a slash, or the root cdn:." },
+            { "name": "environment", "type": "string", "location": "query", "description": "Exact asset environment. Defaults to production." },
+            { "name": "deployment", "type": "string", "location": "query", "description": "Exact asset deployment. Defaults to release." },
+            { "name": "page", "type": "integer", "location": "query", "description": "Page number from 1 to 1000. Defaults to 1." },
+            { "name": "per_page", "type": "integer", "location": "query", "description": "Number of visible entries from 1 to 32. Defaults to 20." }
+          ],
+          "returns": {
+            "type": "object", "content_type": "application/json",
+            "fields": [
+              { "name": "schema_version", "type": "integer", "description": "Browse contract version." },
+              { "name": "data", "type": "array", "description": "Visible folders and exact versioned files with authorized delivery paths." },
+              { "name": "pagination", "type": "object", "description": "Current page, page size and whether another visible entry is available." }
+            ]
+          }
+        },
+        {
+          "operation": "cdn.assets.list",
+          "method": "GET",
+          "path": "/api/cdn/v1/assets",
+          "description": "Browse public asset metadata from the pinned CDN index. Filters apply before pagination.",
+          "authentication": "none",
+          "required": [],
+          "optional": [
+            { "name": "page", "type": "integer", "location": "query", "description": "Page number from 1 to 1000. Defaults to 1." },
+            { "name": "per_page", "type": "integer", "location": "query", "description": "Page size from 1 to 50. Defaults to 20." },
+            { "name": "environment", "type": "string", "location": "query", "description": "Exact asset environment. Defaults to production." },
+            { "name": "deployment", "type": "string", "location": "query", "description": "Exact asset deployment. Defaults to release." },
+            { "name": "query", "type": "string", "location": "query", "description": "Case-sensitive substring of the CDN reference, up to 160 characters." }
+          ],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              { "name": "data", "type": "array", "description": "Public asset references, exact versions, branches, SHA-256, sizes, and content types." },
+              { "name": "pagination", "type": "object", "description": "Page number, page size, and total count of matching public assets." }
+            ]
+          }
+        },
+        {
+          "operation": "cdn.resolve",
+          "method": "POST",
+          "path": "/api/cdn/v1/resolve",
+          "description": "Resolve one exact CDN asset. Nonpublic assets require an authorized bearer for the requested resource.",
+          "authentication": "none",
+          "required": [
+            { "name": "reference", "type": "string", "location": "body", "description": "Canonical typed CDN reference." },
+            { "name": "version", "type": "string", "location": "body", "description": "Exact published asset version." }
+          ],
+          "optional": [
+            { "name": "environment", "type": "string", "location": "body", "description": "Exact asset environment. Defaults to production." },
+            { "name": "deployment", "type": "string", "location": "body", "description": "Exact asset deployment. Defaults to release." }
+          ],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              { "name": "schema_version", "type": "integer", "description": "CDN contract version." },
+              { "name": "reference", "type": "string", "description": "Canonical CDN reference." },
+              { "name": "visibility", "type": "string", "description": "Asset visibility." },
+              { "name": "version", "type": "string", "description": "Exact asset version." },
+              { "name": "environment", "type": "string", "description": "Asset environment." },
+              { "name": "deployment", "type": "string", "description": "Asset deployment." },
+              { "name": "sha256", "type": "string", "description": "Pinned SHA-256 of the asset bytes." },
+              { "name": "size", "type": "integer", "description": "Asset size in bytes." },
+              { "name": "content_type", "type": "string", "description": "Published asset content type." },
+              { "name": "asset_path", "type": "string", "description": "Relative delivery path on the CDN origin." }
+            ]
+          }
+        }
+      ]
+    },
     "contentRoots": [
       "Content"
     ],
@@ -31,9 +177,6 @@
     "grafanaDashboards": [
       "grafana://celestianova/cdn-service"
     ],
-    "healthEndpoints": [
-      "/api/v1/health/novacdnservice"
-    ],
     "contentEndpoints": [
       "/api/v1/content/novacdnservice",
       "/api/v1/content/novacdnservice/packs"
@@ -42,9 +185,95 @@
       "novacdn.cache.hit"
     ],
     "serviceCapabilities": [
-      "cdn.routes.list",
-      "cdn.cache.apply",
-      "cdn.health"
+      "cdn.registry.status.read",
+      "cdn.registry.package.verify",
+      "cdn.assets.browse",
+      "cdn.assets.list",
+      "cdn.content.resolve",
+      "cdn.content.read"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [],
+    "optional": [
+      {
+        "key": "CELESTIA_CDN_ARTIFACT_ROOT",
+        "label": "CDN artifact root",
+        "type": "string",
+        "description": "Absolute read-only directory containing index.json and verified content-addressed objects. Configuring this starts the native CDN listener.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_ARTIFACT_ROOT" }
+      },
+      {
+        "key": "CELESTIA_CDN_INDEX_SHA256",
+        "label": "Trusted CDN index SHA-256",
+        "type": "string",
+        "description": "Lowercase SHA-256 of the exact publisher-approved index.json, obtained from a trusted deployment channel.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_INDEX_SHA256" }
+      },
+      {
+        "key": "CELESTIA_CDN_STATE_DIRECTORY",
+        "label": "CDN metadata directory",
+        "type": "string",
+        "description": "Private persistent directory for the Linux CDN metadata database. The service migrates it at startup before importing the pinned publication.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_STATE_DIRECTORY" }
+      },
+      {
+        "key": "CELESTIA_CDN_BIND_ADDRESS",
+        "label": "CDN listen address",
+        "type": "string",
+        "description": "Native HTTP bind address. Defaults to 127.0.0.1.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_BIND_ADDRESS" }
+      },
+      {
+        "key": "CELESTIA_CDN_PORT",
+        "label": "CDN HTTP port",
+        "type": "integer",
+        "description": "Native private HTTP listen port. Defaults to 8091.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 65535,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_PORT" }
+      },
+      {
+        "key": "CELESTIA_CDN_AUTHORITY_URL",
+        "label": "CDN Auth verifier URL",
+        "type": "url",
+        "description": "Fixed Auth URL ending in /api/v1/internal/cdn/verify for protected and private assets.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_AUTHORITY_URL" }
+      },
+      {
+        "key": "CELESTIA_CDN_AUTHORITY_TOKEN_FILE",
+        "label": "CDN verifier credential file",
+        "type": "file",
+        "description": "Read-only mount of the configured Auth CDN service verifier credential.",
+        "secret": true,
+        "injection": { "kind": "file-path", "target": "CELESTIA_CDN_AUTHORITY_TOKEN_FILE" }
+      },
+      {
+        "key": "CELESTIA_CDN_ALLOW_INTERNAL_HTTP",
+        "label": "Allow isolated Auth control HTTP",
+        "type": "boolean",
+        "description": "Allow the exact http://auth-api:8080 verifier origin inside the isolated deployment network.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "CELESTIA_CDN_ALLOW_INTERNAL_HTTP" }
+      },
+      {
+        "key": "CELESTIA_REGISTRY_ARTIFACT_DIRECTORY",
+        "label": "Local registry artifact directory",
+        "type": "string",
+        "description": "Absolute path of the read-only registry artifact root. Its packages directory contains versioned development archives.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_REGISTRY_ARTIFACT_DIRECTORY"
+        }
+      }
     ]
   }
 }

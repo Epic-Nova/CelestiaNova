@@ -1,0 +1,12 @@
+services:
+  gateway-runtime:
+    environment:
+      SSL_CERT_FILE: /run/tls/trust-bundle.pem
+      CURL_CA_BUNDLE: /run/tls/trust-bundle.pem
+    volumes:
+      - type: bind
+        source: "${CELESTIA_GATEWAY_CA_BUNDLE:?Set the provisioned PEM trust bundle}"
+        target: /run/tls/trust-bundle.pem
+        read_only: true
+        bind:
+          create_host_path: false

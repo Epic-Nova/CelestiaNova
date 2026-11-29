@@ -1,0 +1,36 @@
+services:
+  registry-controller:
+    environment:
+      REGISTRY_CDN_OBJECT_ROOT: /registry-objects
+      REGISTRY_CDN_READ_ORIGIN: ${REGISTRY_CDN_READ_ORIGIN:-http://cdn:8091}
+      REGISTRY_CDN_BEARER_FILE: /run/secrets/registry-cdn-token
+    volumes:
+      - type: bind
+        source: ${REGISTRY_CDN_OBJECT_DIRECTORY:?Provide the registry CDN object directory}
+        target: /registry-objects
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REGISTRY_CDN_TOKEN_FILE:?Provide a dedicated registry CDN bearer file}
+        target: /run/secrets/registry-cdn-token
+        read_only: true
+        bind:
+          create_host_path: false
+
+  cdn:
+    environment:
+      CELESTIA_CDN_REGISTRY_OBJECT_ROOT: /registry-objects
+      CELESTIA_CDN_REGISTRY_TOKEN_FILE: /run/secrets/registry-cdn-token
+    volumes:
+      - type: bind
+        source: ${REGISTRY_CDN_OBJECT_DIRECTORY:?Provide the registry CDN object directory}
+        target: /registry-objects
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REGISTRY_CDN_TOKEN_FILE:?Provide a dedicated registry CDN bearer file}
+        target: /run/secrets/registry-cdn-token
+        read_only: true
+        bind:
+          create_host_path: false

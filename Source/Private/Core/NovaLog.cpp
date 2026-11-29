@@ -17,6 +17,10 @@ namespace Core {
 	bool NovaLog::verboseEnabled = false;
 
 	namespace {
+		std::mutex metadataMutex;
+		void* metadataContext = nullptr;
+		NovaLogMetadata::Observer metadataObserver = nullptr;
+
 		// A daemon installation is normally owned by its service account.  The
 		// interactive `celest` command, however, runs as the invoking user and
 		// must never require write access to /opt just to open its UI.
@@ -41,6 +45,35 @@ namespace Core {
 				base = std::filesystem::current_path();
 			}
 			return base / "Content" / "Logs";
+		}
+	}
+
+	bool NovaLogMetadata::Attach(void* context, Observer observer)
+	{
+		if (!context || !observer) return false;
+		std::lock_guard<std::mutex> lock(metadataMutex);
+		if (metadataObserver) return false;
+		metadataContext = context;
+		metadataObserver = observer;
+		return true;
+	}
+
+	void NovaLogMetadata::Detach(void* context)
+	{
+		std::lock_guard<std::mutex> lock(metadataMutex);
+		if (metadataContext != context) return;
+		metadataObserver = nullptr;
+		metadataContext = nullptr;
+	}
+
+	void NovaLogMetadata::Publish(LogType severity)
+	{
+		std::lock_guard<std::mutex> lock(metadataMutex);
+		if (!metadataObserver) return;
+		try {
+			metadataObserver(metadataContext, severity);
+		} catch (...) {
+			// An optional observer must not interfere with the standard logger.
 		}
 	}
 
@@ -191,30 +224,35 @@ namespace Core {
 
 	void NovaLog::Log(const char* Message)
 	{
+		NovaLogMetadata::Publish(LogType::Log);
 		WriteLogToFile(Message);
 		AddToGuiLog(Message);
 	}
 
 	void NovaLog::Debug(const std::string& message)
 	{
+		NovaLogMetadata::Publish(LogType::Debug);
 		WriteLogToFile("DEBUG: " + message);
 		AddToGuiLog("DEBUG: " + message);
 	}
 
 	void NovaLog::Warning(const std::string& message)
 	{
+		NovaLogMetadata::Publish(LogType::Warning);
 		WriteLogToFile("WARNING: " + message);
 		AddToGuiLog("WARNING: " + message);
 	}
 
 	void NovaLog::Error(const std::string& message)
 	{
+		NovaLogMetadata::Publish(LogType::Error);
 		WriteLogToFile("ERROR: " + message);
 		AddToGuiLog("ERROR: " + message);
 	}
 
 	void NovaLog::FatalError(const std::string& message)
 	{
+		NovaLogMetadata::Publish(LogType::FatalError);
 		WriteLogToFile("FATAL ERROR: " + message);
 		AddToGuiLog("FATAL ERROR: " + message);
 		
@@ -225,6 +263,7 @@ namespace Core {
 
 	void NovaLog::Assert(bool condition, const std::string& message)
 	{
+		NovaLogMetadata::Publish(LogType::Assert);
 		if (!condition)
 		{
 			WriteLogToFile("ASSERTION FAILED: " + message);

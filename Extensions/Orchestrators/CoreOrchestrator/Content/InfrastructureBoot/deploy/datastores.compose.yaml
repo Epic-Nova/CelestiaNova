@@ -1,0 +1,90 @@
+services:
+  mariadb:
+    image: mariadb:11@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD}"
+      MARIADB_DATABASE: "${DB_DATABASE:-application}"
+      MARIADB_USER: "${MARIADB_USER:?Set MARIADB_USER}"
+      MARIADB_PASSWORD: "${MARIADB_PASSWORD:?Set MARIADB_PASSWORD}"
+      AUTH_DB_DATABASE: "${AUTH_DB_DATABASE:-Auth}"
+      RESTRICTIONS_DB_DATABASE: "${RESTRICTIONS_DB_DATABASE:-Restrictions}"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - type: bind
+        source: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Database/MariaDBOrchestrator/Content/InfrastructureBoot/mariadb-init.sh
+        target: /docker-entrypoint-initdb.d/10-infrastructure-databases.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [data]
+
+  redis:
+    image: redis:alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/infrastructureboot/redis-start.sh"]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+    volumes:
+      - redis-data:/data
+      - type: bind
+        source: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Database/RedisOrchestrator/Content/InfrastructureBoot/redis-start.sh
+        target: /opt/infrastructureboot/redis-start.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", 'test "$$(REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping)" = PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [data]
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine@sha256:b768d2e09a809b48458d6c3c32fc2894643a6bfafd76264c120373eff0ee6532
+    hostname: rabbitmq
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/infrastructureboot/rabbitmq-start.sh"]
+    environment:
+      RABBITMQ_VHOST: "${RABBITMQ_VHOST:-celestia}"
+      RABBITMQ_USER: "${RABBITMQ_USER:?Set RABBITMQ_USER}"
+      RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}"
+      RABBITMQ_PUBLIC_SHARDS: "${RABBITMQ_PUBLIC_SHARDS:-}"
+      RABBITMQ_PRIVATE_QUEUE: "${RABBITMQ_PRIVATE_QUEUE:-}"
+      RABBITMQ_PRIVATE_USER: "${RABBITMQ_PRIVATE_USER:-}"
+      RABBITMQ_PRIVATE_PASSWORD: "${RABBITMQ_PRIVATE_PASSWORD:-}"
+      RABBITMQ_PRIVATE_ROUTING_KEY: "${RABBITMQ_PRIVATE_ROUTING_KEY:-}"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - type: bind
+        source: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Messengers/RabbitMQOrchestrator/Content/InfrastructureBoot/rabbitmq-start.sh
+        target: /opt/infrastructureboot/rabbitmq-start.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Messengers/RabbitMQOrchestrator/Content/InfrastructureBoot/rabbitmq.conf
+        target: /etc/rabbitmq/conf.d/20-infrastructureboot.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 35s
+    networks: [data]
+
+volumes:
+  mariadb-data:
+  redis-data:
+  rabbitmq-data:

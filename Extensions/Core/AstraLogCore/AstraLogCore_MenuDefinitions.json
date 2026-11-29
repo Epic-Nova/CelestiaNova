@@ -1,0 +1,54 @@
+{
+  "$schema": "../CanvasCore/MenuDefinitions/CanvasMenuDefinitions.schema.json",
+  "schema": "canvas.menu.definitions.v1",
+  "ownerExtensionId": "astralogcore",
+  "menus": [
+    {
+      "id": "collector",
+      "title": "AstraLogCore",
+      "subtitle": "Local operational log collector",
+      "sections": [
+        {
+          "id": "collector_status",
+          "title": "Collector",
+          "fields": [
+            {
+              "id": "collector_activity",
+              "label": "Collector status",
+              "type": "TerminalView",
+              "defaultValue": "Waiting for the local collector.",
+              "valueStorage": "RuntimeOnly",
+              "requirementBinding": {
+                "key": "astralog.local.status",
+                "source": "Agent",
+                "strategy": "RegistryLookup"
+              }
+            },
+            {
+              "id": "recent_records",
+              "label": "Recent local records",
+              "type": "TerminalView",
+              "defaultValue": "No local records.",
+              "valueStorage": "RuntimeOnly",
+              "requirementBinding": {
+                "key": "astralog.local.recent",
+                "source": "Agent",
+                "strategy": "RegistryLookup"
+              }
+            },
+            {
+              "id": "save_snapshot",
+              "label": "Save redacted snapshot",
+              "description": "Save recent records to the configured private Linux directory.",
+              "type": "ActionButton",
+              "defaultValue": "astralog.local.flush",
+              "outputKey": "astralog.local.flush",
+              "valueStorage": "RuntimeOnly"
+            }
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    }
+  ]
+}

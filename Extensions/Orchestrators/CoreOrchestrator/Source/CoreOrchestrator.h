@@ -1,8 +1,9 @@
-﻿#pragma once
+#pragma once
 
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/IOrchestrationSurfaces.h"
 
 #ifdef CoreOrchestrator_EXPORTS
@@ -14,6 +15,7 @@
 class COREORCHESTRATOR_API CoreOrchestratorModule :
     public IExtensionInterface,
     public Core::INovaCapabilityProvider,
+    public Core::IExtensionCliProvider,
     public Core::IOrchestratorSetupProfileProvider,
     public Core::IOrchestratorInteractionLifecycleProvider {
 public:
@@ -25,14 +27,11 @@ public:
 
     Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
     Core::NovaHealthSnapshot GetHealthSnapshot() const override;
+    std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
 
     std::vector<Core::SetupProfileDepth> GetSupportedProfileDepths() const override;
     Core::OrchestratorSetupSurface BuildSetupSurface(const Core::SetupSurfaceRequest& request,
                                                      Core::SetupProfileDepth depth) const override;
     Core::InteractionLifecycleContract GetInteractionLifecycleContract() const override;
 };
-
-#ifdef CoreOrchestrator_EXPORTS
-NOVA_DECLARE_MODULE_FACTORY(COREORCHESTRATOR_API, CoreOrchestratorModule)
-#endif
-

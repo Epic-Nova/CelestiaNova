@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+
+config=/etc/wireguard/wg0.conf
+
+if [ "${1:-}" = health ] || [ "${1:-}" = status ]; then
+    interface=${2:-wg0}
+    case "$interface" in
+        ""|[!a-z0-9]*|*[!a-z0-9_-]*|all|interfaces) exit 1 ;;
+    esac
+    [ "${#interface}" -le 15 ] || exit 1
+    if handshakes=$(wg show "$interface" latest-handshakes 2>/dev/null); then
+        state=$(printf '%s\n' "$handshakes" | awk -v now="$(date +%s)" '
+            !NF { next }
+            NF != 2 || $2 !~ /^[0-9]+$/ { invalid = 1; next }
+            $2 > 0 && $2 <= now && now - $2 <= 180 { fresh = 1 }
+            END { print invalid ? "unavailable" : (fresh ? "healthy" : "degraded") }
+        ')
+    else
+        state=unavailable
+    fi
+    if [ "$1" = status ]; then printf '%s\n' "$state"; fi
+    [ "$state" = healthy ]
+    exit
+fi
+
+if [ ! -f "$config" ] || [ -L "$config" ]; then
+    printf '%s\n' 'A regular wg0.conf is required in the private config mount.' >&2
+    exit 1
+fi
+
+if [ "$(stat -c '%a' "$config")" != 600 ]; then
+    printf '%s\n' 'wg0.conf must have mode 0600.' >&2
+    exit 1
+fi
+
+if grep -Eiq '^[[:space:]]*(PreUp|PostUp|PreDown|PostDown|SaveConfig|DNS)[[:space:]]*=' "$config"; then
+    printf '%s\n' 'WireGuard hooks, config writeback and DNS mutation are disabled.' >&2
+    exit 1
+fi
+
+# wg-quick normally suppresses key material. Keep all its output internal anyway.
+if ! wg-quick up "$config" >/dev/null 2>&1; then
+    printf '%s\n' 'WireGuard interface setup failed. Check the container kernel support and private config.' >&2
+    exit 1
+fi
+
+cleanup() {
+    wg-quick down "$config" >/dev/null 2>&1 || true
+    exit 0
+}
+trap cleanup INT TERM
+
+while :; do
+    sleep 15 &
+    wait "$!"
+    wg show interfaces | tr '\t ' '\n' | grep -qx wg0 || exit 1
+done

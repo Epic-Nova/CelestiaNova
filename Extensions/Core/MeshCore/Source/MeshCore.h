@@ -8,12 +8,14 @@
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IInstanceConnectivityProvider.h"
 #include "ExtensionSpecific/IExtensionCliProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
 #include "MeshCoreClientDelegate.h"
 
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #ifdef MeshCore_EXPORTS
 #  define MESHCORE_API NOVA_EXPORT
@@ -29,7 +31,8 @@ class MESHCORE_API MeshCoreModule : public IExtensionInterface,
                                     public Core::IMenuActionProvider,
                                     public Core::INovaCapabilityProvider,
                                     public Core::IInstanceConnectivityProvider,
-                                    public Core::IExtensionCliProvider {
+                                    public Core::IExtensionCliProvider,
+                                    public Core::ICanvasLiveFieldProvider {
 public:
     MeshCoreModule();
     ~MeshCoreModule() override;
@@ -45,8 +48,25 @@ public:
     int GetInstanceConnectivityPriority() const override { return 100; }
     std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
     void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
 
 private:
+    struct LocalClientState;
+    std::shared_ptr<LocalClientState> LocalClient_;
+    std::thread LocalOperation_;
+    std::mutex LocalOperationMutex_;
+    bool StartLocalOperation(const std::string& operation, const std::string& target);
+    void RefreshLocalConnection();
+    struct LocalRegistryState;
+    std::shared_ptr<LocalRegistryState> LocalRegistry_;
+    void PublishLocalHeartbeat();
+    struct RegistryViewState;
+    std::shared_ptr<RegistryViewState> RegistryView_;
+    std::thread RegistryRead_;
+    std::mutex RegistryReadMutex_;
+    void RefreshRegistryView();
+    std::string ReadRegistryView() const;
+    void MoveRegistryViewPage(bool forward);
     MeshCore::FRemoteCommandReceipt SubmitRemoteCommand(const std::string& targetId, const std::string& commandId);
     void UpdateRemoteReceipt(const std::string& receiptId, const MeshCore::FRemoteCommandReceipt& receipt);
     void PublishToast(const std::string& title, const std::string& message, Core::CanvasNotificationSeverity severity) const;

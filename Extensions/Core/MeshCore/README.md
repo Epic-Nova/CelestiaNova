@@ -1,0 +1,7 @@
+# MeshCore instance visibility
+
+Open **Celestia Mesh** from Extensions to see the current verified connections. The existing local container handshake verifies the selected agent, and its observation expires after 45 seconds. NexusCore also displays the current connection summary.
+
+Open **Network registry** to read Auth API's active registrations using the current Nova ID operator session. The read requires both the `mesh.registry.read` permission and scope. Configure `CELESTIA_NETWORK_DASHBOARD_ORIGIN` for the Gateway path `/api/auth/v1/celestia-instances/election`. The Gateway requires the Auth API to publish this endpoint in Discovery. Without a Gateway origin, the client uses the configured `CELESTIA_AUTH_API_BASE_URL` and the fixed direct path `/api/v1/celestia-instances/election` when that origin matches the operator session. Explicit loopback development follows the existing HTTPAgent policy.
+
+Registry rows contain the instance identifier and reported health. The client filters expired leases, displays observations for up to 20 seconds, and binds each observation to the operator session that fetched it. Refresh clears the previous observation. Verified connections come from successful handshakes. InfrastructureBoot configures the bootstrap primary through its deployment. The current Auth API response provides election criteria and leases, so the native view marks the elected primary as unavailable.

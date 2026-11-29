@@ -1,0 +1,13 @@
+{
+  "schema": "celestianova.local-integration.v1",
+  "workspaceRoot": "../..",
+  "novaverseDirectory": "Novaverse",
+  "authApiDirectory": "Auth-API",
+  "statusUrl": "http://127.0.0.1:9080/api/v1/status",
+  "statusFeedUrl": "http://127.0.0.1/api/status/health-report",
+  "gatewayUrl": "http://127.0.0.1:9081",
+  "reportIntervalSeconds": 30,
+  "freshnessSeconds": 90,
+  "authStatusUrl": "http://127.0.0.1:9080/api/v1/auth-status",
+  "publishAuthApiStatus": false
+}

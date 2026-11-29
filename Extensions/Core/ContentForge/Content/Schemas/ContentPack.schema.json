@@ -45,7 +45,10 @@
         "orchestrator": { "type": "string", "minLength": 1 },
         "composeFile": { "type": "string", "minLength": 1 },
         "primaryService": { "type": "string", "minLength": 1 },
-        "healthEndpoint": { "type": "string" }
+        "healthEndpoint": { "type": "string" },
+        "environment": { "enum": ["local-development", "production"] },
+        "runtimeAdapter": { "enum": ["laravel-sail", "immutable-php-fpm-nginx"] },
+        "productionEligible": { "type": "boolean" }
       },
       "additionalProperties": false
     },

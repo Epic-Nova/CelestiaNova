@@ -3,6 +3,7 @@
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/IExtensionCliProvider.h"
+#include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "Utils/RateLimiter.h"
 #include <atomic>
 #include <memory>
@@ -16,13 +17,17 @@
 
 class NOVAAPISERVICE_API NovaAPIServiceModule : 
     public IExtensionInterface,
-    public Core::IExtensionCliProvider {
+    public Core::IExtensionCliProvider,
+    public Core::INovaCapabilityProvider {
 public:
     NovaAPIServiceModule();
     ~NovaAPIServiceModule() override;
 
     void StartupModule() override;
     void ShutdownModule() override;
+
+    Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
+    Core::NovaHealthSnapshot GetHealthSnapshot() const override;
 
     // IExtensionCliProvider Implementation
     std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
@@ -34,8 +39,10 @@ private:
 
     std::unique_ptr<Utils::RateLimiter> GlobalRateLimiter_;
     std::atomic<bool> StatusServerRunning_{false};
+    std::atomic<bool> StatusServerEnabled_{false};
+    std::atomic<bool> StatusServerListening_{false};
+    std::atomic<bool> StatusServerFailed_{false};
     std::thread StatusServerThread_;
-    int StatusServerSocket_ = -1;
 };
 
 #ifdef NovaAPIService_EXPORTS

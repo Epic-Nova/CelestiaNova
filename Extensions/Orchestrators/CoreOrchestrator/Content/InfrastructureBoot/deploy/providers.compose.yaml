@@ -1,0 +1,110 @@
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_PROVIDER_PRIMARY_ORIGIN: http://celestia-primary:8093
+      GATEWAY_PROVIDER_PARENT_TOKEN_FILE: /run/provider-credentials/auth-gateway.token
+      GATEWAY_PROVIDER_PRIMARY_TOKEN_FILE: /run/provider-credentials/gateway-primary.token
+      GATEWAY_PROVIDER_HOSTS_FILE: /run/provider-credentials/gateway.json
+    volumes:
+      - "${CELESTIA_PROVIDER_RELEASE_DIRECTORY:-./.runtime/authentication-providers}/gateway.json:/run/provider-credentials/gateway.json:ro"
+      - ./.runtime/authentication-providers/credentials/auth-gateway.token:/run/provider-credentials/auth-gateway.token:ro
+      - ./.runtime/authentication-providers/credentials/gateway-primary.token:/run/provider-credentials/gateway-primary.token:ro
+      - ./.runtime/authentication-providers/credentials/gateway-host.token:/run/provider-credentials/gateway-host.token:ro
+
+  celestia-primary:
+    environment:
+      CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED: "1"
+      CELESTIA_LOCAL_INTEGRATION: "1"
+      CELESTIA_LOCAL_TEST_MODE: "1"
+      CELESTIA_AUTH_API_BASE_URL: http://auth-api:8080
+      CELESTIA_PROVIDER_PRIMARY_NODE_ID: local-celestia-primary
+      CELESTIA_PROVIDER_HOSTS_FILE: /run/provider-credentials/primary.json
+      CELESTIA_PROVIDER_PRIMARY_TOKEN_FILE: /run/provider-credentials/gateway-primary.token
+      CELESTIA_PROVIDER_PRIMARY_ORIGIN: http://celestia-primary:8093
+      CELESTIA_PROVIDER_PRIMARY_BIND: 0.0.0.0
+      CREDENTIALS_DIRECTORY: /run/credentials
+    volumes:
+      - "${CELESTIA_PROVIDER_RELEASE_DIRECTORY:-./.runtime/authentication-providers}/primary.json:/run/provider-credentials/primary.json:ro"
+      - ./.runtime/authentication-providers/credentials/gateway-primary.token:/run/provider-credentials/gateway-primary.token:ro
+      - ./.runtime/authentication-providers/credentials/primary-host.token:/run/provider-credentials/primary-host.token:ro
+      - ./.runtime/authentication-providers/credentials/mesh-reader-id:/run/credentials/keyforge_oauth-auth-api-local-celestianova-local-registry-client-id:ro
+      - ./.runtime/authentication-providers/credentials/mesh-reader-secret:/run/credentials/keyforge_oauth-auth-api-local-celestianova-local-registry-client-secret:ro
+
+  auth-api:
+    environment:
+      AUTH_PROVIDER_GATEWAY_ORIGIN: http://gateway-runtime:8090
+      AUTH_PROVIDER_GATEWAY_ALLOW_INTERNAL_HTTP: "true"
+      AUTH_PROVIDER_GATEWAY_TOKEN_FILE: /run/auth/provider-gateway.token
+      AUTH_PROVIDER_CONTRACT_MANIFEST_FILE: /run/auth/provider-contracts.json
+      INFRA_PROVIDER_HOST_INSTANCE_ID: local-provider-host
+      INFRA_PROVIDER_HOST_MESH_ENDPOINT: http://provider-host:8094
+      INFRA_PROVIDER_MESH_READER_ID_FILE: /run/auth/mesh-reader-id
+      INFRA_PROVIDER_MESH_READER_SECRET_FILE: /run/auth/mesh-reader-secret
+      INFRA_PROVIDER_MESH_WRITER_ID_FILE: /run/auth/mesh-writer-id
+      INFRA_PROVIDER_MESH_WRITER_SECRET_FILE: /run/auth/mesh-writer-secret
+    volumes:
+      - type: bind
+        source: ${CELESTIA_PROVIDER_RELEASE_DIRECTORY:-./.runtime/authentication-providers}/contracts.json
+        target: /run/provider-input/provider-contracts.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./.runtime/authentication-providers/credentials/auth-gateway.token:/run/provider-input/auth-gateway.token:ro
+      - ./.runtime/authentication-providers/credentials/mesh-reader-id:/run/provider-input/mesh-reader-id:ro
+      - ./.runtime/authentication-providers/credentials/mesh-reader-secret:/run/provider-input/mesh-reader-secret:ro
+      - ./.runtime/authentication-providers/credentials/mesh-writer-id:/run/provider-input/mesh-writer-id:ro
+      - ./.runtime/authentication-providers/credentials/mesh-writer-secret:/run/provider-input/mesh-writer-secret:ro
+
+  provider-host:
+    profiles: [providers]
+    build:
+      context: ../AuthenticationProviders
+      dockerfile: Host/Dockerfile
+    image: infrastructureboot/provider-host:local
+    user: "0:0"
+    entrypoint: [/bin/sh, /opt/run-provider-host]
+    environment:
+      PROVIDERS_HOST_MANIFEST_FILE: /run/providers/host.json
+      PROVIDERS_HOST_PACKAGES_ROOT: /run/providers/packages
+      PROVIDERS_HOST_ENSURE_TOKEN_FILE: /run/providers/primary-host.token
+      PROVIDERS_HOST_VERIFY_TOKEN_FILE: /run/providers/gateway-host.token
+      PROVIDERS_HOST_BIND_ADDRESS: 0.0.0.0
+      PROVIDERS_HOST_ALLOW_PRIVATE_HTTP: "1"
+      PROVIDERS_HOST_MESH_AUTH_ORIGIN: http://auth-api:8080
+      PROVIDERS_HOST_MESH_CLIENT_ID_FILE: /run/providers/mesh-writer-id
+      PROVIDERS_HOST_MESH_CLIENT_SECRET_FILE: /run/providers/mesh-writer-secret
+      PROVIDERS_HOST_MESH_INSTANCE_ID: local-provider-host
+      PROVIDERS_HOST_MESH_ENDPOINT: http://provider-host:8094
+      PROVIDERS_HOST_TOTP_ENROLLMENT_KEY_FILE: /run/providers/totp-enrollment-key
+    volumes:
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia/run-provider-host.sh:/opt/run-provider-host:ro
+      - "${CELESTIA_PROVIDER_RELEASE_DIRECTORY:-./.runtime/authentication-providers}/host.json:/run/provider-input/host.json:ro"
+      - ./.runtime/authentication-providers/credentials/primary-host.token:/run/provider-input/primary-host.token:ro
+      - ./.runtime/authentication-providers/credentials/gateway-host.token:/run/provider-input/gateway-host.token:ro
+      - ./.runtime/authentication-providers/credentials/mesh-writer-id:/run/provider-input/mesh-writer-id:ro
+      - ./.runtime/authentication-providers/credentials/mesh-writer-secret:/run/provider-input/mesh-writer-secret:ro
+      - type: bind
+        source: ./.runtime/authentication-providers/credentials/totp-enrollment-key
+        target: /run/provider-input/totp-enrollment-key
+        read_only: true
+        bind:
+          create_host_path: false
+      - "${CELESTIA_PROVIDER_RELEASE_DIRECTORY:-./.runtime/authentication-providers}/packages:/run/provider-packages:ro"
+    tmpfs:
+      - /run/providers:rw,noexec,nosuid,nodev,mode=0700
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=16m
+    networks: [control]
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    depends_on:
+      auth-api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8094/health', timeout=2).status == 200"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

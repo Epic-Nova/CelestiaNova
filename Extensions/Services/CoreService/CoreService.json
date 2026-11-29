@@ -4,9 +4,9 @@
   "file": "libCoreService.so",
   "version": "0.1.0",
   "autostart": true,
-  "startupDelayMs": 180,
-  "description": "Core service host that coordinates foundational service runtime components.",
-  "longDescription": "CoreService is the shared runtime service layer for Celestia Nova, coordinating essential startup, lifecycle management, secure configuration injection, and content-surface resolution across service modules.",
+  "startupDelayMs": 0,
+  "description": "Lifecycle and configuration requirement resolution for Celestia services.",
+  "longDescription": "CoreService participates in dependency-ordered activation and reports its lifecycle through the shared extension status interface. Its requirement resolver queries the configured environment catalogue.",
   "dependencies": [
     "aegiscore",
     "keyforge",
@@ -23,32 +23,9 @@
   "outputName": "CoreService",
   "linkNovaCore": true,
   "optional": {
-    "contentRoots": [
-      "Content"
-    ],
-    "contentPacks": [
-      "ServiceRuntimeProfiles",
-      "EnvironmentDefaults"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/coreservice-runtime"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/coreservice"
-    ],
-    "contentEndpoints": [
-      "/api/v1/content/coreservice",
-      "/api/v1/content/coreservice/runtime-profiles"
-    ],
-    "telemetryStreams": [
-      "coreservice.runtime.health",
-      "coreservice.inject.requests"
-    ],
     "serviceCapabilities": [
       "service.runtime.status",
-      "service.env.catalog",
-      "service.config.inject",
-      "service.content.resolve"
+      "service.env.catalog"
     ]
   }
 }

@@ -1,5 +1,12 @@
 # SyncForge signed daemon updates
 
+> **Security transition:** the legacy PEM private-key workflow described below
+> is disabled. New releases use the canonical signed manifest and YubiKey-only
+> OpenPGP flow in `Tools/DeploymentKit/README.md`. Do not create, export, or
+> pass a private release key file to any script. SyncForge's older applier must
+> not be enabled on a production instance until it is pointed at the new pinned
+> OpenPGP channel.
+
 This runbook describes the complete Celestia Nova Linux daemon update path.
 SyncForge is the only extension that owns update discovery and installation.
 KeyForge owns OAuth credentials, Auth API publishes the update manifest, and

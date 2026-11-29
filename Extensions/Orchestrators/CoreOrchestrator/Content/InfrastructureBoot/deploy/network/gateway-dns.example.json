@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "bindAddress": "127.0.0.1",
+  "listenPort": 10553,
+  "zones": [
+    {
+      "name": "api.epicnova.net",
+      "records": [
+        { "name": "gateway-ingress", "type": "A", "value": "192.0.2.10", "ttl": 60 },
+        { "name": "gateway-ingress", "type": "AAAA", "value": "2001:db8::10", "ttl": 60 },
+        { "name": "auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
+        { "name": "local-auth-1.satorus-laboratory.sakuras-playtime.auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
+        { "name": "lrjga8.satorus-laboratory.sakuras-playtime.auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 }
+      ]
+    }
+  ]
+}

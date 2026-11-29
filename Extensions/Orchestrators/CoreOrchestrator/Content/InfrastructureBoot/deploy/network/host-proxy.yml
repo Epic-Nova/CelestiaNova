@@ -1,0 +1,35 @@
+global:
+  aliasHeadersStrategy: reject
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  gateway-tls:
+    address: ":8443"
+    http:
+      encodedCharacters:
+        allowEncodedSlash: false
+        allowEncodedBackSlash: false
+        allowEncodedNullCharacter: false
+        allowEncodedSemicolon: false
+        allowEncodedPercent: false
+        allowEncodedQuestionMark: false
+        allowEncodedHash: false
+    transport:
+      respondingTimeouts:
+        readTimeout: 10s
+        writeTimeout: 30s
+        idleTimeout: 30s
+  probe:
+    address: "127.0.0.1:8082"
+
+ping:
+  entryPoint: probe
+
+providers:
+  file:
+    filename: /etc/traefik/routes.yml
+    watch: false
+
+log:
+  level: INFO

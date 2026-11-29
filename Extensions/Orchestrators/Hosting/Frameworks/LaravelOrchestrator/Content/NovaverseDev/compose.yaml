@@ -1,0 +1,118 @@
+name: ${NOVAVERSE_DEV_PROJECT:?Select an isolated project name}
+
+x-build: &novaverse-build
+  context: .
+  dockerfile: Novaverse.Dockerfile
+  args:
+    NOVAVERSE_PHP_IMAGE: ${NOVAVERSE_DEV_PHP_IMAGE:?Select the trusted PHP runtime image}
+
+services:
+  app:
+    build:
+      <<: *novaverse-build
+      target: app
+    user: "82:82"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [web, auth-control, data]
+    environment:
+      APP_NAME: Novaverse
+      APP_ENV: local
+      APP_DEBUG: "false"
+      APP_URL: http://127.0.0.1:${NOVAVERSE_DEV_PORT:?Select a loopback port}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /var/opt/novaverse/site.sqlite
+      DB_BUSY_TIMEOUT: 5000
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      SESSION_COOKIE: novaverse_celestia_dev_session
+      SESSION_ENCRYPT: "true"
+      SESSION_SECURE_COOKIE: "false"
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: log
+      NOVA_ID_AUTH_API_URL: http://auth-api:8080
+      STATUS_GATEWAY_ORIGIN: http://gateway-runtime:8090
+      STATUS_GATEWAY_ENVIRONMENT: development
+      STATUS_GATEWAY_DEPLOYMENT: testing
+      STATUS_HISTORY_CONNECTION: status
+      STATUS_DB_HOST: mariadb
+      STATUS_HISTORY_CACHE_STORE: status
+      STATUS_REDIS_HOST: redis
+      NOVA_ID_AUTO_PROVISION: "true"
+      NOVA_ID_LEGACY_LOCAL_AUTH_ENABLED: "false"
+      NOVA_ID_NATIVE_DEVICE_APPROVAL_ENABLED: ${NOVAVERSE_DEV_NATIVE_DEVICE_APPROVAL:-false}
+      NOVA_ID_MAGIC_LINK_REDIRECT_URI: http://127.0.0.1:${NOVAVERSE_DEV_PORT}/login
+      NOVA_ID_REGISTRATION_REDIRECT_URI: http://127.0.0.1:${NOVAVERSE_DEV_PORT}/login
+    secrets: [app-key, client-id, client-secret, status-reporter-token, status-db-password, status-redis-password]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+      - /srv/novaverse/bootstrap/cache:rw,noexec,nosuid,nodev,mode=0700,uid=82,gid=82
+      - /srv/novaverse/storage:rw,noexec,nosuid,nodev,mode=0700,uid=82,gid=82
+    volumes:
+      - state:/var/opt/novaverse
+    healthcheck:
+      test: [CMD, php, -r, "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  web:
+    build:
+      <<: *novaverse-build
+      target: web
+    user: "101:101"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      web: {}
+      ingress: {}
+      auth-control:
+        aliases: [novaverse-status]
+    ports:
+      - "127.0.0.1:${NOVAVERSE_DEV_PORT}:8080"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/up]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+secrets:
+  app-key:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY:?Provide protected runtime files}/app-key
+  client-id:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/client-id
+  client-secret:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/client-secret
+  status-reporter-token:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/status-reporter-token
+  status-db-password:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/status-db-password
+  status-redis-password:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/status-redis-password
+
+networks:
+  web:
+    internal: true
+  ingress:
+    driver: bridge
+  auth-control:
+    external: true
+    name: infrastructureboot_control
+  data:
+    external: true
+    name: infrastructureboot_data
+
+volumes:
+  state:

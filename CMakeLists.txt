@@ -9,6 +9,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<OR:$<CONFIG:Debug>,$<CONFIG:Dev
 project(CelestiaNova)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
+set(NOVA_SHIPPING_EXTENSIONS "" CACHE STRING "Semicolon-separated root extension IDs for a role-specific runtime")
+
 # Disable global Vcpkg integration to prevent include pollution from system-installed ftxui
 set(CMAKE_VS_GLOBALS 
     "VcpkgEnabled=false" 
@@ -317,12 +319,14 @@ if(CORE_PRIVATE_SOURCES)
 	endif()
 endif()
 
-# Build tools
-add_subdirectory(Tools/PluginTester)
+# Build the host and optionally the development plugin tester.
 add_subdirectory(Tools/CelestiaNova)
+if(NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+	add_subdirectory(Tools/PluginTester)
+	set_target_properties(PluginTester PROPERTIES FOLDER "CelestiaNova")
+	install(TARGETS PluginTester RUNTIME DESTINATION bin)
+endif()
 
-# Map tools to engine folder
-set_target_properties(PluginTester PROPERTIES FOLDER "CelestiaNova")
 set_target_properties(CelestiaNova PROPERTIES FOLDER "CelestiaNova")
 
 # Default install prefix if not specified by the user
@@ -331,29 +335,26 @@ if(NOT DEFINED CMAKE_INSTALL_PREFIX)
 endif()
 
 # Install host executables and libraries
-install(TARGETS PluginTester CelestiaNova
-	RUNTIME DESTINATION bin
-	LIBRARY DESTINATION lib
-	ARCHIVE DESTINATION lib
-)
+install(TARGETS CelestiaNova RUNTIME DESTINATION bin COMPONENT CelestiaRuntime)
 
-# The host resolves extension libraries relative to the runtime working
-# directory (`Binaries/`).  Keep NovaCore and every built plugin in that
-# portable runtime location instead of relying on a development build tree.
+# Unix binaries resolve NovaCore in Binaries through their install RPATH.
+# Windows resolves the host's DLL dependencies beside the executable.
 if(TARGET NovaCore)
 	install(TARGETS NovaCore
-		RUNTIME DESTINATION Binaries
-		LIBRARY DESTINATION Binaries
+		RUNTIME DESTINATION bin COMPONENT CelestiaRuntime
+		LIBRARY DESTINATION Binaries COMPONENT CelestiaRuntime
 		ARCHIVE DESTINATION lib
 	)
 endif()
 
-install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/" DESTINATION Binaries
-	FILES_MATCHING
-		PATTERN "*.so"
-		PATTERN "*.dylib"
-		PATTERN "*.dll"
-)
+if(NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+	install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/" DESTINATION Binaries
+		FILES_MATCHING
+			PATTERN "*.so"
+			PATTERN "*.dylib"
+			PATTERN "*.dll"
+	)
+endif()
 
 # Discover extension plugin folders recursively. A plugin folder is any
 # Extensions/<...> directory that contains Source/CMakeLists.txt.
@@ -378,35 +379,44 @@ endforeach()
 list(REMOVE_DUPLICATES PLUGIN_FOLDERS)
 message(STATUS "PLUGIN_FOLDERS = ${PLUGIN_FOLDERS}")
 
-# Install plugin binaries found under Extensions/*/Binaries into the install tree
-foreach(p ${PLUGIN_FOLDERS})
-	if(EXISTS "${CMAKE_SOURCE_DIR}/Extensions/${p}/Binaries")
-		install(DIRECTORY "${CMAKE_SOURCE_DIR}/Extensions/${p}/Binaries/" DESTINATION "Extensions/${p}/Binaries")
-	endif()
-endforeach()
-
 # Runtime discovery depends on extension descriptors and their declarative
 # Content/MenuDefinitions directories.  Exclude build and source trees so a
 # Linux package remains a runtime artifact rather than a source checkout.
-if(EXISTS "${CMAKE_SOURCE_DIR}/Extensions")
-	install(DIRECTORY "${CMAKE_SOURCE_DIR}/Extensions/" DESTINATION Extensions
-		PATTERN "Source" EXCLUDE
-		PATTERN "Intermediate" EXCLUDE
-		PATTERN "Binaries" EXCLUDE
-		PATTERN "CMakeLists.txt" EXCLUDE
-	)
+if(NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+	foreach(p IN LISTS PLUGIN_FOLDERS)
+		if(EXISTS "${CMAKE_SOURCE_DIR}/Extensions/${p}/Binaries")
+			install(DIRECTORY "${CMAKE_SOURCE_DIR}/Extensions/${p}/Binaries/" DESTINATION "Extensions/${p}/Binaries")
+		endif()
+	endforeach()
+	if(EXISTS "${CMAKE_SOURCE_DIR}/Extensions")
+		install(DIRECTORY "${CMAKE_SOURCE_DIR}/Extensions/" DESTINATION Extensions
+			PATTERN "Source" EXCLUDE
+			PATTERN "Intermediate" EXCLUDE
+			PATTERN "Binaries" EXCLUDE
+			PATTERN "CMakeLists.txt" EXCLUDE
+		)
+	endif()
 endif()
 
 # Install Content/ (static runtime data) when present
 if(EXISTS "${CMAKE_SOURCE_DIR}/Content")
-	install(DIRECTORY "${CMAKE_SOURCE_DIR}/Content/" DESTINATION Content)
+	if(NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+		install(DIRECTORY "${CMAKE_SOURCE_DIR}/Content/" DESTINATION Content)
+	else()
+		foreach(static_content Schemas ServiceMode)
+			if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/Content/${static_content}")
+				install(DIRECTORY "${CMAKE_SOURCE_DIR}/Content/${static_content}" DESTINATION Content
+					COMPONENT CelestiaRuntime)
+			endif()
+		endforeach()
+	endif()
 endif()
 
 # Linux service-mode assets are installed with the application package.  The
 # target host administrator explicitly enables the unit after reviewing it.
 if(EXISTS "${CMAKE_SOURCE_DIR}/Utilities/linux/celestianova.service")
 	install(FILES "${CMAKE_SOURCE_DIR}/Utilities/linux/celestianova.service"
-		DESTINATION "share/celestianova/systemd")
+		DESTINATION "share/celestianova/systemd" COMPONENT CelestiaRuntime)
 endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/Utilities/linux/celestianova-auth-api-deploy.service")
 	install(FILES "${CMAKE_SOURCE_DIR}/Utilities/linux/celestianova-auth-api-deploy.service"
@@ -446,7 +456,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/Utilities/linux/install_service_mode.sh")
 endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/Utilities/linux/celest")
 	install(PROGRAMS "${CMAKE_SOURCE_DIR}/Utilities/linux/celest"
-		DESTINATION "share/celestianova/bin")
+		DESTINATION "share/celestianova/bin" COMPONENT CelestiaRuntime)
 endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/Docs/LINUX_SERVICE_MODE.md")
 	install(FILES "${CMAKE_SOURCE_DIR}/Docs/LINUX_SERVICE_MODE.md"
@@ -544,15 +554,49 @@ endfunction()
 
 set(HOST_EXTENSIONS_ROOT "${CMAKE_SOURCE_DIR}/Extensions")
 set(HOST_BUILD_OUTPUT_DIR "${BUILD_OUTPUT_DIR}")
+include(Utilities/SelectExtensionClosure.cmake)
+
+if(NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+	if(CMAKE_VERSION VERSION_LESS 3.19)
+		message(FATAL_ERROR "Role-specific Shipping builds require CMake 3.19 or newer.")
+	endif()
+	nova_select_extension_closure("${HOST_EXTENSIONS_ROOT}" "${PLUGIN_FOLDERS}" "${NOVA_SHIPPING_EXTENSIONS}"
+		_shipping_ids PLUGIN_FOLDERS)
+	message(STATUS "Shipping extensions: ${_shipping_ids}")
+	string(JOIN "\", \"" _shipping_manifest_roots ${NOVA_SHIPPING_EXTENSIONS})
+	string(JOIN "\", \"" _shipping_manifest_ids ${_shipping_ids})
+	file(WRITE "${CMAKE_BINARY_DIR}/shipping-extensions.json"
+		"{\n  \"schema_version\": 1,\n  \"requested\": [\"${_shipping_manifest_roots}\"],\n  \"extensions\": [\"${_shipping_manifest_ids}\"]\n}\n")
+	install(FILES "${CMAKE_BINARY_DIR}/shipping-extensions.json"
+		DESTINATION share/celestianova COMPONENT CelestiaRuntime)
+endif()
 
 foreach(p ${PLUGIN_FOLDERS})
 	set(plugin_source "${CMAKE_SOURCE_DIR}/Extensions/${p}/Source")
 	if(EXISTS "${plugin_source}/CMakeLists.txt")
 		set(NOVA_CURRENT_PLUGIN_PATH "${p}")
-		if(WIN32)
-			add_subdirectory("${plugin_source}" "${CMAKE_BINARY_DIR}/Extensions/${p}")
-		else()
-			add_subdirectory("${plugin_source}" "${CMAKE_BINARY_DIR}/Extensions/${p}")
+		if(NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+			set(PLUGIN_DESCRIPTOR_PATH "${NOVA_SHIPPING_DESCRIPTOR_${p}}")
 		endif()
+		add_subdirectory("${plugin_source}" "${CMAKE_BINARY_DIR}/Extensions/${p}")
+		set(extension_dependencies "${plugin_source}/Dependencies.cmake")
+		if(EXISTS "${extension_dependencies}" OR NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+			get_property(extension_targets DIRECTORY "${plugin_source}" PROPERTY BUILDSYSTEM_TARGETS)
+			list(LENGTH extension_targets extension_target_count)
+			if(NOT extension_target_count EQUAL 1)
+				message(FATAL_ERROR "Extension '${p}' must declare exactly one target for dependencies and role packaging.")
+			endif()
+			list(GET extension_targets 0 NOVA_PLUGIN_TARGET_NAME)
+			if(EXISTS "${extension_dependencies}")
+				_nova_find_descriptor_for_folder("${p}" extension_descriptor extension_id extension_requires)
+				nova_require_service_dependencies("${p}" "${extension_descriptor}")
+				include("${extension_dependencies}")
+			endif()
+			if(NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
+				nova_install_selected_extension("${p}" "${PLUGIN_DESCRIPTOR_PATH}" "${NOVA_PLUGIN_TARGET_NAME}")
+			endif()
+			unset(NOVA_PLUGIN_TARGET_NAME)
+		endif()
+		unset(PLUGIN_DESCRIPTOR_PATH)
 	endif()
 endforeach()

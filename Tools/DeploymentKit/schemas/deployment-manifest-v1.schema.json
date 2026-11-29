@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.epicnova.net/celestia/deployment-manifest-v1.schema.json",
+  "title": "Celestia Nova Deployment Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "packageId", "version", "runtime", "artifacts", "operations", "healthChecks", "secrets"],
+  "properties": {
+    "schemaVersion": {"const": "1.0"},
+    "packageId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"},
+    "runtime": {
+      "type": "object",
+      "required": ["kind", "projectName", "composeFiles"],
+      "properties": {
+        "kind": {"const": "docker-compose"},
+        "projectName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"},
+        "composeFiles": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "profiles": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "artifacts": {"type": "array", "items": {"type": "object"}},
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": {"enum": ["compose-config", "compose-build", "compose-up", "laravel-migrate"]},
+          "service": {"type": "string"},
+          "args": {"type": "array", "items": {"type": "string", "maxLength": 128}}
+        }
+      }
+    },
+    "healthChecks": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["compose-service", "http"]}}},
+    "persistentVolumes": {"type": "array", "items": {"type": "string"}},
+    "secrets": {"type": "object", "required": ["mode", "requiredKeys"], "properties": {"mode": {"const": "external-env-file"}, "requiredKeys": {"type": "array", "items": {"type": "string"}}}},
+    "routing": {"type": "object"},
+    "migration": {"type": "object"},
+    "rollback": {"type": "object"}
+  }
+}

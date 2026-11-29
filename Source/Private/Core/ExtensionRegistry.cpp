@@ -1,4 +1,6 @@
 #include "Core/ExtensionRegistry.h"
+#include <array>
+#include <cctype>
 #include <filesystem>
 #include <functional>
 #include <unordered_set>
@@ -14,11 +16,87 @@
 #include "Utils/CommandLineParsing.h"
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 
+#ifndef _WIN32
+#include <cerrno>
+#include <unistd.h>
+#endif
+
 using namespace Core;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 namespace {
+
+bool IsBelow(const fs::path& root, const fs::path& path) {
+    if (root.empty() || path.empty()) return false;
+    const auto match = std::mismatch(root.begin(), root.end(), path.begin(), path.end());
+    return match.first == root.end() && match.second != path.end();
+}
+
+bool CanReadTrustedPath(const fs::path& path, bool serviceMode) {
+#ifndef _WIN32
+    if (serviceMode) {
+        if (getuid() != geteuid() || getgid() != getegid()) return false;
+        auto current = path;
+        for (;;) {
+            if (access(current.c_str(), W_OK) == 0 || (errno != EACCES && errno != EROFS)) return false;
+            const auto parent = current.parent_path();
+            if (parent == current) break;
+            current = parent;
+        }
+    }
+#else
+    (void)path;
+    (void)serviceMode;
+#endif
+    return true;
+}
+
+fs::path TrustedFile(const fs::path& file, const fs::path& root, bool serviceMode) {
+    if (!IsBelow(root, file)) return {};
+    std::error_code error;
+    const auto resolved = fs::canonical(file, error);
+    if (error || !IsBelow(root, resolved) || !fs::is_regular_file(resolved, error)
+        || !CanReadTrustedPath(file.parent_path(), serviceMode) || !CanReadTrustedPath(resolved, serviceMode)) {
+        return {};
+    }
+    return resolved;
+}
+
+bool ValidLibraryName(const std::string& name) {
+    return !name.empty() && name.size() <= 255 && name.front() != '.'
+        && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.+-") == std::string::npos;
+}
+
+std::array<std::string, 3> LibraryNames(const std::string& filename) {
+    auto stem = fs::path(filename).stem().string();
+#ifdef _WIN32
+    const std::string suffix = ".dll";
+    if (stem.compare(0, 3, "lib") == 0 && stem.size() > 3) stem.erase(0, 3);
+#elif defined(__APPLE__)
+    const std::string suffix = ".dylib";
+#else
+    const std::string suffix = ".so";
+#endif
+    return {filename, stem + "-" BUILD_CONFIGURATION + suffix, stem + suffix};
+}
+
+fs::path FindLibrary(const fs::path& root, const std::array<std::string, 3>& names, bool recursive, bool serviceMode) {
+    for (const auto& name : names) {
+        if (!SharedLibrary::IsLibraryFile(name)) continue;
+        const auto direct = TrustedFile(root / name, root, serviceMode);
+        if (!direct.empty() && SharedLibrary::IsLibraryFile(direct.string())) return direct;
+        if (!recursive) continue;
+
+        auto matches = Core::FileOperations::NovaFileOperations::FindFiles(root.string(), name, true);
+        std::sort(matches.begin(), matches.end());
+        for (const auto& path : matches) {
+            const auto library = TrustedFile(path, root, serviceMode);
+            if (!library.empty() && SharedLibrary::IsLibraryFile(library.string())) return library;
+        }
+    }
+    return {};
+}
 
 static std::string NowUtcIso8601() {
     const auto now = std::chrono::system_clock::now();
@@ -84,182 +162,76 @@ ExtensionRegistry& ExtensionRegistry::Instance() {
     return inst;
 }
 
-int ExtensionRegistry::Discover(const std::string& extensionsDir) {
+int ExtensionRegistry::Discover(const std::string& extensionsDir, bool serviceMode) {
     int count = 0;
     try {
-        std::vector<std::string> candidates;
-        candidates.push_back(extensionsDir);
-
-#ifdef PROJECT_SOURCE_DIR
-        candidates.push_back(std::string(PROJECT_SOURCE_DIR) + "/" + extensionsDir);
-#endif
-        try {
-            auto parent = std::filesystem::current_path().parent_path().string();
-            candidates.push_back(parent + "/" + extensionsDir);
-        } catch (...) {}
-
-        std::string resolved;
-        for (const auto& cand : candidates) {
-            if (cand.empty()) continue;
-            if (Core::FileOperations::NovaFileOperations::DirectoryExists(cand)) {
-                resolved = Core::FileOperations::NovaFileOperations::NormalizePath(cand);
-                break;
-            }
-        }
-
-        if (resolved.empty()) {
-            NOVA_LOG(("ExtensionRegistry: extensions directory '" + extensionsDir + "' not found").c_str(), LogType::Warning);
+        serviceMode_ = serviceMode;
+        const auto requested = fs::absolute(extensionsDir).lexically_normal();
+        std::error_code error;
+        runtimeRoot_ = fs::canonical(requested.parent_path(), error);
+        extensionsRoot_ = error ? fs::path{} : fs::canonical(requested, error);
+        if (error || !IsBelow(runtimeRoot_, extensionsRoot_) || !fs::is_directory(extensionsRoot_, error)
+            || !CanReadTrustedPath(extensionsRoot_, serviceMode_)) {
+            runtimeRoot_.clear();
+            extensionsRoot_.clear();
+            NOVA_LOG("ExtensionRegistry: extensions directory is missing or untrusted.", LogType::Warning);
             return 0;
         }
 
-        auto jsonFiles = Core::FileOperations::NovaFileOperations::FindFiles(resolved, "*.json", true);
-        for (const auto& file : jsonFiles) {
-            std::string lowerFile = file;
-            std::transform(lowerFile.begin(), lowerFile.end(), lowerFile.begin(), ::tolower);
-            
-            // Skip problematic directories and metadata files
+        const auto files = Core::FileOperations::NovaFileOperations::FindFiles(extensionsRoot_.string(), "*.json", true);
+        for (const auto& file : files) {
+            std::string lowerFile = fs::path(file).lexically_relative(extensionsRoot_).generic_string();
+            std::transform(lowerFile.begin(), lowerFile.end(), lowerFile.begin(),
+                [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
             if (lowerFile.find("intermediate") != std::string::npos ||
                 lowerFile.find("menudefinitions") != std::string::npos ||
                 lowerFile.find(".schema.json") != std::string::npos ||
                 lowerFile.find(".example.json") != std::string::npos) {
                 continue;
             }
-
-            // Extension-owned Content is deliberately JSON-based too.  A
-            // content action/target must never be mistaken for a loadable
-            // extension simply because it has an `id`.  A real descriptor
-            // always identifies the module binary through `file`.
-            const ExtensionDescriptor candidate = ParseDescriptorFile(fs::path(file));
-            if (candidate.id.empty() || candidate.file.empty()) {
-                continue;
-            }
-
             if (RegisterDescriptor(file)) ++count;
         }
-    } catch (const std::exception& e) {
-        NOVA_LOG(("ExtensionRegistry: discovery failed: " + std::string(e.what())).c_str(), LogType::Error);
+    } catch (const std::exception& error) {
+        NOVA_LOG(("ExtensionRegistry: discovery failed: " + std::string(error.what())).c_str(), LogType::Error);
     }
     return count;
 }
 
 bool ExtensionRegistry::RegisterDescriptor(const std::string& descriptorPath) {
-    std::string normalizedDescriptor = Core::FileOperations::NovaFileOperations::NormalizePath(descriptorPath);
-    if (!Core::FileOperations::NovaFileOperations::FileExists(normalizedDescriptor)) return false;
+    const auto descriptor = TrustedFile(descriptorPath, extensionsRoot_, serviceMode_);
+    if (descriptor.empty()) return false;
 
-    fs::path p(normalizedDescriptor);
-    ExtensionDescriptor desc = ParseDescriptorFile(p);
-    if (desc.id.empty()) {
-        NOVA_LOG(("ExtensionRegistry: descriptor " + descriptorPath + " missing 'id'").c_str(), LogType::Error);
-        return false;
-    }
+    const auto desc = ParseDescriptorFile(descriptor);
+    if (desc.id.empty() || !ValidLibraryName(desc.file) || FindEntry(desc.id)) return false;
 
-    // avoid duplicate registration
-    if (FindEntry(desc.id)) return false;
-
-    std::string dir = Core::FileOperations::NovaFileOperations::GetParentDirectory(normalizedDescriptor);
-    
-    // Collect candidate directories: local to the descriptor and the central
-    // runtime Binaries folder.  Do not rely solely on the process working
-    // directory here: a packaged daemon can be launched through a symlink,
-    // systemd, or a distribution launcher whose CWD is not the package root.
-    // The descriptor itself is authoritative, so walk upward from it until we
-    // locate its enclosing runtime Binaries directory.
-    std::vector<std::string> searchDirs;
-    searchDirs.push_back(dir);
-
-    std::error_code runtimeRootError;
-    auto runtimeCandidate = fs::path(dir);
-    while (!runtimeCandidate.empty() && runtimeCandidate != runtimeCandidate.root_path()) {
-        const auto binaries = runtimeCandidate / "Binaries";
-        runtimeRootError.clear();
-        if (fs::is_directory(binaries, runtimeRootError) && !runtimeRootError) {
-            searchDirs.push_back(binaries.string());
-            break;
+    const auto names = LibraryNames(desc.file);
+    const auto directory = descriptor.parent_path();
+    const auto localBinaries = directory / "Binaries";
+    const auto sharedBinaries = runtimeRoot_ / "Binaries";
+    const std::array<fs::path, 3> searchPaths{directory, localBinaries, sharedBinaries};
+    for (const auto& searchPath : searchPaths) {
+        std::error_code error;
+        const auto root = fs::canonical(searchPath, error);
+        if (error || !IsBelow(runtimeRoot_, root) || !fs::is_directory(root, error)
+            || (searchPath == localBinaries && !IsBelow(directory, root))
+            || (searchPath == sharedBinaries && root != sharedBinaries)
+            || !CanReadTrustedPath(root, serviceMode_)) {
+            continue;
         }
-        const auto parent = runtimeCandidate.parent_path();
-        if (parent == runtimeCandidate) break;
-        runtimeCandidate = parent;
-    }
-    
-    // Preserve the relative fallback for source-tree and legacy launches.
-    std::string binDir = Core::FileOperations::NovaFileOperations::NormalizePath("Binaries");
-    if (Core::FileOperations::NovaFileOperations::DirectoryExists(binDir)) {
-        if (std::find(searchDirs.begin(), searchDirs.end(), binDir) == searchDirs.end()) {
-            searchDirs.push_back(binDir);
-        }
+        const auto library = FindLibrary(root, names, searchPath != directory, serviceMode_);
+        if (library.empty()) continue;
+
+        auto entry = std::make_unique<Entry>();
+        entry->desc = desc;
+        entry->descriptorPath = descriptor.string();
+        entry->libFullPath = library.string();
+        entry->libraryRoot = root;
+        entries_.push_back(std::move(entry));
+        return true;
     }
 
-    std::string libpath;
-    if (!desc.file.empty()) {
-        for (const auto& searchDir : searchDirs) {
-            std::string candidate = Core::FileOperations::NovaFileOperations::JoinPaths(searchDir, desc.file);
-            if (Core::FileOperations::NovaFileOperations::FileExists(candidate)) {
-                libpath = candidate;
-                break;
-            }
-            
-            // Fuzzy match in this search directory
-            std::string base = Core::FileOperations::NovaFileOperations::GetFileName(desc.file, false);
-            std::string base_no_lib = base;
-            if (base.rfind("lib", 0) == 0 && base.size() > 3) {
-                base_no_lib = base.substr(3);
-            }
-            
-            auto files = Core::FileOperations::NovaFileOperations::FindFiles(searchDir, "*", true);
-            for (const auto& fpath : files) {
-                if (!SharedLibrary::IsLibraryFile(fpath)) continue;
-                auto fname = Core::FileOperations::NovaFileOperations::GetFileName(fpath, true);
-                auto stem  = Core::FileOperations::NovaFileOperations::GetFileName(fpath, false);
-                bool match = false;
-                
-                // Direct match or standard variants
-                if (fname == desc.file || stem == desc.file || stem == base || stem == base_no_lib ||
-                    stem == ("lib" + base_no_lib) || stem == desc.id) {
-                    match = true;
-                } else if (stem.size() > base_no_lib.size()) {
-                    // Config suffixed match (e.g. AegisCore-Development)
-                    if (stem.rfind(base_no_lib + "-", 0) == 0)          match = true;
-                    if (stem.rfind(base_no_lib + "_", 0) == 0)          match = true;
-                    if (stem.rfind(("lib" + base_no_lib) + "-", 0) == 0) match = true;
-                    if (stem.rfind(("lib" + base_no_lib) + "_", 0) == 0) match = true;
-                }
-                
-                if (match) {
-                    libpath = fpath;
-                    break;
-                }
-            }
-            if (!libpath.empty()) break;
-        }
-    } else {
-        for (const auto& searchDir : searchDirs) {
-            auto files = Core::FileOperations::NovaFileOperations::FindFiles(searchDir, "*", true);
-            for (const auto& fpath : files) {
-                if (!SharedLibrary::IsLibraryFile(fpath)) continue;
-                auto stem = Core::FileOperations::NovaFileOperations::GetFileName(fpath, false);
-                if (stem == desc.id || stem == ("lib" + desc.id) || 
-                    stem.rfind(desc.id + "-", 0) == 0 || stem.rfind(desc.id + "_", 0) == 0) {
-                    libpath = fpath;
-                    break;
-                }
-            }
-            if (!libpath.empty()) break;
-        }
-    }
-
-    if (libpath.empty() || !Core::FileOperations::NovaFileOperations::FileExists(libpath)) {
-        NOVA_LOG(("ExtensionRegistry: cannot locate library for '" + desc.id + "' (descriptor: " + descriptorPath + ")").c_str(), LogType::Error);
-        return false;
-    }
-
-    auto ent = std::make_unique<Entry>();
-    ent->desc = desc;
-    ent->descriptorPath = Core::FileOperations::NovaFileOperations::NormalizePath(normalizedDescriptor);
-    ent->libFullPath = Core::FileOperations::NovaFileOperations::NormalizePath(libpath);
-    ent->state = Entry::Unloaded;
-    ent->loadedModule = nullptr;
-    entries_.push_back(std::move(ent));
-    return true;
+    NOVA_LOG(("ExtensionRegistry: cannot locate trusted library for '" + desc.id + "'").c_str(), LogType::Error);
+    return false;
 }
 
 ExtensionRegistry::Entry* ExtensionRegistry::FindEntry(const std::string& id) {
@@ -501,6 +473,14 @@ bool ExtensionRegistry::LoadExtensionById(const std::string& id) {
                 loadingStack.erase(extensionId);
                 return false;
             }
+        }
+
+        const auto trustedLibrary = TrustedFile(ent->libFullPath, ent->libraryRoot, serviceMode_);
+        if (trustedLibrary != fs::path(ent->libFullPath)) {
+            NOVA_LOG(("ExtensionRegistry: library path is no longer trusted for '" + extensionId + "'").c_str(), LogType::Error);
+            ent->state = Entry::Failed;
+            loadingStack.erase(extensionId);
+            return false;
         }
 
         auto lm = loader_.LoadModule(ent->libFullPath);

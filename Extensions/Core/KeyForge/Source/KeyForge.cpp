@@ -1,16 +1,26 @@
-﻿#include "KeyForge.h"
+#include "KeyForge.h"
+#include "SigningMaterial.h"
+#include "WorkloadCrypto.h"
+#include "WorkloadService.h"
 
 #include "Core/NovaLog.h"
+#include "Core/ProgressTracker.h"
 #include "Core/ExtensionRegistry.h"
 #include "IHTTPAgent.h"
+#include "Utils/LocalAgentEndpointPolicy.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <sstream>
 #include <cstdlib>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <cwctype>
 #include <json.hpp>
 
 #ifndef _WIN32
@@ -24,6 +34,19 @@
 #endif
 
 namespace {
+
+std::string MeasurementTimeUtc() {
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &now);
+#else
+    gmtime_r(&now, &utc);
+#endif
+    std::ostringstream output;
+    output << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ");
+    return output.str();
+}
 
 bool IsSafeIdentifier(const std::string& value) {
     return !value.empty() && value.size() <= 96 && std::all_of(value.begin(), value.end(), [](unsigned char character) {
@@ -55,9 +78,13 @@ bool IsSafeEnvironmentKey(const std::string& value) {
     });
 }
 
+bool IsSingleLineText(const std::string& value) {
+    return value.find_first_of("\r\n\0", 0, 3) == std::string::npos;
+}
+
 bool IsSafeReleasePath(const std::string& value) {
     return value.rfind("/", 0) == 0 && value.find("..") == std::string::npos &&
-        value.find_first_of("\r\n\0") == std::string::npos;
+        IsSingleLineText(value);
 }
 
 bool IsExplicitLocalTestAuthApiUrl(const std::string& value) {
@@ -77,6 +104,14 @@ std::string ReferenceKey(const std::string& reference) {
     return reference.substr(std::string("keyforge://").size());
 }
 
+std::filesystem::path LocalVaultConfigPath() {
+    const auto relative = std::filesystem::path("Configs") / "KeyForge" / "LocalVault.json";
+    const auto current = std::filesystem::current_path();
+    if (std::filesystem::is_regular_file(current / relative)) return current / relative;
+    if (std::filesystem::is_regular_file(current.parent_path() / relative)) return current.parent_path() / relative;
+    return current / relative;
+}
+
 std::string CredentialFileName(const std::string& reference) {
     std::string name = ReferenceKey(reference);
     for (char& character : name) {
@@ -89,6 +124,37 @@ std::string CredentialFileName(const std::string& reference) {
 // as DPAPI-protected data too, so an offline reader cannot enumerate secret
 // identities.  The user/machine binding is intentionally CurrentUser.
 #ifdef _WIN32
+class ScopedVaultLock {
+public:
+    explicit ScopedVaultLock(const std::string& vaultPath) {
+        std::uint64_t hash = 14695981039346656037ULL;
+        for (const auto character : std::filesystem::path(vaultPath).generic_wstring()) {
+            const auto normalized = static_cast<std::uint32_t>(std::towlower(character));
+            for (unsigned int shift = 0; shift < 32; shift += 8) {
+                hash ^= (normalized >> shift) & 0xffU;
+                hash *= 1099511628211ULL;
+            }
+        }
+        std::wostringstream name;
+        name << L"Global\\CelestiaNova.KeyForge.Vault." << std::hex << hash;
+        Mutex_ = CreateMutexW(nullptr, FALSE, name.str().c_str());
+        if (Mutex_) {
+            const auto result = WaitForSingleObject(Mutex_, 5000);
+            Owned_ = result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
+        }
+    }
+    ScopedVaultLock(const ScopedVaultLock&) = delete;
+    ScopedVaultLock& operator=(const ScopedVaultLock&) = delete;
+    ~ScopedVaultLock() {
+        if (Owned_) ReleaseMutex(Mutex_);
+        if (Mutex_) CloseHandle(Mutex_);
+    }
+    bool IsOwned() const { return Owned_; }
+private:
+    HANDLE Mutex_ = nullptr;
+    bool Owned_ = false;
+};
+
 bool Protect(const std::string& plain, std::vector<unsigned char>& protectedValue) {
     DATA_BLOB input{static_cast<DWORD>(plain.size()), reinterpret_cast<BYTE*>(const_cast<char*>(plain.data()))};
     DATA_BLOB output{};
@@ -110,15 +176,12 @@ void WriteU32(std::ostream& out, std::uint32_t value) { out.write(reinterpret_ca
 bool ReadU32(std::istream& in, std::uint32_t& value) { return static_cast<bool>(in.read(reinterpret_cast<char*>(&value), sizeof(value))); }
 
 std::optional<std::string> JsonString(const std::string& json, const std::string& key) {
-    const auto needle = "\"" + key + "\"";
-    const auto at = json.find(needle);
-    if (at == std::string::npos) return std::nullopt;
-    const auto colon = json.find(':', at + needle.size());
-    const auto first = json.find('"', colon == std::string::npos ? at : colon);
-    if (first == std::string::npos) return std::nullopt;
-    const auto last = json.find('"', first + 1);
-    if (last == std::string::npos || json.find('\\', first + 1) < last) return std::nullopt;
-    return json.substr(first + 1, last - first - 1);
+    try {
+        const auto parsed = nlohmann::json::parse(json);
+        const auto value = parsed.find(key);
+        if (value != parsed.end() && value->is_string()) return value->get<std::string>();
+    } catch (...) {}
+    return std::nullopt;
 }
 
 std::optional<std::string> OutputValue(const std::string& output, const std::string& label) {
@@ -157,7 +220,7 @@ std::optional<std::string> HttpPostForm(const std::string& url, const std::strin
     const bool isHttps = url.rfind("https://", 0) == 0;
     // The only plaintext exception is the exact endpoint explicitly selected
     // by a local test operator. Production never enables this switch.
-    if (!isHttps && !IsExplicitLocalTestAuthApiUrl(url)) return std::nullopt;
+    if ((!isHttps && !IsExplicitLocalTestAuthApiUrl(url)) || url.size() > 2048 || form.size() > 16384) return std::nullopt;
     URL_COMPONENTSW parts{}; parts.dwStructSize = sizeof(parts); parts.dwSchemeLength = parts.dwHostNameLength = parts.dwUrlPathLength = static_cast<DWORD>(-1);
     const std::wstring wideUrl(url.begin(), url.end());
     if (!WinHttpCrackUrl(wideUrl.c_str(), 0, 0, &parts)) return std::nullopt;
@@ -165,13 +228,30 @@ std::optional<std::string> HttpPostForm(const std::string& url, const std::strin
     const std::wstring path(parts.lpszUrlPath, parts.dwUrlPathLength);
     HINTERNET session = WinHttpOpen(L"CelestiaNova-KeyForge/1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
     if (!session) return std::nullopt;
+    if (!WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000)) {
+        WinHttpCloseHandle(session);
+        return std::nullopt;
+    }
     HINTERNET connection = WinHttpConnect(session, host.c_str(), parts.nPort, 0);
     HINTERNET request = connection ? WinHttpOpenRequest(connection, L"POST", path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, isHttps ? WINHTTP_FLAG_SECURE : 0) : nullptr;
-    std::wstring headers = L"Content-Type: application/x-www-form-urlencoded\r\n";
+    const DWORD disabledFeatures = WINHTTP_DISABLE_REDIRECTS;
+    const bool configured = request && WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE,
+        const_cast<DWORD*>(&disabledFeatures), sizeof(disabledFeatures));
+    std::wstring headers = L"Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n";
     if (!additionalHeaders.empty()) headers += std::wstring(additionalHeaders.begin(), additionalHeaders.end());
-    BOOL sent = request && WinHttpSendRequest(request, headers.c_str(), static_cast<DWORD>(headers.size()), const_cast<char*>(form.data()), static_cast<DWORD>(form.size()), static_cast<DWORD>(form.size()), 0) && WinHttpReceiveResponse(request, nullptr);
+    BOOL sent = configured && WinHttpSendRequest(request, headers.c_str(), static_cast<DWORD>(headers.size()), const_cast<char*>(form.data()), static_cast<DWORD>(form.size()), static_cast<DWORD>(form.size()), 0) && WinHttpReceiveResponse(request, nullptr);
     std::string response;
-    while (sent) { DWORD available = 0; if (!WinHttpQueryDataAvailable(request, &available) || !available) break; const auto old = response.size(); response.resize(old + available); DWORD received = 0; if (!WinHttpReadData(request, response.data() + old, available, &received)) { sent = FALSE; break; } response.resize(old + received); }
+    while (sent) {
+        DWORD available = 0;
+        if (!WinHttpQueryDataAvailable(request, &available)) { sent = FALSE; break; }
+        if (!available) break;
+        if (available > 65536 - response.size()) { sent = FALSE; break; }
+        const auto old = response.size();
+        response.resize(old + available);
+        DWORD received = 0;
+        if (!WinHttpReadData(request, response.data() + old, available, &received)) { sent = FALSE; break; }
+        response.resize(old + received);
+    }
     if (request) WinHttpCloseHandle(request); if (connection) WinHttpCloseHandle(connection); WinHttpCloseHandle(session);
     return sent ? std::optional<std::string>(response) : std::nullopt;
 }
@@ -212,10 +292,35 @@ bool WriteRemoteEnvironment(const std::string& targetId, const std::string& remo
 KeyForgeModule::KeyForgeModule() {}
 KeyForgeModule::~KeyForgeModule() {}
 
+std::optional<Core::PkceChallenge> KeyForgeModule::GeneratePkceChallenge() const {
+    using namespace KeyForge::Workload;
+    try {
+        auto verifier = RandomBase64Url(32);
+        const auto digest = DigestSha256(verifier);
+        auto challenge = EncodeBase64Url({digest.data(), digest.size()});
+        return Core::PkceChallenge{std::move(verifier), std::move(challenge)};
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
 void KeyForgeModule::StartupModule() {
+    OAuthTokens_ = std::make_shared<KeyForge::OAuthAccessTokenCache>();
+    try {
+        const auto workload = KeyForge::WorkloadService::StartFromEnvironment();
+        std::atomic_store(&WorkloadService_, workload);
+        if (workload) NOVA_LOG("[KeyForge] Native workload listener started.", LogType::Log);
+    } catch (...) {
+        NOVA_LOG("[KeyForge] Native workload listener unavailable; workload access is fail-closed.", LogType::Warning);
+    }
 #ifdef _WIN32
     std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(VaultPath()).parent_path(), error);
+    const auto vault = VaultPath();
+    if (vault.empty()) {
+        NOVA_LOG("[KeyForge] Invalid vault path configuration; vault is fail-closed.", LogType::Warning);
+        return;
+    }
+    std::filesystem::create_directories(std::filesystem::path(vault).parent_path(), error);
     NOVA_LOG(error ? "[KeyForge] DPAPI vault directory unavailable; vault is fail-closed." : "[KeyForge] Windows DPAPI vault backend ready.", error ? LogType::Warning : LogType::Log);
 #else
     const char* credentialDirectory = std::getenv("CREDENTIALS_DIRECTORY");
@@ -227,29 +332,118 @@ void KeyForgeModule::StartupModule() {
 }
 
 void KeyForgeModule::ShutdownModule() {
+    std::atomic_store(&WorkloadService_, std::shared_ptr<KeyForge::WorkloadService>{});
+    if (OAuthTokens_) OAuthTokens_->Stop();
     NOVA_LOG("[KeyForge] ShutdownModule called", LogType::Log);
 }
 
-bool KeyForgeModule::AcceptEnvironmentTargetHandoff(const std::string& requestorExtensionId,
-                                                    const std::string& environmentTarget,
-                                                    std::string& outReceipt) {
-    if (environmentTarget.empty()) {
-        outReceipt = "rejected: empty environment target";
-        NOVA_LOG("[KeyForge] Example handoff rejected (empty environment target)", LogType::Warning);
-        return false;
-    }
-
-    std::ostringstream message;
-    message << "[KeyForge] Example handoff accepted from '" << requestorExtensionId
-            << "' for environment target '" << environmentTarget << "'";
-    NOVA_LOG(message.str().c_str(), LogType::Log);
-
-    outReceipt = "accepted: " + requestorExtensionId + " -> " + environmentTarget;
-    return true;
+std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescriptors() const {
+    return {{"keyforge-provision-signing", "Provision protected Auth API signing material in the supplied runtime directory.", true}};
 }
 
+void KeyForgeModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
+    for (const auto& arg : args) {
+        if (arg.Flag != "keyforge-provision-signing") continue;
+        try {
+            KeyForge::ProvisionSigningMaterial(std::filesystem::path(arg.Value));
+            Core::ProgressTracker::Publish({"keyforge-signing", "keyforge", "Signing material provisioned", 100, false, false});
+        } catch (...) {
+            NOVA_LOG("[KeyForge] Signing material could not be provisioned.", LogType::Error);
+            Core::ProgressTracker::Publish({"keyforge-signing", "keyforge", "Signing material provisioning failed", 100, false, true});
+        }
+    }
+}
+
+Core::NovaCapabilityDescriptor KeyForgeModule::GetCapabilityDescriptor() const {
+    Core::NovaCapabilityDescriptor descriptor;
+    descriptor.providerId = "keyforge";
+    descriptor.displayName = "KeyForge";
+    descriptor.description = "Protected credential vault, OAuth request broker, and Shard workload authority.";
+    descriptor.serviceCapabilities = {"identity.credentials.protected", "identity.oauth.broker", "identity.device.authorize",
+        "identity.workload.authority", "identity.workload.kvs"};
+    return descriptor;
+}
+
+Core::NovaHealthSnapshot KeyForgeModule::GetHealthSnapshot() const {
+    Core::NovaHealthSnapshot health;
+    health.updatedAtUtc = MeasurementTimeUtc();
+    health.status = "degraded";
+    health.summary = "Protected bootstrap credential is unavailable; identity operations fail closed.";
+    if (const char* workloadPath = std::getenv("KEYFORGE_STATE_PATH"); workloadPath && *workloadPath) {
+        const auto workload = std::atomic_load(&WorkloadService_);
+        if (workload && workload->IsRunning()) {
+            health.status = "healthy";
+            health.summary = "Shard workload authority is listening.";
+        } else {
+            health.summary = "Configured Shard workload authority is unavailable.";
+        }
+        return health;
+    }
+    try {
+        std::string reference = "keyforge://bootstrap/auth-api/provisioning";
+        if (std::ifstream input(LocalVaultConfigPath()); input) {
+            const auto config = nlohmann::json::parse(input);
+            reference = config.value("bootstrapSecretReference", reference);
+        }
+        if (!IsKeyForgeReference(reference)) {
+            health.summary = "Bootstrap credential reference configuration is invalid.";
+            return health;
+        }
+        const auto secret = ReadSecret(reference);
+        if (secret && !secret->empty()) {
+            health.status = "healthy";
+            health.summary = "Protected bootstrap credential is readable; remote authorization has not been probed.";
+        }
+    } catch (...) {
+        health.summary = "Protected credential readiness check failed.";
+    }
+    return health;
+}
 std::string KeyForgeModule::VaultPath() const {
-    return (std::filesystem::current_path() / "Content" / ".runtime" / "keyforge-v1.dpapi").string();
+    try {
+        const auto configPath = LocalVaultConfigPath();
+        const auto root = std::filesystem::weakly_canonical(configPath.parent_path().parent_path().parent_path());
+        std::filesystem::path relative = "Content/.runtime/keyforge-v1.dpapi";
+        if (std::ifstream input(configPath); input) {
+            relative = nlohmann::json::parse(input).value("vaultPath", relative.generic_string());
+        }
+        if (relative.empty() || relative.is_absolute() || relative.has_root_name() || relative.has_root_directory()) return {};
+        for (const auto& component : relative) {
+            if (component == "..") return {};
+        }
+        const auto resolved = std::filesystem::weakly_canonical(root / relative);
+        const auto confined = resolved.lexically_relative(root);
+        if (confined.empty() || confined == "." || *confined.begin() == "..") return {};
+        return resolved.string();
+    } catch (...) {
+        return {};
+    }
+}
+
+bool KeyForgeModule::SaveOperatorSession(const std::string& session) {
+#ifndef _WIN32
+    (void)session;
+    return false;
+#else
+    if (session.empty() || session.size() > 16384) return false;
+    const auto vault = VaultPath();
+    if (vault.empty()) return false;
+    std::error_code error;
+    std::filesystem::create_directories(std::filesystem::path(vault).parent_path(), error);
+    return !error && StoreSecret("keyforge://aegis/native-operator-session", session);
+#endif
+}
+
+std::optional<std::string> KeyForgeModule::ReadOperatorSession() const {
+#ifdef _WIN32
+    return ReadSecret("keyforge://aegis/native-operator-session");
+#else
+    return std::nullopt;
+#endif
+}
+
+void KeyForgeModule::ClearOperatorSession() {
+    StoreSecret("keyforge://aegis/native-operator-session", "{}");
 }
 
 bool KeyForgeModule::StoreSecret(const std::string& reference, const std::string& value) {
@@ -257,19 +451,23 @@ bool KeyForgeModule::StoreSecret(const std::string& reference, const std::string
     (void)reference; (void)value; return false;
 #else
     if (!IsKeyForgeReference(reference) || value.empty() || value.find('\0') != std::string::npos) return false;
+    const auto vault = VaultPath();
+    if (vault.empty()) return false;
+    const ScopedVaultLock lock(vault);
+    if (!lock.IsOwned()) return false;
     std::map<std::string, std::string> entries;
-    if (std::ifstream input(VaultPath(), std::ios::binary); input) {
+    if (std::ifstream input(vault, std::ios::binary); input) {
         char magic[8]{}; input.read(magic, sizeof(magic)); std::uint32_t count = 0;
         if (std::string(magic, sizeof(magic)) != "KFV1DPAP" || !ReadU32(input, count) || count > 4096) return false;
         for (std::uint32_t i = 0; i < count; ++i) { std::uint32_t keySize=0, valueSize=0; if (!ReadU32(input,keySize) || keySize>65536) return false; std::vector<unsigned char> key(keySize); if (!input.read(reinterpret_cast<char*>(key.data()),keySize) || !ReadU32(input,valueSize) || valueSize>1048576) return false; std::vector<unsigned char> secret(valueSize); if (!input.read(reinterpret_cast<char*>(secret.data()),valueSize)) return false; std::string decodedKey, decodedValue; if (!Unprotect(key,decodedKey)||!Unprotect(secret,decodedValue)) return false; entries.emplace(std::move(decodedKey),std::move(decodedValue)); }
     }
     entries[ReferenceKey(reference)] = value;
-    const auto temporary = VaultPath() + ".tmp";
+    const auto temporary = vault + ".tmp";
     std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) return false;
     output.write("KFV1DPAP",8); WriteU32(output,static_cast<std::uint32_t>(entries.size()));
     for (const auto& entry : entries) { std::vector<unsigned char> key, secret; if (!Protect(entry.first,key)||!Protect(entry.second,secret)) return false; WriteU32(output,static_cast<std::uint32_t>(key.size())); output.write(reinterpret_cast<const char*>(key.data()),key.size()); WriteU32(output,static_cast<std::uint32_t>(secret.size())); output.write(reinterpret_cast<const char*>(secret.data()),secret.size()); }
     output.close(); if (!output) return false;
-    return MoveFileExA(temporary.c_str(), VaultPath().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    return MoveFileExA(temporary.c_str(), vault.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
 #endif
 }
 
@@ -288,7 +486,11 @@ std::optional<std::string> KeyForgeModule::ReadSecret(const std::string& referen
     return value.empty() || value.find('\0') != std::string::npos ? std::nullopt : std::optional<std::string>(std::move(value));
 #else
     if (!IsKeyForgeReference(reference)) return std::nullopt;
-    std::ifstream input(VaultPath(), std::ios::binary); char magic[8]{}; std::uint32_t count=0;
+    const auto vault = VaultPath();
+    if (vault.empty()) return std::nullopt;
+    const ScopedVaultLock lock(vault);
+    if (!lock.IsOwned()) return std::nullopt;
+    std::ifstream input(vault, std::ios::binary); char magic[8]{}; std::uint32_t count=0;
     if (!input.read(magic,8) || std::string(magic,8)!="KFV1DPAP" || !ReadU32(input,count) || count>4096) return std::nullopt;
     for (std::uint32_t i=0;i<count;++i) { std::uint32_t ks=0,vs=0; if(!ReadU32(input,ks)||ks>65536) return std::nullopt; std::vector<unsigned char> key(ks); if(!input.read(reinterpret_cast<char*>(key.data()),ks)||!ReadU32(input,vs)||vs>1048576) return std::nullopt; std::vector<unsigned char> value(vs); if(!input.read(reinterpret_cast<char*>(value.data()),vs)) return std::nullopt; std::string k,v; if(!Unprotect(key,k)||!Unprotect(value,v)) return std::nullopt; if(k==ReferenceKey(reference)) return v; }
     return std::nullopt;
@@ -300,7 +502,9 @@ bool KeyForgeModule::DispatchOAuthAuthenticatedRequest(const KeyForge::OAuthAuth
     const auto complete = [callback = std::move(onComplete)](KeyForge::OAuthAuthenticatedResponse response) {
         if (callback) callback(std::move(response));
     };
-    if (!IsAllowedOAuthEndpoint(request.tokenEndpoint) || !IsAllowedOAuthEndpoint(request.resourceUrl) || request.application.applicationId.empty()) {
+    if (!IsAllowedOAuthEndpoint(request.tokenEndpoint) ||
+        !(IsAllowedOAuthEndpoint(request.resourceUrl) || Core::LocalAgentEndpointPolicy::Allows(request.resourceUrl)) || request.application.applicationId.empty() ||
+        request.timeoutMs == 0 || request.timeoutMs > 30000 || request.maxResponseBytes == 0 || request.maxResponseBytes > 1048576) {
         complete({false, 0, {}, "rejected: invalid OAuth endpoints or application"}); return false;
     }
     const auto lease = EnsureOAuthApplication(request.application);
@@ -308,19 +512,56 @@ bool KeyForgeModule::DispatchOAuthAuthenticatedRequest(const KeyForge::OAuthAuth
     const auto clientSecret = lease.accepted ? ReadSecret(lease.clientSecretReference) : std::nullopt;
     auto* http = dynamic_cast<Core::IHTTPAgent*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("httpagent"));
     if (!clientId || !clientSecret || !http) { complete({false, 0, {}, "rejected: protected OAuth lease or HTTPAgent unavailable"}); return false; }
+    const auto cache = OAuthTokens_;
+    if (!cache) { complete({false, 0, {}, "rejected: OAuth broker is stopped"}); return false; }
+    const auto cacheKey = nlohmann::json::array({request.tokenEndpoint, request.application.requestorExtensionId,
+        request.application.applicationId, request.application.authorizationServerId, *clientId,
+        request.application.scopes, request.application.audiences, request.application.accessTokenTtlSeconds}).dump();
+    const auto granted = [http, request, cache, cacheKey, complete](KeyForge::OAuthAccessTokenCache::Result grant) mutable {
+        if (grant.token.empty()) { complete({false, grant.status, {}, "rejected: OAuth token request failed"}); return; }
+        Core::SecureHttpsRequest resource;
+        resource.url = request.resourceUrl; resource.method = request.method; resource.body = request.body;
+        resource.headers = request.headers; resource.headers["Authorization"] = "Bearer " + grant.token;
+        resource.headers.emplace("Accept", "application/json"); resource.timeoutMs = request.timeoutMs; resource.maxResponseBytes = request.maxResponseBytes;
+        auto completed = std::make_shared<std::atomic<bool>>(false);
+        const auto resourceComplete = [cache, cacheKey, token = std::move(grant.token), complete, completed](Core::SecureHttpsResponse response) {
+            if (completed->exchange(true)) return;
+            // Revocation and permissions are still checked on every resource
+            // request. Evict a rejected grant, never replay a GET or POST here.
+            if (response.statusCode == 401 || response.statusCode == 403) cache->Invalidate(cacheKey, token);
+            complete({response.transportSucceeded && response.statusCode >= 200 && response.statusCode < 300,
+                response.statusCode, std::move(response.body), response.transportSucceeded ? "completed" : "transport failed"});
+        };
+        if (http->DispatchSecureHttpsAsync(resource, resourceComplete).empty()) resourceComplete({});
+    };
+    if (!cache->Acquire(cacheKey, granted)) return true;
     const auto encode = [](const std::string& value) { static constexpr char hex[] = "0123456789ABCDEF"; std::string out; for (const unsigned char c : value) { if (std::isalnum(c) || c == '-' || c == '_' || c == '.') out += static_cast<char>(c); else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; } } return out; };
     std::string scopes; for (const auto& scope : request.application.scopes) { if (!scopes.empty()) scopes += ' '; scopes += scope; }
     Core::SecureHttpsRequest token; token.url = request.tokenEndpoint; token.method = "POST";
+    token.timeoutMs = request.timeoutMs;
+    token.maxResponseBytes = std::min<std::size_t>(request.maxResponseBytes, 65536);
     token.body = "grant_type=client_credentials&client_id=" + encode(*clientId) + "&client_secret=" + encode(*clientSecret) + "&scope=" + encode(scopes);
+    std::string audiences; for (const auto& audience : request.application.audiences) { if (!audiences.empty()) audiences += ' '; audiences += audience; }
+    if (!audiences.empty()) token.body += "&audience=" + encode(audiences);
     token.headers.emplace("Content-Type", "application/x-www-form-urlencoded"); token.headers.emplace("Accept", "application/json");
-    const auto dispatchId = http->DispatchSecureHttpsAsync(token, [http, request, complete = std::move(complete)](Core::SecureHttpsResponse tokenResponse) mutable {
+    const auto grantStarted = KeyForge::OAuthAccessTokenCache::Clock::now();
+    const auto dispatchId = http->DispatchSecureHttpsAsync(token, [cache, cacheKey, grantStarted, requestedTtl = request.application.accessTokenTtlSeconds](Core::SecureHttpsResponse tokenResponse) mutable {
         try {
-            const auto accessToken = nlohmann::json::parse(tokenResponse.body).value("access_token", "");
-            if (!tokenResponse.transportSucceeded || tokenResponse.statusCode < 200 || tokenResponse.statusCode >= 300 || accessToken.empty()) { complete({false, tokenResponse.statusCode, {}, "rejected: OAuth token request failed"}); return; }
-            Core::SecureHttpsRequest resource; resource.url = request.resourceUrl; resource.method = request.method; resource.body = request.body; resource.headers = request.headers; resource.headers["Authorization"] = "Bearer " + accessToken; resource.headers.emplace("Accept", "application/json");
-            http->DispatchSecureHttpsAsync(resource, [complete = std::move(complete)](Core::SecureHttpsResponse response) mutable { complete({response.transportSucceeded && response.statusCode >= 200 && response.statusCode < 300, response.statusCode, std::move(response.body), response.transportSucceeded ? "completed" : "transport failed"}); });
-        } catch (...) { complete({false, tokenResponse.statusCode, {}, "rejected: invalid OAuth token response"}); }
+            const auto parsed = nlohmann::json::parse(tokenResponse.body);
+            const auto accessToken = parsed.value("access_token", "");
+            if (!parsed.contains("expires_in") || !parsed["expires_in"].is_number_unsigned() || parsed["expires_in"].get<unsigned long long>() > 86400) {
+                cache->Complete(cacheKey, {{}, tokenResponse.statusCode}, {}); return;
+            }
+            const auto lifetime = KeyForge::OAuthAccessTokenCache::Lifetime(parsed.value("expires_in", 0U), requestedTtl);
+            if (!tokenResponse.transportSucceeded || tokenResponse.statusCode < 200 || tokenResponse.statusCode >= 300 ||
+                parsed.value("token_type", "") != "Bearer" || accessToken.empty() || accessToken.size() > 16384 ||
+                accessToken.find_first_of("\r\n") != std::string::npos || lifetime.count() == 0 || grantStarted + lifetime <= KeyForge::OAuthAccessTokenCache::Clock::now()) {
+                cache->Complete(cacheKey, {{}, tokenResponse.statusCode}, {}); return;
+            }
+            cache->Complete(cacheKey, {accessToken, tokenResponse.statusCode}, grantStarted + lifetime);
+        } catch (...) { cache->Complete(cacheKey, {{}, tokenResponse.statusCode}, {}); }
     });
+    if (dispatchId.empty()) cache->Complete(cacheKey, {}, {});
     return !dispatchId.empty();
 }
 
@@ -364,13 +605,7 @@ KeyForge::OAuthApplicationLease KeyForgeModule::EnsureOAuthApplication(
     // The bootstrap-protected Auth API endpoint is the primary provisioning
     // bridge. Its one-time secret response stays in memory, is DPAPI-protected
     // immediately, and never reaches a log or UI surface.
-    auto configPath = std::filesystem::current_path() / "Configs" / "KeyForge" / "LocalVault.json";
-    // The desktop binary is commonly launched from Binaries/, whereas the
-    // declarative vault config lives at the application root.
-    if (!std::filesystem::is_regular_file(configPath)) {
-        const auto parentCandidate = std::filesystem::current_path().parent_path() / "Configs" / "KeyForge" / "LocalVault.json";
-        if (std::filesystem::is_regular_file(parentCandidate)) configPath = parentCandidate;
-    }
+    const auto configPath = LocalVaultConfigPath();
     std::ifstream configFile(configPath); std::string config((std::istreambuf_iterator<char>(configFile)), {});
     std::string provisioningEndpoint = JsonString(config, "authApiProvisionEndpoint").value_or("");
     if (provisioningEndpoint.empty()) {
@@ -456,7 +691,7 @@ KeyForge::DeviceAuthorizationResponse KeyForgeModule::BeginDeviceAuthorization(
     const auto clientId = ReadSecret(root + "/client-id");
     const auto clientSecret = ReadSecret(root + "/client-secret");
 #ifdef _WIN32
-    const auto configPath = std::filesystem::current_path() / "Configs" / "KeyForge" / "LocalVault.json";
+    const auto configPath = LocalVaultConfigPath();
     std::ifstream configFile(configPath); std::string config((std::istreambuf_iterator<char>(configFile)), {});
     std::string endpoint = JsonString(config, "deviceAuthorizationEndpoint").value_or("");
     if (endpoint.empty()) {
@@ -467,11 +702,45 @@ KeyForge::DeviceAuthorizationResponse KeyForgeModule::BeginDeviceAuthorization(
         }
     }
     if (clientId && clientSecret && !endpoint.empty()) {
-        std::string scope; for (const auto& value : request.scopes) { if (!scope.empty()) scope += "%20"; scope += value; }
+        std::string scope;
+        for (const auto& value : request.scopes) { if (!scope.empty()) scope += ' '; scope += value; }
+        std::string audience;
+        for (const auto& value : request.audiences) { if (!audience.empty()) audience += ' '; audience += value; }
         // Auth API credentials are sent exclusively in the TLS request body.
-        const auto body = "client_id=" + *clientId + "&client_secret=" + *clientSecret + "&scope=" + scope;
+        const auto body = "client_id=" + EncodeFormValue(*clientId) +
+            "&client_secret=" + EncodeFormValue(*clientSecret) +
+            "&scope=" + EncodeFormValue(scope) + "&audience=" + EncodeFormValue(audience);
         const auto payload = HttpPostForm(endpoint, body, "");
-        if (payload) { const auto uri=JsonString(*payload,"verification_uri"); const auto code=JsonString(*payload,"user_code"); const auto device=JsonString(*payload,"device_code"); if (uri&&code&&device) { response.accepted=true; response.verificationUri=*uri; response.userCode=*code; response.deviceCode=*device; response.expiresInSeconds=600; response.pollingIntervalSeconds=5; response.receipt="accepted: device authorization started"; return response; } }
+        if (payload) {
+            try {
+                const auto data = nlohmann::json::parse(*payload);
+                const auto uri = data.at("verification_uri").get<std::string>();
+                const auto code = data.at("user_code").get<std::string>();
+                const auto device = data.at("device_code").get<std::string>();
+                if (!data.at("expires_in").is_number_integer() ||
+                    (data.contains("interval") && !data.at("interval").is_number_integer())) {
+                    response.receipt = "rejected: invalid device authorization timing";
+                    return response;
+                }
+                const auto expires = data.at("expires_in").get<std::int64_t>();
+                const auto interval = data.value("interval", std::int64_t{5});
+                if (uri.empty() || uri.size() > 2048 || uri.find_first_of("\r\n") != std::string::npos ||
+                    code.empty() || code.size() > 32 ||
+                    device.empty() || device.size() > 256 || expires <= 0 || expires > 86400 ||
+                    interval <= 0 || interval > expires) {
+                    response.receipt = "rejected: invalid device authorization response";
+                    return response;
+                }
+                response.accepted = true;
+                response.verificationUri = uri;
+                response.userCode = code;
+                response.deviceCode = device;
+                response.expiresInSeconds = static_cast<std::uint32_t>(expires);
+                response.pollingIntervalSeconds = static_cast<std::uint32_t>(interval);
+                response.receipt = "accepted: device authorization started";
+                return response;
+            } catch (...) {}
+        }
     }
 #endif
     response.receipt = "rejected: missing protected OAuth lease or secure device authorization endpoint";
@@ -498,6 +767,11 @@ KeyForge::DeviceTokenResponse KeyForgeModule::PollDeviceAuthorization(
             endpoint = std::string(localBase) + "/api/v1/oauth/device-token";
         }
     }
+    if (endpoint.empty()) {
+        std::ifstream configFile(LocalVaultConfigPath());
+        const std::string config((std::istreambuf_iterator<char>(configFile)), {});
+        endpoint = JsonString(config, "deviceTokenEndpoint").value_or("");
+    }
     if (clientId && clientSecret && !endpoint.empty()) {
         const auto body = "device_code=" + EncodeFormValue(request.deviceCode) +
             "&client_id=" + EncodeFormValue(*clientId) +
@@ -517,6 +791,7 @@ KeyForge::DeviceTokenResponse KeyForgeModule::PollDeviceAuthorization(
                     response.accepted = true;
                     response.accessToken = token;
                     response.expiresInSeconds = parsed.value("expires_in", 0U);
+                    response.authorityOrigin = endpoint.substr(0, endpoint.find('/', endpoint.find("://") + 3));
                     response.receipt = "accepted: device authorization completed";
                     return response;
                 }
@@ -540,7 +815,7 @@ KeyForge::RuntimeEnvironmentReceipt KeyForgeModule::MaterializeRemoteRuntimeEnvi
         return receipt;
     }
     for (const auto& entry : request.publicValues) {
-        if (!IsSafeEnvironmentKey(entry.first) || entry.second.find_first_of("\r\n\0") != std::string::npos) {
+        if (!IsSafeEnvironmentKey(entry.first) || !IsSingleLineText(entry.second)) {
             receipt.receipt = "rejected: invalid public environment value";
             NOVA_LOG("[KeyForge] Rejected invalid public environment metadata.", LogType::Warning);
             return receipt;
@@ -558,7 +833,7 @@ KeyForge::RuntimeEnvironmentReceipt KeyForgeModule::MaterializeRemoteRuntimeEnvi
     for (const auto& entry : request.publicValues) content += entry.first + "=" + entry.second + "\n";
     for (const auto& entry : request.secretReferences) {
         const auto secret = ReadSecret(entry.second);
-        if (!secret || secret->find_first_of("\r\n\0") != std::string::npos) {
+        if (!secret || !IsSingleLineText(*secret)) {
             receipt.receipt = "rejected: referenced secret is absent or unsafe";
             NOVA_LOG("[KeyForge] Runtime environment materialization rejected; secret was not exposed.", LogType::Warning);
             return receipt;

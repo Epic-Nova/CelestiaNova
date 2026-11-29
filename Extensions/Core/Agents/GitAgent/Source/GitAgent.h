@@ -4,8 +4,11 @@
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/ISourceControlAgent.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
 #include "Core/RequirementResolver.h"
+#include <atomic>
 #include <mutex>
+#include <thread>
 #include <vector>
 #ifdef GitAgent_EXPORTS
 #  define GITAGENT_API NOVA_EXPORT
@@ -19,6 +22,7 @@ class GITAGENT_API GitAgentModule :
     public IExtensionInterface,
     public IExtensionAgent,
     public ISourceControlAgent,
+    public ICanvasLiveFieldProvider,
     public IMenuActionProvider {
 public:
     GitAgentModule();
@@ -46,12 +50,14 @@ public:
 
     // IMenuActionProvider Implementation
     CanvasMenuActionResult OnMenuAction(const CanvasMenuActionRequest& request) override;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
 
     // Requirement Resolver Implementation
     Core::RequirementResolver::CoreRequirementResolveResult Resolve(const Core::RequirementResolver::CoreRequirementResolveRequest& request);
 
 private:
     void AddLog(const std::string& message);
+    bool StartOperation(std::function<void()> operation);
 
     struct LogEntry {
         std::string Timestamp;
@@ -61,7 +67,12 @@ private:
     mutable std::mutex ProgressMutex_;
     std::vector<LogEntry> Logs_;
 
-    bool ExecuteCommandInternal(const std::string& command, std::string& outOutput);
+    bool RunGit(const std::vector<std::string>& arguments, const std::string& workingDirectory,
+                std::string& outOutput);
+    std::mutex OperationMutex_;
+    std::thread Worker_;
+    std::atomic<bool> Busy_{false};
+    std::atomic<bool> Stopping_{false};
 };
 
 } // namespace Core
@@ -71,7 +82,3 @@ extern "C" {
     NOVA_EXPORT bool GitAgent_Resolve(const void* requestPtr, void* resultPtr);
 #endif
 }
-
-#ifdef GitAgent_EXPORTS
-NOVA_DECLARE_MODULE_FACTORY(GITAGENT_API, Core::GitAgentModule)
-#endif

@@ -4,6 +4,7 @@
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IValvePolicyProvider.h"
+#include "RateLimiter.h"
 
 class ValveCoreModule : public IExtensionInterface,
                         public Core::INovaCapabilityProvider,
@@ -24,4 +25,7 @@ public:
                                              const std::string& limitKey, 
                                              const std::string& contextJson) override;
     std::vector<std::string> ListActivePolicies() const override;
+
+private:
+    ValveCore::RateLimiter limiter_;
 };

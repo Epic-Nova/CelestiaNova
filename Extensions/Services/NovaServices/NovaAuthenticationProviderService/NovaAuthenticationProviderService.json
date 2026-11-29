@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Service for authentication provider integration, validation, and account auth workflows.",
+  "description": "Protected Auth API component health monitoring and placement of approved authentication providers.",
   "longDescription": "NovaAuthenticationProviderService manages external and internal authentication provider pipelines, including provider registration, token validation handoff, secure authentication workflow integration, and auth content endpoints.",
   "dependencies": [
     "coreservice",
@@ -22,6 +22,53 @@
   "outputName": "NovaAuthenticationProviderService",
   "linkNovaCore": true,
   "optional": {
+    "publicApi": {
+      "environment": "production",
+      "deployment": "release",
+      "layer": "control",
+      "endpoints": [
+        {
+          "operation": "auth.discovery.list",
+          "method": "GET",
+          "path": "/api/v1/discovery/endpoints",
+          "description": "List the Auth API operations approved for public discovery.",
+          "required": [],
+          "optional": [
+            {"name": "page", "type": "integer", "location": "query", "description": "Requested page, starting at one."},
+            {"name": "per_page", "type": "integer", "location": "query", "description": "Number of operations per page, at most 50."}
+          ],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              {"name": "schema_version", "type": "integer", "description": "Discovery contract version."},
+              {"name": "data", "type": "array", "description": "Approved Auth API operation schemas."},
+              {"name": "pagination", "type": "object", "description": "Page number, page size, and total operation count."}
+            ]
+          },
+          "authentication": "none"
+        },
+        {
+          "operation": "auth.discovery.detail",
+          "method": "GET",
+          "path": "/api/v1/discovery/endpoints/{operation}",
+          "description": "Read the schema of one Auth API operation approved for public discovery.",
+          "required": [
+            {"name": "operation", "type": "string", "location": "path", "description": "Approved operation identifier."}
+          ],
+          "optional": [],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              {"name": "schema_version", "type": "integer", "description": "Discovery contract version."},
+              {"name": "data", "type": "object", "description": "The approved Auth API operation schema."}
+            ]
+          },
+          "authentication": "none"
+        }
+      ]
+    },
     "contentRoots": [
       "Content"
     ],
@@ -33,7 +80,7 @@
       "grafana://celestianova/auth-provider-service"
     ],
     "healthEndpoints": [
-      "/api/v1/health/novaauthenticationproviderservice"
+      "/api/v1/auth-status"
     ],
     "contentEndpoints": [
       "/api/v1/content/novaauthenticationproviderservice",
@@ -46,6 +93,327 @@
       "authproviders.list",
       "authproviders.sync",
       "authproviders.health"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "parents": [
+      "laravelorchestrator"
+    ],
+    "required": [
+      {
+        "key": "INFRA_AUTH_JWK_FILE",
+        "default": "keyforge://auth-api/signing-jwk",
+        "label": "Auth API signing JWK",
+        "type": "file",
+        "description": "Mount the existing RSA signing JWK and inject the in-container file path.",
+        "secret": true,
+        "injection": {
+          "kind": "file-path",
+          "target": "INFRA_AUTH_JWK_FILE",
+          "reference": "keyforge://auth-api/signing-jwk"
+        }
+      },
+      {
+        "key": "AUTH_DB_HOST",
+        "default": "mariadb",
+        "label": "Auth database host",
+        "type": "string",
+        "description": "Private endpoint of the Auth schema.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_HOST"
+        }
+      },
+      {
+        "key": "AUTH_DB_USERNAME",
+        "default": "infra_app",
+        "label": "Auth database user",
+        "type": "string",
+        "description": "Non-root principal with access to the Auth schema.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_USERNAME"
+        }
+      },
+      {
+        "key": "AUTH_DB_PASSWORD",
+        "label": "Auth database password",
+        "type": "string",
+        "description": "Database credential supplied by KeyForge.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_PASSWORD"
+        }
+      },
+      {
+        "key": "RESTRICTIONS_DB_HOST",
+        "default": "mariadb",
+        "label": "Restrictions database host",
+        "type": "string",
+        "description": "Private endpoint of the Restrictions schema.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_HOST"
+        }
+      },
+      {
+        "key": "RESTRICTIONS_DB_USERNAME",
+        "default": "infra_app",
+        "label": "Restrictions database user",
+        "type": "string",
+        "description": "Non-root principal with access to the Restrictions schema.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_USERNAME"
+        }
+      },
+      {
+        "key": "RESTRICTIONS_DB_PASSWORD",
+        "label": "Restrictions database password",
+        "type": "string",
+        "description": "Database credential supplied by KeyForge.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_PASSWORD"
+        }
+      },
+      {
+        "key": "REDIS_HOST",
+        "default": "redis",
+        "label": "Redis host",
+        "type": "string",
+        "description": "Private endpoint for Auth API cache, sessions and queues.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_HOST"
+        }
+      },
+      {
+        "key": "REDIS_PASSWORD",
+        "label": "Redis password",
+        "type": "string",
+        "description": "Credential for the private Redis instance.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_PASSWORD"
+        }
+      },
+      {
+        "key": "INFRA_KEYFORGE_AUTHORITY_URL",
+        "default": "http://keyforge:8070",
+        "label": "KeyForge authority URL",
+        "type": "url",
+        "description": "Endpoint for workload authorization and activity checks.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "INFRA_KEYFORGE_AUTHORITY_URL"
+        }
+      },
+      {
+        "key": "INFRA_KEYFORGE_AUTHORITY_TOKEN_FILE",
+        "label": "KeyForge authority credential",
+        "type": "file",
+        "description": "Mount the bridge credential and inject the in-container file path.",
+        "secret": true,
+        "injection": {
+          "kind": "file-path",
+          "target": "INFRA_KEYFORGE_AUTHORITY_TOKEN_FILE"
+        }
+      }
+    ],
+    "optional": [
+      {
+        "key": "APP_URL",
+        "label": "Application URL",
+        "type": "url",
+        "description": "Canonical URL of the Laravel application.",
+        "secret": false,
+        "default": "http://auth-api:8080",
+        "injection": {
+          "kind": "env-file",
+          "target": "APP_URL"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_HOSTS_FILE",
+        "default": "/run/provider-credentials/primary.json",
+        "label": "Provider placement manifest",
+        "type": "file",
+        "description": "Mount the approved version, digest and eligible host roster.",
+        "secret": false,
+        "injection": {
+          "kind": "file-path",
+          "target": "CELESTIA_PROVIDER_HOSTS_FILE"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_NODE_ID",
+        "label": "Primary node ID",
+        "type": "string",
+        "description": "The registered ID of this Primary. Its own ID is excluded from provider placement.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_PROVIDER_PRIMARY_NODE_ID"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_ORIGIN",
+        "label": "Primary private origin",
+        "type": "url",
+        "description": "Identify this Primary's own provider control origin.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_PROVIDER_PRIMARY_ORIGIN"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_TOKEN_FILE",
+        "label": "Gateway-to-Primary provider credential",
+        "type": "file",
+        "description": "A separate bearer credential for the private provider ensure listener.",
+        "secret": true,
+        "injection": {
+          "kind": "file-path",
+          "target": "CELESTIA_PROVIDER_PRIMARY_TOKEN_FILE"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_AUTH_REGISTRY_ORIGIN",
+        "label": "Auth registry origin",
+        "type": "url",
+        "description": "Use the fixed Auth origin for live registry membership.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_PROVIDER_AUTH_REGISTRY_ORIGIN"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_BIND",
+        "default": "127.0.0.1",
+        "label": "Provider private bind address",
+        "type": "string",
+        "description": "Bind the Primary ensure listener, default 127.0.0.1.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_PROVIDER_PRIMARY_BIND"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_PORT",
+        "default": 8093,
+        "label": "Provider private port",
+        "type": "integer",
+        "description": "Bind the Primary ensure listener, default 8093.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_PROVIDER_PRIMARY_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_TLS_CERT",
+        "label": "Primary provider TLS certificate",
+        "type": "file",
+        "description": "Certificate for the private Primary listener.",
+        "secret": false,
+        "injection": {
+          "kind": "file-path",
+          "target": "CELESTIA_PROVIDER_PRIMARY_TLS_CERT"
+        }
+      },
+      {
+        "key": "CELESTIA_PROVIDER_PRIMARY_TLS_KEY",
+        "label": "Primary provider TLS private key",
+        "type": "file",
+        "description": "Private key for the Primary listener certificate.",
+        "secret": true,
+        "injection": {
+          "kind": "file-path",
+          "target": "CELESTIA_PROVIDER_PRIMARY_TLS_KEY"
+        }
+      },
+      {
+        "key": "AUTH_DB_DATABASE",
+        "default": "Auth",
+        "label": "Auth schema name",
+        "type": "string",
+        "description": "Override the default Auth schema name.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_DATABASE"
+        }
+      },
+      {
+        "key": "RESTRICTIONS_DB_DATABASE",
+        "default": "Restrictions",
+        "label": "Restrictions schema name",
+        "type": "string",
+        "description": "Override the default Restrictions schema name.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_DATABASE"
+        }
+      },
+      {
+        "key": "AUTH_DB_PORT",
+        "default": 3306,
+        "label": "Auth database port",
+        "type": "integer",
+        "description": "Override the default MariaDB TCP port for Auth.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "AUTH_DB_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      },
+      {
+        "key": "RESTRICTIONS_DB_PORT",
+        "default": 3306,
+        "label": "Restrictions database port",
+        "type": "integer",
+        "description": "Override the default MariaDB TCP port for Restrictions.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "RESTRICTIONS_DB_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      },
+      {
+        "key": "REDIS_PORT",
+        "default": 6379,
+        "label": "Redis port",
+        "type": "integer",
+        "description": "Override the default Redis TCP port.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      }
     ]
   }
 }

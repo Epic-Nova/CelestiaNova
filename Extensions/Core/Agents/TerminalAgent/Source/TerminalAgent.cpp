@@ -3,38 +3,28 @@
 #include "Core/NovaLog.h"
 #include "Core/ExtensionRegistry.h"
 
-#include <cstdio>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <array>
-#include <cctype>
+#include "Utils/LocalProcess.h"
 
-#ifdef _WIN32
-#define POPEN _popen
-#define PCLOSE _pclose
-#else
-#define POPEN popen
-#define PCLOSE pclose
-#endif
+#include <cctype>
+#include <string_view>
+#include <utility>
 
 namespace {
 
-bool ApplyWorkingDirectory(const CoreTerminal::TerminalCommandRequest& request, std::string& command) {
-    if (request.workingDirectory.empty()) {
-        return true;
-    }
+constexpr std::size_t MaximumActiveCommands = 16;
+constexpr std::size_t MaximumHistoryBytes = 50'000;
+constexpr auto CommandTimeout = std::chrono::minutes(30);
 
-    if (request.workingDirectory.find_first_of("\"\r\n") != std::string::npos) {
-        return false;
-    }
+Core::LocalProcess::Options ProcessOptions(const CoreTerminal::TerminalCommandRequest& request) {
+    Core::LocalProcess::Options options;
+    options.workingDirectory = request.workingDirectory;
+    options.timeout = CommandTimeout;
+    options.outputLimit = 1024 * 1024;
+    return options;
+}
 
-#ifdef _WIN32
-    command = "cd /d \"" + request.workingDirectory + "\" && " + command;
-#else
-    command = "cd \"" + request.workingDirectory + "\" && " + command;
-#endif
-    return true;
+CoreTerminal::TerminalCommandResult CommandResult(Core::LocalProcess::Result result) {
+    return {result.exitCode, std::move(result.output), std::move(result.error), false};
 }
 
 bool IsSafeRemoteHost(const std::string& value) {
@@ -95,11 +85,22 @@ std::string Base64Encode(const std::string& value) {
 
 } // namespace
 
-TerminalAgentModule::TerminalAgentModule() {}
-TerminalAgentModule::~TerminalAgentModule() {}
+TerminalAgentModule::TerminalAgentModule() = default;
+TerminalAgentModule::~TerminalAgentModule() {
+    ShutdownModule();
+}
 
 void TerminalAgentModule::StartupModule() {
-    NOVA_LOG("[TerminalAgent] StartupModule called. Terminal execution engine ready.", LogType::Log);
+    std::lock_guard<std::mutex> lock(ProcessMapMutex_);
+    if (AcceptingCommands_) {
+        return;
+    }
+    ProcessTicker_ = Core::FTSTicker::GetCoreTicker().AddTicker([this](float) {
+        PollProcesses();
+        return true;
+    }, 0.05f);
+    AcceptingCommands_ = true;
+    NOVA_LOG("[TerminalAgent] Terminal execution engine ready.", LogType::Log);
 }
 
 std::vector<Core::FExtensionCliArgDescriptor> TerminalAgentModule::GetCliArgDescriptors() const {
@@ -111,47 +112,47 @@ std::vector<Core::FExtensionCliArgDescriptor> TerminalAgentModule::GetCliArgDesc
     cmdArg.RequiresValue = true;
     descriptors.push_back(std::move(cmdArg));
 
-    Core::FExtensionCliArgDescriptor autoEscalate;
-    autoEscalate.Flag = "auto-escalate";
-    autoEscalate.Description = "Automatically attempt to elevate commands if sudo is detected.";
-    autoEscalate.RequiresValue = false;
-    descriptors.push_back(std::move(autoEscalate));
-
     return descriptors;
 }
 
 void TerminalAgentModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
     for (const auto& arg : args) {
         if (arg.Flag == "exec-command" && !arg.Value.empty()) {
-            NOVA_LOG(("[TerminalAgent] CLI: Received startup command: " + arg.Value).c_str(), LogType::Log);
+            NOVA_LOG("[TerminalAgent] CLI: Starting the requested background command.", LogType::Log);
             CoreTerminal::TerminalCommandRequest req;
             req.command = arg.Value;
             ExecuteCommandAsync(req, nullptr);
-        } else if (arg.Flag == "auto-escalate") {
-            NOVA_LOG("[TerminalAgent] CLI: Auto-escalate enabled via command line.", LogType::Log);
-            // In a real implementation, we'd set a member variable here
         }
     }
 }
 
 void TerminalAgentModule::ShutdownModule() {
-    NOVA_LOG("[TerminalAgent] ShutdownModule called. Cleaning up active terminal processes.", LogType::Log);
-    std::lock_guard<std::mutex> lock(ProcessMapMutex_);
-    for (auto& pair : ActiveProcesses_) {
-        if (pair.second) {
-            pair.second->ShouldTerminate = true;
-            if (pair.second->Thread.joinable()) {
-                pair.second->Thread.detach(); // Or join, but might block
-            }
-            if (pair.second->TickerHandle.IsValid()) {
-                Core::FTSTicker::GetCoreTicker().RemoveTicker(pair.second->TickerHandle);
-            }
+    Core::FTSTicker::FDelegateHandle ticker;
+    {
+        std::lock_guard<std::mutex> lock(ProcessMapMutex_);
+        if (!AcceptingCommands_) {
+            return;
+        }
+        AcceptingCommands_ = false;
+        ticker = ProcessTicker_;
+        for (const auto& entry : ActiveProcesses_) {
+            entry.second->ShouldTerminate = true;
         }
     }
-    ActiveProcesses_.clear();
+
+    // The ticker can acquire ProcessMapMutex_ and may be delivering a callback.
+    Core::FTSTicker::GetCoreTicker().RemoveTicker(ticker);
+
+    decltype(ActiveProcesses_) processes;
+    {
+        std::lock_guard<std::mutex> lock(ProcessMapMutex_);
+        processes.swap(ActiveProcesses_);
+        ProcessTicker_ = {};
+    }
+    for (const auto& entry : processes) {
+        entry.second->Thread.join();
+    }
 }
-
-
 
 Core::IPrivilegeEscalationAgent* TerminalAgentModule::GetEscalationAgent() const {
     auto& registry = Core::ExtensionRegistry::Instance();
@@ -160,87 +161,42 @@ Core::IPrivilegeEscalationAgent* TerminalAgentModule::GetEscalationAgent() const
 }
 
 CoreTerminal::TerminalCommandResult TerminalAgentModule::ExecuteCommandSync(const CoreTerminal::TerminalCommandRequest& request) {
-    NOVA_LOG(("[TerminalAgent] Executing sync command: " + request.command).c_str(), LogType::Log);
-    
-    CoreTerminal::TerminalCommandResult result;
-    result.exitCode = -1;
-
-    std::string commandToExecute = request.command;
-    std::string password;
-
-    if (!ApplyWorkingDirectory(request, commandToExecute)) {
-        result.stdErr = "Working directory contains unsupported characters.";
-        return result;
-    }
-
     if (request.bRequireEscalation) {
-        auto* escalationAgent = GetEscalationAgent();
-        if (escalationAgent) {
-            bool bElevated = escalationAgent->IsElevated();
-            auto handle = escalationAgent->GetEscalationHandle();
-            
-            if (!bElevated && handle.Status == Core::EEscalationStatus::Authenticated) {
-                password = handle.Token;
-            } else if (!bElevated) {
-                result.stdErr = "Elevation required but session not authenticated.";
-                result.bEscalationRequired = true;
-                return result;
-            }
-            
-            std::string prefix = escalationAgent->GetElevatedCommandPrefix();
-            if (!prefix.empty() && commandToExecute.find(prefix) != 0) {
-                commandToExecute = prefix + commandToExecute;
-            }
+        const auto* escalationAgent = GetEscalationAgent();
+        if (!escalationAgent || !escalationAgent->IsElevated()) {
+            return {-1, {}, "This operation requires administrator privileges from the operating system.", true};
         }
     }
 
-    std::string fullCommand = commandToExecute + " 2>&1";
-    
-    // Support passing password to sudo -S
-    if (!password.empty() && commandToExecute.find("sudo -S") != std::string::npos) {
-        fullCommand = "echo '" + password + "' | " + fullCommand;
-    }
-
-    std::array<char, 128> buffer;
-    std::string output;
-    
-    FILE* pipe = POPEN(fullCommand.c_str(), "r");
-    if (!pipe) {
-        result.stdErr = "popen() failed!";
-        return result;
-    }
-
+    auto options = ProcessOptions(request);
     std::string pendingLine;
-    while (fgets(buffer.data(), static_cast<int>(buffer.size()), pipe) != nullptr) {
-        const std::string chunk(buffer.data());
-        output += chunk;
-        if (!request.onOutputLine) {
-            continue;
+    const auto reportLine = [&](std::string line) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
         }
-
-        pendingLine += chunk;
-        size_t newline = 0;
-        while ((newline = pendingLine.find('\n')) != std::string::npos) {
-            auto line = pendingLine.substr(0, newline);
-            pendingLine.erase(0, newline + 1);
-            if (!line.empty() && line.back() == '\r') {
-                line.pop_back();
+        request.onOutputLine(line);
+    };
+    if (request.onOutputLine) {
+        options.onOutput = [&](std::string_view chunk) {
+            pendingLine.append(chunk);
+            std::size_t start = 0;
+            for (auto end = pendingLine.find('\n', start); end != std::string::npos; end = pendingLine.find('\n', start)) {
+                reportLine(pendingLine.substr(start, end - start));
+                start = end + 1;
             }
-            request.onOutputLine(line);
+            pendingLine.erase(0, start);
+        };
+    }
+    auto result = Core::LocalProcess::RunShell(request.command, options);
+    if (request.onOutputLine && !pendingLine.empty() && result.error.empty()) {
+        try {
+            reportLine(std::move(pendingLine));
+        } catch (...) {
+            result.exitCode = -1;
+            result.error = "The local output receiver could not continue.";
         }
     }
-    if (request.onOutputLine && !pendingLine.empty()) {
-        if (pendingLine.back() == '\r') {
-            pendingLine.pop_back();
-        }
-        request.onOutputLine(pendingLine);
-    }
-
-    int returnCode = PCLOSE(pipe);
-    result.exitCode = returnCode;
-    result.stdOut = output;
-
-    return result;
+    return CommandResult(std::move(result));
 }
 
 Core::CanvasMenuActionResult TerminalAgentModule::OnMenuAction(const Core::CanvasMenuActionRequest& request) {
@@ -259,7 +215,8 @@ Core::CanvasMenuActionResult TerminalAgentModule::OnMenuAction(const Core::Canva
         }
     }
 
-    if (request.MenuId == "terminal_ui" && request.ActionId == "execute") {
+    const bool terminalMenu = request.MenuId == "terminal_ui" || request.MenuId == "terminalagent::terminal_ui";
+    if (terminalMenu && request.ActionId == "execute") {
         std::string commandInput;
         auto it = request.ContextValues.find("commandInput");
         if (it != request.ContextValues.end()) {
@@ -272,7 +229,9 @@ Core::CanvasMenuActionResult TerminalAgentModule::OnMenuAction(const Core::Canva
             return actionResult;
         }
 
-        bool bNeedsEscalation = (commandInput.find("sudo") == 0);
+        const auto first = commandInput.find_first_not_of(" \t\r\n");
+        const auto last = first == std::string::npos ? first : commandInput.find_first_of(" \t\r\n", first);
+        const bool bNeedsEscalation = first != std::string::npos && commandInput.substr(first, last - first) == "sudo";
         
         CoreTerminal::TerminalCommandRequest cmdReq;
         cmdReq.command = commandInput;
@@ -280,27 +239,27 @@ Core::CanvasMenuActionResult TerminalAgentModule::OnMenuAction(const Core::Canva
 
         if (bNeedsEscalation) {
             auto* escalationAgent = GetEscalationAgent();
-            if (escalationAgent && !escalationAgent->IsElevated()) {
-                auto handle = escalationAgent->GetEscalationHandle();
-                if (handle.Status != Core::EEscalationStatus::Authenticated) {
-                    actionResult.Success = true;
-                    actionResult.NavigateToMenuId = escalationAgent->GetEscalationMenuId();
-                    return actionResult;
-                }
+            if (!escalationAgent) {
+                actionResult.Success = false;
+                actionResult.ErrorMessage = "The operating system privilege provider is unavailable.";
+                return actionResult;
+            }
+            if (!escalationAgent->IsElevated()) {
+                actionResult.NavigateToMenuId = escalationAgent->GetEscalationMenuId();
+                return actionResult;
             }
         }
 
-        // Start async command
-        ExecuteCommandAsync(cmdReq, [this, commandInput](CoreTerminal::TerminalCommandResult result) {
-            NOVA_LOG(("[TerminalAgent] Command completed: " + commandInput).c_str(), LogType::Log);
+        AppendHistory("\n> " + commandInput + "\n");
+        const auto commandId = ExecuteCommandAsync(cmdReq, [](CoreTerminal::TerminalCommandResult) {
+            NOVA_LOG("[TerminalAgent] Local command completed.", LogType::Log);
         });
-
-        // Immediately update history with the command line
-        {
-            std::lock_guard<std::mutex> lock(HistoryMutex_);
-            CommandHistory_ += "\n> " + commandInput + "\n";
+        if (commandId.empty()) {
+            actionResult.Success = false;
+            actionResult.ErrorMessage = "No terminal execution slot is available.";
+            return actionResult;
         }
-        
+
         // Clear input field immediately
         actionResult.ConfigUpdates["commandInput"] = "";
         {
@@ -321,171 +280,114 @@ Core::CanvasMenuActionResult TerminalAgentModule::OnMenuAction(const Core::Canva
     return actionResult;
 }
 
-std::string TerminalAgentModule::ExecuteCommandAsync(const CoreTerminal::TerminalCommandRequest& request, std::function<void(CoreTerminal::TerminalCommandResult)> callback) {
-    NOVA_LOG(("[TerminalAgent] Executing async command: " + request.command).c_str(), LogType::Log);
-    
-    std::string commandId = "cmd-" + std::to_string(rand());
-    
-    auto context = std::make_shared<AsyncProcessContext>();
-    context->CommandId = commandId;
-    context->CompletionCallback = callback;
-    
-    std::string commandToExecute = request.command;
-    std::string password;
-
-    if (!ApplyWorkingDirectory(request, commandToExecute)) {
+std::string TerminalAgentModule::ExecuteCommandAsync(const CoreTerminal::TerminalCommandRequest& request,
+    std::function<void(CoreTerminal::TerminalCommandResult)> callback) {
+    const auto reject = [&](const char* message, bool needsElevation = false) -> std::string {
         if (callback) {
-            CoreTerminal::TerminalCommandResult result;
-            result.stdErr = "Working directory contains unsupported characters.";
-            callback(result);
+            callback({-1, {}, message, needsElevation});
         }
-        return "";
-    }
-
+        return {};
+    };
     if (request.bRequireEscalation) {
-        auto* escalationAgent = GetEscalationAgent();
-        if (escalationAgent) {
-            bool bElevated = escalationAgent->IsElevated();
-            auto handle = escalationAgent->GetEscalationHandle();
-            
-            if (!bElevated && handle.Status == Core::EEscalationStatus::Authenticated) {
-                password = handle.Token;
-            } else if (!bElevated) {
-                if (callback) {
-                    CoreTerminal::TerminalCommandResult res;
-                    res.exitCode = -1;
-                    res.stdErr = "Elevation required but session not authenticated.";
-                    res.bEscalationRequired = true;
-                    callback(res);
-                }
-                return "";
-            }
-            
-            std::string prefix = escalationAgent->GetElevatedCommandPrefix();
-            if (!prefix.empty() && commandToExecute.find(prefix) != 0) {
-                commandToExecute = prefix + commandToExecute;
-            }
+        const auto* escalationAgent = GetEscalationAgent();
+        if (!escalationAgent || !escalationAgent->IsElevated()) {
+            return reject("This operation requires administrator privileges from the operating system.", true);
         }
     }
 
-    std::string fullCommand = commandToExecute + " 2>&1";
-    if (!password.empty() && commandToExecute.find("sudo -S") != std::string::npos) {
-        fullCommand = "echo '" + password + "' | " + fullCommand;
+    std::unique_lock<std::mutex> lock(ProcessMapMutex_);
+    if (!AcceptingCommands_ || ActiveProcesses_.size() >= MaximumActiveCommands) {
+        lock.unlock();
+        return reject("No terminal execution slot is available.");
     }
-    
-    // Background execution thread
-    context->Thread = std::thread([context, fullCommand, this]() {
-        std::array<char, 256> buffer;
-        FILE* pipe = POPEN(fullCommand.c_str(), "r");
-        
-        if (!pipe) {
-            context->ExitCode = -1;
-            std::lock_guard<std::mutex> lock(context->BufferMutex);
-            context->OutputBuffer.push("popen() failed!\n");
-            context->FullOutput += "popen() failed!\n";
-            context->Status = CoreTerminal::CommandStatus::Failed;
-            return;
-        }
 
-        while (!context->ShouldTerminate) {
-            size_t bytesRead = fread(buffer.data(), 1, buffer.size() - 1, pipe);
-            if (bytesRead == 0) {
-                if (feof(pipe) || ferror(pipe)) break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                continue;
+    auto context = std::make_shared<AsyncProcessContext>();
+    context->CommandId = "cmd-" + std::to_string(NextCommandId_++);
+    context->CompletionCallback = std::move(callback);
+    auto options = ProcessOptions(request);
+    options.cancellation = &context->ShouldTerminate;
+    options.onOutput = [context](std::string_view chunk) {
+        std::lock_guard<std::mutex> outputLock(context->BufferMutex);
+        context->OutputBuffer.emplace(chunk);
+    };
+    ActiveProcesses_.emplace(context->CommandId, context);
+    try {
+        context->Thread = std::thread([context, command = request.command, options = std::move(options)] {
+            CoreTerminal::TerminalCommandResult result;
+            try {
+                result = CommandResult(Core::LocalProcess::RunShell(command, options));
+            } catch (...) {
+                result.stdErr = "The local process could not complete.";
             }
+            std::lock_guard<std::mutex> outputLock(context->BufferMutex);
+            context->Result = std::move(result);
+            context->Status = context->Result.exitCode == 0 ?
+                CoreTerminal::CommandStatus::Completed : CoreTerminal::CommandStatus::Failed;
+        });
+    } catch (...) {
+        callback = std::move(context->CompletionCallback);
+        ActiveProcesses_.erase(context->CommandId);
+        lock.unlock();
+        return reject("A terminal worker could not start.");
+    }
+    return context->CommandId;
+}
 
-            buffer[bytesRead] = '\0';
-            std::string chunk(buffer.data(), bytesRead);
-            
-            {
-                std::lock_guard<std::mutex> lock(context->BufferMutex);
-                context->OutputBuffer.push(chunk);
-                context->FullOutput += chunk;
-            }
-
-            // Update global history and trigger UI refresh
-            {
-                std::lock_guard<std::mutex> lock(this->HistoryMutex_);
-                this->CommandHistory_ += chunk;
-                
-                // Limit history size to prevent memory issues
-                if (this->CommandHistory_.size() > 50000) {
-                    this->CommandHistory_ = this->CommandHistory_.substr(this->CommandHistory_.size() - 45000);
-                }
-            }
-
-            // Send signal to refresh CanvasCore UI
-            auto* signalBus = ResolveSignalNotificationBus();
-            if (signalBus) {
-                Core::SignalNotification sig;
-                sig.Channel = Core::SignalChannels::UiControl;
-                sig.Title = Core::SignalTitles::ForceRefresh;
-                sig.SourceExtensionId = "terminalagent";
-                signalBus->PublishSignalNotification(sig);
-            }
-        }
-
-        int returnCode = PCLOSE(pipe);
-        if (!context->ShouldTerminate) {
-            context->ExitCode = returnCode;
-            context->Status = CoreTerminal::CommandStatus::Completed;
-        } else {
-            context->ExitCode = -1;
-            context->Status = CoreTerminal::CommandStatus::Failed;
-        }
-    });
-    context->Thread.detach();
-
-    // Register Ticker to poll results onto main thread
-    context->TickerHandle = Core::FTSTicker::GetCoreTicker().AddTicker([this, context](float /*dt*/) -> bool {
-        std::queue<std::string> pendingOutput;
-        CoreTerminal::CommandStatus currentStatus = context->Status.load();
-
-        {
-            std::lock_guard<std::mutex> lock(context->BufferMutex);
-            std::swap(pendingOutput, context->OutputBuffer);
-        }
-
-        // Dispatch streaming output
-        if (context->StreamCallback) {
-            while (!pendingOutput.empty()) {
-                context->StreamCallback(pendingOutput.front());
-                pendingOutput.pop();
-            }
-        }
-
-        // Check if finished
-        if (currentStatus == CoreTerminal::CommandStatus::Completed || currentStatus == CoreTerminal::CommandStatus::Failed) {
-            if (context->CompletionCallback) {
-                CoreTerminal::TerminalCommandResult res;
-                res.exitCode = context->ExitCode;
-                std::lock_guard<std::mutex> lock(context->BufferMutex);
-                res.stdOut = context->FullOutput;
-                context->CompletionCallback(res);
-            }
-            
-            // Clean up thread
-            if (context->Thread.joinable()) {
-                context->Thread.detach(); // Detach since we can't join inside the ticker callback safely without potential deadlocks if the thread is still exiting
-            }
-
-            // Remove from active processes
-            std::lock_guard<std::mutex> mapLock(ProcessMapMutex_);
-            ActiveProcesses_.erase(context->CommandId);
-
-            return false; // Remove ticker
-        }
-
-        return true; // Keep ticking
-    }, 0.1f); // Check every 100ms
-
+void TerminalAgentModule::PollProcesses() {
+    std::vector<std::shared_ptr<AsyncProcessContext>> processes;
     {
         std::lock_guard<std::mutex> lock(ProcessMapMutex_);
-        ActiveProcesses_[commandId] = context;
+        if (!AcceptingCommands_) {
+            return;
+        }
+        for (const auto& entry : ActiveProcesses_) {
+            processes.push_back(entry.second);
+        }
     }
 
-    return commandId;
+    for (const auto& context : processes) {
+        std::queue<std::string> output;
+        std::function<void(const std::string&)> stream;
+        std::function<void(CoreTerminal::TerminalCommandResult)> complete;
+        CoreTerminal::TerminalCommandResult result;
+        bool finished = false;
+        {
+            std::lock_guard<std::mutex> outputLock(context->BufferMutex);
+            output.swap(context->OutputBuffer);
+            stream = context->StreamCallback;
+            finished = context->Status != CoreTerminal::CommandStatus::Running;
+            if (finished) {
+                complete = std::move(context->CompletionCallback);
+                result = std::move(context->Result);
+            }
+        }
+        if (finished) {
+            context->Thread.join();
+            std::lock_guard<std::mutex> lock(ProcessMapMutex_);
+            ActiveProcesses_.erase(context->CommandId);
+        }
+        while (!output.empty()) {
+            AppendHistory(output.front());
+            if (stream) {
+                try {
+                    stream(output.front());
+                } catch (...) {
+                    NOVA_LOG("[TerminalAgent] Output handler failed.", LogType::Warning);
+                }
+            }
+            output.pop();
+        }
+        if (finished && !result.stdErr.empty()) {
+            AppendHistory("\n" + result.stdErr + "\n");
+        }
+        if (complete) {
+            try {
+                complete(std::move(result));
+            } catch (...) {
+                NOVA_LOG("[TerminalAgent] Completion handler failed.", LogType::Warning);
+            }
+        }
+    }
 }
 
 std::string TerminalAgentModule::ExecuteRemoteCommandAsync(const CoreTerminal::RemoteCommandRequest& request,
@@ -535,12 +437,11 @@ std::string TerminalAgentModule::UploadDirectoryAsync(const CoreTerminal::Remote
 }
 
 bool TerminalAgentModule::StreamCommandOutput(const std::string& commandId, std::function<void(const std::string& output)> onData) {
-    NOVA_LOG(("[TerminalAgent] Attached stream listener to command: " + commandId).c_str(), LogType::Log);
-    
     std::lock_guard<std::mutex> lock(ProcessMapMutex_);
     auto it = ActiveProcesses_.find(commandId);
     if (it != ActiveProcesses_.end()) {
-        it->second->StreamCallback = onData;
+        std::lock_guard<std::mutex> outputLock(it->second->BufferMutex);
+        it->second->StreamCallback = std::move(onData);
         return true;
     }
     return false;
@@ -554,8 +455,9 @@ CoreTerminal::CommandStatusResult TerminalAgentModule::GetCommandStatus(const st
     std::lock_guard<std::mutex> lock(ProcessMapMutex_);
     auto it = ActiveProcesses_.find(commandId);
     if (it != ActiveProcesses_.end()) {
+        std::lock_guard<std::mutex> outputLock(it->second->BufferMutex);
         status.status = it->second->Status.load();
-        status.exitCode = it->second->ExitCode;
+        status.exitCode = it->second->Result.exitCode;
     }
     return status;
 }
@@ -577,29 +479,40 @@ std::string TerminalAgentModule::GetHistory() const {
     return CommandHistory_;
 }
 
-Core::ISignalNotificationBus* TerminalAgentModule::ResolveSignalNotificationBus() const {
-    auto& registry = Core::ExtensionRegistry::Instance();
-    const auto descriptors = registry.ListExtensionDescriptors();
+bool TerminalAgentModule::ReadCanvasLiveField(const std::string& key, std::string& value) const {
+    if (key != "terminal.history") {
+        return false;
+    }
+    value = GetHistory();
+    return true;
+}
 
-    for (const auto& descriptor : descriptors) {
-        auto* instance = registry.GetLoadedExtensionInstance(descriptor.id);
-        if (!instance) {
-            continue;
-        }
-
-        auto* bus = dynamic_cast<Core::ISignalNotificationBus*>(instance);
-        if (bus) {
-            return bus;
+void TerminalAgentModule::AppendHistory(std::string_view text) {
+    std::lock_guard<std::mutex> lock(HistoryMutex_);
+    if (text.size() > MaximumHistoryBytes) {
+        text.remove_prefix(text.size() - MaximumHistoryBytes);
+    }
+    for (const unsigned char value : text) {
+        if (value >= 0x20 || value == '\n' || value == '\r' || value == '\t') {
+            CommandHistory_.push_back(static_cast<char>(value));
         }
     }
-
-    return nullptr;
+    if (CommandHistory_.size() > MaximumHistoryBytes) {
+        CommandHistory_.erase(0, CommandHistory_.size() - MaximumHistoryBytes);
+    }
 }
 
 bool TerminalAgentModule::CheckHostCapability(const std::string& executable) {
-    NOVA_LOG(("[TerminalAgent] Checking host capability for: " + executable).c_str(), LogType::Log);
-    // Stub implementation - assume true for demo
-    return true;
+    if (executable.empty() || executable.size() > 128 || executable.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos ||
+        executable.front() == '-') {
+        return false;
+    }
+#ifdef _WIN32
+    return Core::LocalProcess::Run("where", {executable}).exitCode == 0;
+#else
+    return Core::LocalProcess::Run("/bin/sh", {"-c", "command -v -- \"$1\"", "celestia", executable}).exitCode == 0;
+#endif
 }
 
 #include "Core/RequirementResolver.h"

@@ -1,0 +1,57 @@
+services:
+  gateway-runtime:
+    image: infrastructureboot/celestia-gateway:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      additional_contexts:
+        celestia_release: ${CELESTIA_GATEWAY_RELEASE_DIRECTORY:-./.runtime/celestia-gateway-shipping}
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, novagatewayservice, --status-file, /run/celestia/status.json]
+    environment:
+      GATEWAY_BIND_ADDRESS: 0.0.0.0
+      GATEWAY_PORT: "8090"
+      GATEWAY_STATE_DIRECTORY: /state
+      INFRA_AUTHORITY_TOKEN_FILE: /run/secrets/workload-verifier-token
+      GATEWAY_AUTHORITY_URL: http://auth-api:8080
+      GATEWAY_ALLOW_INTERNAL_HTTP: "true"
+      GATEWAY_PRIMARY_CATALOG_URL: http://celestia-primary:19080/catalog
+      GATEWAY_INSTANCE_ROUTES_FILE: /etc/celestia/instances.json
+      GATEWAY_HTTP_MAX_WORKERS: ${GATEWAY_HTTP_MAX_WORKERS:-}
+      GATEWAY_HTTP_PENDING_CONNECTIONS: ${GATEWAY_HTTP_PENDING_CONNECTIONS:-}
+      GATEWAY_HTTP_KEEP_ALIVE_SECONDS: ${GATEWAY_HTTP_KEEP_ALIVE_SECONDS:-}
+    volumes:
+      - type: bind
+        source: ${CELESTIA_INSTANCE_INVENTORY_FILE:-${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia/local-instances.json}
+        target: /etc/celestia/instances.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${INFRA_RUNTIME_DIR:-./.runtime}/gateway-state"
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${INFRA_RUNTIME_DIR:-./.runtime}/workload-verifier.token"
+        target: /run/secrets/workload-verifier-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [control, workloads]
+    init: true
+    read_only: true
+    tmpfs:
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    depends_on:
+      auth-api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, --max-time, "2", http://127.0.0.1:8090/gateway/v1/status]
+      interval: 5s
+      timeout: 3s
+      retries: 12

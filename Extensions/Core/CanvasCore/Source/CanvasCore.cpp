@@ -1,5 +1,4 @@
 #include "CanvasCore.h"
-#include "UnattendedModeManager.h"
 
 #include <algorithm>
 #include <cctype>
@@ -12,6 +11,7 @@
 #include <limits>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 #include <set>
 
 #include "Core/ExtensionDescriptorJson.h"
@@ -25,6 +25,8 @@
 #include "ExtensionSpecific/IOrchestrationSurfaces.h"
 #include "ExtensionSpecific/ISignalCoreSurfaces.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
+#include "ExtensionSpecific/ICanvasMenuBodyProvider.h"
 #include "MenuSchema/CanvasMenuRuntime.h"
 #include "Utils/CommandLineOptions.h"
 
@@ -948,46 +950,6 @@ void CanvasCoreModule::StartupModule() {
     startupToast.DisplayDurationMs = 3000;
     QueueToast(std::move(startupToast));
 
-    //@TODO remove later, just for testing
-    /*Core::CanvasToastNotification testToast;
-    testToast.SourceExtensionId = "canvascore";
-    testToast.Title = "Arcade System Boot";
-    testToast.Message = "Testing 8-bit notification queueing... [1/2]";
-    testToast.Severity = Core::CanvasNotificationSeverity::Success;
-    testToast.DisplayDurationMs = 4000;
-    QueueToast(std::move(testToast));
-
-    Core::CanvasToastNotification testToast2;
-    testToast2.SourceExtensionId = "canvascore";
-    testToast2.Title = "Queue Verification";
-    testToast2.Message = "Second notification sliding in! [2/3]";
-    testToast2.Severity = Core::CanvasNotificationSeverity::Info;
-    testToast2.DisplayDurationMs = 4000;
-    QueueToast(std::move(testToast2));
-    
-    Core::CanvasToastNotification testToast3;
-    testToast3.SourceExtensionId = "canvascore";
-    testToast3.Title = "SYSTEM_INTERRUPT";
-    testToast3.Message = "Manual acknowledgement required. Click [OK] to proceed. [3/3]";
-    testToast3.Severity = Core::CanvasNotificationSeverity::Warning;
-    testToast3.bRequireAcknowledge = true;
-    QueueToast(std::move(testToast3));
-
-    Core::CanvasToastNotification testToast4;
-    testToast4.SourceExtensionId = "canvascore";
-    testToast4.Title = "Queue Resumed";
-    testToast4.Message = "Acknowledgement successful. Resuming normal operations... [4/4]";
-    testToast4.Severity = Core::CanvasNotificationSeverity::Success;
-    testToast4.DisplayDurationMs = 4000;
-    QueueToast(std::move(testToast4));
-
-    Core::CanvasToastNotification testToast5;
-    testToast5.SourceExtensionId = "canvascore";
-    testToast5.Title = "Sequence Finalized";
-    testToast5.Message = "Full notification lifecycle verified. System nominal. [5/5]";
-    testToast5.Severity = Core::CanvasNotificationSeverity::Info;
-    testToast5.DisplayDurationMs = 4000;
-    QueueToast(std::move(testToast5));*/
 }
 
 void CanvasCoreModule::ShutdownModule() {
@@ -1215,23 +1177,12 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
     // Windows terminal mouse coordinates drift after navigation.
     auto screen = ScreenInteractive::Fullscreen();
 
-    CanvasCore::UnattendedModeManager unattendedManager;
-    
     // Initialize redraw callback for this screen session
     {
         std::lock_guard<std::mutex> lock(UiStateMutex_);
         RedrawCallback_ = [&]() {
             screen.PostEvent(ftxui::Event::Custom);
         };
-    }
-
-    // Check for unattended payload argument
-    auto* cmdOptions = Utils::CommandLineOptions::GetSingletonInstance();
-    // Assuming 'payloadPath' might be a registered string option or we check raw args.
-    // For now, we'll hook into the pattern used by other options.
-    if (cmdOptions->IsOptionRegistered("payload")) {
-        // Trigger unattended mode if a payload is detected
-        unattendedManager.Trigger("BOOT_PAYLOAD");
     }
 
     struct FActiveToastState {
@@ -1247,6 +1198,11 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
     auto menuExists = [&](const std::string& menuId) {
         CanvasCore::MenuSchema::FCanvasMenuDefinition dummy;
         return GetMenuDefinition(menuId, dummy);
+    };
+    auto actionDestination = [&](const std::string& action) -> std::string {
+        constexpr std::string_view prefix = "menu.goto:";
+        const auto menuId = action.rfind(prefix, 0) == 0 ? action.substr(prefix.size()) : action;
+        return !menuId.empty() && (menuId == "menu.back" || menuExists(menuId)) ? menuId : "";
     };
 
     // Load global persistent configuration.
@@ -1346,6 +1302,66 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                 values.push_back({entry.first, entry.second});
             }
             return values;
+        };
+
+        auto dispatchAction = [&](const Core::CanvasMenuActionRequest& request, bool persistUpdates) -> bool {
+            auto& registry = Core::ExtensionRegistry::Instance();
+            const auto owner = Runtime_ ? Runtime_->GetMenuOwnerExtensionId(activeMenuId) : "";
+            auto dispatchError = [&](const std::string& title, const std::string& message) {
+                Core::CanvasToastNotification toast;
+                toast.SourceExtensionId = owner.empty() ? "canvascore" : owner;
+                toast.TargetMenuId = NormalizeMenuId(activeMenuId);
+                toast.Title = title;
+                toast.Message = message;
+                toast.Severity = Core::CanvasNotificationSeverity::Error;
+                PublishCanvasToast(toast);
+            };
+
+            if (!owner.empty() && !registry.IsExtensionLoaded(owner)) {
+                registry.LoadExtensionById(owner);
+            }
+            auto* instance = owner.empty() ? nullptr : registry.GetLoadedExtensionInstance(owner);
+            auto* provider = dynamic_cast<Core::IMenuActionProvider*>(instance);
+            if (!provider) {
+                dispatchError("ACTION_UNAVAILABLE", "The menu owner's extension cannot handle '" + request.ActionId + "'.");
+                return false;
+            }
+
+            Core::CanvasMenuActionResult result;
+            try {
+                result = provider->OnMenuAction(request);
+            } catch (const std::exception&) {
+                dispatchError("ACTION_FAILED", "The extension could not complete '" + request.ActionId + "'.");
+                return false;
+            }
+            if (!result.Success) {
+                dispatchError("ACTION_FAILED", result.ErrorMessage.empty() ? "The extension rejected the action." : result.ErrorMessage);
+                return false;
+            }
+
+            for (const auto& [fieldId, value] : result.ConfigUpdates) {
+                menuValues[fieldId] = value;
+            }
+            if (persistUpdates && !result.ConfigUpdates.empty()) {
+                bool configChanged = false;
+                for (const auto& section : menuFrame.Menu.Sections) {
+                    for (const auto& field : section.Fields) {
+                        const auto updated = result.ConfigUpdates.find(field.Id);
+                        if (updated != result.ConfigUpdates.end() && !field.OutputKey.empty() &&
+                            field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson) {
+                            SetJsonPathValue(globalConfig, field.OutputKey, nlohmann::json(updated->second));
+                            configChanged = true;
+                        }
+                    }
+                }
+                if (configChanged) {
+                    SaveGlobalConfig(globalConfig);
+                }
+            }
+            if (const auto target = actionDestination(result.NavigateToMenuId); !target.empty()) {
+                navigateToMenuId = target;
+            }
+            return true;
         };
 
         auto makePixelButton = [&](const std::string& label,
@@ -1491,10 +1507,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                                 }
                                 menuValues[fieldId] = actionTarget;
 
-                                if (actionTarget == "test_success") unattendedManager.Trigger("SUCCESS");
-                                else if (actionTarget == "test_warning") unattendedManager.Trigger("WARNING");
-                                else if (actionTarget == "test_fail") unattendedManager.Trigger("FAIL");
-                                else if (actionTarget == "invoke") {
+                                if (actionTarget == "invoke") {
                                     std::string targetExtensionId;
                                     if (activeMenuId == "extensions") {
                                         auto it = menuValues.find("selectedExtension");
@@ -1524,70 +1537,16 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                                         PublishCanvasToast(toast);
                                     }
                                 }
-                                else if (!actionTarget.empty() && (actionTarget == "menu.back" || menuExists(actionTarget))) {
-                                    navigateToMenuId = actionTarget;
+                                else if (const auto target = actionDestination(actionTarget); !target.empty()) {
+                                    navigateToMenuId = target;
                                 } else if (!actionTarget.empty()) {
-                                    // Dispatch to IMenuActionProvider
                                     Core::CanvasMenuActionRequest actionReq;
                                     actionReq.MenuId = activeMenuId;
                                     actionReq.ActionId = actionTarget;
                                     for (const auto& entry : menuValues) {
                                         actionReq.ContextValues[entry.first] = entry.second;
                                     }
-
-                                    auto& registry = Core::ExtensionRegistry::Instance();
-                                    const auto descriptors = registry.ListExtensionDescriptors();
-                                    const std::string ownerExtensionId = Runtime_ ? Runtime_->GetMenuOwnerExtensionId(activeMenuId) : std::string();
-
-                                    // Menu definitions are discoverable before their owner library is
-                                    // loaded.  Direct actions must therefore activate that owner on
-                                    // demand instead of silently finding no provider.
-                                    if (!ownerExtensionId.empty() && !registry.IsExtensionLoaded(ownerExtensionId)) {
-                                        registry.LoadExtensionById(ownerExtensionId);
-                                    }
-
-                                    bool actionHandled = false;
-
-                                    for (const auto& descriptor : descriptors) {
-                                        if (!ownerExtensionId.empty() && descriptor.id != ownerExtensionId) {
-                                            continue;
-                                        }
-                                        auto* instance = registry.GetLoadedExtensionInstance(descriptor.id);
-                                        if (instance) {
-                                            auto* actionProvider = dynamic_cast<Core::IMenuActionProvider*>(instance);
-                                            if (actionProvider) {
-                                                Core::CanvasMenuActionResult actionResult = actionProvider->OnMenuAction(actionReq);
-                                                if (actionResult.Success) {
-                                                    actionHandled = true;
-                                                    for (const auto& updateEntry : actionResult.ConfigUpdates) {
-                                                        menuValues[updateEntry.first] = updateEntry.second;
-                                                    }
-                                                    if (!actionResult.NavigateToMenuId.empty() && (actionResult.NavigateToMenuId == "menu.back" || menuExists(actionResult.NavigateToMenuId))) {
-                                                        navigateToMenuId = actionResult.NavigateToMenuId;
-                                                    }
-                                                } else if (!actionResult.ErrorMessage.empty()) {
-                                                    actionHandled = true;
-                                                    Core::CanvasToastNotification errToast;
-                                                    errToast.SourceExtensionId = descriptor.id;
-                                                    errToast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                                                    errToast.Title = "ACTION_FAILED";
-                                                    errToast.Message = actionResult.ErrorMessage;
-                                                    errToast.Severity = Core::CanvasNotificationSeverity::Error;
-                                                    PublishCanvasToast(errToast);
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (!actionHandled) {
-                                        Core::CanvasToastNotification errToast;
-                                        errToast.SourceExtensionId = "canvascore";
-                                        errToast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                                        errToast.Title = "ACTION_UNAVAILABLE";
-                                        errToast.Message = "No loaded extension can handle action '" + actionTarget + "'.";
-                                        errToast.Severity = Core::CanvasNotificationSeverity::Error;
-                                        PublishCanvasToast(errToast);
-                                    }
+                                    dispatchAction(actionReq, false);
                                 }
 
                                 requestRebuild = true;
@@ -1810,7 +1769,17 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                         *textSource = match == menuValues.end()
                             ? (field.DefaultValue.empty() ? field.Label : field.DefaultValue)
                             : match->second;
-                        contentComponents.push_back(Renderer([textSource] { return text(*textSource) | color(Color::White); }));
+                        const auto ownerExtensionId = field.DataRequirementKey.empty()
+                            ? std::string{} : Runtime_->GetMenuOwnerExtensionId(activeMenuId);
+                        contentComponents.push_back(Renderer([textSource, ownerExtensionId, key = field.DataRequirementKey] {
+                            std::string value = *textSource;
+                            if (!ownerExtensionId.empty()) {
+                                auto* provider = dynamic_cast<Core::ICanvasLiveFieldProvider*>(
+                                    Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(ownerExtensionId));
+                                if (provider) provider->ReadCanvasLiveField(key, value);
+                            }
+                            return paragraph(value) | color(Color::White);
+                        }));
                         break;
                     }
 
@@ -1830,17 +1799,27 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                     }
 
                     case ECanvasFieldType::TerminalView: {
+                        std::string bindingKey = field.DataRequirementKey;
+                        bool refreshByRegistryLookup = false;
                         if (field.RequirementBinding.has_value()) {
+                            bindingKey = field.RequirementBinding->RequirementKey;
+                            refreshByRegistryLookup =
+                                field.RequirementBinding->Source == CanvasCore::MenuSchema::ECanvasProviderSource::Agent &&
+                                field.RequirementBinding->Strategy == CanvasCore::MenuSchema::ECanvasResolverExecutionStrategy::RegistryLookup;
                             auto resolveResult = ResolveFieldRequirement(
                                 activeMenuId,
                                 field.Id,
                                 "canvascore",
                                 collectContextValues());
                             
-                            if (resolveResult.Success && !resolveResult.Options.empty()) {
+                            if (resolveResult.Success && !resolveResult.Options.empty() && !resolveResult.Options[0].Value.empty()) {
                                 menuValues[field.Id] = resolveResult.Options[0].Value;
                             }
                         }
+                        // A status view can read its menu owner's live field without
+                        // advertising or invoking a requirement resolver.
+                        const auto ownerExtensionId = bindingKey.empty()
+                            ? std::string{} : Runtime_->GetMenuOwnerExtensionId(activeMenuId);
 
                         auto textSource = std::make_shared<std::string>();
                         const auto match = menuValues.find(field.Id);
@@ -1850,7 +1829,24 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                             *textSource = field.DefaultValue;
                         }
 
-                        contentComponents.push_back(Renderer([textSource] {
+                        contentComponents.push_back(Renderer([&, textSource, bindingKey, ownerExtensionId, refreshByRegistryLookup,
+                                                              fieldId = field.Id, menuId = activeMenuId,
+                                                              nextRefresh = std::chrono::steady_clock::time_point{}]() mutable {
+                            const auto now = std::chrono::steady_clock::now();
+                            if (!bindingKey.empty() && !ownerExtensionId.empty() && now >= nextRefresh) {
+                                nextRefresh = now + std::chrono::milliseconds(150);
+                                auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(ownerExtensionId);
+                                auto* provider = dynamic_cast<Core::ICanvasLiveFieldProvider*>(instance);
+                                std::string liveValue;
+                                if (provider && provider->ReadCanvasLiveField(bindingKey, liveValue) && !liveValue.empty()) {
+                                    *textSource = std::move(liveValue);
+                                } else if (!provider && refreshByRegistryLookup && Runtime_) {
+                                    auto resolved = Runtime_->ResolveFieldRequirement(menuId, fieldId, "canvascore", collectContextValues());
+                                    if (resolved.Success && !resolved.Options.empty() && !resolved.Options[0].Value.empty()) {
+                                        *textSource = std::move(resolved.Options[0].Value);
+                                    }
+                                }
+                            }
                             // Terminal style: monospace (if supported by terminal), vertical scrolling, 8-bit look
                             return vbox({
                                 paragraph(*textSource) | color(Color::GreenLight)
@@ -1967,6 +1963,15 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
             contentComponents.push_back(Renderer([] { return separatorLight(); }));
         }
 
+        const auto bodyOwner = Runtime_->GetMenuOwnerExtensionId(activeMenuId);
+        auto& extensions = Core::ExtensionRegistry::Instance();
+        auto* bodyProvider = dynamic_cast<Core::ICanvasMenuBodyProvider*>(extensions.GetLoadedExtensionInstance(bodyOwner));
+        if (bodyProvider) {
+            if (auto body = bodyProvider->BuildCanvasMenuBody(menuFrame.Menu.Id)) {
+                contentComponents.push_back(std::move(body));
+            }
+        }
+
         if (contentComponents.empty()) {
             contentComponents.push_back(Renderer([] { return text("No renderable fields were found in this menu."); }));
         }
@@ -1975,7 +1980,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
         auto applyButton = makePixelButton(
             "APPLY",
-            "Commit configuration changes to the mesh registry.",
+            "Apply the changes from this menu.",
             [&]() {
                 auto collectedValues = collectSubmitValues();
                 std::string payload;
@@ -2014,102 +2019,29 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                         SaveGlobalConfig(globalConfig);
                     }
 
-                    Core::CanvasToastNotification toast;
-                    toast.SourceExtensionId = "canvascore";
-                    toast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                    toast.Title = "CONFIG_SYNC_OK";
-                    toast.Message = menuFrame.Menu.SubmitAction.empty()
-                        ? "Payload generated from canvas field values."
-                        : ("Action '" + menuFrame.Menu.SubmitAction + "' payload generated.");
-                    toast.Severity = Core::CanvasNotificationSeverity::Success;
-                    PublishCanvasToast(toast);
-
-                    std::string logPayload = "[CanvasCore] submit payload for menu '" + activeMenuId + "':\n" + payload;
-                    NOVA_LOG(logPayload.c_str(), LogType::Log);
-
-                    // Dispatch to any IMenuActionProvider
-                    if (!menuFrame.Menu.SubmitAction.empty() && menuFrame.Menu.SubmitAction != "custom.unattended_trigger" && !menuExists(menuFrame.Menu.SubmitAction)) {
-                        Core::CanvasMenuActionRequest actionReq;
-                        actionReq.MenuId = activeMenuId;
-                        actionReq.ActionId = menuFrame.Menu.SubmitAction;
+                    const auto& action = menuFrame.Menu.SubmitAction;
+                    bool accepted = true;
+                    if (const auto target = actionDestination(action); !target.empty()) {
+                        navigateToMenuId = target;
+                    } else if (!action.empty() && action != "app.options.apply" && action.rfind("menu.", 0) != 0) {
+                        Core::CanvasMenuActionRequest request;
+                        request.MenuId = activeMenuId;
+                        request.ActionId = action;
                         for (const auto& entry : collectedValues) {
-                            actionReq.ContextValues[entry.FieldId] = entry.Value;
+                            request.ContextValues[entry.FieldId] = entry.Value;
                         }
-
-                        auto& registry = Core::ExtensionRegistry::Instance();
-                        const auto descriptors = registry.ListExtensionDescriptors();
-                        std::string ownerExtensionId;
-                        if (Runtime_) {
-                            ownerExtensionId = Runtime_->GetMenuOwnerExtensionId(activeMenuId);
-                        }
-
-                        if (ownerExtensionId.empty()) {
-                            if (activeMenuId == "extensions") {
-                                auto it = menuValues.find("selectedExtension");
-                                if (it != menuValues.end()) ownerExtensionId = it->second;
-                            } else if (activeMenuId == "services") {
-                                auto it = menuValues.find("selectedService");
-                                if (it != menuValues.end()) ownerExtensionId = it->second;
-                            } else if (activeMenuId == "orchestrators") {
-                                auto it = menuValues.find("selectedOrchestrator");
-                                if (it != menuValues.end()) ownerExtensionId = it->second;
-                            }
-                        }
-                        bool actionHandled = false;
-
-                        for (const auto& descriptor : descriptors) {
-                            if (!ownerExtensionId.empty() && descriptor.id != ownerExtensionId) {
-                                continue;
-                            }
-                            auto* instance = registry.GetLoadedExtensionInstance(descriptor.id);
-                            if (instance) {
-                                auto* actionProvider = dynamic_cast<Core::IMenuActionProvider*>(instance);
-                                if (actionProvider) {
-                                    Core::CanvasMenuActionResult actionResult = actionProvider->OnMenuAction(actionReq);
-                                    if (!actionResult.Success) {
-                                        Core::CanvasToastNotification errToast;
-                                        errToast.SourceExtensionId = descriptor.id;
-                                        errToast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                                        errToast.Title = "ACTION_FAILED";
-                                        errToast.Message = actionResult.ErrorMessage.empty() ? "The extension rejected the action." : actionResult.ErrorMessage;
-                                        errToast.Severity = Core::CanvasNotificationSeverity::Error;
-                                        PublishCanvasToast(errToast);
-                                    } else {
-                                        for (const auto& updateEntry : actionResult.ConfigUpdates) {
-                                            menuValues[updateEntry.first] = updateEntry.second;
-                                            // also update context config json
-                                            for (const auto& section : menuFrame.Menu.Sections) {
-                                                for (const auto& field : section.Fields) {
-                                                    if (field.Id == updateEntry.first && field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson && !field.OutputKey.empty()) {
-                                                        SetJsonPathValue(globalConfig, field.OutputKey, nlohmann::json(updateEntry.second));
-                                                        SaveGlobalConfig(globalConfig);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (!actionResult.NavigateToMenuId.empty() && (actionResult.NavigateToMenuId == "menu.back" || menuExists(actionResult.NavigateToMenuId))) {
-                                            navigateToMenuId = actionResult.NavigateToMenuId;
-                                        }
-                                    }
-                                    actionHandled = true;
-                                }
-                            }
-                        }
-
-                        if (!actionHandled) {
-                            // Optionally warn that no one handled it
-                        }
+                        accepted = dispatchAction(request, true);
                     }
-
-                    // If SubmitAction names a menu, navigate there on success.
-                    if (menuFrame.Menu.SubmitAction == "custom.unattended_trigger") {
-                        unattendedManager.Trigger("SUCCESS"); // Default if triggered via submit
-                        requestRebuild = true;
-                    } else if (!menuFrame.Menu.SubmitAction.empty() && (menuFrame.Menu.SubmitAction == "menu.back" || menuExists(menuFrame.Menu.SubmitAction))) {
-                        navigateToMenuId = menuFrame.Menu.SubmitAction;
-                    } else {
-                        requestRebuild = true;
+                    if (accepted) {
+                        Core::CanvasToastNotification toast;
+                        toast.SourceExtensionId = "canvascore";
+                        toast.TargetMenuId = NormalizeMenuId(activeMenuId);
+                        toast.Title = "CONFIG_SYNC_OK";
+                        toast.Message = "Payload generated from canvas field values.";
+                        toast.Severity = Core::CanvasNotificationSeverity::Success;
+                        PublishCanvasToast(toast);
                     }
+                    requestRebuild = navigateToMenuId.empty();
                 } else {
                     Core::CanvasToastNotification toast;
                     toast.SourceExtensionId = "canvascore";
@@ -2146,8 +2078,8 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
             [&]() {
                 // CancelAction in the menu definition overrides the default
                 // history-pop behaviour, making navigation fully metadata-driven.
-                if (!menuFrame.Menu.CancelAction.empty() && (menuFrame.Menu.CancelAction == "menu.back" || menuExists(menuFrame.Menu.CancelAction))) {
-                    navigateToMenuId = menuFrame.Menu.CancelAction;
+                if (const auto target = actionDestination(menuFrame.Menu.CancelAction); !target.empty()) {
+                    navigateToMenuId = target;
                 } else {
                     requestBack = true;
                 }
@@ -2170,7 +2102,16 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
             Color::Red,
             Color::White);
 
-        auto actions = Container::Horizontal({applyButton, refreshButton, backButton, quitButton});
+        const auto canApply = !menuFrame.Menu.SubmitAction.empty() ||
+            std::any_of(menuFrame.Menu.Sections.begin(), menuFrame.Menu.Sections.end(), [](const auto& section) {
+                return std::any_of(section.Fields.begin(), section.Fields.end(), [](const auto& field) {
+                    return field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson &&
+                        !field.OutputKey.empty();
+                });
+            });
+        Components footerActions{refreshButton, backButton, quitButton};
+        if (canApply) footerActions.insert(footerActions.begin(), applyButton);
+        auto actions = Container::Horizontal(std::move(footerActions));
         
         // Logical root of the menu application
         auto menuRoot = Container::Vertical({
@@ -2223,9 +2164,6 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
             const auto tNow = std::chrono::steady_clock::now();
             const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(tNow - loopStart).count();
 
-            // Unattended Mode Simulation Loop
-            unattendedManager.Update();
-            
             // Check if we have an active interactive toast that blocks new ones
             bool bBlockingActive = false;
             for (const auto& toast : activeToasts) {
@@ -2463,15 +2401,6 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
             auto interactiveLayer = interactiveOverlay->Render();
 
-            if (unattendedManager.IsActive()) {
-                auto unattendedUI = unattendedManager.RenderUI(header, get_rainbow_color);
-                
-                if (showNotification) {
-                    return dbox({ unattendedUI, vbox({ notificationLayer, filler() }), interactiveLayer }) | clear_under | center;
-                }
-                return dbox({ unattendedUI, interactiveLayer }) | clear_under | center;
-            }
-
             if (showNotification) {
                 return dbox({
                     mainApp,
@@ -2493,8 +2422,8 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
             if (event == Event::Escape) {
                 // CancelAction overrides the escape key too.
-                if (!menuFrame.Menu.CancelAction.empty() && (menuFrame.Menu.CancelAction == "menu.back" || menuExists(menuFrame.Menu.CancelAction))) {
-                    navigateToMenuId = menuFrame.Menu.CancelAction;
+                if (const auto target = actionDestination(menuFrame.Menu.CancelAction); !target.empty()) {
+                    navigateToMenuId = target;
                 } else if (!MenuHistory_.empty()) {
                     requestBack = true;
                 } else {

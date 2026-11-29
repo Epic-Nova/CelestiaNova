@@ -9,8 +9,15 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 BUILD_CONFIGURATION="${BUILD_CONFIGURATION:-Production}"
-BUILD_DIR="${BUILD_DIR:-${REPO_ROOT}/Intermediate/linux-ninja-${BUILD_TYPE,,}}"
-PACKAGE_ROOT="${PACKAGE_ROOT:-${REPO_ROOT}/Artifacts/CelestiaNova-Linux-${BUILD_CONFIGURATION}}"
+NOVA_SHIPPING_EXTENSIONS="${NOVA_SHIPPING_EXTENSIONS:-}"
+build_profile=""
+if [[ -n "${NOVA_SHIPPING_EXTENSIONS}" ]]; then
+    descriptor_hash="$(printf '%s' "${NOVA_SHIPPING_EXTENSIONS}" | sha256sum)"
+    build_profile="-${descriptor_hash:0:12}"
+fi
+BUILD_DIR="${BUILD_DIR:-${REPO_ROOT}/Intermediate/linux-ninja-${BUILD_TYPE,,}${build_profile}}"
+BUILD_OUTPUT_DIR="${BUILD_OUTPUT_DIR:-${REPO_ROOT}/Binaries/Linux-${BUILD_CONFIGURATION}${build_profile}}"
+PACKAGE_ROOT="$(realpath -m -- "${PACKAGE_ROOT:-${REPO_ROOT}/Artifacts/CelestiaNova-Linux-${BUILD_CONFIGURATION}${build_profile}}")"
 # CanvasCore is intentionally a large translation unit. Small VMs can run out
 # of memory when Ninja uses every CPU, so packaging defaults to two workers.
 # Override with BUILD_JOBS=1 (or a larger verified value) when appropriate.
@@ -46,11 +53,16 @@ cmake \
     -G "${CMAKE_GENERATOR}" \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
     -DBUILD_CONFIGURATION="${BUILD_CONFIGURATION}" \
-    -DBUILD_OUTPUT_DIR="${REPO_ROOT}/Binaries/Linux-${BUILD_CONFIGURATION}"
+    -DBUILD_OUTPUT_DIR="${BUILD_OUTPUT_DIR}" \
+    -DNOVA_SHIPPING_EXTENSIONS="${NOVA_SHIPPING_EXTENSIONS}"
 
 cmake --build "${BUILD_DIR}" --parallel "${BUILD_JOBS}"
 rm -rf "${PACKAGE_ROOT}"
-cmake --install "${BUILD_DIR}" --prefix "${PACKAGE_ROOT}"
+install_options=()
+if [[ -n "${NOVA_SHIPPING_EXTENSIONS}" ]]; then
+    install_options+=(--component CelestiaRuntime)
+fi
+cmake --install "${BUILD_DIR}" --prefix "${PACKAGE_ROOT}" "${install_options[@]}"
 
 # Extension descriptors deliberately use stable library names such as
 # `libCanvasCore.so`. Production builds add a configuration suffix so both

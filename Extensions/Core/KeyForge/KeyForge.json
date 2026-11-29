@@ -1,5 +1,6 @@
 ﻿{
     "id":  "keyforge",
+    "extensionKind": "service",
     "name":  "KeyForge",
     "file":  "libKeyForge.so",
     "version":  "0.1.0",
@@ -19,6 +20,61 @@
     "linkNovaCore":  true,
     "windowsSystemLibraries": [
         "Crypt32",
-        "Winhttp"
-    ]
+        "Winhttp",
+        "Ws2_32"
+    ],
+    "parameterSchema": {
+        "schema_version": 1,
+        "required": [
+            {
+                "key": "KEYFORGE_ROOT_KEY_FILE",
+                "label": "KeyForge root key file",
+                "type": "file",
+                "description": "Mount the protected root key used to encrypt stored workload key material.",
+                "secret": true,
+                "injection": {
+                    "kind": "file-path",
+                    "target": "KEYFORGE_ROOT_KEY_FILE"
+                }
+            },
+            {
+                "key": "KEYFORGE_AUTHORITY_TOKEN_FILE",
+                "label": "KeyForge reader credential",
+                "type": "file",
+                "description": "Mount the credential restricted to workload authority lookups.",
+                "secret": true,
+                "injection": {
+                    "kind": "file-path",
+                    "target": "KEYFORGE_AUTHORITY_TOKEN_FILE"
+                }
+            },
+            {
+                "key": "KEYFORGE_ADMIN_TOKEN_FILE",
+                "label": "KeyForge operator credential",
+                "type": "file",
+                "description": "Mount the separate credential used by verified lifecycle operators.",
+                "secret": true,
+                "injection": {
+                    "kind": "file-path",
+                    "target": "KEYFORGE_ADMIN_TOKEN_FILE"
+                }
+            }
+        ],
+        "optional": [
+            {
+                "key": "KEYFORGE_PORT",
+                "default": 8070,
+                "label": "KeyForge port",
+                "type": "integer",
+                "description": "Override the native workload authority port.",
+                "secret": false,
+                "injection": {
+                    "kind": "env-file",
+                    "target": "KEYFORGE_PORT"
+                },
+                "minimum": 1,
+                "maximum": 65535
+            }
+        ]
+    }
 }

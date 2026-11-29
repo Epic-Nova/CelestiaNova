@@ -5,14 +5,9 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "CoreDNS setup and configuration orchestrator.",
-  "longDescription": "CoreDNSOrchestrator handles DNS stack provisioning and configuration workflows for host deployments requiring managed DNS routing and policy controls.",
-  "dependencies": [
-    "coreorchestrator",
-    "keyforge",
-    "signalcore",
-    "dockerorchestrator"
-  ],
+  "description": "Validate and activate authoritative CoreDNS configurations.",
+  "longDescription": "Renders and validates bounded zone input and atomically activates or restores authoritative configuration revisions in a private runtime directory.",
+  "dependencies": ["coreorchestrator"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -20,26 +15,18 @@
   "projectName": "CoreDNSOrchestrator",
   "outputName": "CoreDNSOrchestrator",
   "linkNovaCore": true,
+  "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
-    "contentPacks": [
-      "CoreDNSSetup"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/corednsorchestrator"
-    ],
-    "contentRoots": [
-      "Content"
-    ],
-    "telemetryStreams": [
-      "corednsorchestrator.actions"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/coredns-orchestrator"
-    ],
-    "serviceCapabilities": [
-      "coredns.install",
-      "coredns.configure",
-      "coredns.health"
+    "contentRoots": ["Content"],
+    "serviceCapabilities": ["coredns.plan", "coredns.validate"]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [],
+    "optional": [
+      {"key": "CELESTIA_COREDNS_RUNTIME_ROOT", "label": "Managed DNS runtime directory", "type": "string", "secret": false,
+       "description": "Absolute private POSIX directory shared with the dedicated CoreDNS daemon for apply and rollback.",
+       "injection": {"kind": "env-file", "target": "CELESTIA_COREDNS_RUNTIME_ROOT"}}
     ]
   }
 }

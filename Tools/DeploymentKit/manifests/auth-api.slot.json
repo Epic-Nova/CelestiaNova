@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "slotId": "net.epicnova.auth-api",
+  "status": "production-runtime-ready-unreleased",
+  "deployableKind": "service",
+  "source": "E:/CompanyProjects/Auth-API",
+  "notes": "Production runtime is Auth-API/docker/production/compose.yaml (immutable PHP-FPM plus unprivileged Nginx, no Sail or bind mounts). Release source ref, external environment/secrets, domains and registry coordinates remain required before deployment.",
+  "composeFile": "docker/production/compose.yaml",
+  "primaryService": "web",
+  "routing": {"publicBaseUrl": "https://auth.example.invalid", "cors": "explicit-origin-allowlist", "csrf": "required-for-cookie-authentication"}
+}

@@ -3,6 +3,7 @@
 
 #include "Utils/CommandLineParsing.h"
 #include "NovaCore.h"
+#include <string_view>
 #include <unordered_set> // Include unordered_set explicitly
 
 namespace Utils
@@ -30,8 +31,15 @@ namespace Utils
             // Check string/valued options
             for (const auto& [key, value] : optionMapping) {
                 if (arg == "-" + key || arg == "--" + key) {
-                    if (value) *value = "true";
-                    NOVA_LOG(("Command line: " + key + " enabled").c_str(), LogType::Log);
+                    const std::string_view next = i + 1 < argc ? argv[i + 1] : "";
+                    if (next.empty() || next.front() == '-') {
+                        NOVA_LOG(("Command line: " + key + " requires a value").c_str(), LogType::Warning);
+                    } else {
+                        if (value) value->assign(next);
+                        ++i;
+                        NOVA_LOG(("Command line: " + key + " configured").c_str(), LogType::Log);
+                    }
+                    break;
                 }
             }
 

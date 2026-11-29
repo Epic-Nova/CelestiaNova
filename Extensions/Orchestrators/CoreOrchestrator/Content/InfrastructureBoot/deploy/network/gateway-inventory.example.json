@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "shared_routes": [
+    {
+      "hostname": "auth.api.epicnova.net",
+      "service": "auth-api",
+      "environment": "development",
+      "deployment": "testing"
+    }
+  ],
+  "instances": [
+    {
+      "service": "auth-api",
+      "id": "local-auth-1",
+      "name": "Auth API 1",
+      "host_id": "example-application-host",
+      "probe": "auth",
+      "route": {
+        "environment": "development",
+        "deployment": "testing",
+        "public_origin": "https://local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net",
+        "upstream": "https://auth-replica-1.internal.example.test"
+      }
+    },
+    {
+      "service": "auth-api",
+      "id": "lrjga8",
+      "name": "Auth API 2",
+      "host_id": "example-application-host-2",
+      "probe": "auth",
+      "route": {
+        "environment": "development",
+        "deployment": "testing",
+        "public_origin": "https://lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net",
+        "upstream": "https://auth-replica-2.internal.example.test"
+      }
+    }
+  ]
+}

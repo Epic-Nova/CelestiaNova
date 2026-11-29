@@ -1,0 +1,41 @@
+services:
+  gateway-host-proxy:
+    image: ${INFRA_GATEWAY_IMAGE:-traefik:v3.7.19}
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - target: 8443
+        published: "443"
+        host_ip: "${CELESTIA_GATEWAY_INGRESS_ADDRESS:?Set the shared API ingress host address}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/host-proxy.yml"
+        target: /etc/traefik/traefik.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_HOST_PROXY_ROUTES_FILE:?Set the exact hostname routes and certificate references}"
+        target: /etc/traefik/routes.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_HOST_PROXY_CERT_DIRECTORY:?Set the provisioned host proxy certificate directory}"
+        target: /run/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [edge]
+    depends_on:
+      gateway-runtime:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, traefik, healthcheck, "--configFile=/etc/traefik/traefik.yml"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

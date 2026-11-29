@@ -9,7 +9,8 @@
   "longDescription": "ContentForge manages extension-delivered scripts, templates, and content packs with version-aware fetch, validation, and local materialization hooks.",
   "dependencies": [
     "keyforge",
-    "syncforge"
+    "syncforge",
+    "novahttptransportservice"
   ],
   "publicIncludePaths": [
     "Source"
@@ -18,7 +19,30 @@
   "projectName": "ContentForge",
   "outputName": "ContentForge",
   "linkNovaCore": true,
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [],
+    "optional": [
+      {
+        "key": "CELESTIA_PACKAGE_REGISTRY_URL", "label": "Package registry address", "type": "url", "secret": false,
+        "description": "Trusted HTTPS registry origin. The isolated Dev profile can use http://registry:8080.",
+        "injection": { "kind": "env-file", "target": "CELESTIA_PACKAGE_REGISTRY_URL" }
+      },
+      {
+        "key": "CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP", "label": "Enable isolated registry HTTP",
+        "type": "boolean", "secret": false,
+        "description": "Enable HTTP only for the private registry:8080 origin on the artifacts network.",
+        "injection": { "kind": "env-file", "target": "CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP" }
+      }
+    ]
+  },
   "canvas": {
+    "supportsDirectInvocation": true,
+    "menuDefinitions": {
+      "schema": "canvas.menu.definitions.v1",
+      "file": "ContentForge_MenuDefinitions.json",
+      "ownerExtensionId": "contentforge"
+    },
     "requirements": {
       "definitions": [
         {
@@ -37,7 +61,8 @@
       ],
       "resolver": {
         "supportedKeys": [
-          "contentforge.local.content"
+          "contentforge.local.content",
+          "contentforge.package.status"
         ],
         "resolverApi": {
           "typedMethod": "ResolveLocalContentRequirement",
@@ -70,7 +95,8 @@
     "serviceCapabilities": [
       "content.fetch",
       "content.install",
-      "content.list"
+      "content.list",
+      "content.package.fetch.verified"
     ]
   }
 }

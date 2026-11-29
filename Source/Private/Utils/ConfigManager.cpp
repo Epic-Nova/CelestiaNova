@@ -56,7 +56,7 @@ namespace Utils
                 config.clearContent = j.value("clearContent", false);
                 config.noRoot = j.value("noRoot", false);
                 config.verbose = j.value("verbose", false);
-                config.mkdocsProjectPath = j.value("mkdocsProjectPath", "Rawr, I am a Dinosaur!");
+                config.mkdocsProjectPath = j.value("mkdocsProjectPath", std::string{});
                 config.requestRootForBrew = j.value("requestRootForBrew", true);
                 config.requestRootForPip = j.value("requestRootForPip", true);
                 config.requestRootForVenv = j.value("requestRootForVenv", true);

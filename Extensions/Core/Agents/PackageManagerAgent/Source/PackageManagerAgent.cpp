@@ -2,7 +2,6 @@
 #include "NovaLog.h"
 #include "NovaPlatforms.h"
 #include "Core/ExtensionRegistry.h"
-#include "ExtensionSpecific/IPrivilegeEscalationAgent.h"
 #include <iostream>
 #include <array>
 #include <memory>
@@ -10,16 +9,32 @@
 #include <chrono>
 #include <iomanip>
 #include <sstream>
+#include <algorithm>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 namespace {
-std::string GetElevatedPrefix() {
-    auto& registry = Core::ExtensionRegistry::Instance();
-    auto* pe = dynamic_cast<Core::IPrivilegeEscalationAgent*>(registry.GetLoadedExtensionInstance("privilegeescalationagent"));
-    if (pe) {
-        return pe->GetElevatedCommandPrefix();
-    }
-    return "sudo "; // Fallback
+bool IsPackageName(const std::string& name) {
+    const auto letterOrDigit = [](char value) {
+        return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') || (value >= '0' && value <= '9');
+    };
+    return !name.empty() && name.size() <= 128 && letterOrDigit(name.front()) &&
+        name.find("://") == std::string::npos && name.find("..") == std::string::npos &&
+        std::all_of(name.begin(), name.end(), [&](char value) {
+            return letterOrDigit(value) || value == '.' || value == '+' || value == '_' ||
+                value == '-' || value == '@' || value == ':' || value == '/';
+        });
 }
+
+std::string AptPackagePrefix() {
+#if !defined(_WIN32)
+    return geteuid() == 0 ? "" : "sudo -n ";
+#else
+    return {};
+#endif
+}
+
 }
 
 namespace Core {
@@ -131,6 +146,7 @@ Core::RequirementResolver::CoreRequirementResolveResult PackageManagerAgentModul
 }
 
 bool PackageManagerAgentModule::InstallPackage(const std::string& packageName) {
+    if (!IsPackageName(packageName)) return false;
     SetProgress(0.1f, "INSTALLING_" + packageName);
     AddLog("Starting installation of package: " + packageName);
     
@@ -138,7 +154,7 @@ bool PackageManagerAgentModule::InstallPackage(const std::string& packageName) {
     std::string cmd;
     if (manager == "brew") cmd = "brew install " + packageName;
     else if (manager == "choco") cmd = "choco install " + packageName + " -y";
-    else if (manager == "apt") cmd = GetElevatedPrefix() + "apt-get install -y " + packageName;
+    else if (manager == "apt") cmd = AptPackagePrefix() + "apt-get install -y " + packageName;
     else {
         AddLog("Error: Unsupported package manager");
         return false;
@@ -160,6 +176,7 @@ bool PackageManagerAgentModule::InstallPackage(const std::string& packageName) {
 }
 
 bool PackageManagerAgentModule::UninstallPackage(const std::string& packageName) {
+    if (!IsPackageName(packageName)) return false;
     SetProgress(0.1f, "UNINSTALLING_" + packageName);
     AddLog("Starting uninstallation of package: " + packageName);
 
@@ -167,7 +184,7 @@ bool PackageManagerAgentModule::UninstallPackage(const std::string& packageName)
     std::string cmd;
     if (manager == "brew") cmd = "brew uninstall " + packageName;
     else if (manager == "choco") cmd = "choco uninstall " + packageName + " -y";
-    else if (manager == "apt") cmd = GetElevatedPrefix() + "apt-get remove -y " + packageName;
+    else if (manager == "apt") cmd = AptPackagePrefix() + "apt-get remove -y " + packageName;
     else {
         AddLog("Error: Unsupported package manager");
         return false;
@@ -189,15 +206,30 @@ bool PackageManagerAgentModule::UninstallPackage(const std::string& packageName)
 }
 
 bool PackageManagerAgentModule::IsPackageInstalled(const std::string& packageName) {
+    if (!IsPackageName(packageName)) return false;
     std::string manager = GetUnderlyingManagerName();
     std::string cmd;
     if (manager == "brew") cmd = "brew list " + packageName;
-    else if (manager == "choco") cmd = "choco list --local-only " + packageName;
-    else if (manager == "apt") cmd = "dpkg -l " + packageName;
+    else if (manager == "choco") {
+        std::string version;
+        if (!ExecuteCommandInternal("choco --version", version)) return false;
+        const bool legacy = version.rfind("0.", 0) == 0 || version.rfind("1.", 0) == 0;
+        cmd = std::string("choco list --exact --limit-output ") + (legacy ? "--local-only " : "") + packageName;
+    }
+    else if (manager == "apt") cmd = "dpkg-query -W -f='${db:Status-Status}' -- " + packageName;
     else return false;
 
     std::string output;
-    return ExecuteCommandInternal(cmd, output);
+    if (!ExecuteCommandInternal(cmd, output)) return false;
+    if (manager == "apt") return output == "installed" || output == "installed\n";
+    if (manager == "choco") {
+        std::istringstream lines(output);
+        for (std::string line; std::getline(lines, line);) {
+            if (line.rfind(packageName + "|", 0) == 0) return true;
+        }
+        return false;
+    }
+    return true;
 }
 
 bool PackageManagerAgentModule::UpdateAll() {
@@ -208,7 +240,7 @@ bool PackageManagerAgentModule::UpdateAll() {
     std::string cmd;
     if (manager == "brew") cmd = "brew update && brew upgrade";
     else if (manager == "choco") cmd = "choco upgrade all -y";
-    else if (manager == "apt") cmd = GetElevatedPrefix() + "apt-get update && " + GetElevatedPrefix() + "apt-get upgrade -y";
+    else if (manager == "apt") cmd = AptPackagePrefix() + "apt-get update && " + AptPackagePrefix() + "apt-get upgrade -y";
     else return false;
 
     std::string output;
@@ -263,7 +295,7 @@ std::string PackageManagerAgentModule::GetPlatformInstallCommand() const {
 #elif defined(_WIN32)
     return "powershell -NoProfile -ExecutionPolicy Bypass -Command \"[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))\"";
 #else
-    return GetElevatedPrefix() + "apt-get update"; 
+    return AptPackagePrefix() + "apt-get update";
 #endif
 }
 

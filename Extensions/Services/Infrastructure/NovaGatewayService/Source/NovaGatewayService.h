@@ -6,6 +6,9 @@
 #include "Utils/RateLimitManager.h"
 #include <memory>
 
+struct LocalGatewayRuntime;
+namespace Gateway { class WorkloadGatewayRuntime; }
+
 #ifdef NovaGatewayService_EXPORTS
 #  define NOVAGATEWAYSERVICE_API NOVA_EXPORT
 #else
@@ -31,5 +34,6 @@ public:
 
 private:
     std::unique_ptr<Utils::RateLimitManager> RateLimitManager_;
-    std::string DistributedStorageId_ = "redis-orchestrator"; // Target for rate limit sync
+    std::unique_ptr<LocalGatewayRuntime> Runtime_;
+    std::unique_ptr<Gateway::WorkloadGatewayRuntime> WorkloadRuntime_;
 };

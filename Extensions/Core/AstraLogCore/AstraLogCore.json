@@ -5,13 +5,21 @@
     "version": "0.1.0",
     "autostart": true,
     "startupDelayMs": 0,
-    "description": "Distributed audit logging extension for Celestia Nova.",
-    "longDescription": "AstraLogCore receives NOVA_LOG entries forwarded from all Celestia Nova instances, categorizes them by sender, severity, and timestamp, and optionally pushes them to a configured database via a DatabaseOrchestrator. Only instances holding a valid authoritative JWT (issued by NovaID through AegisCore and stored via KeyForge) may push to prevent duplication across the mesh.",
+    "description": "Bounded local collection of redacted operational log records.",
+    "longDescription": "AstraLogCore collects local NovaLog severity and explicit local records, shows redacted activity, and can atomically snapshot recent records to a private local directory on Linux.",
     "dependencies": [],
     "publicIncludePaths": [
         "Source"
     ],
     "targetName": "AstraLogCore",
+    "canvas": {
+        "supportsDirectInvocation": true,
+        "menuDefinitions": {
+            "schema": "canvas.menu.definitions.v1",
+            "file": "AstraLogCore_MenuDefinitions.json",
+            "ownerExtensionId": "astralogcore"
+        }
+    },
     "projectName": "AstraLogCore",
     "outputName": "AstraLogCore",
     "linkNovaCore": true

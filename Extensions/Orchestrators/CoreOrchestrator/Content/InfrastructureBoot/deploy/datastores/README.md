@@ -1,0 +1,13 @@
+# Datastores
+
+Load deploy/datastores.compose.yaml as part of InfrastructureBoot's main Compose stack. Service names on the internal data network are mariadb:3306, redis:6379 and rabbitmq:5672. Each service has a named volume and a native health check.
+
+- MariaDB requires MARIADB_ROOT_PASSWORD, MARIADB_USER and MARIADB_PASSWORD. The initial database names default to Auth, Restrictions and application and come from AUTH_DB_DATABASE, RESTRICTIONS_DB_DATABASE and DB_DATABASE. The non-root application account can migrate these databases. The official image runs the initialization script for an empty volume.
+- Redis requires REDIS_PASSWORD. The server uses a private ACL file and append-only persistence. Health requires an authenticated PONG.
+- RabbitMQ requires RABBITMQ_USER and RABBITMQ_PASSWORD and defaults RABBITMQ_VHOST to celestia. Set RABBITMQ_PUBLIC_SHARDS to a comma-separated list of exact Shard IDs to create durable inboxes. Publish to the celestia.public exchange with routing key celestia.public.<shard>. The Dev overlay defaults to the configured Auth Shard. Set RABBITMQ_PUBLIC_SHARDS to an empty value to disable predeclared inboxes. Public credentials share access to the public namespace.
+- For the optional private route, provide RABBITMQ_PRIVATE_QUEUE, RABBITMQ_PRIVATE_USER and RABBITMQ_PRIVATE_PASSWORD together. Queue names and routing keys start with celestia.private. RABBITMQ_PRIVATE_ROUTING_KEY defaults to the queue name. Use the celestia.private exchange with that exact key. The private account can publish to that exchange and consume the one predeclared queue. The public account has no access to either. Both accounts have empty management tags.
+- RabbitMQ imports definitions on boot. Imports merge with the persistent database. Apply an explicit broker ACL migration when retiring or renaming configured users, virtual hosts or private queues on a populated volume. Retain the volume and revoke retired users before changing the deployment configuration.
+
+MariaDB initialization, Redis startup and RabbitMQ startup/configuration are assets owned by their respective Celestia orchestrators under `Content/InfrastructureBoot`. The Compose overlay mounts those assets from the sibling checkout or the configured `CELESTIA_EXTENSIONS_DIRECTORY`.
+
+RabbitMQOrchestrator's `smoke-rabbitmq.escript` fixture exercises both test accounts, the public inboxes for `infra.auth-api,infra.reporting`, and a private queue and key named `celestia.private.smoke`. It runs against a disposable Compose project with those fixture identities. The RabbitMQ image supplies the Erlang client under `/opt/rabbitmq/plugins`.

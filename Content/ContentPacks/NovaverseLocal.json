@@ -1,0 +1,34 @@
+{
+  "$schema": "../../Extensions/Core/ContentForge/Content/Schemas/ContentPack.schema.json",
+  "id": "novaverse-local",
+  "name": "Novaverse (existing local Sail workspace)",
+  "version": "1.0.0",
+  "framework": "laravel",
+  "source": {
+    "type": "local-path",
+    "path": "E:/CompanyProjects/Novaverse",
+    "base": "application-root"
+  },
+  "deployment": {
+    "orchestrator": "laravelorchestrator",
+    "composeFile": "compose.yaml",
+    "primaryService": "laravel.test",
+    "healthEndpoint": "/up",
+    "environment": "local-development",
+    "runtimeAdapter": "laravel-sail",
+    "productionEligible": false
+  },
+  "configuration": {
+    "defaultDepth": "normal",
+    "supportedDepths": [
+      "auto",
+      "minimal",
+      "normal",
+      "advanced"
+    ]
+  },
+  "localDevelopment": {
+    "environmentFile": "E:/CompanyProjects/Novaverse/.env",
+    "base": "application-root"
+  }
+}

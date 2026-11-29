@@ -6,7 +6,7 @@
 #include "ExtensionSpecific/IPersistenceSurfaces.h"
 #include "ExtensionSpecific/IOrchestrationSurfaces.h"
 // Extension initialization helper
-namespace Core { NOVA_CORE_API void InitializeExtensions(const std::string& extensionsDir = "Extensions"); }
+namespace Core { NOVA_CORE_API void InitializeExtensions(const std::string& extensionsDir = "Extensions", bool serviceMode = false); }
 
 // Core system includes
 #include "Core/NovaLog.h"

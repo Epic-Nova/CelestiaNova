@@ -1,0 +1,154 @@
+{
+  "id": "novastorageservice",
+  "name": "NovaStorageService",
+  "file": "libNovaStorageService.so",
+  "version": "0.1.0",
+  "description": "Private application and account storage with revisioned objects and SPDS grant receipts.",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "extensionKind": "service",
+  "publicIncludePaths": ["Source"],
+  "dependencies": [],
+  "targetName": "NovaStorageService",
+  "projectName": "NovaStorageService",
+  "outputName": "NovaStorageService",
+  "linkNovaCore": true,
+  "optional": {
+    "serviceCapabilities": ["storage.objects.read", "storage.objects.write", "storage.spds.grant"],
+    "dashboardApi": {
+      "portal": { "label": "Storage API" },
+      "operations": [
+        {
+          "operation": "storage.status.read", "method": "GET", "path": "/api/auth/v1/storage/status",
+          "description": "Read Storage readiness as a signed-in Portal Account.",
+          "authentication": "required", "required": [], "optional": [],
+          "returns": {"type": "object", "content_type": "application/json", "fields": [
+            {"name": "schema_version", "type": "integer", "description": "Version of the response envelope."},
+            {"name": "data", "type": "object", "description": "Storage service and readiness."}
+          ]}
+        },
+        {
+          "operation": "storage.definitions.lookup", "method": "GET", "path": "/api/auth/v1/storage/item-definition",
+          "description": "Confirm the exact public CDN item definition pinned to a game application.",
+          "authentication": "required", "optional": [],
+          "required": [
+            {"name": "application_id", "type": "string", "location": "query", "description": "Game application ID in canonical UUID format."},
+            {"name": "item_id", "type": "string", "location": "query", "description": "Exact item ID from the game's configured definitions."}
+          ],
+          "returns": {"type": "object", "content_type": "application/json", "fields": [
+            {"name": "schema_version", "type": "integer", "description": "Version of the response envelope."},
+            {"name": "data", "type": "object", "description": "Exact public item definition reference, version and SHA-256."}
+          ]}
+        }
+      ],
+      "dashboard": {
+        "version": 1,
+        "sections": [
+          {"id": "storage-service", "label": "Storage service", "operations": [
+            {"operation": "storage.status.read", "label": "Check service status", "resultPath": "data", "kind": "action",
+              "columns": [{"key": "status", "label": "Status"}, {"key": "service", "label": "Service"}]}
+          ]},
+          {"id": "item-definitions", "label": "Item definitions", "operations": [
+            {"operation": "storage.definitions.lookup", "label": "Find an item definition", "resultPath": "data", "kind": "action",
+              "columns": [{"key": "item_id", "label": "Item ID"}, {"key": "application_id", "label": "Game application ID"},
+                {"key": "reference", "label": "CDN reference"}, {"key": "version", "label": "Version"}, {"key": "sha256", "label": "SHA-256"}],
+              "fields": [{"name": "application_id", "label": "Game application ID"}, {"name": "item_id", "label": "Item ID"}]}
+          ]}
+        ]
+      }
+    }
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "STORAGE_STATE_DIRECTORY",
+        "label": "Storage state directory",
+        "type": "string",
+        "description": "Absolute service-owned private directory for the SQLite database.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_STATE_DIRECTORY"}
+      },
+      {
+        "key": "STORAGE_AUTHORITY_ORIGIN",
+        "label": "Workload verifier origin",
+        "type": "url",
+        "description": "Configured Auth API HTTPS origin or the explicitly enabled private Compose endpoint.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_AUTHORITY_ORIGIN"}
+      },
+      {
+        "key": "STORAGE_AUTHORITY_TOKEN_FILE",
+        "label": "Workload verifier credential file",
+        "type": "file",
+        "description": "Protected file containing the Auth API workload verification credential.",
+        "secret": true,
+        "injection": {"kind": "file-path", "target": "STORAGE_AUTHORITY_TOKEN_FILE"}
+      }
+    ],
+    "optional": [
+      {
+        "key": "STORAGE_CATALOG_TOKEN_FILE",
+        "label": "Storage dashboard credential file",
+        "type": "file",
+        "description": "Dedicated protected credential for Auth to confirm exact public item definition pins.",
+        "secret": true,
+        "injection": {"kind": "file-path", "target": "STORAGE_CATALOG_TOKEN_FILE"}
+      },
+      {
+        "key": "STORAGE_BIND_ADDRESS",
+        "label": "Storage bind address",
+        "type": "string",
+        "description": "Defaults to 127.0.0.1. Private network binds require an explicit service option.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_BIND_ADDRESS"}
+      },
+      {
+        "key": "STORAGE_PORT",
+        "label": "Storage listen port",
+        "type": "integer",
+        "description": "Private HTTP listener port, 8075 by default.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_PORT"},
+        "minimum": 1,
+        "maximum": 65535
+      },
+      {
+        "key": "STORAGE_CDN_ORIGIN",
+        "label": "Trusted CDN resolver origin",
+        "type": "url",
+        "description": "Fixed NovaCDN origin used to confirm configured public item definitions.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_CDN_ORIGIN"}
+      },
+      {
+        "key": "STORAGE_CDN_ENVIRONMENT",
+        "label": "CDN environment",
+        "description": "Exact environment of the pinned item definitions in NovaCDN.",
+        "type": "enum",
+        "choices": ["production", "staging", "development"],
+        "default": "production",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_CDN_ENVIRONMENT"}
+      },
+      {
+        "key": "STORAGE_CDN_DEPLOYMENT",
+        "label": "CDN deployment",
+        "description": "Exact deployment of the pinned item definitions in NovaCDN.",
+        "type": "enum",
+        "choices": ["release", "beta", "alpha", "testing"],
+        "default": "release",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "STORAGE_CDN_DEPLOYMENT"}
+      },
+      {
+        "key": "STORAGE_ITEM_DEFINITIONS_FILE",
+        "label": "Item definition pin map",
+        "type": "file",
+        "description": "Service-owned mode-0600 file mapping an application and item to an immutable CDN version and digest.",
+        "secret": false,
+        "injection": {"kind": "file-path", "target": "STORAGE_ITEM_DEFINITIONS_FILE"}
+      }
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+global:
+  aliasHeadersStrategy: reject
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  gateway:
+    address: ":8080"
+    http:
+      encodedCharacters:
+        allowEncodedSlash: false
+        allowEncodedBackSlash: false
+        allowEncodedNullCharacter: false
+        allowEncodedSemicolon: false
+        allowEncodedPercent: false
+        allowEncodedQuestionMark: false
+        allowEncodedHash: false
+    transport:
+      respondingTimeouts:
+        readTimeout: 10s
+        # The exact native device-token route can wait up to 20s for approval.
+        writeTimeout: 27s
+        idleTimeout: 30s
+  probe:
+    address: "127.0.0.1:8082"
+
+ping:
+  entryPoint: probe
+
+providers:
+  file:
+    filename: /etc/traefik/routes.yml
+    watch: false
+
+log:
+  level: INFO

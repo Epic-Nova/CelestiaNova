@@ -1,0 +1,37 @@
+services:
+  registry-workload:
+    profiles: [packages]
+    image: infrastructureboot/registry-controller:local
+    command: [node, /srv/registry/workload-token.mjs]
+    network_mode: service:registry-controller
+    depends_on:
+      registry-controller:
+        condition: service_healthy
+    environment:
+      REGISTRY_ISOLATED_DEV: ${REGISTRY_ISOLATED_DEV:-false}
+      REGISTRY_AUTH_ORIGIN: ${REGISTRY_AUTH_ORIGIN:-http://auth-api:8080}
+      REGISTRY_KEYFORGE_ORIGIN: ${REGISTRY_KEYFORGE_ORIGIN:?Provide the KeyForge origin}
+      REGISTRY_KEYFORGE_SHARD: ${REGISTRY_KEYFORGE_SHARD:?Provide the registry Shard}
+      REGISTRY_KEYFORGE_INSTANCE: ${REGISTRY_KEYFORGE_INSTANCE:?Provide a dedicated instance identifier}
+    volumes:
+      - type: bind
+        source: ${REGISTRY_WORKLOAD_IDENTITY_DIRECTORY:?Provide the renewable registry identity directory}
+        target: /run/registry-identity
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REGISTRY_WORKLOAD_LEASE_DIRECTORY:?Provide a directory visible only to the workload broker}
+        target: /var/lib/registry-identity
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REGISTRY_WORKLOAD_ENROLLMENT_FILE:?Provide the one-time enrollment ticket file}
+        target: /run/secrets/registry-enrollment
+        read_only: true
+        bind:
+          create_host_path: false
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "on-failure:3"

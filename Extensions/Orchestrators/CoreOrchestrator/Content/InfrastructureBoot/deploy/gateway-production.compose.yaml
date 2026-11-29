@@ -1,0 +1,32 @@
+services:
+  gateway-runtime:
+    build:
+      additional_contexts:
+        celestia_release: ${CELESTIA_GATEWAY_RELEASE_DIRECTORY:?Stage a verified native Gateway release}
+    depends_on: !reset {}
+    environment:
+      GATEWAY_AUTHORITY_URL: ${GATEWAY_AUTHORITY_URL:?Set the verified HTTPS Auth API origin}
+      GATEWAY_PRIMARY_CATALOG_URL: ${GATEWAY_PRIMARY_CATALOG_URL:?Set the verified HTTPS Primary catalog URL}
+      GATEWAY_ALLOW_INTERNAL_HTTP: "false"
+      GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED: "1"
+      GATEWAY_CATALOG_ENVIRONMENT: ${GATEWAY_CATALOG_ENVIRONMENT:?Set the registered Gateway environment}
+      GATEWAY_CATALOG_DEPLOYMENT: ${GATEWAY_CATALOG_DEPLOYMENT:?Set the registered Gateway deployment}
+    volumes: !override
+      - type: bind
+        source: "${CELESTIA_INSTANCE_INVENTORY_FILE:?Set the authorized Gateway inventory file}"
+        target: /etc/celestia/instances.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_GATEWAY_STATE_DIRECTORY:?Set the private native Gateway state directory}"
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_GATEWAY_VERIFIER_TOKEN_FILE:?Set the provisioned Auth verifier credential file}"
+        target: /run/secrets/workload-verifier-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: !override [edge]

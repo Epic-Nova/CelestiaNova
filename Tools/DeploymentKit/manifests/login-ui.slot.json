@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "1.0",
+  "slotId": "net.epicnova.login-ui",
+  "status": "reserved-not-buildable",
+  "deployableKind": "build-dependency",
+  "publicService": false,
+  "notes": "Versioned package artifact consumed by website/auth builds; it has no public listener or independent runtime."
+}

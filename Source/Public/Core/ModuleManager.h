@@ -12,7 +12,7 @@ struct ExtensionDescriptor {
     std::string name;
     std::string description;
     std::string longDescription;
-    std::string file; // filename or relative path to extension library
+    std::string file; // portable filename of the extension library
     std::string version;
     // Build-level dependencies: extensions whose headers/libraries this
     // extension links against at compile time.
@@ -41,7 +41,7 @@ public:
     // Discover plugins in `pluginsDir` and load them according to descriptors.
     // This method is non-interactive and will return after scheduling any
     // delayed startups. Returns number of successfully loaded plugins.
-    int DiscoverAndLoad(const std::string& pluginsDir = "Extensions");
+    int DiscoverAndLoad(const std::string& pluginsDir = "Extensions", bool serviceMode = false);
 
     // Unloads all loaded plugins.
     void UnloadAll();

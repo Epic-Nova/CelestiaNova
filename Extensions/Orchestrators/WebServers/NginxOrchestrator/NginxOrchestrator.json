@@ -5,8 +5,8 @@
     "version":  "0.1.0",
     "autostart":  false,
     "startupDelayMs":  0,
-    "description":  "Web server orchestrator for Nginx installation, config generation, and service controls.",
-    "longDescription":  "NginxOrchestrator provides Nginx deployment and management workflows, including package provisioning, config synthesis, secret-aware setup hooks, and runtime service operations.",
+    "description":  "Explicit reverse-proxy configuration planning for Nginx.",
+    "longDescription":  "NginxOrchestrator validates the requested host and upstream, then renders a plain HTTP reverse-proxy configuration on demand.",
     "dependencies":  [
                          "coreorchestrator",
                          "keyforge",

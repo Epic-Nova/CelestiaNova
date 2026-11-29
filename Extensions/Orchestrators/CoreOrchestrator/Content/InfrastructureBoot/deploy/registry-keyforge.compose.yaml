@@ -1,0 +1,15 @@
+services:
+  registry-controller:
+    environment:
+      REGISTRY_KEYFORGE_ORIGIN: ${REGISTRY_KEYFORGE_ORIGIN:?Provide the KeyForge origin}
+      REGISTRY_KEYFORGE_SHARD: ${REGISTRY_KEYFORGE_SHARD:?Provide the package registry shard identifier}
+      REGISTRY_KEYFORGE_BEARER_FILE: /run/registry-identity/workload-token
+      REGISTRY_S3_ENDPOINT: ${REGISTRY_S3_ENDPOINT:-}
+      REGISTRY_SHARED_STATE: ${REGISTRY_SHARED_STATE:-false}
+    volumes:
+      - type: bind
+        source: ${REGISTRY_WORKLOAD_IDENTITY_DIRECTORY:?Provide the renewable registry identity directory}
+        target: /run/registry-identity
+        read_only: true
+        bind:
+          create_host_path: false

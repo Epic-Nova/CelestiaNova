@@ -93,6 +93,21 @@ bool ValidateLocalLaravelProject(const Core::LocalContentDescriptor& content, st
     return true;
 }
 
+bool UsesLocalImmutableRuntime(const Core::LocalContentDescriptor& content) {
+    if (content.sourceType != "local-path") {
+        return false;
+    }
+    std::ifstream input(content.manifestPath);
+    const auto manifest = nlohmann::json::parse(input, nullptr, false);
+    if (!manifest.is_object() || !manifest.contains("deployment") || !manifest.at("deployment").is_object()) {
+        return false;
+    }
+    const auto& deployment = manifest.at("deployment");
+    return deployment.contains("environment") && deployment.at("environment") == "local-development" &&
+        deployment.contains("productionEligible") && deployment.at("productionEligible") == false &&
+        deployment.contains("runtimeAdapter") && deployment.at("runtimeAdapter") == "immutable-php-fpm-nginx";
+}
+
 bool MaterializeLaravelRelease(Core::IContentForge* contentForge,
                                const Core::LocalContentDescriptor& content,
                                Core::LocalContentRelease& outRelease,
@@ -104,6 +119,14 @@ bool MaterializeLaravelRelease(Core::IContentForge* contentForge,
     }
     outReleaseContent = content;
     outReleaseContent.path = outRelease.releasePath;
+    if (!ValidateLocalLaravelProject(outReleaseContent, outError)) {
+        return false;
+    }
+    // Immutable local packs ship the prepared Laravel dependencies in their
+    // image context. The operator's host PHP/Composer is not part of that runtime.
+    if (UsesLocalImmutableRuntime(content)) {
+        return true;
+    }
     auto* composer = dynamic_cast<Core::IComposerAgent*>(
         Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("composeragent"));
     // Sail Compose projects build from vendor/laravel/sail/runtimes.  Sail is
@@ -122,9 +145,6 @@ bool MaterializeLaravelRelease(Core::IContentForge* contentForge,
                                            needsSailRuntime,
                                            needsSailRuntime)) {
         outError = "ComposerAgent could not materialize production dependencies for the release.";
-        return false;
-    }
-    if (!ValidateLocalLaravelProject(outReleaseContent, outError)) {
         return false;
     }
     return true;
@@ -363,6 +383,22 @@ std::string DescribeContent(const Core::LocalContentDescriptor& content) {
     return message.str();
 }
 
+std::filesystem::path FindPackageDeployRoot() {
+    std::error_code error;
+    auto candidate = std::filesystem::current_path(error);
+    for (int depth = 0; !error && depth < 8; ++depth) {
+        if (std::filesystem::is_regular_file(candidate / "Tools/DeploymentKit/package_and_deploy.py") &&
+            std::filesystem::is_directory(candidate / "Configs/Deployment")) {
+            return candidate;
+        }
+        if (!candidate.has_parent_path() || candidate.parent_path() == candidate) {
+            break;
+        }
+        candidate = candidate.parent_path();
+    }
+    return {};
+}
+
 } // namespace
 
 LaravelOrchestratorModule::LaravelOrchestratorModule() {}
@@ -525,6 +561,10 @@ void LaravelOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
                 NOVA_LOG(("[LaravelOrchestrator] Dry run materialization failed: " + error).c_str(), LogType::Error);
                 continue;
             }
+            if (UsesLocalImmutableRuntime(content) && !InjectRuntimeEnvironment(content, release, error)) {
+                NOVA_LOG(("[LaravelOrchestrator] Dry run runtime configuration failed: " + error).c_str(), LogType::Error);
+                continue;
+            }
             auto* docker = dynamic_cast<IDockerOrchestrator*>(
                 Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("dockerorchestrator"));
             const auto validation = docker ? docker->ValidateCompose(release.releasePath, content.composeFile) : DockerComposeResult{};
@@ -586,7 +626,9 @@ void LaravelOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
 Core::CanvasMenuActionResult LaravelOrchestratorModule::OnMenuAction(const Core::CanvasMenuActionRequest& request) {
     Core::CanvasMenuActionResult result;
     const bool isLaravelMenu = request.MenuId == "laravel_main" ||
-        request.MenuId == "laravelorchestrator::laravel_main";
+        request.MenuId == "laravelorchestrator::laravel_main" ||
+        request.MenuId == "laravel_remote" ||
+        request.MenuId == "laravelorchestrator::laravel_remote";
     if (!isLaravelMenu) {
         result.Success = false;
         return result;
@@ -610,6 +652,53 @@ Core::CanvasMenuActionResult LaravelOrchestratorModule::OnMenuAction(const Core:
 
     const auto contentId = content.id;
     const std::string statusText = "Runtime Status: ";
+
+    if (request.ActionId == "laravel.release.package-and-deploy") {
+        if (content.id != "novaverse-local") {
+            result.Success = false;
+            result.ErrorMessage = "No finalized signed deployment manifest is registered for this content pack. Auth API and login UI remain reserved slots until their parallel contracts are complete.";
+            result.ConfigUpdates["packageDeployStatus"] = "Release Status: No finalized manifest for selected content";
+            return result;
+        }
+        const auto workflowRoot = FindPackageDeployRoot();
+        const auto configuration = workflowRoot / "Configs/Deployment/package-and-deploy.json";
+        if (workflowRoot.empty() || !std::filesystem::is_regular_file(configuration)) {
+            result.Success = false;
+            result.ErrorMessage = "Package & Deploy is not provisioned. Copy the example configuration, pin the public release key/fingerprint and YubiKey card serial, then configure the HTTPS release server.";
+            result.ConfigUpdates["packageDeployStatus"] = "Release Status: Provisioning required";
+            return result;
+        }
+        auto* terminal = ResolveTerminalAgent();
+        if (!terminal) {
+            result.Success = false;
+            result.ErrorMessage = "TerminalAgent is unavailable.";
+            return result;
+        }
+        const std::string python = terminal->CheckHostCapability("python3") ? "python3" :
+            (terminal->CheckHostCapability("python") ? "python" : "");
+        if (python.empty()) {
+            result.Success = false;
+            result.ErrorMessage = "Python 3 is required for the signed release workflow.";
+            return result;
+        }
+        CoreTerminal::TerminalCommandRequest command;
+        command.command = python + " Tools/DeploymentKit/package_and_deploy.py --config Configs/Deployment/package-and-deploy.json";
+        command.workingDirectory = workflowRoot.string();
+        command.environmentOverrides["CELESTIA_PACKAGE_SOURCE"] = content.path;
+        command.bRequireEscalation = false;
+        const auto jobId = terminal->ExecuteCommandAsync(command, [](CoreTerminal::TerminalCommandResult commandResult) {
+            const bool succeeded = commandResult.exitCode == 0;
+            PublishDeploymentToast(succeeded ? "SIGNED_RELEASE_ACCEPTED" : "SIGNED_RELEASE_FAILED",
+                                  succeeded ? "The release server accepted the signed package." : "Package & Deploy failed. Review the local deployment status and audit log.",
+                                  succeeded ? Core::CanvasNotificationSeverity::Success : Core::CanvasNotificationSeverity::Error);
+        });
+        result.Success = !jobId.empty();
+        result.ErrorMessage = result.Success ? "" : "TerminalAgent rejected the Package & Deploy workflow.";
+        result.ConfigUpdates["packageDeployStatus"] = result.Success
+            ? "Release Status: Awaiting build, YubiKey PIN/touch, verification, and upload (job " + jobId + ")"
+            : "Release Status: Queue failed";
+        return result;
+    }
 
     auto* docker = dynamic_cast<IDockerOrchestrator*>(
         Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("dockerorchestrator"));

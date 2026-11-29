@@ -3,7 +3,7 @@
     "name": "ExamplePlugin",
     "file": "libExamplePlugin.so",
     "version": "0.1.0",
-    "autostart": true,
+    "autostart": false,
     "startupDelayMs": 100,
     "description": "Demo extension used to validate loading, lifecycle, and extension metadata wiring.",
     "longDescription": "ExamplePlugin is a reference extension that demonstrates descriptor fields, module lifecycle hooks, and dependency-ready build integration in the Celestia Nova extension system.",

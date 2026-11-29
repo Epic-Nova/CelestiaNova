@@ -5,18 +5,38 @@
 #include "Core/FTSTicker.h"
 #include "Core/NovaLog.h"
 #include "Core/ProgressTracker.h"
+#include "ExtensionSpecific/IAegisOperatorSession.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 #include "ExtensionSpecific/IRemoteControl.h"
 #include "IHTTPAgent.h"
+#include "KeyForgeDeploymentContracts.h"
+#include "LocalContainerClient.h"
+#include "MeshRegistrySnapshot.h"
+#include "Utils/LocalAgentEndpointPolicy.h"
+#include "Utils/NetworkDashboardOrigin.h"
+#include <json.hpp>
+#include <condition_variable>
+#include <cstdlib>
 
 #include <atomic>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
+#include <string_view>
 #include <utility>
+#include <future>
+#include <algorithm>
 
 namespace {
+
+constexpr auto RegistrySnapshotLifetime = std::chrono::seconds(20);
+constexpr std::size_t RegistryPageSize = 6;
+
+Core::IAegisOperatorSession* FindOperatorSession() {
+    return dynamic_cast<Core::IAegisOperatorSession*>(
+        Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("aegiscore"));
+}
 
 std::string NowUtcIso8601() {
     const auto now = std::chrono::system_clock::now();
@@ -43,10 +63,9 @@ namespace MeshCore {
 class MeshClientDelegateImpl final : public IMeshClientDelegate {
 public:
     bool ConnectToAuthoritativeInstance(const std::string& instanceId) override {
-        if (instanceId.empty()) return false;
-        std::lock_guard<std::mutex> lock(Mutex_);
-        ConnectedInstanceId_ = instanceId;
-        return true;
+        // Queueing a command is not a verified peer connection.
+        (void)instanceId;
+        return false;
     }
 
     void DisconnectFromAuthoritativeInstance() override {
@@ -67,7 +86,6 @@ public:
     bool DispatchJob(FMeshWorkJob job) override {
         if (job.JobId.empty() || job.RequestedInstanceId.empty()) return false;
         std::lock_guard<std::mutex> lock(Mutex_);
-        if (ConnectedInstanceId_ != job.RequestedInstanceId) return false;
         const auto now = NowUtcIso8601();
         job.State = EMeshJobState::Pending;
         job.CreatedAtUtc = job.CreatedAtUtc.empty() ? now : job.CreatedAtUtc;
@@ -123,12 +141,377 @@ private:
 
 } // namespace MeshCore
 
+struct MeshCoreModule::LocalRegistryState {
+    std::mutex mutex;
+    std::condition_variable completed;
+    bool inFlight = false;
+    bool stopping = false;
+    bool lastSucceeded = false;
+    std::chrono::steady_clock::time_point lastAttempt{};
+    std::chrono::steady_clock::time_point lastSuccess{};
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+};
+
+struct MeshCoreModule::LocalClientState {
+    mutable std::mutex mutex;
+    bool stopping = false, busy = false;
+    unsigned long long generation = 0;
+    std::string connected, message = "Disconnected. Discover the allowlisted local containers, then select one to connect.";
+    std::string discovery = "No discovery checks have run.", capabilities;
+    std::vector<std::string> actions;
+    std::chrono::steady_clock::time_point verified{};
+    std::chrono::steady_clock::time_point nextPoll{};
+};
+
+struct MeshCoreModule::RegistryViewState {
+    enum class ReadStatus { Idle, Loading, Ready, NoOrigin, Denied, Unpublished, Unavailable };
+
+    std::mutex mutex;
+    bool inFlight = false;
+    bool stopping = false;
+    std::uint64_t sessionGeneration = 0;
+    ReadStatus status = ReadStatus::Idle;
+    std::optional<MeshCore::MeshRegistrySnapshot> snapshot;
+    std::chrono::steady_clock::time_point receivedAt{};
+    std::size_t page = 0;
+};
+
+void MeshCoreModule::RefreshRegistryView() {
+    std::lock_guard<std::mutex> readLock(RegistryReadMutex_);
+    const auto state = RegistryView_;
+    auto* session = FindOperatorSession();
+    if (!state || !session) return;
+    const auto generation = session->OperatorSessionGeneration();
+    if (generation == 0) return;
+
+    const auto* gateway = std::getenv("CELESTIA_NETWORK_DASHBOARD_ORIGIN");
+    const bool useGateway = gateway && *gateway;
+    const auto* direct = std::getenv("CELESTIA_AUTH_API_BASE_URL");
+    const auto origin = useGateway ? Core::NetworkDashboardOrigin()
+        : std::string(direct && *direct ? direct : "https://auth.api.epicnova.net");
+    Core::SecureHttpsRequest request;
+    request.url = origin + (useGateway ? "/api/auth/v1/celestia-instances/election" : "/api/v1/celestia-instances/election");
+    request.method = "GET";
+    request.headers.emplace("Accept", "application/json");
+    request.timeoutMs = 4500;
+    request.maxResponseBytes = MeshCore::MaxMeshRegistryResponseBytes;
+
+    std::uint64_t authorizedGeneration = 0;
+    const bool authorized = !origin.empty() && session->AuthorizeOperatorRequest(origin, request, authorizedGeneration) &&
+        authorizedGeneration == generation;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->stopping || state->inFlight) return;
+        state->sessionGeneration = generation;
+        state->snapshot.reset();
+        state->page = 0;
+        state->status = authorized ? RegistryViewState::ReadStatus::Loading : RegistryViewState::ReadStatus::NoOrigin;
+        if (!authorized) return;
+        state->inFlight = true;
+    }
+    if (RegistryRead_.joinable()) RegistryRead_.join();
+
+    const auto finish = [state](Core::SecureHttpsResponse reply) {
+        using Status = RegistryViewState::ReadStatus;
+        std::optional<MeshCore::MeshRegistrySnapshot> snapshot;
+        auto status = Status::Unavailable;
+        if (reply.transportSucceeded) {
+            if (reply.statusCode == 401 || reply.statusCode == 403) status = Status::Denied;
+            else if (reply.statusCode == 404) status = Status::Unpublished;
+            else if (reply.statusCode == 200) {
+                try { snapshot = MeshCore::ParseMeshRegistrySnapshot(reply.body); }
+                catch (...) { /* A failed parse leaves the observation unavailable. */ }
+                if (snapshot) status = Status::Ready;
+            }
+        }
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (!state->stopping) {
+            state->status = status;
+            state->snapshot = std::move(snapshot);
+            state->receivedAt = std::chrono::steady_clock::now();
+        }
+        state->inFlight = false;
+    };
+    try {
+        auto* http = dynamic_cast<Core::IHTTPAgent*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("httpagent"));
+        if (http) {
+            auto reply = http->DispatchSecureHttpsFuture(request);
+            RegistryRead_ = std::thread([finish, reply = std::move(reply)]() mutable {
+                Core::SecureHttpsResponse response;
+                try { response = reply.get(); }
+                catch (...) { /* An interrupted request has no usable response. */ }
+                finish(std::move(response));
+            });
+            return;
+        }
+    } catch (...) { /* Keep transport errors out of the UI. */ }
+    finish({});
+}
+
+std::string MeshCoreModule::ReadRegistryView() const {
+    const auto state = RegistryView_;
+    auto* session = FindOperatorSession();
+    const auto generation = session ? session->OperatorSessionGeneration() : 0;
+    if (generation == 0) return "Sign in as a Nova ID operator to read the network registry.";
+    if (!state) return "The network registry reader is unavailable.";
+    std::lock_guard<std::mutex> lock(state->mutex);
+    using Status = RegistryViewState::ReadStatus;
+    const auto status = state->sessionGeneration == generation ? state->status : Status::Idle;
+    switch (status) {
+        case Status::Idle: return "Refresh to read active Celestia instance registrations.";
+        case Status::Loading: return "Reading active Celestia instance registrations...";
+        case Status::NoOrigin: return "The network registry origin is unavailable for this Nova ID session.";
+        case Status::Denied: return "Access denied. This operation requires the mesh.registry.read permission and scope.";
+        case Status::Unpublished: return "The network registry read is unavailable at the configured origin.";
+        case Status::Unavailable: return "The network registry did not return a usable response.";
+        case Status::Ready: break;
+    }
+    if (!state->snapshot || std::chrono::steady_clock::now() - state->receivedAt >= RegistrySnapshotLifetime)
+        return "The last registry observation expired. Refresh to read current instances.";
+
+    const auto now = MeshCore::MeshRegistryClock::now();
+    std::vector<const MeshCore::MeshRegistryLease*> active;
+    for (const auto& lease : state->snapshot->leases) {
+        if (lease.expiresAt > now) active.push_back(&lease);
+    }
+    std::ostringstream text;
+    text << "Elected primary unavailable. The registry returned election criteria.\n";
+    if (active.empty()) return text.str() + "No active instance registrations.";
+
+    const auto lastPage = (active.size() - 1) / RegistryPageSize;
+    const auto page = (std::min)(state->page, lastPage);
+    text << "Active registrations: " << active.size() << " | Page " << page + 1 << " of " << lastPage + 1;
+    const auto first = page * RegistryPageSize;
+    const auto end = (std::min)(first + RegistryPageSize, active.size());
+    for (auto i = first; i < end; ++i) {
+        text << '\n' << active[i]->instanceId << " | " << active[i]->health;
+    }
+    return text.str();
+}
+
+void MeshCoreModule::MoveRegistryViewPage(bool forward) {
+    const auto state = RegistryView_;
+    auto* session = FindOperatorSession();
+    const auto generation = session ? session->OperatorSessionGeneration() : 0;
+    if (!state || generation == 0) return;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->sessionGeneration != generation || !state->snapshot ||
+        std::chrono::steady_clock::now() - state->receivedAt >= RegistrySnapshotLifetime) return;
+
+    const auto now = MeshCore::MeshRegistryClock::now();
+    const auto total = std::count_if(state->snapshot->leases.begin(), state->snapshot->leases.end(),
+        [now](const auto& lease) { return lease.expiresAt > now; });
+    if (total == 0) return;
+    const auto lastPage = (static_cast<std::size_t>(total) - 1) / RegistryPageSize;
+    const auto page = (std::min)(state->page, lastPage);
+    state->page = forward ? (std::min)(page + 1, lastPage) : (page > 0 ? page - 1 : 0);
+}
+
+void MeshCoreModule::RefreshLocalConnection() {
+    const auto state = LocalClient_;
+    if (!state) return;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->stopping || state->busy || state->connected.empty() || std::chrono::steady_clock::now() < state->nextPoll) return;
+    }
+    StartLocalOperation("refresh", "");
+}
+
+bool MeshCoreModule::ReadCanvasLiveField(const std::string& key, std::string& value) const {
+    if (key == "mesh.connections.peers") {
+        const auto connectivity = GetInstanceConnectivitySnapshot();
+        const auto count = connectivity.ConnectedInstanceCount;
+        value = std::to_string(count) + (count == 1 ? " verified connection\n" : " verified connections\n") + connectivity.Summary;
+        return true;
+    }
+    if (key == "mesh.registry.election") {
+        value = ReadRegistryView();
+        return true;
+    }
+    if (!LocalClient_) return false;
+    std::lock_guard<std::mutex> lock(LocalClient_->mutex);
+    if (key == "mesh.local.discovery") value = LocalClient_->discovery;
+    else if (key == "mesh.local.capabilities") value = LocalClient_->capabilities.empty() ? "Capabilities appear only after a verified handshake." : LocalClient_->capabilities;
+    else if (key == "mesh.local.status") {
+        value = LocalClient_->busy ? "Working... " : "";
+        value += LocalClient_->message;
+        if (!LocalClient_->connected.empty() && std::chrono::steady_clock::now() - LocalClient_->verified > std::chrono::seconds(45))
+            value += " Verification expired. Refresh status before another remote action.";
+    } else return false;
+    return true;
+}
+
+bool MeshCoreModule::StartLocalOperation(const std::string& operation, const std::string& selected) {
+    // UI input, the polling ticker and shutdown share this lifecycle gate.
+    std::lock_guard<std::mutex> operationLock(LocalOperationMutex_);
+    if (!LocalClient_ || !Core::LocalAgentEndpointPolicy::Enabled()) return false;
+    if (operation != "discover" && operation != "connect-auth" && operation != "connect-nova" &&
+        operation != "refresh" && operation != "restart-php" && operation != "restart-authentication-mail-worker") return false;
+    const auto state = LocalClient_;
+    std::string targetId = selected;
+    unsigned long long generation;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->busy || state->stopping) return false;
+        if (targetId.empty() && operation != "discover") targetId = state->connected;
+        if (targetId.empty() && operation != "discover") return false;
+        state->busy = true; generation = ++state->generation;
+        state->message = operation == "discover" ? "Checking real container identities..." : "Authenticating and checking " + targetId + "...";
+        if (operation == "connect-auth" || operation == "connect-nova") { state->connected.clear(); state->capabilities.clear(); state->actions.clear(); }
+    }
+    if (LocalOperation_.joinable()) LocalOperation_.join();
+    LocalOperation_ = std::thread([state, generation, operation, targetId] {
+        std::string message, discovery, capabilities, connected;
+        std::vector<std::string> actions;
+        bool succeeded = false, actionPending = false;
+        const auto cancelled = [&] { std::lock_guard<std::mutex> lock(state->mutex); return state->stopping || state->generation != generation; };
+        const auto dispatch = [&](const std::string& endpoint, const std::string& method = "GET") {
+            KeyForge::OAuthAuthenticatedResponse unavailable{false, 0, {}, "unavailable"};
+            if (cancelled() || !Core::LocalAgentEndpointPolicy::Allows(endpoint)) return unavailable;
+            auto* broker = dynamic_cast<KeyForge::IDeploymentSecretBroker*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("keyforge"));
+            if (!broker) return unavailable;
+            KeyForge::OAuthAuthenticatedRequest request;
+            request.application = {"meshcore", "celestia.local.operator", "auth-api-local",
+                {"celestia.remote.read", "celestia.remote.restart"},
+                {"celestianova.instance.auth-api-local", "celestianova.instance.novaverse-local"}, 300};
+            const auto* configured = std::getenv("CELESTIA_AUTH_API_BASE_URL");
+            request.tokenEndpoint = std::string(configured ? configured : "http://127.0.0.1:8000") + "/api/v1/oauth/token";
+            request.resourceUrl = endpoint; request.method = method;
+            request.timeoutMs = 5000; request.maxResponseBytes = 32768;
+            request.headers.emplace("Accept", "application/json");
+            auto promise = std::make_shared<std::promise<KeyForge::OAuthAuthenticatedResponse>>();
+            auto future = promise->get_future();
+            auto once = std::make_shared<std::atomic<bool>>(false);
+            const auto complete = [promise, once](KeyForge::OAuthAuthenticatedResponse response) {
+                if (!once->exchange(true)) promise->set_value(std::move(response));
+            };
+            if (!broker->DispatchOAuthAuthenticatedRequest(request, complete)) complete(unavailable);
+            if (future.wait_for(std::chrono::seconds(45)) != std::future_status::ready) return unavailable;
+            return future.get();
+        };
+        const auto failure = [](unsigned status) {
+            if (status == 401) return std::string("Authentication expired or was rejected. Reconnect to obtain a fresh operator authorization.");
+            if (status == 403) return std::string("Permission denied by the remote agent. No action was performed.");
+            if (status == 429) return std::string("Remote request limit reached. Wait before retrying.");
+            return std::string("The container is offline or its authenticated endpoint failed. No connection was established.");
+        };
+        try {
+            for (const auto& target : MeshCore::LocalContainer::Targets()) {
+                if (operation != "discover" && target.id != targetId) continue;
+                if (cancelled()) break;
+                const auto response = dispatch(target.endpoint + "/api/v1/instance");
+                MeshCore::LocalContainer::Identity identity;
+                const bool verified = response.accepted && MeshCore::LocalContainer::ParseIdentity(response.body, target, identity);
+                if (operation == "discover") {
+                    if (!discovery.empty()) discovery += "\n";
+                    discovery += target.label + ": " + (verified ? "identity verified" : "offline, denied, or identity mismatch");
+                    continue;
+                }
+                if (!verified) { message = response.accepted ? "Remote identity did not match the selected container. Connection rejected." : failure(response.statusCode); break; }
+                if (operation.rfind("restart-", 0) == 0) {
+                    if (std::find(identity.actions.begin(), identity.actions.end(), operation) == identity.actions.end()) {
+                        message = "This container does not advertise the selected restart action. No action was sent."; break;
+                    }
+                    if (cancelled()) break;
+                    const auto action = dispatch(target.endpoint + "/api/v1/actions/" + operation, "POST");
+                    if (!action.accepted) { message = failure(action.statusCode); break; }
+                }
+                if (cancelled()) break;
+                const auto status = dispatch(target.endpoint + "/api/v1/status");
+                std::string summary;
+                if (!status.accepted || !MeshCore::LocalContainer::ParseStatus(status.body, target, summary, &actionPending)) {
+                    message = status.accepted ? "Remote status identity was invalid. Connection rejected." : failure(status.statusCode); break;
+                }
+                connected = target.id; actions = identity.actions;
+                capabilities = "Verified capabilities: ";
+                for (const auto& capability : identity.capabilities) { if (capabilities.back() != ' ') capabilities += ", "; capabilities += capability; }
+                capabilities += ". Allowed actions: ";
+                for (const auto& action : identity.actions) { if (capabilities.back() != ' ') capabilities += ", "; capabilities += action; }
+                message = (operation.rfind("restart-", 0) == 0 ? "Restart acknowledged. " : "Connected. ") + summary;
+                succeeded = true;
+            }
+            if (operation == "discover") message = "Discovery finished. Select a verified container to connect.";
+            else if (message.empty()) message = "Operation cancelled or target unavailable.";
+        } catch (...) { message = "Remote operation failed safely. No verified connection is active."; }
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->busy = false;
+        if (state->stopping || state->generation != generation) return;
+        state->message = message;
+        if (operation == "discover") state->discovery = discovery;
+        else {
+            state->connected = succeeded ? connected : "";
+            state->capabilities = succeeded ? capabilities : "";
+            state->actions = succeeded ? actions : std::vector<std::string>{};
+            if (succeeded) {
+                state->verified = std::chrono::steady_clock::now();
+                state->nextPoll = state->verified + std::chrono::seconds(actionPending ? 2 : 15);
+            }
+        }
+    });
+    return true;
+}
+
+void MeshCoreModule::PublishLocalHeartbeat() {
+    const auto state = LocalRegistry_;
+    if (!state) return;
+    const auto completedOnce = std::make_shared<std::atomic<bool>>(false);
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const auto now = std::chrono::steady_clock::now();
+        if (state->stopping || state->inFlight || now - state->lastAttempt < std::chrono::seconds(30)) return;
+        state->lastAttempt = now;
+        state->inFlight = true;
+    }
+    const auto complete = [state, completedOnce](KeyForge::OAuthAuthenticatedResponse response) {
+        if (completedOnce->exchange(true)) return;
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->lastSucceeded = response.accepted && response.statusCode == 200;
+        if (state->lastSucceeded) state->lastSuccess = std::chrono::steady_clock::now();
+        state->inFlight = false;
+        state->completed.notify_all();
+    };
+    try {
+    auto* broker = dynamic_cast<KeyForge::IDeploymentSecretBroker*>(
+        Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("keyforge"));
+    if (!broker) { complete({false, 0, {}, "unavailable"}); return; }
+    KeyForge::OAuthAuthenticatedRequest request;
+    request.application = {"meshcore", "celestianova-local-registry", "auth-api-local",
+        {"mesh.registry.read", "mesh.registry.write"}, {"celestianova"}, 600};
+    request.tokenEndpoint = "http://127.0.0.1:8000/api/v1/oauth/token";
+    request.resourceUrl = "http://127.0.0.1:8000/api/v1/celestia-instances/heartbeat";
+    request.method = "POST";
+    request.headers.emplace("Content-Type", "application/json");
+    request.timeoutMs = 5000;
+    request.maxResponseBytes = 16384;
+    const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - state->started).count();
+    bool ready = true;
+    for (const auto* id : {"keyforge", "novaapiservice", "novagatewayservice", "novafirewallservice"}) {
+        auto* provider = dynamic_cast<Core::INovaCapabilityProvider*>(
+            Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id));
+        if (!provider || provider->GetHealthSnapshot().status != "healthy") ready = false;
+    }
+    request.body = nlohmann::json{{"instance_id", "celestianova-local"},
+        {"mesh_endpoint", "http://127.0.0.1:9080"}, {"health", ready ? "healthy" : "degraded"},
+        {"uptime_seconds", uptime}, {"capabilities", ready ? std::vector<std::string>{"status.snapshot", "local.ingress"} : std::vector<std::string>{"status.snapshot"}}}.dump();
+    if (!broker->DispatchOAuthAuthenticatedRequest(request, complete)) complete({false, 0, {}, "unavailable"});
+    }
+    catch (...) { complete({false, 0, {}, "unavailable"}); }
+}
+
 MeshCoreModule::MeshCoreModule() = default;
 MeshCoreModule::~MeshCoreModule() = default;
 
 void MeshCoreModule::StartupModule() {
     ClientDelegate_ = std::make_unique<MeshCore::MeshClientDelegateImpl>();
+    LocalClient_ = std::make_shared<LocalClientState>();
+    RegistryView_ = std::make_shared<RegistryViewState>();
+    const auto* local = std::getenv("CELESTIA_LOCAL_INTEGRATION");
+    const auto* uiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
+    if (local && std::string(local) == "1" && !(uiClient && std::string(uiClient) == "1")) LocalRegistry_ = std::make_shared<LocalRegistryState>();
     TickerHandle_ = Core::FTSTicker::GetCoreTicker().AddTicker([this](float) -> bool {
+        PublishLocalHeartbeat();
+        RefreshLocalConnection();
         return ClientDelegate_ && ClientDelegate_->PollJobResults();
     }, 2.0f);
     NOVA_LOG("[MeshCore] Client delegation queue and polling ticker initialized.", LogType::Log);
@@ -136,6 +519,30 @@ void MeshCoreModule::StartupModule() {
 
 void MeshCoreModule::ShutdownModule() {
     Core::FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle_);
+    if (RegistryView_) {
+        std::lock_guard<std::mutex> readLock(RegistryReadMutex_);
+        {
+            std::lock_guard<std::mutex> lock(RegistryView_->mutex);
+            RegistryView_->stopping = true;
+            RegistryView_->snapshot.reset();
+        }
+        if (RegistryRead_.joinable()) RegistryRead_.join();
+    }
+    {
+        std::lock_guard<std::mutex> operationLock(LocalOperationMutex_);
+        if (LocalClient_) {
+            std::lock_guard<std::mutex> lock(LocalClient_->mutex);
+            LocalClient_->stopping = true;
+            ++LocalClient_->generation;
+            LocalClient_->connected.clear();
+        }
+        if (LocalOperation_.joinable()) LocalOperation_.join();
+    }
+    if (LocalRegistry_) {
+        std::unique_lock<std::mutex> lock(LocalRegistry_->mutex);
+        LocalRegistry_->stopping = true;
+        LocalRegistry_->completed.wait(lock, [this] { return !LocalRegistry_->inFlight; });
+    }
     if (ClientDelegate_) ClientDelegate_->DisconnectFromAuthoritativeInstance();
     ClientDelegate_.reset();
     std::lock_guard<std::mutex> lock(ReceiptMutex_);
@@ -145,6 +552,9 @@ void MeshCoreModule::ShutdownModule() {
 
 Core::CanvasMenuActionResult MeshCoreModule::OnMenuAction(const Core::CanvasMenuActionRequest& request) {
     Core::CanvasMenuActionResult result;
+    constexpr std::string_view ownedPrefix = "meshcore::";
+    std::string_view menuId = request.MenuId;
+    if (menuId.substr(0, ownedPrefix.size()) == ownedPrefix) menuId.remove_prefix(ownedPrefix.size());
     if (request.ActionId == "invoke") {
         const auto selected = request.ContextValues.find("selectedExtension");
         if (selected != request.ContextValues.end() && selected->second == "meshcore") {
@@ -152,12 +562,34 @@ Core::CanvasMenuActionResult MeshCoreModule::OnMenuAction(const Core::CanvasMenu
             return result;
         }
     }
-    if (request.MenuId != "meshcore_main") {
-        result.Success = false;
-        result.ErrorMessage = "Unhandled MeshCore menu action.";
+    if (menuId == "meshcore_registry") {
+        if (request.ActionId == "meshcore.registry.refresh") RefreshRegistryView();
+        else if (request.ActionId == "meshcore.registry.previous") MoveRegistryViewPage(false);
+        else if (request.ActionId == "meshcore.registry.next") MoveRegistryViewPage(true);
+        else {
+            result.Success = false;
+            result.ErrorMessage = "Unknown network registry action.";
+        }
         return result;
     }
-    if (request.ActionId == "meshcore.command.submit") {
+    if (menuId == "meshcore_main" && request.ActionId == "meshcore.registry.open") {
+        RefreshRegistryView();
+        result.NavigateToMenuId = "meshcore_registry";
+        return result;
+    }
+    if ((menuId == "meshcore_local" || menuId == "meshcore_maintenance") &&
+        request.ActionId.rfind("meshcore.local.", 0) == 0) {
+        const auto operation = request.ActionId.substr(std::string("meshcore.local.").size());
+        if (operation == "disconnect") {
+            if (LocalClient_) { std::lock_guard<std::mutex> lock(LocalClient_->mutex); ++LocalClient_->generation; LocalClient_->connected.clear(); LocalClient_->capabilities.clear(); LocalClient_->actions.clear(); LocalClient_->message = "Disconnected. In-flight responses cannot reconnect this session."; }
+            result.Success = true; return result;
+        }
+        const auto target = operation == "connect-auth" ? "auth-api-local" : operation == "connect-nova" ? "novaverse-local" : "";
+        result.Success = StartLocalOperation(operation, target);
+        if (!result.Success) result.ErrorMessage = "Operation unavailable: wait for the active request, or connect a verified local container first.";
+        return result;
+    }
+    if (menuId == "meshcore_remote" && request.ActionId == "meshcore.command.submit") {
         const auto target = request.ContextValues.find("targetId");
         const auto command = request.ContextValues.find("commandId");
         const auto receipt = SubmitRemoteCommand(target == request.ContextValues.end() ? "" : target->second,
@@ -168,7 +600,7 @@ Core::CanvasMenuActionResult MeshCoreModule::OnMenuAction(const Core::CanvasMenu
         if (!receipt.accepted) result.ErrorMessage = receipt.message;
         return result;
     }
-    if (request.ActionId == "meshcore.command.status") {
+    if (menuId == "meshcore_remote" && request.ActionId == "meshcore.command.status") {
         const auto receiptId = request.ContextValues.find("receiptId");
         if (receiptId == request.ContextValues.end() || receiptId->second.empty()) {
             result.Success = false;
@@ -226,7 +658,6 @@ MeshCore::FRemoteCommandReceipt MeshCoreModule::SubmitRemoteCommand(const std::s
     job.JobId = receipt.receiptId;
     job.RequestedInstanceId = targetId;
     job.Payload = "{\"commandId\":\"" + commandId + "\"}";
-    ClientDelegate_->ConnectToAuthoritativeInstance(targetId);
     if (!ClientDelegate_->DispatchJob(std::move(job))) {
         receipt.accepted = false;
         receipt.state = MeshCore::ERemoteCommandState::Rejected;
@@ -277,7 +708,7 @@ void MeshCoreModule::PublishToast(const std::string& title, const std::string& m
     Core::CanvasToastNotification toast;
     toast.Id = "meshcore." + title;
     toast.SourceExtensionId = "meshcore";
-    toast.TargetMenuId = "meshcore_main";
+    toast.TargetMenuId = "meshcore_remote";
     toast.Title = title;
     toast.Message = message;
     toast.Severity = severity;
@@ -299,23 +730,64 @@ Core::NovaCapabilityDescriptor MeshCoreModule::GetCapabilityDescriptor() const {
 
 Core::NovaHealthSnapshot MeshCoreModule::GetHealthSnapshot() const {
     Core::NovaHealthSnapshot health;
-    health.status = ClientDelegate_ && ClientDelegate_->IsConnectedToAuthoritativeInstance() ? "healthy" : "degraded";
-    health.summary = ClientDelegate_ ? "MeshCore delegation queue is ready; connect a trusted node to submit commands." : "MeshCore delegation queue is not initialized.";
+    if (LocalRegistry_) {
+        std::lock_guard<std::mutex> lock(LocalRegistry_->mutex);
+        const bool fresh = LocalRegistry_->lastSucceeded && std::chrono::steady_clock::now() - LocalRegistry_->lastSuccess < std::chrono::seconds(45);
+        health.status = fresh ? "healthy" : "degraded";
+        health.summary = fresh ? "Authenticated local registry heartbeat accepted; peer connectivity is reported separately." : "Local registry heartbeat is missing, expired, or rejected.";
+        return health;
+    }
+    const auto connectivity = GetInstanceConnectivitySnapshot();
+    health.status = connectivity.ConnectedInstanceCount > 0 ? "healthy" : "degraded";
+    health.summary = connectivity.Summary;
     return health;
 }
 
 Core::NovaInstanceConnectivitySnapshot MeshCoreModule::GetInstanceConnectivitySnapshot() const {
     Core::NovaInstanceConnectivitySnapshot snapshot;
     snapshot.ProviderId = "meshcore";
-    snapshot.ConnectedInstanceCount = ClientDelegate_ && ClientDelegate_->IsConnectedToAuthoritativeInstance() ? 1 : 0;
-    snapshot.Role = snapshot.ConnectedInstanceCount > 0 ? Core::NovaInstanceConnectivityRole::Client : Core::NovaInstanceConnectivityRole::Standalone;
-    snapshot.Summary = snapshot.ConnectedInstanceCount > 0 ? "Connected to elected Mesh peer " + ClientDelegate_->GetConnectedAuthoritativeInstanceId() : "No authenticated Mesh membership is currently connected.";
+    std::string local;
+    if (LocalClient_) {
+        std::lock_guard<std::mutex> lock(LocalClient_->mutex);
+        const bool fresh = !LocalClient_->connected.empty()
+            && std::chrono::steady_clock::now() - LocalClient_->verified <= std::chrono::seconds(45);
+        if (fresh) {
+            local = LocalClient_->connected;
+        }
+    }
+    const auto connectedPeer = ClientDelegate_ && ClientDelegate_->IsConnectedToAuthoritativeInstance()
+        ? ClientDelegate_->GetConnectedAuthoritativeInstanceId() : std::string{};
+
+    const auto label = [](const std::string& identifier) {
+        const bool valid = identifier.size() <= 128 && std::all_of(identifier.begin(), identifier.end(), [](unsigned char byte) {
+            return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9')
+                || byte == '-' || byte == '_' || byte == '.' || byte == ':';
+        });
+        return valid ? identifier : std::string("unavailable identifier");
+    };
+    if (!local.empty()) {
+        snapshot.ConnectedInstanceCount = 1;
+        snapshot.Summary = "Verified local container: " + label(local) + ".";
+    }
+    if (!connectedPeer.empty()) {
+        snapshot.ConnectedInstanceCount += connectedPeer == local ? 0 : 1;
+        if (!snapshot.Summary.empty()) {
+            snapshot.Summary += " ";
+        }
+        snapshot.Summary += "Authenticated Mesh peer: " + label(connectedPeer) + ".";
+    }
+    if (snapshot.ConnectedInstanceCount == 0) {
+        snapshot.Role = Core::NovaInstanceConnectivityRole::Standalone;
+        snapshot.Summary = "No authenticated instance is connected.";
+    } else {
+        snapshot.Role = Core::NovaInstanceConnectivityRole::Client;
+    }
     return snapshot;
 }
 
 std::vector<Core::FExtensionCliArgDescriptor> MeshCoreModule::GetCliArgDescriptors() const {
     return {
-        {"mesh-status", "Report MeshCore connectivity and elected peer state.", false},
+        {"mesh-status", "Report verified MeshCore connections.", false},
         {"mesh-command", "Submit an allowlisted remote command as target-id:command-id.", true},
     };
 }

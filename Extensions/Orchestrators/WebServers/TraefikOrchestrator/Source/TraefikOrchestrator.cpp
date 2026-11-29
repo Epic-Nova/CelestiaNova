@@ -1,36 +1,21 @@
 #include "TraefikOrchestrator.h"
 
-#include "Core/NovaLog.h"
+TraefikOrchestratorModule::TraefikOrchestratorModule() = default;
+TraefikOrchestratorModule::~TraefikOrchestratorModule() = default;
 
-TraefikOrchestratorModule::TraefikOrchestratorModule() {}
-TraefikOrchestratorModule::~TraefikOrchestratorModule() {}
-
-void TraefikOrchestratorModule::StartupModule() {
-    NOVA_LOG("[TraefikOrchestrator] StartupModule called", LogType::Log);
-}
-
-void TraefikOrchestratorModule::ShutdownModule() {
-    NOVA_LOG("[TraefikOrchestrator] ShutdownModule called", LogType::Log);
-}
+void TraefikOrchestratorModule::StartupModule() {}
+void TraefikOrchestratorModule::ShutdownModule() {}
 
 Core::NovaCapabilityDescriptor TraefikOrchestratorModule::GetCapabilityDescriptor() const {
     Core::NovaCapabilityDescriptor descriptor;
     descriptor.providerId = "traefikorchestrator";
     descriptor.displayName = "TraefikOrchestrator";
-    descriptor.description = "Traefik reverse proxy orchestrator for dynamic routing and edge integration.";
-    descriptor.serviceCapabilities = { "traefik.install", "traefik.configure", "traefik.health" };
-    descriptor.healthEndpoints = { "/api/v1/health/traefikorchestrator" };
-    descriptor.contentPacks = { "TraefikSetup" };
-    descriptor.telemetryStreams = { "traefikorchestrator.actions" };
-    descriptor.grafanaDashboards = { "grafana://celestianova/traefik-orchestrator" };
+    descriptor.description = "Extension registration for the planned Traefik lifecycle.";
     return descriptor;
 }
 
 Core::NovaHealthSnapshot TraefikOrchestratorModule::GetHealthSnapshot() const {
-    Core::NovaHealthSnapshot health;
-    health.status = "healthy";
-    health.summary = "TraefikOrchestrator base module initialized";
-    return health;
+    return {"unknown", "Traefik health is provided by the active deployment's probe.", ""};
 }
 
 NOVA_DECLARE_MODULE_FACTORY(NOVA_EXPORT, TraefikOrchestratorModule)

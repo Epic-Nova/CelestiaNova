@@ -6,11 +6,8 @@
   "autostart": true,
   "startupDelayMs": 100,
   "description": "Traffic shaping and application-level rate limiting core.",
-  "longDescription": "ValveCore provides request metering, token-bucket rate limiting, and traffic shaping policies for Celestia Nova services. It integrates with Redis for distributed limit tracking and exposes policy-aware decision surfaces for gateways.",
-  "dependencies": [
-    "nexuscore",
-    "signalcore"
-  ],
+  "longDescription": "ValveCore provides bounded local token-bucket and leaky-bucket request metering through IValvePolicyProvider.",
+  "dependencies": [],
   "publicIncludePaths": [
     "Source"
   ],
@@ -19,15 +16,27 @@
   "outputName": "ValveCore",
   "linkNovaCore": true,
   "optional": {
-    "telemetryStreams": [
-      "valve.request.allowed",
-      "valve.request.denied",
-      "valve.policy.active"
-    ],
     "serviceCapabilities": [
       "valve.limit.check",
-      "valve.policy.list",
-      "valve.stats.reset"
+      "valve.policy.list"
+    ],
+    "rateLimitPolicies": [
+      {
+        "name": "default-api-limit",
+        "algorithm": "token-bucket",
+        "capacity": 60,
+        "requestsPerInterval": 60,
+        "intervalMillis": 60000,
+        "maxKeys": 4096
+      },
+      {
+        "name": "auth-attempt-limit",
+        "algorithm": "leaky-bucket",
+        "capacity": 5,
+        "requestsPerInterval": 5,
+        "intervalMillis": 60000,
+        "maxKeys": 4096
+      }
     ]
   }
 }

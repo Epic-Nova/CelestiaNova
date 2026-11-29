@@ -1,0 +1,19 @@
+services:
+  auth-api:
+    volumes:
+      - type: bind
+        source: ${CELESTIA_DEV_AUTH_STATUS_TOKEN_FILE:?Select the Novaverse Dev status reporter credential}
+        target: /run/secrets/dev-auth-status-reporter
+        read_only: true
+        bind:
+          create_host_path: false
+  redis:
+    environment:
+      REDIS_STATUS_PASSWORD_FILE: /run/secrets/novaverse-status-redis
+    volumes:
+      - type: bind
+        source: ${CELESTIA_DEV_STATUS_REDIS_PASSWORD_FILE:?Select the Novaverse Dev Redis status credential}
+        target: /run/secrets/novaverse-status-redis
+        read_only: true
+        bind:
+          create_host_path: false

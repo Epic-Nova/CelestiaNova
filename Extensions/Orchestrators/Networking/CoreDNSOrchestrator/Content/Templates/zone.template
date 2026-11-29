@@ -1,8 +1,5 @@
-; Managed by CoreDNSOrchestrator. Source values are rendered from a validated zone spec.
 $ORIGIN {{zoneName}}.
-$TTL {{defaultTtl}}
-
-@ IN SOA {{primaryNameServer}}. {{responsibleMailbox}}. {{soaSerial}} {{soaRefresh}} {{soaRetry}} {{soaExpire}} {{soaMinimum}}
+$TTL 3600
+@ IN SOA {{primaryNameServer}}. {{responsibleMailbox}}. {{soaSerial}} 3600 600 604800 300
 @ IN NS {{primaryNameServer}}.
-{{nameServerRecords}}
 {{recordSet}}

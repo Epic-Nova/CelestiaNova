@@ -5,6 +5,10 @@
 CoreOrchestratorModule::CoreOrchestratorModule() {}
 CoreOrchestratorModule::~CoreOrchestratorModule() {}
 
+#ifdef CoreOrchestrator_EXPORTS
+NOVA_DECLARE_MODULE_FACTORY(COREORCHESTRATOR_API, CoreOrchestratorModule)
+#endif
+
 void CoreOrchestratorModule::StartupModule() {
     NOVA_LOG("[CoreOrchestrator] StartupModule called", LogType::Log);
 }

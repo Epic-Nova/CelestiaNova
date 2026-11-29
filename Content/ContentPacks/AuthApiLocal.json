@@ -1,92 +1,49 @@
 {
   "$schema": "../../Extensions/Core/ContentForge/Content/Schemas/ContentPack.schema.json",
-  "id": "auth-api",
-  "name": "Auth API",
+  "id": "auth-api-local",
+  "name": "Auth-API (existing local Sail workspace)",
   "version": "0.1.0",
   "framework": "laravel",
   "source": {
-    "type": "git",
-    "repository": "https://github.com/Epic-Nova/Auth-API.git",
-    "ref": "master",
-    "allowedHosts": ["github.com"]
+    "type": "local-path",
+    "path": "E:/CompanyProjects/Auth-API",
+    "base": "application-root"
   },
   "deployment": {
     "orchestrator": "laravelorchestrator",
-    "profile": "minimal",
     "composeFile": "compose.yaml",
     "primaryService": "laravel.test",
-    "healthEndpoint": "/api/health"
+    "healthEndpoint": "/up",
+    "environment": "local-development",
+    "runtimeAdapter": "laravel-sail",
+    "productionEligible": false
   },
   "configuration": {
     "defaultDepth": "minimal",
-    "supportedDepths": ["auto", "minimal", "normal", "advanced"]
+    "supportedDepths": [
+      "auto",
+      "minimal",
+      "normal",
+      "advanced"
+    ]
   },
   "localDevelopment": {
-    "environmentFile": "../../Auth-API/.env",
+    "environmentFile": "E:/CompanyProjects/Auth-API/.env",
     "base": "application-root"
   },
-  "runtimeEnvironment": {
-    "targetId": "local-service",
-    "publicValues": {
-      "APP_ENV": "production",
-      "APP_DEBUG": "false",
-      "NOVA_LOCAL_LOGIN_BYPASS": "true",
-      "KEYFORGE_OAUTH_PROVISIONING_KEY": "Kekse1234",
-      "APP_PORT": "8081",
-      "APP_URL": "http://127.0.0.1:8081",
-      "DB_CONNECTION": "mariadb",
-      "DB_HOST": "mariadb",
-      "DB_PORT": "3306",
-      "DB_DATABASE": "auth_api",
-      "DB_USERNAME": "sail",
-      "AUTH_DB_HOST": "mariadb",
-      "AUTH_DB_PORT": "3306",
-      "AUTH_DB_DATABASE": "auth_api",
-      "AUTH_DB_USERNAME": "sail",
-      "RESTRICTIONS_DB_HOST": "mariadb",
-      "RESTRICTIONS_DB_PORT": "3306",
-      "RESTRICTIONS_DB_DATABASE": "auth_api",
-      "RESTRICTIONS_DB_USERNAME": "sail",
-      "BROADCAST_CONNECTION": "log",
-      "QUEUE_CONNECTION": "database",
-      "CACHE_STORE": "database",
-      "REDIS_CLIENT": "phpredis",
-      "REDIS_HOST": "redis",
-      "REDIS_PASSWORD": "null",
-      "REDIS_PORT": "6379",
-      "RABBITMQ_USER": "guest",
-      "RABBITMQ_PASSWORD": "guest",
-      "RABBITMQ_VHOST": "/",
-      "RABBITMQ_QUEUE": "default",
-      "VITE_PORT": "15173",
-      "FORWARD_REDIS_PORT": "16379",
-      "FORWARD_RABBITMQ_PORT": "15672",
-      "FORWARD_RABBITMQ_DASHBOARD_PORT": "25672",
-      "FORWARD_DB_PORT": "13306",
-      "PUSHER_PORT": "16001",
-      "PUSHER_METRICS_PORT": "19601"
-    },
-    "secretReferences": {
-      "APP_KEY": "keyforge://content/auth-api/app-key",
-      "DB_PASSWORD": "keyforge://content/auth-api/db-password",
-      "AUTH_DB_PASSWORD": "keyforge://content/auth-api/db-password",
-      "RESTRICTIONS_DB_PASSWORD": "keyforge://content/auth-api/db-password"
-    }
-  },
-  "remoteDeployment": {
-    "targetManifest": "../RemoteTargets/VirtualBoxUbuntu.json",
-    "releaseRoot": "/opt/celestia/releases",
-    "requiresAegisSession": true
-  },
   "aegisLogin": {
-    "deviceAuthorizeUrl": "http://localhost:8000/api/v1/oauth/device-authorize",
-    "deviceApproveUrl": "http://localhost:8000/api/v1/oauth/device-approve",
-    "deviceTokenUrl": "http://localhost:8000/api/v1/oauth/device-token",
+    "deviceAuthorizeUrl": "http://127.0.0.1:8000/api/v1/oauth/device-authorize",
+    "deviceApproveUrl": "http://127.0.0.1:8000/api/v1/oauth/device-approve",
+    "deviceTokenUrl": "http://127.0.0.1:8000/api/v1/oauth/device-token",
     "oauthApplication": {
       "applicationId": "celestianova-laravel-orchestrator",
       "authorizationServerId": "auth-api-local",
-      "scopes": ["deployment.remote.control"],
-      "audiences": ["celestianova"],
+      "scopes": [
+        "deployment.remote.control"
+      ],
+      "audiences": [
+        "celestianova"
+      ],
       "accessTokenTtlSeconds": 600
     }
   }

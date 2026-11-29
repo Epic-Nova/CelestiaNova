@@ -9,8 +9,6 @@
     "longDescription": "GitAgent exposes Git-aware actions to orchestrators and services, including installation checks, clone/fetch/pull support, branch-state checks, and scripted repository workflows used by automation flows.",
     "dependencies": [
         "canvascore",
-        "terminalagent",
-        "nexuscore",
         "packagemanageragent"
     ],
     "publicIncludePaths": [
@@ -26,6 +24,14 @@
             "schema": "canvas.menu.definitions.v1",
             "file": "GitAgent_MenuDefinitions.json",
             "ownerExtensionId": "gitagent"
+        },
+        "requirements": {
+            "resolver": {
+                "supportedKeys": ["git.logs"],
+                "resolverApi": {
+                    "cAbiBridge": { "export": "GitAgent_Resolve" }
+                }
+            }
         }
     },
     "optional": {

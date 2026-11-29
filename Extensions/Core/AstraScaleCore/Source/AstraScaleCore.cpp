@@ -1,4 +1,5 @@
 #include "AstraScaleCore.h"
+#include "ShardScalingProfile.h"
 
 #include "Core/NovaLog.h"
 
@@ -6,10 +7,15 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <ctime>
 #include <mutex>
 #include <unordered_map>
 #include <utility>
+
+#ifdef AstraScaleCore_EXPORTS
+NOVA_DECLARE_MODULE_FACTORY(ASTRASCALECORE_API, AstraScaleCoreModule)
+#endif
 
 namespace {
 
@@ -311,6 +317,7 @@ AstraScaleCoreModule::AstraScaleCoreModule() {}
 AstraScaleCoreModule::~AstraScaleCoreModule() {}
 
 void AstraScaleCoreModule::StartupModule() {
+    RefreshInstalledProfile();
     NOVA_LOG("[AstraScaleCore] StartupModule called", LogType::Log);
 }
 
@@ -322,10 +329,11 @@ Core::NovaCapabilityDescriptor AstraScaleCoreModule::GetCapabilityDescriptor() c
     Core::NovaCapabilityDescriptor descriptor;
     descriptor.providerId = "astrascalecore";
     descriptor.displayName = "AstraScaleCore";
-    descriptor.description = "Environment-aware scaling core with DB-orchestrator-backed persistence scaffolding.";
+    descriptor.description = "Reviews Shard vertical scaling policy against local workload observations.";
     descriptor.serviceCapabilities = {
-        "scaling.policy.apply",
-        "scaling.recommendations.list",
+        "scaling.policy.validate",
+        "scaling.vertical.preview",
+        "scaling.vertical.status",
         "environments.manage",
         "environments.promote",
         "environments.rollback",
@@ -350,10 +358,87 @@ Core::NovaCapabilityDescriptor AstraScaleCoreModule::GetCapabilityDescriptor() c
 }
 
 Core::NovaHealthSnapshot AstraScaleCoreModule::GetHealthSnapshot() const {
-    Core::NovaHealthSnapshot health;
-    health.status = "healthy";
-    health.summary = "Scaling policy engine and persistence surface initialized";
+    std::lock_guard<std::mutex> lock(healthMutex_);
+    auto health = profileHealth_;
+    if (!previewHealth_.updatedAtUtc.empty()) {
+        if (health.status == "unknown" || previewHealth_.status == "degraded") {
+            health.status = previewHealth_.status;
+        }
+        health.summary += " " + previewHealth_.summary;
+        health.updatedAtUtc = std::max(health.updatedAtUtc, previewHealth_.updatedAtUtc);
+    }
     return health;
+}
+
+bool AstraScaleCoreModule::ReadCanvasLiveField(const std::string& key, std::string& value) const {
+    std::lock_guard<std::mutex> lock(healthMutex_);
+    const Core::NovaHealthSnapshot* health = nullptr;
+    if (key == "astrascale.local.profile") {
+        health = &profileHealth_;
+    } else if (key == "astrascale.local.preview") {
+        health = &previewHealth_;
+    } else {
+        return false;
+    }
+
+    value = health->summary;
+    if (!health->updatedAtUtc.empty()) {
+        value += " Checked at " + health->updatedAtUtc + ".";
+    }
+    return true;
+}
+
+Core::CanvasMenuActionResult AstraScaleCoreModule::OnMenuAction(const Core::CanvasMenuActionRequest& request) {
+    Core::CanvasMenuActionResult result;
+    if (request.ActionId != "astrascale.local.refresh") {
+        result.Success = false;
+        result.ErrorMessage = "Unknown local scaling action.";
+        return result;
+    }
+
+    const auto profile = RefreshInstalledProfile();
+    result.Success = profile.status == "healthy";
+    if (!result.Success) {
+        result.ErrorMessage = profile.summary;
+    }
+    return result;
+}
+
+Core::NovaHealthSnapshot AstraScaleCoreModule::RefreshInstalledProfile() {
+    Core::NovaHealthSnapshot health;
+#ifdef _WIN32
+    health.summary = "Local Shard profile checks are available on Linux workload hosts.";
+#else
+    const auto* shard = std::getenv("ASTRASCALE_SHARD_ID");
+    const auto* path = std::getenv("ASTRASCALE_PROFILE_FILE");
+    if ((!shard || !*shard) && (!path || !*path)) {
+        health.summary = "No local Shard profile is configured.";
+    } else {
+        try {
+            const auto policy = shard ? AstraScale::ReadLocalShardScalingProfile(path, shard) : std::nullopt;
+            if (policy) {
+                health.status = "healthy";
+                health.summary = policy->enabled ? "The installed Shard profile enables vertical scaling advice."
+                                                 : "The installed Shard profile disables vertical scaling advice.";
+            } else {
+                health.status = "degraded";
+                health.summary = "The installed Shard profile was rejected. Check the local file and Shard configuration.";
+            }
+        } catch (...) {
+            health.status = "degraded";
+            health.summary = "The installed Shard profile could not be checked.";
+        }
+    }
+#endif
+    health.updatedAtUtc = BuildUtcTimestamp();
+    std::lock_guard<std::mutex> lock(healthMutex_);
+    profileHealth_ = health;
+    return health;
+}
+
+void AstraScaleCoreModule::SavePreviewHealth(const char* status, const std::string& summary) {
+    std::lock_guard<std::mutex> lock(healthMutex_);
+    previewHealth_ = {status, summary, BuildUtcTimestamp()};
 }
 
 std::vector<Core::SetupProfileDepth> AstraScaleCoreModule::GetSupportedProfileDepths() const {
@@ -497,7 +582,7 @@ Core::InteractionLifecycleContract AstraScaleCoreModule::GetInteractionLifecycle
         {Core::InteractionLifecycleStage::Migration, Core::InteractionActionType::Preview, "env.migration.preview", "Preview environment migration", "Preview environment rule migration before apply", false, false},
         {Core::InteractionLifecycleStage::Migration, Core::InteractionActionType::Apply, "env.migration.apply", "Run environment migration", "Apply environment mapping and policy migration", true, true},
         {Core::InteractionLifecycleStage::Migration, Core::InteractionActionType::Apply, "env.promote", "Promote environment", "Promote validated configuration from staging policy to live policy", true, true},
-        {Core::InteractionLifecycleStage::Interaction, Core::InteractionActionType::Apply, "scale.recommend", "Apply scale recommendation", "Apply recommendation from health and load metrics", true, true},
+        {Core::InteractionLifecycleStage::Interaction, Core::InteractionActionType::Preview, "scale.recommend", "Preview scale recommendation", "Evaluate measured CPU and memory against the Shard policy", false, false},
         {Core::InteractionLifecycleStage::Interaction, Core::InteractionActionType::Rollback, "env.rollback", "Rollback environment", "Rollback environment policy and scaling profile to the last known good state", true, true},
         {Core::InteractionLifecycleStage::Interaction, Core::InteractionActionType::FetchLogs, "scale.logs", "Fetch scaling logs", "Fetch scaling decision logs", false, false},
     };

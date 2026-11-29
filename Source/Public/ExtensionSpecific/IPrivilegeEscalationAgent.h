@@ -16,7 +16,7 @@ enum class EEscalationStatus {
 
 struct EscalationHandle {
     EEscalationStatus Status = EEscalationStatus::NotRequired;
-    std::string Token; // OS specific or session specific token
+    std::string Token; // Reserved for ABI compatibility. The OS status provider leaves this empty.
 };
 
 /**
@@ -27,33 +27,33 @@ public:
     virtual ~IPrivilegeEscalationAgent() = default;
 
     /**
-     * Checks if the current session or process already has elevated privileges.
+     * Checks whether the operating system has elevated the current process.
      */
     virtual bool IsElevated() const = 0;
 
     /**
-     * Returns a handle containing the current escalation status and cached token.
+     * Reports the current escalation status without returning credentials.
      */
     virtual EscalationHandle GetEscalationHandle() = 0;
 
     /**
-     * Returns the command prefix to use for elevated execution (e.g., "sudo " or "pkexec ").
+     * Returns a noninteractive prefix for fixed platform package commands when available.
      */
     virtual std::string GetElevatedCommandPrefix() const = 0;
 
     /**
-     * Returns the menu ID that should be navigated to for user authentication.
+     * Returns the menu that explains the OS permission requirement.
      */
     virtual std::string GetEscalationMenuId() const = 0;
 
     /**
-     * Verifies if a given password or token provides elevation.
-     * This is used by the escalation menu to confirm credentials.
+     * Legacy compatibility method. An empty input queries the process rights.
+     * Credentials are rejected.
      */
     virtual bool Authenticate(const std::string& credentials) = 0;
 
     /**
-     * Clears cached elevation credentials.
+     * Legacy compatibility method. The provider owns no authentication state.
      */
     virtual void Deauthenticate() = 0;
 };

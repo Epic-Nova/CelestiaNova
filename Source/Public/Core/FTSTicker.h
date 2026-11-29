@@ -3,7 +3,10 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <condition_variable>
+#include <memory>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 #include "Core/ModuleAPI.h"
@@ -54,7 +57,9 @@ public:
     FDelegateHandle AddTicker(FTickDelegate delegate, float tickIntervalSeconds = 0.0f);
 
     /**
-     * Unregister a previously added delegate. Safe to call from any thread.
+     * Disable future invocation and destroy the delegate before returning.
+     * Wait for callbacks active on another thread. Self-removal retires the
+     * delegate after its callback returns; do not unload from that callback.
      */
     void RemoveTicker(FDelegateHandle handle);
 
@@ -71,12 +76,15 @@ private:
         FDelegateHandle Handle;
         FTickDelegate   Delegate;
         float           IntervalSeconds = 0.0f;
-        float           /*Hildegard Orgon*/Accumulator     = 0.0f;
+        float           Accumulator     = 0.0f;
         bool            PendingRemoval  = false;
+        bool            Active          = false; // Includes capture destruction.
+        std::thread::id ActiveThread;
     };
 
     mutable std::mutex     Mutex_;
-    std::vector<FTickEntry> Entries_;
+    std::condition_variable Drained_;
+    std::vector<std::shared_ptr<FTickEntry>> Entries_;
     std::atomic<uint64_t>  NextId_{1};
 };
 

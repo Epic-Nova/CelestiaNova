@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 #include <memory>
@@ -29,9 +30,9 @@ public:
 
     // Discover extension descriptors (JSON files) under `extensionsDir`.
     // Returns the number of descriptor files registered.
-    int Discover(const std::string& extensionsDir = "Extensions");
+    int Discover(const std::string& extensionsDir = "Extensions", bool serviceMode = false);
 
-    // Register an extension from a descriptor file. Returns true on success.
+    // Register a descriptor inside the Extensions root supplied to Discover.
     bool RegisterDescriptor(const std::string& descriptorPath);
 
     // List registered extension descriptors.
@@ -74,11 +75,15 @@ private:
         ExtensionDescriptor desc;
         std::string descriptorPath;
         std::string libFullPath;
+        std::filesystem::path libraryRoot;
         enum State { Unloaded, Loaded, Failed } state = Unloaded;
         LoadedModule* loadedModule = nullptr;
     };
 
     Entry* FindEntry(const std::string& id);
+    std::filesystem::path runtimeRoot_;
+    std::filesystem::path extensionsRoot_;
+    bool serviceMode_ = false;
 
     std::vector<std::unique_ptr<Entry>> entries_;
     std::vector<std::string> loadedOrder_;

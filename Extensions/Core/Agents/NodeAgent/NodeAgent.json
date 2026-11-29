@@ -24,6 +24,14 @@
             "schema": "canvas.menu.definitions.v1",
             "file": "NodeAgent_MenuDefinitions.json",
             "ownerExtensionId": "nodeagent"
+        },
+        "requirements": {
+            "resolver": {
+              "supportedKeys": ["node.logs"],
+              "resolverApi": {
+                "cAbiBridge": { "export": "NodeAgent_Resolve" }
+              }
+            }
         }
     },
     "optional": {

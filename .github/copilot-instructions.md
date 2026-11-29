@@ -9,6 +9,8 @@
 - If extension ownership is blocked, add generic interfaces/helpers in Core so extension code can own the behavior.
 - Never wire extension-specific behavior directly in Core.
 - Optional descriptor metadata keys must not be hardcoded into Core parsing; extension-specific handling belongs in extensions.
+- Services own application runtime protocols and their third-party module dependencies. KeyForge is the owner of its in-process cryptography and workload service.
+- Orchestrators manage external application lifecycle through the Celestia extension interfaces. Put third-party modules behind a service interface so orchestrators need only the service contract.
 
 ---
 

@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.15)
+project(NovaStorageServiceTests LANGUAGES CXX)
+
+find_package(SQLite3 3.35 REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(NovaStorageStoreTests StorageStoreTests.cpp ../Source/StorageStore.cpp ../Source/StorageProtocol.cpp)
+target_include_directories(NovaStorageStoreTests PRIVATE ../Source ../../../../../Source/ThirdParty)
+target_compile_features(NovaStorageStoreTests PRIVATE cxx_std_17)
+target_link_libraries(NovaStorageStoreTests PRIVATE SQLite::SQLite3 Threads::Threads)
+enable_testing()
+add_test(NAME NovaStorageStore COMMAND NovaStorageStoreTests)

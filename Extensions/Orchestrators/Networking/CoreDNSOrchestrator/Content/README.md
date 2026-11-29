@@ -1,20 +1,30 @@
-# CoreDNSOrchestrator Content
+# CoreDNSOrchestrator
 
-This is the extension-owned, safe migration target for the sanitized CoreDNS QuickStart material. It contains a render-only action contract, a Corefile template, a zone template, and a strict input schema.
+The orchestrator renders, validates, activates and restores authoritative configurations for a dedicated CoreDNS daemon. The JSON input accepts up to 32 zones and 512 records across all zones. The daemon binds an explicit loopback address and an unprivileged port. The renderer supports A, AAAA, CNAME, MX, NS, TXT and CAA records. Each zone starts with SOA and NS records.
 
-## Ownership and boundaries
+```json
+{
+  "schema_version": 1,
+  "bindAddress": "127.0.0.1",
+  "listenPort": 10553,
+  "zones": [{
+    "name": "nova.test",
+    "records": [{ "name": "api", "type": "A", "value": "192.0.2.10", "ttl": 300 }]
+  }]
+}
+```
 
-- `CoreDNSOrchestrator` validates zone input, renders configuration plans, and will eventually coordinate apply/reload with `DockerOrchestrator` or a host runtime.
-- `KeyForge` resolves `keyforge://` references only during a future, explicitly confirmed apply operation. This content never accepts or stores a private key, certificate PEM, token, password, or provider credential.
-- `CanvasCore` may render menus for the action, but it does not interpret DNS rules or execute the plan.
-- `ContentForge` discovers this extension-owned content; a root content pack may later select it for a concrete deployment.
+Use relative record names or `@` for the zone apex. MX accepts a numeric preference and a DNS target separated by one space. CAA accepts a numeric flag, a supported tag and a value. The renderer quotes TXT and CAA values. Set `primaryNameServer` and `responsibleMailbox` when the defaults `ns.<zone>` and `hostmaster.<zone>` differ from the intended zone configuration.
 
-## Current contract
+```bash
+CelestiaNova --load-extension corednsorchestrator --run-once --coredns-plan zone.json
+CelestiaNova --load-extension corednsorchestrator --run-once --coredns-validate zone.json
+install -d -m 0700 /var/lib/celestia-dns
+export CELESTIA_COREDNS_RUNTIME_ROOT=/var/lib/celestia-dns
+CelestiaNova --load-extension corednsorchestrator --run-once --coredns-apply zone.json --coredns-expect 0
+coredns -conf "$CELESTIA_COREDNS_RUNTIME_ROOT/Corefile"
+```
 
-`Actions/coredns-zone-management.json` is intentionally `dryRunOnly`. A valid invocation uses `mode: "dry-run"` and produces a configuration plan. It performs no key generation, file writes, service reload, DNS update, or systemd operation.
+Apply and rollback use a private POSIX directory owned by the caller. The expected revision protects concurrent callers from overwriting newer changes. After the first apply, provide the returned revision as the next expectation. To restore revision 1 while revision 2 is active, run `--coredns-rollback 1 --coredns-expect 2`. Restoring creates a new configuration revision and increments the SOA serial. The daemon reloads the atomically replaced Corefile. Starting the dedicated process and observing DNS responses are explicit operational steps. [CoreDNS reload](https://coredns.io/plugins/reload/)
 
-The `Auto`, `Minimal`, `Normal`, and `Advanced` system-architect profiles may control which values a user must specify. They must not remove baseline DNS health, validation, rollback planning, or security requirements.
-
-## Migration notes
-
-The original sanitized scripts mixed rendering, SOA mutation, DNSSEC key generation, archival, ownership changes, and systemd management. Those privileged and destructive operations are deliberately not copied here. Future actions must split them into independently validated plans with explicit confirmation and an audited apply implementation.
+The test suite uses temporary loopback-only zones. Pass `COREDNS_BINARY` to its CMake configuration to run the reload test against an installed CoreDNS binary and `dig`.

@@ -1,0 +1,220 @@
+#include "CoreOrchestrator.h"
+
+#include "Core/ExtensionRegistry.h"
+#include "Core/ProgressTracker.h"
+
+#include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cerrno>
+#include <spawn.h>
+#include <sys/wait.h>
+#if defined(__APPLE__)
+#include <crt_externs.h>
+#else
+extern char** environ;
+#endif
+#endif
+
+namespace {
+namespace fs = std::filesystem;
+constexpr std::string_view Owner = "coreorchestrator";
+constexpr std::string_view Operation = "infrastructure-plan-v2";
+
+struct Command {
+    std::string_view flag;
+    std::string_view action;
+    std::string_view description;
+    bool hasPlan = false;
+    bool hasOffering = false;
+};
+
+constexpr std::array Commands{
+    Command{"validate-infrastructure-plan", "validate", "Validate a version 2 infrastructure plan against an independently selected catalog.", true},
+    Command{"apply-infrastructure-plan", "apply", "Apply a validated version 2 infrastructure plan on the local container host.", true},
+    Command{"stage-infrastructure-shipping", "stage-remote", "Stage approved Celestia Shipping for one remote native offering.", true, true},
+    Command{"apply-development-infrastructure", "apply-dev", "Start the provisioned isolated Development sandbox."},
+    Command{"infrastructure-bootstrap", "bootstrap", "Provision protected local infrastructure state."},
+    Command{"infrastructure-status", "status", "Show the local infrastructure containers."},
+    Command{"infrastructure-stop", "stop", "Stop the local infrastructure containers and keep the volumes."},
+    Command{"infrastructure-check", "check", "Validate the owned local container deployment configuration."},
+    Command{"infrastructure-smoke", "smoke", "Run the local workload integration probe."},
+    Command{"infrastructure-migrate-dev-bindings", "migrate-binds", "Move existing local Dev container mounts to the packaged Celestia assets."},
+};
+
+bool SafeArgument(const std::string& value, std::size_t maximum) {
+    return !value.empty() && value.size() <= maximum
+        && value.find_first_of(std::string_view("\0\r\n", 3)) == std::string::npos;
+}
+
+#if defined(_WIN32)
+std::wstring Wide(const std::string& value) {
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
+                                         static_cast<int>(value.size()), nullptr, 0);
+    if (count <= 0) throw std::runtime_error("Invalid UTF-8 process argument.");
+    std::wstring result(count, L'\0');
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), count)) {
+        throw std::runtime_error("Invalid UTF-8 process argument.");
+    }
+    return result;
+}
+
+std::wstring Quote(const std::wstring& value) {
+    std::wstring result(1, L'"');
+    std::size_t slashes = 0;
+    for (const auto ch : value) {
+        if (ch == L'\\') {
+            ++slashes;
+            continue;
+        }
+        result.append(ch == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+        slashes = 0;
+        result.push_back(ch);
+    }
+    result.append(slashes * 2, L'\\');
+    result.push_back(L'"');
+    return result;
+}
+
+bool ExecuteNode(std::vector<std::string> arguments) {
+    std::wstring search(32768, L'\0');
+    const auto size = GetEnvironmentVariableW(L"PATH", search.data(), static_cast<DWORD>(search.size()));
+    if (size == 0 || size >= search.size()) return false;
+    std::wstring executable(32768, L'\0');
+    const auto found = SearchPathW(search.c_str(), L"node.exe", nullptr, static_cast<DWORD>(executable.size()), executable.data(), nullptr);
+    if (found == 0 || found >= executable.size()) return false;
+    executable.resize(found);
+    auto commandLine = Quote(executable);
+    for (const auto& argument : arguments) commandLine += L" " + Quote(Wide(argument));
+    if (commandLine.size() >= 32767) return false;
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(executable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &child)) return false;
+    CloseHandle(child.hThread);
+    DWORD code = 1;
+    const bool success = WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0
+        && GetExitCodeProcess(child.hProcess, &code) && code == 0;
+    CloseHandle(child.hProcess);
+    return success;
+}
+#else
+bool ExecuteNode(std::vector<std::string> arguments) {
+    arguments.insert(arguments.begin(), "node");
+    std::vector<char*> argv;
+    for (auto& arg : arguments) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    pid_t child{};
+#if defined(__APPLE__)
+    auto** environment = *_NSGetEnviron();
+#else
+    auto** environment = environ;
+#endif
+    if (posix_spawnp(&child, argv.front(), nullptr, nullptr, argv.data(), environment) != 0) return false;
+    int status{};
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+#endif
+
+void Report(std::string phase, int percent, bool active, bool failed = false) {
+    Core::ProgressTracker::Publish({std::string(Operation), std::string(Owner), std::move(phase), percent, active, failed});
+}
+} // namespace
+
+std::vector<Core::FExtensionCliArgDescriptor> CoreOrchestratorModule::GetCliArgDescriptors() const {
+    std::vector<Core::FExtensionCliArgDescriptor> descriptors{
+        {"describe-infrastructure-offering", "Describe the local parameters for a published offering.", true},
+        {"infrastructure-workspace", "Select an absolute local operator workspace.", true},
+        {"infrastructure-catalog-base", "Select the independently trusted infrastructure catalog origin.", true},
+        {"infrastructure-offering", "Select the catalog offering for remote Shipping staging.", true},
+    };
+    for (const auto& command : Commands) {
+        descriptors.push_back({std::string(command.flag), std::string(command.description), command.hasPlan});
+    }
+    return descriptors;
+}
+
+void CoreOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
+    try {
+        std::cout.flush();
+        std::cerr.flush();
+        std::map<std::string, std::string, std::less<>> flags;
+        for (const auto& item : args) {
+            if (!flags.emplace(item.Flag, item.Value).second) throw std::runtime_error("Repeated infrastructure CLI argument.");
+        }
+        const auto descriptor = fs::canonical(Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(std::string(Owner)));
+        const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts/control.mjs";
+        if (!fs::is_regular_file(script)) throw std::runtime_error("The packaged infrastructure executor is unavailable.");
+
+        if (const auto offering = flags.find("describe-infrastructure-offering"); offering != flags.end()) {
+            if (flags.size() != 1 || !SafeArgument(offering->second, 128)) throw std::runtime_error("Specify exactly one offering identifier.");
+            const auto package = descriptor.parent_path().parent_path().parent_path().parent_path();
+            if (!ExecuteNode({script.string(), package.string(), "describe-parameters", offering->second})) {
+                throw std::runtime_error("Celestia could not describe this infrastructure offering.");
+            }
+            Report("Infrastructure offering described.", 100, false);
+            return;
+        }
+
+        const Command* selected = nullptr;
+        for (const auto& command : Commands) {
+            if (flags.find(command.flag) == flags.end()) continue;
+            if (selected) throw std::runtime_error("Select one infrastructure action.");
+            selected = &command;
+        }
+        if (!selected) throw std::runtime_error("Select one infrastructure action.");
+        const auto workspace = flags.find("infrastructure-workspace");
+        const auto* configured = std::getenv("INFRA_CELESTIA_WORKSPACE");
+        const std::string location = workspace != flags.end() ? workspace->second : configured ? configured : "";
+        if (!SafeArgument(location, 4096) || !fs::u8path(location).is_absolute() || !fs::is_directory(fs::u8path(location))) {
+            throw std::runtime_error("Select an existing absolute infrastructure operator workspace.");
+        }
+        std::vector<std::string> arguments{script.string(), location, std::string(selected->action)};
+        const auto catalog = flags.find("infrastructure-catalog-base");
+        if (selected->hasPlan) {
+            const auto& plan = flags.find(selected->flag)->second;
+            if (catalog == flags.end() || !SafeArgument(catalog->second, 2048) || !SafeArgument(plan, 4096)
+                || !fs::u8path(plan).is_absolute() || fs::u8path(plan).extension() != ".infraboot") {
+                throw std::runtime_error("Select an absolute .infraboot file and an independent catalog origin.");
+            }
+            arguments.push_back(plan);
+            arguments.push_back(catalog->second);
+        } else if (catalog != flags.end()) {
+            throw std::runtime_error("The selected infrastructure action does not use a catalog origin.");
+        }
+        const auto offering = flags.find("infrastructure-offering");
+        if (selected->hasOffering) {
+            if (offering == flags.end() || !SafeArgument(offering->second, 48)) {
+                throw std::runtime_error("Select one catalog offering for remote Shipping staging.");
+            }
+            arguments.push_back(offering->second);
+        } else if (offering != flags.end()) {
+            throw std::runtime_error("The selected infrastructure action does not use an offering selector.");
+        }
+        Report("Running the selected infrastructure action.", 1, true);
+        if (!ExecuteNode(std::move(arguments))) throw std::runtime_error("Celestia infrastructure action did not complete.");
+        Report("Infrastructure action completed.", 100, false);
+    } catch (const std::exception& error) {
+        std::cerr << "CelestiaNova: " << error.what() << '\n';
+        Report("Infrastructure action failed.", 100, false, true);
+    }
+}

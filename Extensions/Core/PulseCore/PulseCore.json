@@ -6,11 +6,9 @@
   "autostart": true,
   "startupDelayMs": 150,
   "description": "Telemetry ingestion and aggregation core for host and service observability.",
-  "longDescription": "PulseCore normalizes telemetry streams from extensions and services, enabling status views, alert fan-out through SignalCore, and dashboard-grade metric export.",
+  "longDescription": "PulseCore samples host metrics, accepts typed telemetry from local extensions, and retains bounded time series in the runtime directory. It publishes collector health transitions through SignalCore.",
   "dependencies": [
-    "signalcore",
-    "nexuscore",
-    "coreservice"
+    "signalcore"
   ],
   "publicIncludePaths": [
     "Source"
@@ -19,22 +17,16 @@
   "projectName": "PulseCore",
   "outputName": "PulseCore",
   "linkNovaCore": true,
+  "windowsSystemLibraries": ["Iphlpapi"],
   "optional": {
-    "contentPacks": [
-      "PulseMetrics"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/pulsecore"
-    ],
-    "contentRoots": [
-      "Content"
-    ],
     "telemetryStreams": [
-      "pulse.ingest.rate",
-      "pulse.stream.count"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/pulsecore-observability"
+      "cpu.utilization",
+      "memory.capacity",
+      "memory.used",
+      "filesystem.capacity",
+      "filesystem.used",
+      "network.received",
+      "network.sent"
     ],
     "serviceCapabilities": [
       "telemetry.ingest",

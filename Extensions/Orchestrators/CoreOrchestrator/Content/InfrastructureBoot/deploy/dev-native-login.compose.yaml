@@ -1,0 +1,12 @@
+services:
+  auth-api:
+    environment:
+      NATIVE_DEVICE_VERIFICATION_URI: ${NATIVE_DEVICE_VERIFICATION_URI:-http://127.0.0.1:4331/network/device/}
+      NATIVE_DEVICE_NOVAVERSE_CLIENT_ID_FILE: /run/secrets/dev-native-device-client-id
+    volumes:
+      - type: bind
+        source: ./.runtime/novaverse-nova-id-dev/client-id
+        target: /run/secrets/dev-native-device-client-id
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,88 @@
+services:
+  gateway:
+    image: ${INFRA_GATEWAY_IMAGE:-traefik:v3.7.19}
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "127.0.0.1:${INFRA_GATEWAY_PORT:-18080}:8080"
+    volumes:
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/routes.yml:/etc/traefik/routes.yml:ro
+    networks: [edge, control, workloads]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--configFile=/etc/traefik/traefik.yml"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  celestia-primary:
+    profiles: [native]
+    image: ${CELESTIA_PRIMARY_IMAGE:-infrastructureboot/celestia-primary:local}
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      additional_contexts:
+        celestia_release: ${CELESTIA_RELEASE_DIRECTORY:-./.runtime/celestia-native}
+      args:
+        CELESTIA_RUNTIME_IMAGE: ${CELESTIA_RUNTIME_IMAGE:-ubuntu:24.04}
+    networks: [control, artifacts]
+    environment:
+      CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED: ${CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED:-0}
+      CELESTIA_STATUS_INSTANCES_FILE: /etc/celestia/instances.json
+      CELESTIA_PACKAGE_REGISTRY_URL: ${CELESTIA_PACKAGE_REGISTRY_URL:-http://registry:8080}
+      CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP: ${CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP:-1}
+    init: true
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777
+      - /opt/celestianova/Content/Logs:noexec,nosuid,nodev,mode=0700,uid=10001,gid=10001
+    volumes:
+      - celestia-state:/var/lib/celestianova
+      - type: bind
+        source: ${CELESTIA_INSTANCE_INVENTORY_FILE:-${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia/local-instances.json}
+        target: /etc/celestia/instances.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python3", "/opt/infrastructureboot/daemon.py", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  wireguard:
+    profiles: [wireguard]
+    image: infrastructureboot/wireguard:local
+    build: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Networking/WireGuardOrchestrator/Content/InfrastructureBoot
+    networks: [edge]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    tmpfs:
+      - /run:noexec,nosuid,nodev,mode=0700
+    volumes:
+      - type: bind
+        source: ${WIREGUARD_CONFIGURATION_DIRECTORY:-./.runtime/wireguard}
+        target: /etc/wireguard
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/tunnel", "health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  celestia-state:

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "instances": [
+    {
+      "service": "novagatewayservice", "id": "local-gateway-1", "name": "Gateway 1", "host_id": "local-container-host", "probe": "gateway",
+      "route": {"environment": "development", "deployment": "testing", "public_origin": "https://local-gateway-1.satorus-laboratory.sakuras-playtime.gateway.api.epicnova.net", "upstream": "http://gateway-runtime:8090"}
+    },
+    {
+      "service": "celestia-primary", "id": "local-primary", "name": "Celestia Primary", "host_id": "local-container-host", "probe": "primary",
+      "route": {"environment": "development", "deployment": "testing", "public_origin": "https://local-primary.satorus-laboratory.sakuras-playtime.celestia.api.epicnova.net", "upstream": "http://celestia-primary:19080"}
+    },
+    {
+      "service": "auth-api", "id": "local-auth-1", "name": "Auth API 1", "host_id": "local-container-host", "probe": "auth",
+      "route": {"environment": "development", "deployment": "testing", "public_origin": "https://local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net", "upstream": "http://auth-api:8080"}
+    },
+    {
+      "service": "novacdnservice", "id": "local-cdn-1", "name": "CDN 1", "host_id": "local-container-host", "probe": "cdn"
+    },
+    {
+      "service": "novastorageservice", "id": "local-storage-1", "name": "Storage API 1", "host_id": "local-container-host", "probe": "storage"
+    }
+  ]
+}

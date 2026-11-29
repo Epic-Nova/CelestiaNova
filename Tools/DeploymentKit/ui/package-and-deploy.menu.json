@@ -1,0 +1,14 @@
+{
+  "schema": "1.0",
+  "ownerExtensionId": "deploymentorchestrator",
+  "menuDefinitions": [
+    {
+      "id": "deployment.package-and-deploy",
+      "label": "Package & Deploy",
+      "description": "Build, validate, request YubiKey touch, upload, and follow release health.",
+      "action": "deployment.packageAndDeploy",
+      "requirements": ["release.source", "release.channel", "release.target", "release.yubikey.present"],
+      "statusFields": ["packageHash", "signatureFingerprint", "uploadStatus", "installStatus", "healthStatus", "rollbackStatus"]
+    }
+  ]
+}

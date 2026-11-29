@@ -205,7 +205,7 @@ bool Python3AgentModule::ExecuteCommandInternal(const std::string& command, std:
 } // namespace Core
 
 extern "C" bool Python3Agent_Resolve(const void* requestPtr, void* resultPtr) {
-    auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("python3-agent");
+    auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("python3agent");
     if (!instance) return false;
     auto* agent = dynamic_cast<Core::Python3AgentModule*>(instance);
     if (!agent) return false;

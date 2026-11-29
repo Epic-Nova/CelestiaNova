@@ -16,6 +16,14 @@
           "description": "Core application menus are owned by CanvasCore and rendered in this order.",
           "fields": [
             {
+              "id": "openNetworkDashboard",
+              "label": "Network Dashboard",
+              "description": "Open published Auth and CDN management views.",
+              "type": "ActionButton",
+              "defaultValue": "aegis_network_dashboard",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
               "id": "openExtensions",
               "label": "Extensions",
               "description": "List all installed extensions.",
@@ -64,16 +72,6 @@
               "validations": [],
               "valueStorage": "RuntimeOnly",
               "outputKey": "navigation.main.help"
-            },
-            {
-              "id": "openUnattendedTest",
-              "label": "Unattended Test",
-              "description": "TEMPORARY: Test unattended mode UI and logging.",
-              "type": "ActionButton",
-              "defaultValue": "unattended_test",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.unattended_test"
             }
           ]
         }
@@ -418,46 +416,6 @@
         }
       ],
       "submitAction": "menu.help.interact",
-      "cancelAction": "menu.back"
-    },
-    {
-      "id": "unattended_test",
-      "title": "Unattended Mode Tests",
-      "subtitle": "Trigger different simulation outcomes",
-      "icon": "DEBUG",
-      "sections": [
-        {
-          "id": "actions",
-          "title": "Simulation Triggers",
-          "fields": [
-            {
-              "id": "testSuccess",
-              "label": "Test Success",
-              "description": "Simulate a flawless automated setup.",
-              "type": "ActionButton",
-              "defaultValue": "test_success",
-              "outputKey": "test.unattended.success"
-            },
-            {
-              "id": "testWarning",
-              "label": "Test Warning",
-              "description": "Simulate a setup with non-critical alerts.",
-              "type": "ActionButton",
-              "defaultValue": "test_warning",
-              "outputKey": "test.unattended.warning"
-            },
-            {
-              "id": "testFail",
-              "label": "Test Fail",
-              "description": "Simulate a critical system failure.",
-              "type": "ActionButton",
-              "defaultValue": "test_fail",
-              "outputKey": "test.unattended.fail"
-            }
-          ]
-        }
-      ],
-      "submitAction": "custom.unattended_trigger",
       "cancelAction": "menu.back"
     }
   ]

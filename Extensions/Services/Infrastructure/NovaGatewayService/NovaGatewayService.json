@@ -7,14 +7,7 @@
   "startupDelayMs": 0,
   "description": "Service extension for gateway routing, API edge policy, and ingress management.",
   "longDescription": "NovaGatewayService provides gateway-level routing control, policy-aware ingress management, and status reporting for multi-service edge exposure.",
-  "dependencies": [
-    "coreservice",
-    "signalcore",
-    "keyforge",
-    "novaapiservice",
-    "httpagent",
-    "contentforge"
-  ],
+  "dependencies": [],
   "publicIncludePaths": [
     "Source"
   ],
@@ -22,7 +15,105 @@
   "projectName": "NovaGatewayService",
   "outputName": "NovaGatewayService",
   "linkNovaCore": true,
+  "windowsSystemLibraries": ["Ws2_32", "Winhttp", "Crypt32"],
   "optional": {
+    "hostableInfrastructure": {
+      "schema_version": 2,
+      "rings": [
+        {"index": 0, "label": "Data and keys"},
+        {"index": 1, "label": "Identity, networking and control"},
+        {"index": 2, "label": "Internal services"},
+        {"index": 3, "label": "Network edge"}
+      ],
+      "offerings": [
+        {"id": "mariadb", "label": "MariaDB", "description": "Persistent relational storage for Auth API identities and permissions.", "ring": 0, "availability": "local", "requires": []},
+        {"id": "redis", "label": "Redis", "description": "Cache, sessions and queues for the Auth API.", "ring": 0, "availability": "local", "requires": []},
+        {"id": "keyforge", "label": "KeyForge", "description": "Manages keys for services and registered instances.", "ring": 0, "availability": "local", "requires": []},
+        {"id": "auth-api", "label": "Auth API", "description": "Manages identities, permissions, application profiles and tokens.", "ring": 1, "availability": "local", "requires": ["mariadb", "redis", "keyforge"]},
+        {"id": "celestia", "label": "Celestia Primary", "description": "Coordinates the local installation and reports service status.", "ring": 1, "availability": "local", "requires": ["auth-api"]},
+        {"id": "celestia-cluster", "label": "Celestia Cluster", "description": "Plans a shared Primary election across separate hosts.", "ring": 1, "availability": "planning", "requires": ["celestia"]},
+        {"id": "wireguard", "label": "WireGuard", "description": "Private networking for internal services. Requires a prepared interface configuration and WireGuard support on the host.", "ring": 1, "availability": "local", "requires": []},
+        {"id": "rabbitmq", "label": "RabbitMQ", "description": "Message broker with a topic exchange for internal services.", "ring": 2, "availability": "local", "requires": []},
+        {"id": "registry", "label": "Package Registry", "description": "Private registry for versioned packages and runtime artifacts.", "ring": 2, "availability": "local", "requires": []},
+        {"id": "storage-api", "label": "Storage API", "description": "Persistent application data. Requires a native release and published item definitions.", "ring": 2, "availability": "local", "requires": ["auth-api", "cdn"]},
+        {"id": "gateway", "label": "Gateway", "description": "Public HTTP entry point and routing for published API operations.", "ring": 3, "availability": "local", "requires": ["auth-api"]},
+        {"id": "cdn", "label": "CDN", "description": "File delivery and an access-controlled directory. Requires a native release and an approved publication pinned by hash.", "ring": 3, "availability": "local", "requires": ["auth-api"]}
+      ],
+      "minimum_groups": [
+        {"id": "gateway", "label": "Gateway", "options": ["gateway"]},
+        {"id": "broker", "label": "Message broker", "options": ["rabbitmq"]},
+        {"id": "packages", "label": "Package registry", "options": ["registry"]},
+        {"id": "identity", "label": "Auth API", "options": ["auth-api"]},
+        {"id": "primary", "label": "Celestia Primary", "options": ["celestia"]},
+        {"id": "keys", "label": "Key management", "options": ["keyforge"]},
+        {"id": "database", "label": "Database", "options": ["mariadb"]}
+      ]
+    },
+    "publicApi": {
+      "environment": "production",
+      "deployment": "release",
+      "layer": "ingress",
+      "dependencies": ["celestia-primary"],
+      "endpoints": [
+        {
+          "operation": "gateway.catalog",
+          "method": "GET",
+          "path": "/",
+          "description": "List published API services and their endpoint contracts.",
+          "required": [],
+          "optional": [
+            {"name": "environment", "type": "string", "location": "query", "description": "Deployment environment. Defaults to production."},
+            {"name": "deployment", "type": "string", "location": "query", "description": "Release channel. Defaults to release."}
+          ],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              {"name": "schema_version", "type": "integer", "description": "Catalog contract version."},
+              {"name": "data", "type": "object", "description": "Published services and their endpoints."}
+            ]
+          },
+          "authentication": "none"
+        },
+        {
+          "operation": "gateway.infrastructure.catalog",
+          "method": "GET",
+          "path": "/infrastructure/v1/catalog",
+          "description": "List available infrastructure offerings and their planning rings.",
+          "required": [],
+          "optional": [],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              {"name": "schema_version", "type": "integer", "description": "Infrastructure catalog contract version."},
+              {"name": "data", "type": "object", "description": "Ordered rings, offering prerequisites and required groups. Select exactly one offering from each group."}
+            ]
+          },
+          "authentication": "none"
+        },
+        {
+          "operation": "gateway.status",
+          "method": "GET",
+          "path": "/gateway/v1/status",
+          "description": "Check the native Gateway readiness.",
+          "required": [],
+          "optional": [],
+          "returns": {"type": "object", "content_type": "application/json"},
+          "authentication": "none"
+        },
+        {
+          "operation": "gateway.schema",
+          "method": "GET",
+          "path": "/gateway/v1/schema",
+          "description": "Read versioned operation schemas for Gateway queries and commands.",
+          "required": [],
+          "optional": [],
+          "returns": {"type": "object", "content_type": "application/json"},
+          "authentication": "none"
+        }
+      ]
+    },
     "contentRoots": [
       "Content"
     ],
@@ -33,7 +124,8 @@
       "grafana://celestianova/gateway-service"
     ],
     "healthEndpoints": [
-      "/api/v1/health/novagatewayservice"
+      "/api/v1/health/novagatewayservice",
+      "/gateway/v1/status"
     ],
     "contentEndpoints": [
       "/api/v1/content/novagatewayservice",
@@ -45,7 +137,193 @@
     "serviceCapabilities": [
       "gateway.routes.list",
       "gateway.policy.apply",
-      "gateway.health"
+      "gateway.health",
+      "gateway.config.read",
+      "gateway.config.write"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "GATEWAY_AUTHORITY_URL",
+        "default": "http://auth-api:8080",
+        "label": "Auth API control origin",
+        "type": "url",
+        "description": "Trusted origin for workload verification and public Auth API endpoint discovery.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_AUTHORITY_URL" }
+      },
+      {
+        "key": "GATEWAY_STATE_DIRECTORY",
+        "default": "/state",
+        "label": "Gateway state directory",
+        "type": "string",
+        "description": "Protected directory that holds the revisioned Shard state.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_STATE_DIRECTORY" }
+      },
+      {
+        "key": "INFRA_AUTHORITY_TOKEN_FILE",
+        "label": "Workload verifier credential",
+        "type": "file",
+        "description": "Read-only file containing the Auth API verifier credential.",
+        "secret": true,
+        "injection": { "kind": "file-path", "target": "INFRA_AUTHORITY_TOKEN_FILE" }
+      }
+    ],
+    "optional": [
+      {
+        "key": "INFRA_GATEWAY_PORT",
+        "default": 18080,
+        "label": "Local gateway port",
+        "type": "integer",
+        "description": "Override the host loopback port used for InfrastructureBoot health and status.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "INFRA_GATEWAY_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      },
+      {
+        "key": "GATEWAY_BIND_ADDRESS",
+        "default": "127.0.0.1",
+        "label": "Private listen address",
+        "type": "string",
+        "description": "Bind address of the internal Gateway API. Defaults to 127.0.0.1.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_BIND_ADDRESS" }
+      },
+      {
+        "key": "GATEWAY_PORT",
+        "default": 8090,
+        "label": "Private API port",
+        "type": "integer",
+        "description": "Listen port of the native Gateway API. Defaults to 8090.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 65535,
+        "injection": { "kind": "env-file", "target": "GATEWAY_PORT" }
+      },
+      {
+        "key": "GATEWAY_ALLOW_INTERNAL_HTTP",
+        "label": "Allow local control HTTP",
+        "type": "boolean",
+        "description": "Enable the fixed Auth API and Primary control origins on the isolated deployment network.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_ALLOW_INTERNAL_HTTP" }
+      },
+      {
+        "key": "GATEWAY_PRIMARY_CATALOG_URL",
+        "default": "http://celestia-primary:19080/catalog",
+        "label": "Primary public catalog URL",
+        "type": "url",
+        "description": "Fixed Primary URL ending in /catalog. Shared routes read private routing eligibility from the same origin. Use HTTPS or the isolated deployment network's exact Primary origin.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_PRIMARY_CATALOG_URL" }
+      },
+      {
+        "key": "GATEWAY_INSTANCE_ROUTES_FILE",
+        "default": "/etc/celestia/instances.json",
+        "label": "Deployment route inventory",
+        "type": "file",
+        "description": "Trusted read-only inventory shared with Celestia Primary. Defines exact registered instance hosts, private origins and scoped shared service hostnames.",
+        "secret": false,
+        "injection": { "kind": "file-path", "target": "GATEWAY_INSTANCE_ROUTES_FILE" }
+      },
+      {
+        "key": "GATEWAY_DEFAULT_HOST",
+        "label": "Gateway default hostname",
+        "type": "string",
+        "description": "Exact DNS hostname for Gateway's default routes. Configure a name distinct from all shared and instance routes.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_DEFAULT_HOST" }
+      },
+      {
+        "key": "GATEWAY_TLS_CERT_FILE",
+        "label": "Gateway TLS certificate chain",
+        "type": "file",
+        "description": "Provisioned PEM certificate chain covering the dedicated listener's DNS names. Configure together with the private key.",
+        "secret": false,
+        "injection": { "kind": "file-path", "target": "GATEWAY_TLS_CERT_FILE" }
+      },
+      {
+        "key": "GATEWAY_TLS_KEY_FILE",
+        "label": "Gateway TLS private key",
+        "type": "file",
+        "description": "Read-only PEM private key for the configured certificate chain on a dedicated Gateway listener.",
+        "secret": true,
+        "injection": { "kind": "file-path", "target": "GATEWAY_TLS_KEY_FILE" }
+      },
+      {
+        "key": "GATEWAY_INSTANCE_DEV_HTTP_PORT",
+        "label": "Dev instance HTTP port",
+        "type": "integer",
+        "description": "Allow this exact Host port for registered Development instance URLs on the isolated local HTTP gateway.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 65535,
+        "injection": { "kind": "env-file", "target": "GATEWAY_INSTANCE_DEV_HTTP_PORT" }
+      },
+      {
+        "key": "GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED",
+        "label": "Route published Auth API endpoints",
+        "type": "string",
+        "description": "Set 1 with Auth API operation binding enabled. Matches methods and paths against the selected Auth origin's published operations.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED" }
+      },
+      {
+        "key": "GATEWAY_CATALOG_ENVIRONMENT",
+        "label": "Public catalog environment",
+        "type": "string",
+        "description": "Restrict the catalog to production, staging or development. Default production.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_CATALOG_ENVIRONMENT" }
+      },
+      {
+        "key": "GATEWAY_CATALOG_DEPLOYMENT",
+        "label": "Public catalog deployment",
+        "type": "string",
+        "description": "Restrict the catalog to release, beta, alpha or testing. Default release.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_CATALOG_DEPLOYMENT" }
+      },
+      {
+        "key": "GATEWAY_HTTP_MAX_WORKERS",
+        "default": 64,
+        "label": "Maximum HTTP workers",
+        "type": "integer",
+        "description": "Maximum simultaneous connection workers. Defaults to 64. Size this for the Auth API and host.",
+        "secret": false,
+        "minimum": 8,
+        "maximum": 256,
+        "injection": { "kind": "env-file", "target": "GATEWAY_HTTP_MAX_WORKERS" }
+      },
+      {
+        "key": "GATEWAY_HTTP_PENDING_CONNECTIONS",
+        "default": 128,
+        "label": "Pending HTTP connections",
+        "type": "integer",
+        "description": "Number of accepted connections that can wait for a worker. Defaults to 128.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 1024,
+        "injection": { "kind": "env-file", "target": "GATEWAY_HTTP_PENDING_CONNECTIONS" }
+      },
+      {
+        "key": "GATEWAY_HTTP_KEEP_ALIVE_SECONDS",
+        "default": 2,
+        "label": "HTTP keep-alive idle seconds",
+        "type": "integer",
+        "description": "Time to wait for the next request on a reusable client connection. Defaults to two seconds.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 5,
+        "injection": { "kind": "env-file", "target": "GATEWAY_HTTP_KEEP_ALIVE_SECONDS" }
+      }
     ]
   }
 }

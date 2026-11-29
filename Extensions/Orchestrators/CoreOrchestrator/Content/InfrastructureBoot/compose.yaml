@@ -1,0 +1,60 @@
+services:
+  keyforge:
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      additional_contexts:
+        celestia_release: ${CELESTIA_KEYFORGE_RELEASE_DIRECTORY:-./.runtime/celestia-keyforge-shipping}
+    image: infrastructureboot/celestia-keyforge:local
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, keyforge, --status-file, /run/celestia/status.json]
+    environment:
+      KEYFORGE_HOST: 0.0.0.0
+      KEYFORGE_PORT: "8070"
+      KEYFORGE_STATE_PATH: /state/registry.json
+      KEYFORGE_ROOT_KEY_FILE: /run/secrets/root-key
+      KEYFORGE_AUTHORITY_TOKEN_FILE: /run/secrets/authority-token
+      KEYFORGE_ADMIN_TOKEN_FILE: /run/secrets/admin-token
+      KEYFORGE_WORKLOAD_AUTHORITY_URL: http://auth-api:8080
+      KEYFORGE_WORKLOAD_ALLOW_INTERNAL_HTTP: "true"
+      KEYFORGE_WORKLOAD_AUTHORITY_TOKEN_FILE: /run/secrets/workload-verifier-token
+      KEYFORGE_WORKLOAD_JWKS_FILE: /run/secrets/auth-jwks
+    volumes:
+      - ./.runtime/keyforge-state:/state
+      - ./.runtime/keyforge-root.key:/run/secrets/root-key:ro
+      - ./.runtime/keyforge-authority.token:/run/secrets/authority-token:ro
+      - ./.runtime/keyforge-admin.token:/run/secrets/admin-token:ro
+      - ./.runtime/workload-verifier.token:/run/secrets/workload-verifier-token:ro
+      - ./.runtime/auth-jwks.json:/run/secrets/auth-jwks:ro
+    networks: [control, workloads]
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, --max-time, "2", http://127.0.0.1:8070/health]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  workload-smoke:
+    profiles: [test]
+    image: node:22-alpine
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [node, /test/workload-smoke.mjs]
+    networks: [workloads]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    volumes:
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/scripts/workload-smoke.mjs:/test/workload-smoke.mjs:ro
+      - ./.runtime/keyforge-admin.token:/run/secrets/admin-token:ro
+
+networks:
+  edge: {}
+  control: {internal: true}
+  data: {internal: true}
+  workloads: {internal: true}
+  artifacts: {internal: true}

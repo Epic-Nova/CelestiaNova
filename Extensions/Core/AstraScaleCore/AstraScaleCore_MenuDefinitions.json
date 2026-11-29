@@ -1,0 +1,54 @@
+{
+  "$schema": "../CanvasCore/MenuDefinitions/CanvasMenuDefinitions.schema.json",
+  "schema": "canvas.menu.definitions.v1",
+  "ownerExtensionId": "astrascalecore",
+  "menus": [
+    {
+      "id": "status",
+      "title": "AstraScaleCore",
+      "subtitle": "Local vertical scaling",
+      "sections": [
+        {
+          "id": "scaling_status",
+          "title": "Shard profile and observations",
+          "fields": [
+            {
+              "id": "profile_status",
+              "label": "Installed profile",
+              "type": "TerminalView",
+              "defaultValue": "Select Refresh local profile to load AstraScaleCore.",
+              "valueStorage": "RuntimeOnly",
+              "requirementBinding": {
+                "key": "astrascale.local.profile",
+                "source": "Agent",
+                "strategy": "RegistryLookup"
+              }
+            },
+            {
+              "id": "preview_status",
+              "label": "Last local preview",
+              "type": "TerminalView",
+              "defaultValue": "No local scaling preview has been evaluated.",
+              "valueStorage": "RuntimeOnly",
+              "requirementBinding": {
+                "key": "astrascale.local.preview",
+                "source": "Agent",
+                "strategy": "RegistryLookup"
+              }
+            },
+            {
+              "id": "refresh_profile",
+              "label": "Refresh local profile",
+              "description": "Check the configured Shard profile on this Linux host.",
+              "type": "ActionButton",
+              "defaultValue": "astrascale.local.refresh",
+              "outputKey": "astrascale.local.refresh",
+              "valueStorage": "RuntimeOnly"
+            }
+          ]
+        }
+      ],
+      "cancelAction": "menu.back"
+    }
+  ]
+}

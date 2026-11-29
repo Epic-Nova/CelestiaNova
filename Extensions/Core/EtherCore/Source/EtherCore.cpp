@@ -1,32 +1,33 @@
 #include "EtherCore.h"
-#include "Core/NovaLog.h"
-
-EtherCoreModule::EtherCoreModule() {}
-EtherCoreModule::~EtherCoreModule() {}
-
-void EtherCoreModule::StartupModule() {
-    NOVA_LOG("[EtherCore] StartupModule called. Secure overlay is ready.", LogType::Log);
-}
-
-void EtherCoreModule::ShutdownModule() {
-    NOVA_LOG("[EtherCore] ShutdownModule called.", LogType::Log);
-}
+#include "Core/ExtensionRegistry.h"
 
 Core::NovaCapabilityDescriptor EtherCoreModule::GetCapabilityDescriptor() const {
     Core::NovaCapabilityDescriptor descriptor;
     descriptor.providerId = "ethercore";
     descriptor.displayName = "EtherCore";
-    descriptor.description = "Secure overlay networking and VPN management core.";
-    descriptor.serviceCapabilities = { "ether.tunnel.create", "ether.tunnel.status", "ether.mesh.join" };
-    descriptor.telemetryStreams = { "ether.tunnel.count", "ether.traffic.rx", "ether.traffic.tx" };
+    descriptor.description = "Reports locally measured secure overlay status.";
+    descriptor.serviceCapabilities = {"ether.tunnel.status"};
     return descriptor;
 }
 
 Core::NovaHealthSnapshot EtherCoreModule::GetHealthSnapshot() const {
-    Core::NovaHealthSnapshot health;
-    health.status = "healthy";
-    health.summary = "EtherCore active. All tunnels are encrypted.";
-    return health;
+    if (!running_.load()) {
+        return {"unknown", "EtherCore is inactive.", {}};
+    }
+    auto* wireguard = dynamic_cast<Core::INovaCapabilityProvider*>(
+        Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("wireguardorchestrator"));
+    if (!wireguard) {
+        return {"unhealthy", "The overlay status provider is unavailable.", {}};
+    }
+    return wireguard->GetHealthSnapshot();
+}
+
+void EtherCoreModule::StartupModule() {
+    running_.store(true);
+}
+
+void EtherCoreModule::ShutdownModule() {
+    running_.store(false);
 }
 
 NOVA_DECLARE_MODULE_FACTORY(NOVA_EXPORT, EtherCoreModule)

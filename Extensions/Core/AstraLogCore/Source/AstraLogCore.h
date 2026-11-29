@@ -2,13 +2,17 @@
 
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
-#include "Core/NovaLog.h"
-#include "ExtensionSpecific/ISignalCoreSurfaces.h"
+#include "Core/NovaLogMetadata.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
+#include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/INovaCapabilityProvider.h"
 
+#include <cstdint>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
-#include <mutex>
-#include <cstdint>
 
 #ifdef AstraLogCore_EXPORTS
 #  define ASTRALOGCORE_API NOVA_EXPORT
@@ -19,47 +23,27 @@
 namespace AstraLog {
 
 /**
- * FLogEntry – a single captured log record from any Celestia Nova instance.
+ * Input to the local collector, or a redacted record returned by it.
  */
 struct FLogEntry {
-    // The instance that originally emitted the log.
+    // Source identifiers and timestamps are replaced with collector metadata.
     std::string SourceInstanceId;
-    // Extension or subsystem that generated the message, e.g. "meshcore".
     std::string SourceExtensionId;
-    // ISO-8601 UTC timestamp of the message.
     std::string CreatedAtUtc;
-    // Severity (mirrors LogType).
-    std::string Severity; // "Log" | "Warning" | "Error" | "Fatal"
-    // The log message body.
+    std::string Severity;
+    // The collector replaces the caller's message with a fixed marker.
     std::string Message;
-    // When true, this entry came from a remote instance via the mesh.
+    // Remote records are rejected by the local collector.
     bool IsRemote = false;
 };
 
 } // namespace AstraLog
 
-/**
- * AstraLogCoreModule
- *
- * Skeleton for the distributed audit logging extension.
- *
- * Responsibilities:
- *  - Receive NOVA_LOG entries forwarded from local and remote instances.
- *  - Categorize entries by sender instance, severity, and timestamp.
- *  - (Future) Push log entries to a database via IDatabaseOrchestratorProvider
- *    when one is configured.
- *
- * Authoritative-push rule:
- *  Instances configured as authoritative receive a JWT from NovaID (via
- *  AegisCore). The JWT is stored and optionally retrieved via KeyForge.
- *  Only authoritative instances push log entries to the central store to
- *  prevent duplicate writes across the mesh.
- *
- * TODO: Wire NOVA_LOG macro hooks once NovaLog.h gains the forward callback
- *       hook point (ForwardToAstraLog). For now, logs are received via the
- *       ISignalNotificationBus::ConsumeSignalNotifications pathway.
- */
-class ASTRALOGCORE_API AstraLogCoreModule : public IExtensionInterface {
+class ASTRALOGCORE_API AstraLogCoreModule : public IExtensionInterface,
+                                          public Core::ICanvasLiveFieldProvider,
+                                          public Core::IExtensionCliProvider,
+                                          public Core::IMenuActionProvider,
+                                          public Core::INovaCapabilityProvider {
 public:
     AstraLogCoreModule();
     ~AstraLogCoreModule() override;
@@ -67,27 +51,41 @@ public:
     void StartupModule() override;
     void ShutdownModule() override;
 
-    // Ingest a log entry (local or forwarded from a remote instance).
+    // Explicit in-process input for installed extensions. Only local severity is retained.
     void IngestLogEntry(const AstraLog::FLogEntry& entry);
 
-    // Retrieve buffered log entries (most recent first) up to `maxEntries`.
-    // This is the read surface for the canvas diagnostics panel and future
-    // database push worker.
+    // Retrieve the latest records in chronological order.
     std::vector<AstraLog::FLogEntry> GetRecentEntries(std::size_t maxEntries = 128) const;
 
-    // Returns true if this instance holds a valid authoritative JWT and is
-    // therefore permitted to push log entries to the central store.
-    // TODO: implement once AegisCore JWT surface is finalized.
+    // Central publishing requires an authenticated authority contract.
     bool IsAuthoritative() const;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
+    Core::CanvasMenuActionResult OnMenuAction(const Core::CanvasMenuActionRequest& request) override;
+
+    std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
+    Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
+    Core::NovaHealthSnapshot GetHealthSnapshot() const override;
 
 private:
-    // Maximum in-memory ring buffer size before oldest entries are dropped.
     static constexpr std::size_t kMaxBufferedEntries = 4096;
+    static constexpr std::size_t kMaxCanvasEntries = 10;
+    enum class LocalSink { Disabled, Pending, Ready, Failed, Unsupported };
+
+    void AddRecordLocked(AstraLog::FLogEntry entry);
+    void CollectNovaLogSeverity(Core::LogType severity);
+    Core::NovaHealthSnapshot GetHealthSnapshotLocked() const;
+    bool FlushLocalSnapshot();
+    bool FlushLocalSnapshotLocked();
 
     mutable std::mutex Mutex_;
-    std::vector<AstraLog::FLogEntry> Buffer_;
-
-    // Whether this node has been configured as authoritative and holds
-    // a valid token. Populated in StartupModule.
-    bool IsAuthoritative_ = false;
+    std::mutex LifecycleMutex_;
+    std::deque<AstraLog::FLogEntry> Buffer_;
+    std::string SinkDirectory_;
+    std::string UpdatedAtUtc_;
+    std::uint64_t Evicted_ = 0;
+    std::uint64_t Rejected_ = 0;
+    LocalSink Sink_ = LocalSink::Disabled;
+    bool MetadataAttached_ = false;
+    bool Running_ = false;
 };

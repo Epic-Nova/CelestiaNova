@@ -1,0 +1,179 @@
+http:
+  routers:
+    deployment-instance:
+      entryPoints: [gateway]
+      priority: 1000
+      rule: 'HostRegexp(`(?i)^[a-z0-9-]+\.(hikarukuns-path|satoshis-venture|akitos-genesis|satorus-laboratory)\.[a-z0-9.-]+\.epicnova\.net$`)'
+      service: gateway-runtime
+      middlewares: [bounded-execution]
+
+    api-public-catalog:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && Path(`/`)'
+      service: gateway-runtime
+      middlewares: [bounded-read]
+
+    hostable-infrastructure-catalog:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && Path(`/infrastructure/v1/catalog`)'
+      service: gateway-runtime
+      middlewares: [bounded-read]
+
+    auth-public-discovery:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/api/(auth/)?v1/discovery/endpoints(/[A-Za-z0-9._-]{1,64})?$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-read]
+
+    auth-network-admin:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/api/(auth/)?v1/network-admin/applications$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-read]
+
+    auth-nova-id-configuration:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`GET`) && PathRegexp(`^/api/(auth/)?v1/(authentication/bootstrap|authentication-providers/contracts)$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-read]
+
+    auth-nova-id-challenge:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && PathRegexp(`^/api/(auth/)?v1/authentication/(challenges|exchange|challenges/[A-Za-z0-9_-]{43}/steps/(password|totp|profile-selection))$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-execution]
+
+    auth-nova-id-recovery:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && PathRegexp(`^/api/(auth/)?v1/authentication/password/reset/(request|complete)$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-execution]
+
+    auth-account-settings:
+      entryPoints: [gateway]
+      rule: >-
+        (Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (
+        (Method(`GET`) && PathRegexp(`^/api/(auth/)?v1/account/settings/?$`)) ||
+        ((Method(`GET`) || Method(`POST`)) && PathRegexp(`^/api/(auth/)?v1/account/settings/profiles$`)) ||
+        ((Method(`PATCH`) || Method(`DELETE`)) && PathRegexp(`^/api/(auth/)?v1/account/settings/profiles/[A-Za-z0-9]{26}$`)) ||
+        (Method(`POST`) && PathRegexp(`^/api/(auth/)?v1/account/settings/(fields/[A-Za-z0-9_][A-Za-z0-9._-]{0,64}/values|providers/com\.epicnova\.authentication_provider\.[a-z][a-z0-9-]{0,39}/enrollment(/confirm)?)$`)) ||
+        ((Method(`PATCH`) || Method(`DELETE`)) && PathRegexp(`^/api/(auth/)?v1/account/settings/fields/[A-Za-z0-9_][A-Za-z0-9._-]{0,64}/values/[A-Za-z0-9]{26}$`)) ||
+        (Method(`DELETE`) && PathRegexp(`^/api/(auth/)?v1/account/settings/providers/com\.epicnova\.authentication_provider\.[a-z][a-z0-9-]{0,39}/enrollment$`)))
+      service: auth-api
+      middlewares: [auth-namespace, bounded-execution]
+
+    auth-native-device-token:
+      entryPoints: [gateway]
+      priority: 10
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && Path(`/api/auth/v1/native-login/device-token`)'
+      service: gateway-native-device-token
+      middlewares: [bounded-native-device-token]
+
+    auth-published-dispatch:
+      entryPoints: [gateway]
+      priority: 1
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && PathPrefix(`/api/auth/v1/`)'
+      service: gateway-runtime
+      middlewares: [bounded-execution]
+
+    cdn-resolve:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && (Path(`/v1/cdn/resolve`) || Path(`/api/cdn/v1/resolve`))'
+      service: cdn
+      middlewares: [cdn-namespace, bounded-execution]
+
+    cdn-assets:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`GET`) && (Path(`/api/cdn/v1/assets`) || Path(`/api/cdn/v1/browse`))'
+      service: cdn
+      middlewares: [cdn-namespace, bounded-read]
+
+    cdn-download:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && PathRegexp(`^/v1/cdn/assets/[a-f0-9]{64}$`)'
+      service: cdn
+
+    auth-version:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && Path(`/api/v1`)'
+      service: auth-api
+      middlewares: [bounded-read]
+
+    celestia-status:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && Path(`/status`)'
+      service: celestia-primary
+      middlewares: [bounded-read]
+
+    gateway-catalog:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`HEAD`)) && (Path(`/gateway/v1/status`) || Path(`/gateway/v1/schema`))'
+      service: gateway-runtime
+      middlewares: [bounded-read]
+
+    gateway-execution:
+      entryPoints: [gateway]
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && (Path(`/gateway/v1/query`) || Path(`/gateway/v1/command`))'
+      service: gateway-runtime
+      middlewares: [bounded-execution]
+
+  middlewares:
+    auth-namespace:
+      replacePathRegex:
+        regex: '^/api/auth/v1(/.*)$'
+        replacement: '/api/v1${1}'
+    cdn-namespace:
+      replacePathRegex:
+        regex: '^/api/cdn/v1/(assets|browse|resolve)$'
+        replacement: '/v1/cdn/${1}'
+    bounded-read:
+      buffering:
+        maxRequestBodyBytes: 1024
+        maxResponseBodyBytes: 65536
+    bounded-execution:
+      buffering:
+        maxRequestBodyBytes: 32768
+        maxResponseBodyBytes: 65536
+    bounded-native-device-token:
+      buffering:
+        maxRequestBodyBytes: 1024
+        maxResponseBodyBytes: 65536
+
+  services:
+    auth-api:
+      loadBalancer:
+        serversTransport: local-upstream
+        servers:
+          - url: http://auth-api:8080
+    celestia-primary:
+      loadBalancer:
+        serversTransport: local-upstream
+        servers:
+          - url: http://celestia-primary:19080
+    gateway-runtime:
+      loadBalancer:
+        serversTransport: local-upstream
+        servers:
+          - url: http://gateway-runtime:8090
+    gateway-native-device-token:
+      loadBalancer:
+        serversTransport: native-device-token-upstream
+        servers:
+          - url: http://gateway-runtime:8090
+    cdn:
+      loadBalancer:
+        serversTransport: local-upstream
+        servers:
+          - url: http://cdn:8091
+
+  serversTransports:
+    local-upstream:
+      forwardingTimeouts:
+        dialTimeout: 2s
+        responseHeaderTimeout: 5s
+        idleConnTimeout: 30s
+    native-device-token-upstream:
+      forwardingTimeouts:
+        dialTimeout: 2s
+        responseHeaderTimeout: 25s
+        idleConnTimeout: 30s

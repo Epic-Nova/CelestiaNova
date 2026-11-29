@@ -26,6 +26,26 @@
                             "outputKey": "php.action.check_version"
                         },
                         {
+                            "id": "install_runtime",
+                            "label": "Install PHP",
+                            "description": "Install the PHP runtime package with the platform package manager.",
+                            "type": "ActionButton",
+                            "defaultValue": "php.action.install",
+                            "validations": [],
+                            "valueStorage": "RuntimeOnly",
+                            "outputKey": "php.action.install"
+                        },
+                        {
+                            "id": "remove_runtime",
+                            "label": "Manage PHP removal",
+                            "description": "Review removal of the managed PHP package.",
+                            "type": "ActionButton",
+                            "defaultValue": "php.action.confirm_uninstall",
+                            "validations": [],
+                            "valueStorage": "RuntimeOnly",
+                            "outputKey": "php.action.confirm_uninstall"
+                        },
+                        {
                             "id": "run_script",
                             "label": "Run Script",
                             "description": "Run a PHP script with optional args.",
@@ -48,7 +68,7 @@
                         {
                             "id": "script_args",
                             "label": "Script Args",
-                            "description": "Arguments separated by spaces.",
+                            "description": "Use a JSON array for arguments that contain spaces.",
                             "type": "String",
                             "defaultValue": "",
                             "validations": [],
@@ -59,6 +79,32 @@
                 }
             ],
             "cancelAction": "menu.back"
+        },
+        {
+            "id": "php_confirm_remove",
+            "title": "Remove PHP package",
+            "subtitle": "Confirm removal of the managed runtime package.",
+            "icon": "CODE",
+            "pageRequirements": [],
+            "sections": [
+                {
+                    "id": "remove",
+                    "title": "Package removal",
+                    "fields": [
+                        {
+                            "id": "confirm_remove_php",
+                            "label": "Remove managed PHP package",
+                            "description": "Run the uninstall operation with the configured platform package manager.",
+                            "type": "ActionButton",
+                            "defaultValue": "php.action.uninstall",
+                            "outputKey": "php.action.uninstall",
+                            "validations": [],
+                            "valueStorage": "RuntimeOnly"
+                        }
+                    ]
+                }
+            ],
+            "cancelAction": "menu.goto:phpagent::php_main"
         },
         {
             "id": "php_progress",

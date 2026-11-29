@@ -1,0 +1,77 @@
+services:
+  rabbitmq:
+    environment:
+      RABBITMQ_PUBLIC_SHARDS: "${RABBITMQ_PUBLIC_SHARDS-${INFRA_BOOT_AUTH_SHARD_ID:-infra.auth-api}}"
+
+  gateway-runtime:
+    environment:
+      GATEWAY_CATALOG_ENVIRONMENT: development
+      GATEWAY_CATALOG_DEPLOYMENT: testing
+      GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED: "1"
+      GATEWAY_INSTANCE_DEV_HTTP_PORT: ${INFRA_GATEWAY_PORT:-18080}
+
+  celestia-primary:
+    environment:
+      CELESTIA_CATALOG_ENVIRONMENT: development
+      CELESTIA_CATALOG_DEPLOYMENT: testing
+      CELESTIA_AUTH_PUBLIC_ROUTE_PREFIX: auth
+      CELESTIA_CDN_CATALOG_DESCRIPTOR: /etc/celestia/cdn-catalog/NovaCDNService.json
+    volumes:
+      - type: bind
+        source: ${CELESTIA_CDN_CATALOG_DIRECTORY:-${CELESTIA_INFRASTRUCTURE_ASSETS}/deploy/celestia}
+        target: /etc/celestia/cdn-catalog
+        read_only: true
+        bind:
+          create_host_path: false
+
+  auth-api:
+    environment:
+      APP_ENV: local
+      INFRA_DEV_SANDBOX: development
+      AUTH_PASSWORD_RECOVERY_ENABLED: "true"
+      AUTH_PASSWORD_RESET_CALLBACKS_FILE: /run/auth/password-reset-callbacks.json
+      AUTH_DEV_PROVIDER_CREDENTIAL_FILE: /run/secrets/dev-provider-credential
+      AUTH_ACCOUNT_SETTINGS_CLIENT_IDS: "${AUTH_ACCOUNT_SETTINGS_CLIENT_IDS:-}"
+      AUTH_ACCOUNT_SETTINGS_TOTP_ENROLLMENT_ENABLED: "${AUTH_ACCOUNT_SETTINGS_TOTP_ENROLLMENT_ENABLED:-false}"
+      MAIL_MAILER: smtp
+      MAIL_SCHEME: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_FROM_ADDRESS: nova-id@dev.epicnova.test
+      MAIL_FROM_NAME: Nova ID Dev
+    volumes:
+      - type: bind
+        source: ../AuthenticationProviders/PasswordProvider/Fixtures/Dev/default-operator-credential.json
+        target: /run/secrets/dev-provider-credential
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/dev-nova-id-reset-callbacks.json
+        target: /run/secrets/dev-password-reset-callbacks
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.28.4
+    environment:
+      MP_MAX_MESSAGES: "100"
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [edge, control]
+    read_only: true
+    user: "1000:1000"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 3s
+      timeout: 2s
+      retries: 12
+    restart: unless-stopped

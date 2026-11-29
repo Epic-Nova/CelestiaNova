@@ -23,7 +23,34 @@
   "projectName": "NovaAPIService",
   "outputName": "NovaAPIService",
   "linkNovaCore": true,
+  "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
+    "publicApi": {
+      "environment": "production",
+      "deployment": "release",
+      "layer": "control",
+      "endpoints": [
+        {
+          "operation": "celestia.primary.status",
+          "method": "GET",
+          "path": "/status",
+          "description": "Check the availability of the configured Celestia Nova Primary.",
+          "required": [],
+          "optional": [],
+          "returns": {
+            "type": "object",
+            "content_type": "application/json",
+            "fields": [
+              {"name": "service", "type": "string", "description": "Public service identifier."},
+              {"name": "role", "type": "string", "description": "Configured bootstrap role."},
+              {"name": "status", "type": "string", "description": "Observed availability."},
+              {"name": "observed_at", "type": "string", "description": "Timestamp of a successful observation."}
+            ]
+          },
+          "authentication": "none"
+        }
+      ]
+    },
     "contentRoots": [
       "Content"
     ],
@@ -53,6 +80,51 @@
       "api.content.resolve",
       "api.deploy.surface",
       "api.health"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "parents": ["contentforge"],
+    "optional": [
+      {
+        "key": "CELESTIA_PACKAGE_REGISTRY_URL", "label": "Package registry address", "type": "url", "secret": false,
+        "description": "Trusted HTTPS registry origin. The isolated Dev profile can use http://registry:8080.",
+        "default": "http://registry:8080",
+        "injection": { "kind": "env-file", "target": "CELESTIA_PACKAGE_REGISTRY_URL" }
+      },
+      {
+        "key": "CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP", "label": "Enable isolated registry HTTP",
+        "type": "boolean", "secret": false,
+        "description": "Enable HTTP only for the private registry:8080 origin on the artifacts network.",
+        "default": true,
+        "injection": { "kind": "env-file", "target": "CELESTIA_PACKAGE_REGISTRY_ALLOW_ISOLATED_HTTP" }
+      },
+      {
+        "key": "CELESTIA_STATUS_API_ENABLED",
+        "default": true,
+        "label": "Enable local status API",
+        "type": "boolean",
+        "description": "Enable the daemon loopback HTTP status surface.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_STATUS_API_ENABLED"
+        }
+      },
+      {
+        "key": "CELESTIA_STATUS_PORT",
+        "default": 9080,
+        "label": "Daemon status port",
+        "type": "integer",
+        "description": "Override the loopback port used by the daemon status surface.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_STATUS_PORT"
+        },
+        "minimum": 1,
+        "maximum": 65535
+      }
     ]
   }
 }

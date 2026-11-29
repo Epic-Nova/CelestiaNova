@@ -1,0 +1,40 @@
+services:
+  celestia-primary:
+    networks: [edge, control, artifacts]
+    ports:
+      - target: 19080
+        published: "${CELESTIA_PRIMARY_PRIVATE_PORT:-19443}"
+        host_ip: "${CELESTIA_PRIMARY_PRIVATE_ADDRESS:?Set the Primary host address on the private control network}"
+        protocol: tcp
+    environment:
+      CELESTIA_CATALOG_ENVIRONMENT: ${CELESTIA_CATALOG_ENVIRONMENT:?Set the Primary environment}
+      CELESTIA_CATALOG_DEPLOYMENT: ${CELESTIA_CATALOG_DEPLOYMENT:?Set the Primary deployment}
+      CELESTIA_PRIMARY_TLS_CERT_FILE: /run/tls/primary-chain.pem
+      CELESTIA_PRIMARY_TLS_KEY_FILE: /run/tls/primary-key.pem
+      CELESTIA_PRIMARY_TLS_HEALTH_HOST: ${CELESTIA_PRIMARY_TLS_HEALTH_HOST:?Set the private Primary TLS hostname}
+      SSL_CERT_FILE: /run/tls/trust-bundle.pem
+    volumes:
+      - type: bind
+        source: "${CELESTIA_INSTANCE_INVENTORY_FILE:?Set the inventory shared by Primary and Gateway}"
+        target: /etc/celestia/instances.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_PRIMARY_TLS_CERT_FILE:?Set the provisioned Primary PEM certificate chain}"
+        target: /run/tls/primary-chain.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_PRIMARY_TLS_KEY_FILE:?Set the provisioned Primary PEM private key}"
+        target: /run/tls/primary-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CELESTIA_PRIMARY_CA_BUNDLE:?Set the Primary trust bundle for its listener and replica probes}"
+        target: /run/tls/trust-bundle.pem
+        read_only: true
+        bind:
+          create_host_path: false

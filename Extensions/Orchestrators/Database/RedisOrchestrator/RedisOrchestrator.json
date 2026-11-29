@@ -5,12 +5,11 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Redis setup and configuration orchestrator.",
-  "longDescription": "RedisOrchestrator provides Redis provisioning, secure runtime configuration, and operational lifecycle actions aligned with Celestia Nova setup modes.",
+  "description": "Manages local Redis deployments and measures authenticated readiness.",
+  "longDescription": "Starts and stops a private Redis Compose project, materializes the application credential through KeyForge and verifies authenticated AOF persistence readiness.",
   "dependencies": [
-    "coreorchestrator",
     "keyforge",
-    "signalcore"
+    "terminalagent"
   ],
   "publicIncludePaths": [
     "Source"
@@ -20,25 +19,59 @@
   "outputName": "RedisOrchestrator",
   "linkNovaCore": true,
   "optional": {
-    "contentPacks": [
-      "RedisSetup"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/redisorchestrator"
-    ],
     "contentRoots": [
       "Content"
     ],
-    "telemetryStreams": [
-      "redisorchestrator.actions"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/redis-orchestrator"
-    ],
     "serviceCapabilities": [
-      "redis.install",
-      "redis.configure",
-      "redis.health"
+      "redis.validate",
+      "redis.apply",
+      "redis.probe",
+      "redis.stop"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "REDIS_PASSWORD",
+        "label": "Redis password",
+        "type": "string",
+        "description": "KeyForge reference for the Redis application password.",
+        "secret": true,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_PASSWORD"
+        }
+      }
+    ],
+    "optional": [
+      {
+        "key": "REDIS_APPEND_FSYNC",
+        "default": "everysec",
+        "label": "Redis AOF sync policy",
+        "type": "enum",
+        "choices": ["everysec", "always"],
+        "description": "Use everysec (default) or always.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_APPEND_FSYNC"
+        }
+      },
+      {
+        "key": "REDIS_MAX_MEMORY_BYTES",
+        "default": 0,
+        "label": "Redis data memory limit (bytes)",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 68719476736,
+        "description": "Redis maxmemory from 0 to 68719476736 bytes. Zero leaves it unlimited. The noeviction policy rejects writes at the limit.",
+        "secret": false,
+        "injection": {
+          "kind": "env-file",
+          "target": "REDIS_MAX_MEMORY_BYTES"
+        }
+      }
     ]
   }
 }

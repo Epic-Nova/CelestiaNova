@@ -2,10 +2,13 @@
 
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IStatusRoutingPolicyProvider.h"
 #include "ExtensionSpecific/IInstanceConnectivityProvider.h"
 #include "ExtensionSpecific/IStatusSnapshotProvider.h"
+
+#include <atomic>
 
 #ifdef NexusCore_EXPORTS
 #  define NEXUSCORE_API NOVA_EXPORT
@@ -14,6 +17,7 @@
 #endif
 
 class NEXUSCORE_API NexusCoreModule : public IExtensionInterface,
+                                      public Core::ICanvasLiveFieldProvider,
                                       public Core::INovaCapabilityProvider,
                                       public Core::IStatusRoutingPolicyProvider,
                                       public Core::IInstanceConnectivityProvider,
@@ -24,6 +28,7 @@ public:
 
     void StartupModule() override;
     void ShutdownModule() override;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
 
     Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
     Core::NovaHealthSnapshot GetHealthSnapshot() const override;
@@ -35,22 +40,6 @@ public:
     Core::NovaInstanceConnectivitySnapshot GetInstanceConnectivitySnapshot() const override;
     std::string BuildDaemonStatusJson() const override;
 
-    /**
-     * [Scaffolding] Reports the gathered instance state (capabilities, content)
-     * to authoritative management instances.
-     */
-    void ReportToAuthoritativeInstances();
-
-    /**
-     * Returns a list of discovered remote Celestia Nova instances.
-     */
-    std::vector<std::string> GetRemoteInstances() const;
-
-    /**
-     * Sends a command to a remote instance.
-     */
-    bool DispatchRemoteCommand(const std::string& instanceId, const std::string& command);
-
 private:
-    std::vector<std::string> AuthoritativeEndpoints_;
+    std::atomic<bool> Running_{false};
 };

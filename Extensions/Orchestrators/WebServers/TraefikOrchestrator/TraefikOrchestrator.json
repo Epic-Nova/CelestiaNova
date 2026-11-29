@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Traefik reverse proxy orchestrator for dynamic routing and edge integration.",
-  "longDescription": "TraefikOrchestrator automates Traefik setup and policy-driven reverse proxy configuration with service discovery, certificate routing, and edge path controls.",
+  "description": "Extension registration for the planned Traefik lifecycle.",
+  "longDescription": "InfrastructureBoot runs Traefik from a declared Compose service and verifies its health. Native lifecycle control requires a route, certificate and rollback contract.",
   "dependencies": [
     "dockerorchestrator",
     "coreorchestrator",
@@ -19,27 +19,5 @@
   "targetName": "TraefikOrchestrator",
   "projectName": "TraefikOrchestrator",
   "outputName": "TraefikOrchestrator",
-  "linkNovaCore": true,
-  "optional": {
-    "contentPacks": [
-      "TraefikSetup"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/traefikorchestrator"
-    ],
-    "contentRoots": [
-      "Content"
-    ],
-    "telemetryStreams": [
-      "traefikorchestrator.actions"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/traefik-orchestrator"
-    ],
-    "serviceCapabilities": [
-      "traefik.install",
-      "traefik.configure",
-      "traefik.health"
-    ]
-  }
+  "linkNovaCore": true
 }

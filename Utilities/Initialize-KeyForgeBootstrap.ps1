@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Reference = 'keyforge://bootstrap/auth-api/provisioning',
+    [Security.SecureString]$Secret,
     [string]$VaultPath = (Join-Path $PSScriptRoot '..\Content\.runtime\keyforge-v1.dpapi')
 )
 
@@ -9,7 +10,7 @@ if ($Reference -notmatch '^keyforge://[A-Za-z0-9._/-]+$') { throw 'Invalid KeyFo
 if (Test-Path -LiteralPath $VaultPath) { throw 'Vault already exists. Refusing to overwrite protected secrets.' }
 
 Add-Type -AssemblyName System.Security
-$secret = Read-Host 'Auth API KeyForge bootstrap secret' -AsSecureString
+if ($null -eq $Secret) { $Secret = Read-Host 'Auth API KeyForge bootstrap secret' -AsSecureString }
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
 try {
     $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)

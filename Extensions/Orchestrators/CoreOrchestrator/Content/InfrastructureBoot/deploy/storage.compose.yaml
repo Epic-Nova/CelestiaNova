@@ -1,0 +1,122 @@
+services:
+  cdn:
+    profiles: [cdn, storage]
+    image: infrastructureboot/celestia-cdn:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      args:
+        CELESTIA_SQLITE_RUNTIME: "1"
+        CELESTIA_CDN_STATE_UID: ${INFRA_RUN_UID:-1000}
+        CELESTIA_CDN_STATE_GID: ${INFRA_RUN_GID:-1000}
+      additional_contexts:
+        celestia_release: ${CELESTIA_CDN_RELEASE_DIRECTORY:-./.runtime/celestia-cdn-shipping}
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, novacdnservice, --status-file, /run/celestia/status.json]
+    environment:
+      CELESTIA_CDN_ARTIFACT_ROOT: /publication
+      CELESTIA_CDN_INDEX_SHA256: ${CELESTIA_CDN_INDEX_SHA256:-}
+      CELESTIA_CDN_STATE_DIRECTORY: /var/lib/celestia-cdn
+      CELESTIA_CDN_BIND_ADDRESS: 0.0.0.0
+      CELESTIA_CDN_PORT: "8091"
+      CELESTIA_CDN_AUTHORITY_URL: http://auth-api:8080/api/v1/internal/cdn/verify
+      CELESTIA_CDN_ALLOW_INTERNAL_HTTP: "true"
+      CELESTIA_CDN_AUTHORITY_TOKEN_FILE: /run/secrets/cdn-verifier
+    volumes:
+      - cdn-metadata:/var/lib/celestia-cdn
+      - type: bind
+        source: ${CELESTIA_CDN_PUBLICATION_DIRECTORY:-./.runtime/cdn-publication}
+        target: /publication
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/cdn-verifier.token
+        target: /run/secrets/cdn-verifier
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [control]
+    init: true
+    read_only: true
+    tmpfs:
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    depends_on:
+      auth-api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, --max-time, "2", http://127.0.0.1:8091/v1/cdn/status]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  storage-api:
+    profiles: [storage]
+    image: infrastructureboot/celestia-storage:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      args:
+        CELESTIA_SQLITE_RUNTIME: "1"
+      additional_contexts:
+        celestia_release: ${CELESTIA_STORAGE_RELEASE_DIRECTORY:-./.runtime/celestia-storage-shipping}
+    user: "0:0"
+    entrypoint: [/bin/sh, /opt/run-storage]
+    command: [--service-mode, --load-extension, novastorageservice, --status-file, /run/celestia/status.json]
+    environment:
+      CELESTIA_STORAGE_API_ENABLED: "1"
+      STORAGE_UID: ${INFRA_RUN_UID:-1000}
+      STORAGE_GID: ${INFRA_RUN_GID:-1000}
+      STORAGE_PORT: "8075"
+      STORAGE_STATE_DIRECTORY: /var/lib/celestia-storage
+      STORAGE_AUTHORITY_ORIGIN: http://auth-api:8080
+      STORAGE_AUTHORITY_TOKEN_FILE: /run/celestia/workload-verifier
+      STORAGE_ALLOW_PRIVATE_BIND: "true"
+      STORAGE_ALLOW_INTERNAL_HTTP: "true"
+      STORAGE_ITEM_DEFINITIONS_FILE: /run/celestia/item-definitions.json
+      STORAGE_CDN_ORIGIN: http://cdn:8091
+      STORAGE_CDN_ENVIRONMENT: ${CELESTIA_STORAGE_CDN_ENVIRONMENT:-production}
+      STORAGE_CDN_DEPLOYMENT: ${CELESTIA_STORAGE_CDN_DEPLOYMENT:-release}
+    volumes:
+      - storage-state:/var/lib/celestia-storage
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia/run-storage.sh:/opt/run-storage:ro
+      - type: bind
+        source: ./.runtime/workload-verifier.token
+        target: /run/input/workload-verifier
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CELESTIA_STORAGE_ITEM_DEFINITIONS_FILE:-./.runtime/storage-item-definitions.json}
+        target: /run/input/item-definitions.json
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [control]
+    init: true
+    read_only: true
+    tmpfs:
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    depends_on:
+      auth-api:
+        condition: service_healthy
+      cdn:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, --max-time, "2", http://storage-api:8075/health]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  cdn-metadata:
+  storage-state:

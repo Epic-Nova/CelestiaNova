@@ -1,0 +1,19 @@
+{
+  "enabled": false,
+  "packageId": "net.epicnova.novaverse",
+  "source": "/mnt/projects/EpicNova/Websites/Novaverse",
+  "allowSourceOverride": true,
+  "deploymentManifest": "Tools/DeploymentKit/manifests/novaverse.deployment.json",
+  "artifactDirectory": "Artifacts/Releases",
+  "statusFile": "Saved/Deployment/package-and-deploy.status.json",
+  "channel": "stable",
+  "targetPlatform": "linux-amd64",
+  "minimumClientVersion": "1.0.0",
+  "expiresDays": 30,
+  "signingFingerprint": "REPLACE_WITH_FULL_OPENPGP_SIGNING_FINGERPRINT",
+  "cardSerial": "REPLACE_WITH_YUBIKEY_OPENPGP_CARD_SERIAL",
+  "publicKeyring": "Configs/Deployment/release-key.gpg",
+  "serverUrl": "https://releases.example.invalid",
+  "tokenEnvironment": "CELESTIA_RELEASE_TOKEN",
+  "uploadTimeoutSeconds": 60
+}

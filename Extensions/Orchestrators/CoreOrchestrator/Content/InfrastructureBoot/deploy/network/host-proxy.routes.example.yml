@@ -1,0 +1,59 @@
+http:
+  routers:
+    native-device-poll:
+      entryPoints: [gateway-tls]
+      priority: 100
+      rule: >-
+        (Host(`gateway-ingress.api.epicnova.net`) ||
+        Host(`auth.api.epicnova.net`) ||
+        Host(`local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`) ||
+        Host(`lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`)) &&
+        Method(`POST`) && Path(`/api/auth/v1/native-login/device-token`)
+      service: native-device-poll
+      tls:
+        options: ingress
+    native-gateway:
+      entryPoints: [gateway-tls]
+      rule: >-
+        Host(`gateway-ingress.api.epicnova.net`) ||
+        Host(`auth.api.epicnova.net`) ||
+        Host(`local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`) ||
+        Host(`lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`)
+      service: native-gateway
+      tls:
+        options: ingress
+
+  services:
+    native-device-poll:
+      loadBalancer:
+        passHostHeader: true
+        serversTransport: local-device-poll
+        servers:
+          - url: http://gateway-runtime:8090
+    native-gateway:
+      loadBalancer:
+        passHostHeader: true
+        serversTransport: local-gateway
+        servers:
+          - url: http://gateway-runtime:8090
+
+  serversTransports:
+    local-device-poll:
+      forwardingTimeouts:
+        dialTimeout: 2s
+        responseHeaderTimeout: 25s
+        idleConnTimeout: 30s
+    local-gateway:
+      forwardingTimeouts:
+        dialTimeout: 2s
+        responseHeaderTimeout: 10s
+        idleConnTimeout: 30s
+
+tls:
+  options:
+    ingress:
+      minVersion: VersionTLS12
+      sniStrict: true
+  certificates:
+    - certFile: /run/tls/gateway-chain.pem
+      keyFile: /run/tls/gateway-key.pem

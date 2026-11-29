@@ -3,6 +3,8 @@
 #include "Core/NovaLog.h"
 #include "TerminalAgent.h"
 #include "ExtensionSpecific/IPackageManagerAgent.h"
+#include "Utils/LocalAgentEndpointPolicy.h"
+#include "Utils/NetworkDashboardOrigin.h"
 #include <chrono>
 #include <iomanip>
 #include <sstream>
@@ -10,6 +12,8 @@
 #include <atomic>
 #include <algorithm>
 #include <cstdlib>
+#include <cwctype>
+#include <cctype>
 
 #if defined(_WIN32)
 #  include <windows.h>
@@ -20,6 +24,23 @@
 namespace Core {
 
 namespace {
+thread_local HTTPAgentModule* ActiveHttpWorker = nullptr;
+
+#if defined(_WIN32)
+struct ScopedWinHttpHandle {
+    HINTERNET Value;
+    ~ScopedWinHttpHandle() { if (Value) WinHttpCloseHandle(Value); }
+    operator HINTERNET() const { return Value; }
+};
+
+bool IsLoopbackHost(std::wstring host) {
+    std::transform(host.begin(), host.end(), host.begin(), [](wchar_t character) {
+        return static_cast<wchar_t>(std::towlower(character));
+    });
+    return host == L"localhost" || host == L"127.0.0.1" || host == L"::1" || host == L"[::1]";
+}
+#endif
+
 bool IsExplicitLocalTestAuthApiUrl(const std::string& url) {
     const auto* localTestMode = std::getenv("CELESTIA_LOCAL_TEST_MODE");
     const auto* configuredBase = std::getenv("CELESTIA_AUTH_API_BASE_URL");
@@ -31,14 +52,84 @@ bool IsExplicitLocalTestAuthApiUrl(const std::string& url) {
 }
 
 HTTPAgentModule::HTTPAgentModule() {}
-HTTPAgentModule::~HTTPAgentModule() {}
+HTTPAgentModule::~HTTPAgentModule() { ShutdownModule(); }
 
 void HTTPAgentModule::StartupModule() {
+    std::lock_guard<std::mutex> shutdownLock(ShutdownMutex_);
+    std::lock_guard<std::mutex> workersLock(WorkersMutex_);
+    Draining_ = false;
+    Stopped_ = false;
     NOVA_LOG("[HTTPAgent] StartupModule called. Network connectivity ready.", LogType::Log);
 }
 
 void HTTPAgentModule::ShutdownModule() {
+    // Lifecycle teardown belongs to the host, never to a transport callback.
+    // Reject reentrant teardown rather than deadlocking on the current worker.
+    if (ActiveHttpWorker == this) {
+        NOVA_LOG("[HTTPAgent] Schedule shutdown on the host lifecycle thread.", LogType::Warning);
+        return;
+    }
+    std::lock_guard<std::mutex> shutdownLock(ShutdownMutex_);
+    std::vector<OwnedWorker> workers;
+    {
+        std::lock_guard<std::mutex> lock(WorkersMutex_);
+        if (Stopped_) return;
+        Draining_ = true;
+        workers.swap(Workers_);
+    }
+    for (auto& worker : workers) {
+        if (worker.Thread.joinable()) worker.Thread.join();
+    }
+    {
+        std::unique_lock<std::mutex> lock(WorkersMutex_);
+        WorkersIdle_.wait(lock, [this] { return RejectedCallbacks_ == 0; });
+        Stopped_ = true;
+    }
     NOVA_LOG("[HTTPAgent] ShutdownModule called.", LogType::Log);
+}
+
+HTTPAgentModule::WorkerAdmission HTTPAgentModule::StartOwnedWorker(std::function<void()> work) {
+    std::lock_guard<std::mutex> lock(WorkersMutex_);
+    if (Stopped_) return WorkerAdmission::Stopped;
+    if (Draining_) {
+        ++RejectedCallbacks_;
+        return WorkerAdmission::Rejected;
+    }
+    for (auto worker = Workers_.begin(); worker != Workers_.end();) {
+        if (worker->Complete && worker->Complete->load(std::memory_order_acquire)) {
+            worker->Thread.join();
+            worker = Workers_.erase(worker);
+        } else {
+            ++worker;
+        }
+    }
+    bool inserted = false;
+    try {
+        Workers_.emplace_back();
+        inserted = true;
+        auto complete = std::make_shared<std::atomic<bool>>(false);
+        Workers_.back().Complete = complete;
+        Workers_.back().Thread = std::thread([this, work = std::move(work), complete]() mutable {
+            ActiveHttpWorker = this;
+            try { work(); } catch (...) {
+                NOVA_LOG("[HTTPAgent] An asynchronous operation failed.", LogType::Warning);
+            }
+            work = {};
+            ActiveHttpWorker = nullptr;
+            complete->store(true, std::memory_order_release);
+        });
+    } catch (...) {
+        if (inserted) Workers_.pop_back();
+        ++RejectedCallbacks_;
+        return WorkerAdmission::Rejected;
+    }
+    return WorkerAdmission::Started;
+}
+
+void HTTPAgentModule::CompleteRejectedCallback() {
+    std::lock_guard<std::mutex> lock(WorkersMutex_);
+    --RejectedCallbacks_;
+    WorkersIdle_.notify_all();
 }
 
 void HTTPAgentModule::AddLog(const std::string& message) {
@@ -92,9 +183,13 @@ CanvasMenuActionResult HTTPAgentModule::OnMenuAction(const CanvasMenuActionReque
             }
         }
 
-        std::thread([this, url, headers]() {
-            Get(url, headers);
-        }).detach();
+        SecureHttpsRequest connectivity;
+        connectivity.url = url;
+        connectivity.method = "GET";
+        connectivity.headers = headers;
+        DispatchSecureHttpsAsync(connectivity, [this](SecureHttpsResponse response) {
+            AddLog(response.transportSucceeded ? "Connectivity check completed." : "Connectivity check failed.");
+        });
         result.NavigateToMenuId = "httpagent::http_progress";
     }
 
@@ -152,7 +247,7 @@ bool HTTPAgentModule::RunCommand(const std::string& command, std::string& outOut
     auto result = terminalAgent->ExecuteCommandSync(req);
     
     outOutput = result.stdOut;
-    AddLog("HTTP CMD: curl " + command);
+    AddLog("HTTP command completed.");
     return result.exitCode == 0;
 }
 
@@ -199,13 +294,17 @@ std::string HTTPAgentModule::DispatchSecureHttpsAsync(const SecureHttpsRequest& 
     // Do not retain the caller's map beyond this dispatch.  In particular the
     // Authorization header lives only in this worker copy until WinHTTP has
     // written it to the TLS connection.
-    std::thread([request, callback = std::move(callback)]() mutable {
+    const auto admission = StartOwnedWorker([request, callback]() mutable {
         SecureHttpsResponse response;
+        try {
 #if defined(_WIN32)
         const bool isHttps = request.url.rfind("https://", 0) == 0;
-        const bool isExplicitLocalTest = IsExplicitLocalTestAuthApiUrl(request.url);
+        const bool isExplicitLocalTest = IsExplicitLocalTestAuthApiUrl(request.url) ||
+            LocalAgentEndpointPolicy::Allows(request.url) || IsLocalNetworkDashboardRequest(request.url);
         if ((!isHttps && !isExplicitLocalTest) || request.url.size() > 2048 ||
-            (request.method != "GET" && request.method != "POST") || request.timeoutMs == 0 ||
+            !IsSecureHttpMethod(request.method) ||
+            ((request.method == "GET" || request.method == "HEAD") && !request.body.empty()) ||
+            request.timeoutMs == 0 ||
             request.timeoutMs > 30000 || request.maxResponseBytes == 0 || request.maxResponseBytes > 1048576) {
             response.error = "Rejected insecure or invalid HTTPS request.";
         } else {
@@ -220,35 +319,46 @@ std::string HTTPAgentModule::DispatchSecureHttpsAsync(const SecureHttpsRequest& 
             std::wstring wideUrl(request.url.begin(), request.url.end());
             if (!WinHttpCrackUrl(wideUrl.c_str(), 0, 0, &parts) ||
                 (parts.nScheme != INTERNET_SCHEME_HTTPS && !(isExplicitLocalTest && parts.nScheme == INTERNET_SCHEME_HTTP)) ||
-                parts.dwHostNameLength == 0 || parts.dwUserNameLength != 0 || parts.dwPasswordLength != 0) {
+                parts.dwHostNameLength == 0 || parts.dwUserNameLength != 0 || parts.dwPasswordLength != 0 ||
+                (!isHttps && !IsLoopbackHost(std::wstring(parts.lpszHostName, parts.dwHostNameLength)))) {
                 response.error = "Rejected malformed HTTPS URL.";
             } else {
                 const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
                 std::wstring path(parts.lpszUrlPath, parts.dwUrlPathLength);
                 if (parts.dwExtraInfoLength > 0) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
                 const std::wstring method(request.method.begin(), request.method.end());
-                HINTERNET session = WinHttpOpen(L"CelestiaNova/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+                ScopedWinHttpHandle session{WinHttpOpen(L"CelestiaNova/1.0", IsLoopbackHost(host) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
                 if (!session) {
                     response.error = "HTTPS transport initialization failed.";
                 } else {
                     WinHttpSetTimeouts(session, static_cast<int>(request.timeoutMs), static_cast<int>(request.timeoutMs),
                                        static_cast<int>(request.timeoutMs), static_cast<int>(request.timeoutMs));
-                    HINTERNET connection = WinHttpConnect(session, host.c_str(), parts.nPort, 0);
-                    HINTERNET httpRequest = connection ? WinHttpOpenRequest(connection, method.c_str(), path.c_str(), nullptr,
+                    ScopedWinHttpHandle connection{WinHttpConnect(session, host.c_str(), parts.nPort, 0)};
+                    ScopedWinHttpHandle httpRequest{connection ? WinHttpOpenRequest(connection, method.c_str(), path.c_str(), nullptr,
                                                                               WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                                                              isHttps ? WINHTTP_FLAG_SECURE : 0) : nullptr;
+                                                                              isHttps ? WINHTTP_FLAG_SECURE : 0) : nullptr};
                     if (!httpRequest) {
                         response.error = "HTTPS connection setup failed.";
                     } else {
+                        DWORD disabled = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
+                        DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+                        const bool privateTransport = WinHttpSetOption(httpRequest, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled)) &&
+                            WinHttpSetOption(httpRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
                         std::wstring headers;
                         bool validHeaders = true;
                         for (const auto& [key, value] : request.headers) {
+                            std::string lowerKey = key;
+                            std::transform(lowerKey.begin(), lowerKey.end(), lowerKey.begin(), [](unsigned char character) {
+                                return static_cast<char>(std::tolower(character));
+                            });
                             if (key.empty() || key.find_first_of("\r\n:") != std::string::npos ||
-                                value.find_first_of("\r\n") != std::string::npos) { validHeaders = false; break; }
+                                value.find_first_of("\r\n") != std::string::npos || lowerKey == "cookie" || lowerKey == "cookie2") { validHeaders = false; break; }
                             headers += std::wstring(key.begin(), key.end()) + L": " + std::wstring(value.begin(), value.end()) + L"\r\n";
                         }
-                        if (!validHeaders || request.body.size() > 1048576) {
+                        if (!privateTransport) {
+                            response.error = "HTTPS privacy policy setup failed.";
+                        } else if (!validHeaders || request.body.size() > 1048576) {
                             response.error = "Rejected unsafe HTTPS request headers or body.";
                         } else if (WinHttpSendRequest(httpRequest, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
                                                       headers.empty() ? 0 : static_cast<DWORD>(headers.size()),
@@ -259,6 +369,21 @@ std::string HTTPAgentModule::DispatchSecureHttpsAsync(const SecureHttpsRequest& 
                             WinHttpQueryHeaders(httpRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX);
                             response.statusCode = status;
+                            const auto readHeader = [&](DWORD query, const wchar_t* name) {
+                                wchar_t value[256]{};
+                                DWORD bytes = sizeof(value);
+                                if (!WinHttpQueryHeaders(httpRequest, query, name, value, &bytes, WINHTTP_NO_HEADER_INDEX)) {
+                                    return std::string{};
+                                }
+                                const auto end = std::find(value, value + 256, L'\0');
+                                const std::wstring_view header(value, static_cast<std::size_t>(end - value));
+                                if (std::any_of(header.begin(), header.end(), [](wchar_t c) { return c < 32 || c >= 127; })) {
+                                    return std::string{};
+                                }
+                                return std::string(header.begin(), header.end());
+                            };
+                            response.contentType = readHeader(WINHTTP_QUERY_CONTENT_TYPE, WINHTTP_HEADER_NAME_BY_INDEX);
+                            response.publishedOperation = readHeader(WINHTTP_QUERY_CUSTOM, L"X-Epic-Nova-Auth-Operation");
                             for (;;) {
                                 DWORD available = 0;
                                 if (!WinHttpQueryDataAvailable(httpRequest, &available)) { response.error = "HTTPS response read failed."; break; }
@@ -272,19 +397,51 @@ std::string HTTPAgentModule::DispatchSecureHttpsAsync(const SecureHttpsRequest& 
                             response.error = "HTTPS request failed.";
                         }
                     }
-                    if (httpRequest) WinHttpCloseHandle(httpRequest);
-                    if (connection) WinHttpCloseHandle(connection);
-                    WinHttpCloseHandle(session);
                 }
             }
         }
 #else
-        (void)request;
-        response.error = "Secure HTTPS transport is unavailable on this platform.";
+        auto* transport = dynamic_cast<ISecureHttpTransport*>(
+            ExtensionRegistry::Instance().GetLoadedExtensionInstance("novahttptransportservice"));
+        if (transport) response = transport->PerformSecureHttps(request);
+        else response.error = "The native secure HTTP transport service is unavailable.";
 #endif
+        } catch (...) {
+            response = {};
+            response.error = "HTTPS transport failed.";
+        }
         if (callback) callback(std::move(response));
-    }).detach();
+    });
+    if (admission == WorkerAdmission::Stopped) return {};
+    if (admission == WorkerAdmission::Rejected) {
+        const auto previousWorker = ActiveHttpWorker;
+        ActiveHttpWorker = this;
+        try {
+            if (callback) {
+                SecureHttpsResponse response;
+                response.error = "HTTPS transport is shutting down or unavailable.";
+                callback(std::move(response));
+            }
+        } catch (...) {
+            NOVA_LOG("[HTTPAgent] An asynchronous callback failed.", LogType::Warning);
+        }
+        ActiveHttpWorker = previousWorker;
+        CompleteRejectedCallback();
+    }
     return requestId;
+}
+
+std::future<SecureHttpsResponse> HTTPAgentModule::DispatchSecureHttpsFuture(const SecureHttpsRequest& request) {
+    auto result = std::make_shared<std::promise<SecureHttpsResponse>>();
+    auto future = result->get_future();
+    if (DispatchSecureHttpsAsync(request, [result](SecureHttpsResponse response) {
+            result->set_value(std::move(response));
+        }).empty()) {
+        SecureHttpsResponse response;
+        response.error = "HTTPS transport is stopped.";
+        result->set_value(std::move(response));
+    }
+    return future;
 }
 
 } // namespace Core

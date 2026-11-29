@@ -1,8 +1,9 @@
 #include "GitAgent.h"
 #include "Core/NovaLog.h"
 #include "Core/ExtensionRegistry.h"
-#include "TerminalAgent.h"
 #include "ExtensionSpecific/IPackageManagerAgent.h"
+#include "Utils/LocalProcess.h"
+#include <algorithm>
 #include <chrono>
 #include <cctype>
 #include <filesystem>
@@ -28,7 +29,7 @@ bool IsSafeGitHttpsUrl(const std::string& value) {
 }
 
 bool IsSafeGitRef(const std::string& value) {
-    if (value.empty() || value.find("..") != std::string::npos) {
+    if (value.empty() || value.front() == '-' || value.find("..") != std::string::npos) {
         return false;
     }
     for (const unsigned char character : value) {
@@ -41,38 +42,66 @@ bool IsSafeGitRef(const std::string& value) {
 }
 
 bool IsSafeAbsoluteDestination(const std::string& value) {
-    if (value.empty() || value.find("..") != std::string::npos) {
+    if (value.empty() || value.size() > 4096 || value.find('\0') != std::string::npos) {
         return false;
     }
 
     // ContentForge hands us an absolute runtime cache location.  Unix uses
     // /var/..., while Windows uses a drive-qualified path such as E:\\....
     // `std::filesystem` validates both forms for the active platform.
-    const std::filesystem::path destination(value);
-    if (!destination.is_absolute()) return false;
-    for (const auto& component : destination) {
-        if (component == "..") return false;
+    try {
+        const auto destination = std::filesystem::u8path(value);
+        return destination.is_absolute() &&
+            std::none_of(destination.begin(), destination.end(), [](const auto& component) { return component == ".."; });
+    } catch (const std::filesystem::filesystem_error&) {
+        return false;
     }
-    for (const unsigned char character : value) {
-        if (!(std::isalnum(character) || character == '/' || character == '\\' ||
-              character == ':' || character == '.' || character == '-' || character == '_')) {
-            return false;
-        }
-    }
-    return true;
 }
 
 } // namespace
 
 GitAgentModule::GitAgentModule() = default;
-GitAgentModule::~GitAgentModule() = default;
+GitAgentModule::~GitAgentModule() {
+    ShutdownModule();
+}
 
 void GitAgentModule::StartupModule() {
+    std::lock_guard<std::mutex> lock(OperationMutex_);
+    Stopping_ = false;
     NOVA_LOG("GitAgent starting up...", LogType::Log);
 }
 
 void GitAgentModule::ShutdownModule() {
-    NOVA_LOG("GitAgent shutting down...", LogType::Log);
+    std::lock_guard<std::mutex> lock(OperationMutex_);
+    Stopping_ = true;
+    if (Worker_.joinable()) {
+        Worker_.join();
+    }
+}
+
+bool GitAgentModule::StartOperation(std::function<void()> operation) {
+    std::lock_guard<std::mutex> lock(OperationMutex_);
+    if (Stopping_ || Busy_) {
+        return false;
+    }
+    if (Worker_.joinable()) {
+        Worker_.join();
+    }
+    Busy_ = true;
+    try {
+        Worker_ = std::thread([this, operation = std::move(operation)] {
+            try {
+                operation();
+            } catch (...) {
+                NOVA_LOG("[GitAgent] The Git operation could not complete.", LogType::Warning);
+            }
+            Busy_ = false;
+        });
+    } catch (...) {
+        Busy_ = false;
+        return false;
+    }
+    return true;
 }
 
 void GitAgentModule::AddLog(const std::string& message) {
@@ -88,22 +117,28 @@ void GitAgentModule::AddLog(const std::string& message) {
     std::ostringstream oss;
     oss << std::put_time(&tm_struct, "%H:%M:%S");
     
-    Logs_.push_back({oss.str(), message});
-    if (Logs_.size() > 500) {
+    std::string display;
+    const auto sample = std::string_view(message).substr(0, 4096);
+    for (const unsigned char value : sample) {
+        if (value >= 0x20 || value == '\n' || value == '\r' || value == '\t') {
+            display.push_back(static_cast<char>(value));
+        }
+    }
+    Logs_.push_back({oss.str(), std::move(display)});
+    if (Logs_.size() > 40) {
         Logs_.erase(Logs_.begin());
     }
 }
 
 CanvasMenuActionResult GitAgentModule::OnMenuAction(const CanvasMenuActionRequest& request) {
     CanvasMenuActionResult result;
-    result.Success = true;
+    bool started = false;
 
     if (request.ActionId == "git.action.check_version") {
-        std::thread([this]() {
+        started = StartOperation([this] {
             std::string output;
-            RunCommand("--version", output);
-        }).detach();
-        result.NavigateToMenuId = "gitagent::git_progress";
+            RunGit({"--version"}, {}, output);
+        });
     } else if (request.ActionId == "git.action.clone") {
         std::string url;
         std::string destination;
@@ -117,13 +152,13 @@ CanvasMenuActionResult GitAgentModule::OnMenuAction(const CanvasMenuActionReques
         if (branchIt != request.ContextValues.end()) branch = branchIt->second;
 
         if (!url.empty() && !destination.empty()) {
-            std::thread([this, url, destination, branch]() {
+            started = StartOperation([this, url, destination, branch] {
                 Clone(url, destination, branch);
-            }).detach();
-            result.NavigateToMenuId = "gitagent::git_progress";
+            });
         } else {
             result.Success = false;
             result.ErrorMessage = "Repository URL and destination are required.";
+            return result;
         }
     } else if (request.ActionId == "git.action.pull") {
         std::string repoPath = ".";
@@ -132,43 +167,49 @@ CanvasMenuActionResult GitAgentModule::OnMenuAction(const CanvasMenuActionReques
             repoPath = pathIt->second;
         }
 
-        std::thread([this, repoPath]() {
+        started = StartOperation([this, repoPath] {
             Pull(repoPath);
-        }).detach();
-        result.NavigateToMenuId = "gitagent::git_progress";
+        });
+    } else {
+        result.Success = false;
+        result.ErrorMessage = "Unknown Git action.";
+        return result;
     }
 
+    result.Success = started;
+    if (started) {
+        result.NavigateToMenuId = "gitagent::git_progress";
+    } else {
+        result.ErrorMessage = "Git is busy or unavailable.";
+    }
     return result;
 }
 
 Core::RequirementResolver::CoreRequirementResolveResult GitAgentModule::Resolve(const Core::RequirementResolver::CoreRequirementResolveRequest& request) {
     Core::RequirementResolver::CoreRequirementResolveResult result;
-    result.Success = true;
-
-    if (request.RequirementKey == "git.logs") {
-        std::string allLogs;
-        std::lock_guard<std::mutex> lock(ProgressMutex_);
-        for (const auto& log : Logs_) {
-            allLogs += "[" + log.Timestamp + "] " + log.Message + "\n";
-        }
-        Core::RequirementResolver::CoreRequirementResolvedOption option;
-        option.Value = allLogs;
-        result.Options.push_back(option);
-    } else {
-        result.Success = false;
+    Core::RequirementResolver::CoreRequirementResolvedOption option;
+    result.Success = ReadCanvasLiveField(request.RequirementKey, option.Value);
+    if (result.Success) {
+        result.Options.push_back(std::move(option));
     }
 
     return result;
 }
 
-bool GitAgentModule::IsInstalled() const {
-    auto terminalAgent = dynamic_cast<CoreTerminal::ITerminalAgent*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("terminalagent"));
-    if (!terminalAgent) return false;
+bool GitAgentModule::ReadCanvasLiveField(const std::string& key, std::string& value) const {
+    if (key != "git.logs") {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(ProgressMutex_);
+    value.clear();
+    for (const auto& log : Logs_) {
+        value += "[" + log.Timestamp + "] " + log.Message + "\n";
+    }
+    return true;
+}
 
-    CoreTerminal::TerminalCommandRequest req;
-    req.command = "git --version";
-    auto result = terminalAgent->ExecuteCommandSync(req);
-    return result.exitCode == 0;
+bool GitAgentModule::IsInstalled() const {
+    return LocalProcess::Run("git", {"--version"}).exitCode == 0;
 }
 
 bool GitAgentModule::Install(std::function<void(const std::string&)> onProgress) {
@@ -193,93 +234,88 @@ bool GitAgentModule::Uninstall() {
 }
 
 bool GitAgentModule::RunCommand(const std::string& command, std::string& outOutput) {
-    auto terminalAgent = dynamic_cast<CoreTerminal::ITerminalAgent*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("terminalagent"));
-    if (!terminalAgent) return false;
+    if (command == "--version") {
+        return RunGit({"--version"}, {}, outOutput);
+    }
+    outOutput = "Use a structured Git operation.";
+    return false;
+}
 
-    AddLog("Running git " + command);
-
-    CoreTerminal::TerminalCommandRequest req;
-    req.command = "git " + command;
-    auto result = terminalAgent->ExecuteCommandSync(req);
-    
-    outOutput = result.stdOut;
-    AddLog(result.stdOut);
-    if (result.exitCode != 0) {
-        AddLog("Error: " + result.stdErr);
+bool GitAgentModule::RunGit(const std::vector<std::string>& arguments, const std::string& workingDirectory, std::string& outOutput) {
+    LocalProcess::Options options;
+    options.workingDirectory = workingDirectory;
+    options.timeout = std::chrono::minutes(10);
+    options.cancellation = &Stopping_;
+    auto result = LocalProcess::Run("git", arguments, options);
+    outOutput = std::move(result.output);
+    if (!outOutput.empty()) {
+        AddLog(outOutput);
+    }
+    if (!result.error.empty()) {
+        AddLog(result.error);
     }
     return result.exitCode == 0;
 }
 
 bool GitAgentModule::Configure(const std::string& configKey, const std::string& configValue) {
     std::string output;
-    return RunCommand("config --global " + configKey + " \"" + configValue + "\"", output);
+    return RunGit({"config", "--global", "--", configKey, configValue}, {}, output);
 }
 
 bool GitAgentModule::Clone(const std::string& url, const std::string& destination, const std::string& branch) {
-    // Clone is used by ContentForge in service mode.  It only accepts a
-    // shell-safe HTTPS URL, a declared ref, and an absolute cache location.
-    // This keeps the legacy TerminalAgent bridge from becoming an injection
-    // primitive for declarative content manifests.
     if (!IsSafeGitHttpsUrl(url) || !IsSafeAbsoluteDestination(destination) ||
         (!branch.empty() && !IsSafeGitRef(branch))) {
-        AddLog("Rejected an unsafe Git clone declaration.");
+        AddLog("Rejected an invalid Git clone declaration.");
         return false;
     }
-    std::string cmd = "clone --depth 1";
+    std::vector<std::string> arguments = {"clone", "--depth", "1"};
     if (!branch.empty()) {
-        cmd += " --branch " + branch;
+        arguments.insert(arguments.end(), {"--branch", branch});
     }
-    cmd += " -- " + url + " " + destination;
+    arguments.insert(arguments.end(), {"--", url, destination});
     std::string output;
-    return RunCommand(cmd, output);
+    return RunGit(arguments, {}, output);
 }
 
 bool GitAgentModule::Pull(const std::string& repoPath) {
     std::string output;
-    return RunCommand("-C " + repoPath + " pull", output);
+    return RunGit({"pull"}, repoPath, output);
 }
 
 bool GitAgentModule::Push(const std::string& repoPath, const std::string& message) {
     std::string output;
-    if (!RunCommand("-C " + repoPath + " add .", output)) return false;
-    if (!RunCommand("-C " + repoPath + " commit -m \"" + message + "\"", output)) return false;
-    return RunCommand("-C " + repoPath + " push", output);
+    if (!RunGit({"add", "--", "."}, repoPath, output)) return false;
+    if (!RunGit({"commit", "-m", message}, repoPath, output)) return false;
+    return RunGit({"push"}, repoPath, output);
 }
 
 std::string GitAgentModule::GetCurrentBranch(const std::string& repoPath) {
     std::string output;
-    if (RunCommand("-C " + repoPath + " rev-parse --abbrev-ref HEAD", output)) {
-        output.erase(std::remove(output.begin(), output.end(), '\n'), output.end());
-        output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
-        return output;
-    }
-    return "";
+    if (!RunGit({"rev-parse", "--abbrev-ref", "HEAD"}, repoPath, output)) return {};
+    output.erase(std::remove(output.begin(), output.end(), '\n'), output.end());
+    output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
+    return output;
 }
 
 std::string GitAgentModule::GetCurrentRevision(const std::string& repoPath) {
     std::string output;
-    if (RunCommand("-C " + repoPath + " rev-parse HEAD", output)) {
-        output.erase(std::remove(output.begin(), output.end(), '\n'), output.end());
-        output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
-        return output;
-    }
-    return "";
+    if (!RunGit({"rev-parse", "HEAD"}, repoPath, output)) return {};
+    output.erase(std::remove(output.begin(), output.end(), '\n'), output.end());
+    output.erase(std::remove(output.begin(), output.end(), '\r'), output.end());
+    return output;
 }
 
 bool GitAgentModule::IsRepo(const std::string& path) {
     std::string output;
-    return RunCommand("-C " + path + " rev-parse --is-inside-work-tree", output);
-}
-
-bool GitAgentModule::ExecuteCommandInternal(const std::string& command, std::string& outOutput) {
-    // Legacy method, redirected to RunCommand which uses TerminalAgent
-    return RunCommand(command.substr(4), outOutput); // Remove "git " prefix if present
+    return RunGit({"rev-parse", "--is-inside-work-tree"}, path, output);
 }
 
 } // namespace Core
 
+NOVA_DECLARE_MODULE_FACTORY(GITAGENT_API, Core::GitAgentModule)
+
 extern "C" bool GitAgent_Resolve(const void* requestPtr, void* resultPtr) {
-    auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("git-agent");
+    auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("gitagent");
     if (!instance) return false;
     auto* agent = dynamic_cast<Core::GitAgentModule*>(instance);
     if (!agent) return false;

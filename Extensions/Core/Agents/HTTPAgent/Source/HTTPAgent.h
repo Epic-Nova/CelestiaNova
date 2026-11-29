@@ -7,6 +7,10 @@
 #include "Core/RequirementResolver.h"
 #include <mutex>
 #include <vector>
+#include <atomic>
+#include <condition_variable>
+#include <memory>
+#include <thread>
 
 namespace Core {
 
@@ -37,6 +41,7 @@ public:
     bool DownloadFile(const std::string& url, const std::string& destinationPath) override;
     std::string DispatchSecureHttpsAsync(const SecureHttpsRequest& request,
                                          std::function<void(SecureHttpsResponse)> callback) override;
+    std::future<SecureHttpsResponse> DispatchSecureHttpsFuture(const SecureHttpsRequest& request) override;
 
     // IMenuActionProvider
     CanvasMenuActionResult OnMenuAction(const CanvasMenuActionRequest& request) override;
@@ -46,6 +51,21 @@ public:
 
 private:
     void AddLog(const std::string& message);
+    enum class WorkerAdmission { Started, Rejected, Stopped };
+    struct OwnedWorker {
+        std::thread Thread;
+        std::shared_ptr<std::atomic<bool>> Complete;
+    };
+    WorkerAdmission StartOwnedWorker(std::function<void()> work);
+    void CompleteRejectedCallback();
+
+    std::mutex ShutdownMutex_;
+    std::mutex WorkersMutex_;
+    std::condition_variable WorkersIdle_;
+    std::vector<OwnedWorker> Workers_;
+    std::size_t RejectedCallbacks_ = 0;
+    bool Draining_ = false;
+    bool Stopped_ = false;
 
     struct LogEntry {
         std::string Timestamp;

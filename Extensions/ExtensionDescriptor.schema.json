@@ -23,9 +23,16 @@
       "type": "string",
       "minLength": 1
     },
+    "extensionKind": {
+      "description": "Service ownership for extensions outside the Services directory.",
+      "const": "service"
+    },
     "file": {
       "type": "string",
-      "minLength": 1
+      "description": "Portable library filename resolved inside the Celestia runtime package.",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$"
     },
     "version": {
       "type": "string",
@@ -89,6 +96,9 @@
     "optional": {
       "$ref": "#/$defs/optionalExtensionData"
     },
+    "parameterSchema": {
+      "$ref": "#/$defs/parameterSchema"
+    },
     "_comment": {
       "type": "string",
       "description": "Optional human-readable annotation. Not parsed by any Celestia Nova tooling."
@@ -99,6 +109,59 @@
     }
   },
   "$defs": {
+    "parameterSchema": {
+      "type": "object",
+      "description": "Value-free deployment input metadata exposed by the parameter description CLI.",
+      "additionalProperties": false,
+      "required": ["schema_version"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "parents": { "$ref": "#/$defs/extensionDependencyArray", "uniqueItems": true, "maxItems": 16 },
+        "required": { "$ref": "#/$defs/parameterDescriptionList" },
+        "optional": { "$ref": "#/$defs/parameterDescriptionList" }
+      }
+    },
+    "parameterDescriptionList": {
+      "type": "array",
+      "maxItems": 128,
+      "items": { "$ref": "#/$defs/parameterDescription" }
+    },
+    "parameterDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "type", "description", "secret", "injection"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "enum": ["string", "integer", "number", "boolean", "enum", "url", "file"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "secret": { "type": "boolean" },
+        "default": { "type": ["string", "number", "boolean"] },
+        "injection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "target"],
+          "properties": {
+            "kind": { "enum": ["env-file", "file-path"] },
+            "target": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$" },
+            "reference": {
+              "type": "string",
+              "pattern": "^keyforge://[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$",
+              "maxLength": 256
+            }
+          }
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" }
+      }
+    },
     "stringArray": {
       "type": "array",
       "items": {

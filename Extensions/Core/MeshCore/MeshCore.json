@@ -14,7 +14,8 @@
     "terminalagent",
     "contentforge",
     "laravelorchestrator",
-    "canvascore"
+    "canvascore",
+    "keyforge"
   ],
   "publicIncludePaths": [
     "Source"
@@ -23,6 +24,13 @@
   "projectName": "MeshCore",
   "outputName": "MeshCore",
   "linkNovaCore": true,
+  "canvas": {
+    "menuDefinitions": {
+      "schema": "canvas.menu.definitions.v1",
+      "file": "MenuDefinitions/MeshCore_MenuDefinitions.json",
+      "ownerExtensionId": "meshcore"
+    }
+  },
   "optional": {
     "contentPacks": [
       "MeshClientMode"

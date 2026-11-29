@@ -1,0 +1,165 @@
+services:
+  auth-api:
+    image: infrastructureboot/auth-api:local
+    build:
+      context: ../Auth-API
+      dockerfile: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Services/NovaServices/NovaAuthenticationProviderService/Content/InfrastructureBoot/Dockerfile
+      additional_contexts:
+        auth_runtime: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Services/NovaServices/NovaAuthenticationProviderService/Content/InfrastructureBoot
+        laravel_runtime: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Orchestrators/Hosting/Frameworks/LaravelOrchestrator/Content/InfrastructureBoot
+    env_file:
+      - ./.runtime/auth.env
+    environment:
+      APP_ENV: production
+      APP_URL: ${INFRA_AUTH_APP_URL:-http://auth-api:8080}
+      APP_DEBUG: "false"
+      LOG_CHANNEL: stderr
+      REDIS_CLIENT: predis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      INFRA_AUTH_JWK_FILE: /run/auth/auth-jwk.json
+      INFRA_KEYFORGE_AUTHORITY_URL: http://keyforge:8070
+      INFRA_KEYFORGE_AUTHORITY_ALLOW_INTERNAL_HTTP: "true"
+      INFRA_KEYFORGE_AUTHORITY_TOKEN_FILE: /run/auth/authority.token
+      INFRA_AUTH_READINESS_ENABLED: "true"
+      INFRA_BOOT_AUTH_PROFILE_KEY_FILE: /run/auth/profile.pem
+      INFRA_BOOT_ENABLE_DEMO_ACCESS: "true"
+      INFRA_WORKLOAD_VERIFIER_TOKEN_FILE: /run/auth/workload-verifier.token
+      INFRA_CDN_VERIFIER_TOKEN_FILE: /run/auth/cdn-verifier.token
+      INFRA_PORTAL_NOVA_ID_CLIENT_ID_FILE: /run/auth/portal-client-id
+      INFRA_PORTAL_NOVA_ID_CLIENT_SECRET_FILE: /run/auth/portal-client-secret
+    volumes:
+      - type: bind
+        source: ./.runtime/auth-jwk.json
+        target: /run/secrets/infra_auth_jwk
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/keyforge-authority.token
+        target: /run/secrets/infra_keyforge_authority
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/auth-profile.pem
+        target: /run/secrets/infra_auth_profile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/workload-verifier.token
+        target: /run/secrets/infra_workload_verifier
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/cdn-verifier.token
+        target: /run/secrets/infra_cdn_verifier
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/portal-nova-id/client-id
+        target: /run/secrets/infra_portal_client_id
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/portal-nova-id/client-secret
+        target: /run/secrets/infra_portal_client_secret
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+      - /run/auth:rw,noexec,nosuid,nodev,mode=0700
+      - /srv/auth/storage:rw,noexec,nosuid,nodev,mode=0750
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
+    read_only: true
+    init: true
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "--header", "Accept: application/json", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    networks: [control, workloads, data]
+
+  registry-controller:
+    profiles: [packages]
+    image: infrastructureboot/registry-controller:local
+    build:
+      context: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Services/NovaServices/NovaCDNService/Content/InfrastructureBoot/registry-controller
+      dockerfile: Controller.Dockerfile
+    environment:
+      REGISTRY_PACKAGES_ROOT: /srv/packages
+      REGISTRY_AUTH_ORIGIN: ${REGISTRY_AUTH_ORIGIN:-http://auth-api:8080}
+      REGISTRY_ISOLATED_DEV: ${REGISTRY_ISOLATED_DEV:-false}
+      REGISTRY_INSTALL_ORIGIN: ${REGISTRY_INSTALL_ORIGIN:-}
+    volumes:
+      - type: bind
+        source: ./.runtime/artifacts/packages
+        target: /srv/packages
+        read_only: true
+        bind:
+          create_host_path: false
+      - registry-controller-state:/state
+    ports: ["127.0.0.1:${INFRA_REGISTRY_CONTROL_PORT:-18076}:8076"]
+    networks:
+      registry-operator:
+        gw_priority: 1
+      control: {}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8076/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  registry:
+    profiles: [packages]
+    build:
+      context: ${CELESTIA_EXTENSIONS_DIRECTORY:-../CelestiaNova/Source/Extensions}/Services/NovaServices/NovaCDNService/Content/InfrastructureBoot
+      dockerfile: Registry.Dockerfile
+    init: true
+    read_only: true
+    restart: unless-stopped
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+    volumes:
+      - type: bind
+        source: ./.runtime/artifacts
+        target: /srv/artifacts
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks: [artifacts]
+
+networks:
+  registry-operator: {}
+
+volumes:
+  registry-controller-state:

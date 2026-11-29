@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.epicnova.net/celestia/release-manifest-v1.schema.json",
+  "title": "Celestia Nova Signed Release Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "packageId", "version", "channel", "targetPlatform", "minimumClientVersion", "createdAt", "expiresAt", "deploymentManifestSha256", "package", "rollback", "migration"],
+  "properties": {
+    "schemaVersion": {"const": "1.0"},
+    "packageId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"},
+    "version": {"type": "string"},
+    "channel": {"enum": ["stable", "beta", "canary"]},
+    "targetPlatform": {"type": "string"},
+    "minimumClientVersion": {"type": "string"},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "expiresAt": {"type": "string", "format": "date-time"},
+    "deploymentManifestSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256", "size"],
+      "properties": {"file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "size": {"type": "integer", "minimum": 1, "maximum": 2147483648}}
+    },
+    "rollback": {"type": "object"},
+    "migration": {"type": "object"}
+  }
+}

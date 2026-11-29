@@ -5,10 +5,15 @@
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IContentForge.h"
 #include "ExtensionSpecific/IRemoteControl.h"
+#include "ExtensionSpecific/IExtensionCliProvider.h"
+#include "ExtensionSpecific/IMenuActionProvider.h"
+#include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
+#include <filesystem>
 #include <mutex>
 #include <map>
 #include <vector>
 #include <string>
+#include <thread>
 
 #ifdef ContentForge_EXPORTS
 #  define CONTENTFORGE_API NOVA_EXPORT
@@ -20,7 +25,10 @@ class CONTENTFORGE_API ContentForgeModule :
     public IExtensionInterface, 
     public Core::INovaCapabilityProvider,
     public Core::IContentForge,
-    public Core::IRemoteControlTargetResolver {
+    public Core::IRemoteControlTargetResolver,
+    public Core::IExtensionCliProvider,
+    public Core::IMenuActionProvider,
+    public Core::ICanvasLiveFieldProvider {
 public:
     ContentForgeModule();
     ~ContentForgeModule() override;
@@ -30,6 +38,10 @@ public:
 
     Core::NovaCapabilityDescriptor GetCapabilityDescriptor() const override;
     Core::NovaHealthSnapshot GetHealthSnapshot() const override;
+    std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
+    void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
+    Core::CanvasMenuActionResult OnMenuAction(const Core::CanvasMenuActionRequest& request) override;
+    bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
 
     // ISourceControlAgent Implementation
     bool Clone(const std::string& url, const std::string& destination, const std::string& branch = "") override;
@@ -58,8 +70,17 @@ public:
 
 private:
     bool AcquireGitContent(Core::LocalContentDescriptor& descriptor) const;
+    void InitializePackageRegistry();
+    void StopPackageWork();
     mutable std::mutex ProviderMutex_;
     std::vector<std::string> ContentProviders_;
     std::map<std::string, Core::LocalContentDescriptor> LocalContent_;
     std::string ApplicationRoot_;
+    mutable std::mutex PackageMutex_;
+    std::thread PackageWorker_;
+    std::string PackageRegistry_;
+    std::filesystem::path PackageRuntimeRoot_;
+    std::string PackageStatus_;
+    bool PackageBusy_ = false;
+    bool PackageStopping_ = false;
 };
