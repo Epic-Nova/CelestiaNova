@@ -147,6 +147,11 @@ struct MeshCoreModule::LocalRegistryState {
     bool inFlight = false;
     bool stopping = false;
     bool lastSucceeded = false;
+    std::string instanceId = "celestianova-local";
+    std::string meshEndpoint = "http://127.0.0.1:9080";
+    std::string authOrigin = "http://127.0.0.1:8000";
+    std::optional<MeshCore::MeshElection> election;
+    bool voter = false;
     std::chrono::steady_clock::time_point lastAttempt{};
     std::chrono::steady_clock::time_point lastSuccess{};
     std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
@@ -275,7 +280,12 @@ std::string MeshCoreModule::ReadRegistryView() const {
         if (lease.expiresAt > now) active.push_back(&lease);
     }
     std::ostringstream text;
-    text << "Elected primary unavailable. The registry returned election criteria.\n";
+    const auto& election = state->snapshot->election;
+    if (election && !election->primary.empty() && election->expiresAt > now) {
+        text << "Elected primary: " << election->primary << " (term " << election->term << ").\n";
+    } else {
+        text << "Elected primary unavailable.\n";
+    }
     if (active.empty()) return text.str() + "No active instance registrations.";
 
     const auto lastPage = (active.size() - 1) / RegistryPageSize;
@@ -455,10 +465,13 @@ void MeshCoreModule::PublishLocalHeartbeat() {
     const auto state = LocalRegistry_;
     if (!state) return;
     const auto completedOnce = std::make_shared<std::atomic<bool>>(false);
+    std::optional<MeshCore::MeshElection> election;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         const auto now = std::chrono::steady_clock::now();
-        if (state->stopping || state->inFlight || now - state->lastAttempt < std::chrono::seconds(30)) return;
+        const auto interval = std::chrono::seconds(state->voter ? 10 : 30);
+        if (state->stopping || state->inFlight || now - state->lastAttempt < interval) return;
+        election = state->election;
         state->lastAttempt = now;
         state->inFlight = true;
     }
@@ -466,6 +479,7 @@ void MeshCoreModule::PublishLocalHeartbeat() {
         if (completedOnce->exchange(true)) return;
         std::lock_guard<std::mutex> lock(state->mutex);
         state->lastSucceeded = response.accepted && response.statusCode == 200;
+        state->election = state->lastSucceeded ? MeshCore::ParseMeshHeartbeatElection(response.body) : std::nullopt;
         if (state->lastSucceeded) state->lastSuccess = std::chrono::steady_clock::now();
         state->inFlight = false;
         state->completed.notify_all();
@@ -477,23 +491,31 @@ void MeshCoreModule::PublishLocalHeartbeat() {
     KeyForge::OAuthAuthenticatedRequest request;
     request.application = {"meshcore", "celestianova-local-registry", "auth-api-local",
         {"mesh.registry.read", "mesh.registry.write"}, {"celestianova"}, 600};
-    request.tokenEndpoint = "http://127.0.0.1:8000/api/v1/oauth/token";
-    request.resourceUrl = "http://127.0.0.1:8000/api/v1/celestia-instances/heartbeat";
+    request.tokenEndpoint = state->authOrigin + "/api/v1/oauth/token";
+    request.resourceUrl = state->authOrigin + "/api/v1/celestia-instances/heartbeat";
     request.method = "POST";
     request.headers.emplace("Content-Type", "application/json");
     request.timeoutMs = 5000;
     request.maxResponseBytes = 16384;
     const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - state->started).count();
-    bool ready = true;
-    for (const auto* id : {"keyforge", "novaapiservice", "novagatewayservice", "novafirewallservice"}) {
+    const auto healthy = [](const char* id) {
         auto* provider = dynamic_cast<Core::INovaCapabilityProvider*>(
             Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id));
-        if (!provider || provider->GetHealthSnapshot().status != "healthy") ready = false;
+        return provider && provider->GetHealthSnapshot().status == "healthy";
+    };
+    const bool ingressReady = healthy("novagatewayservice") && healthy("novafirewallservice");
+    const bool ready = healthy("keyforge") && healthy("novaapiservice") && (state->voter || ingressReady);
+    std::vector<std::string> capabilities{"status.snapshot"};
+    if (ready && ingressReady) capabilities.push_back("local.ingress");
+    if (state->voter) capabilities.push_back("mesh.primary");
+    auto heartbeat = nlohmann::json{{"instance_id", state->instanceId}, {"mesh_endpoint", state->meshEndpoint},
+        {"health", ready ? "healthy" : "degraded"}, {"uptime_seconds", uptime}, {"capabilities", capabilities}};
+    if (state->voter && ready && election && !election->candidate.empty()) {
+        heartbeat["vote_term"] = election->term;
+        heartbeat["vote_candidate"] = election->candidate;
     }
-    request.body = nlohmann::json{{"instance_id", "celestianova-local"},
-        {"mesh_endpoint", "http://127.0.0.1:9080"}, {"health", ready ? "healthy" : "degraded"},
-        {"uptime_seconds", uptime}, {"capabilities", ready ? std::vector<std::string>{"status.snapshot", "local.ingress"} : std::vector<std::string>{"status.snapshot"}}}.dump();
+    request.body = heartbeat.dump();
     if (!broker->DispatchOAuthAuthenticatedRequest(request, complete)) complete({false, 0, {}, "unavailable"});
     }
     catch (...) { complete({false, 0, {}, "unavailable"}); }
@@ -508,7 +530,21 @@ void MeshCoreModule::StartupModule() {
     RegistryView_ = std::make_shared<RegistryViewState>();
     const auto* local = std::getenv("CELESTIA_LOCAL_INTEGRATION");
     const auto* uiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
-    if (local && std::string(local) == "1" && !(uiClient && std::string(uiClient) == "1")) LocalRegistry_ = std::make_shared<LocalRegistryState>();
+    const auto* voter = std::getenv("CELESTIA_MESH_PRIMARY_VOTER");
+    const auto* instance = std::getenv("CELESTIA_MESH_INSTANCE_ID");
+    const auto* endpoint = std::getenv("CELESTIA_MESH_ENDPOINT");
+    const auto* authOrigin = std::getenv("CELESTIA_MESH_AUTH_ORIGIN");
+    const bool voting = voter && std::string_view(voter) == "1" && instance && *instance &&
+        endpoint && *endpoint && authOrigin && std::string_view(authOrigin).substr(0, 8) == "https://";
+    if ((voting || (local && std::string_view(local) == "1")) && !(uiClient && std::string_view(uiClient) == "1")) {
+        LocalRegistry_ = std::make_shared<LocalRegistryState>();
+        if (voting) {
+            LocalRegistry_->instanceId = instance;
+            LocalRegistry_->meshEndpoint = endpoint;
+            LocalRegistry_->authOrigin = authOrigin;
+            LocalRegistry_->voter = true;
+        }
+    }
     TickerHandle_ = Core::FTSTicker::GetCoreTicker().AddTicker([this](float) -> bool {
         PublishLocalHeartbeat();
         RefreshLocalConnection();

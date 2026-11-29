@@ -58,21 +58,60 @@ std::optional<MeshRegistryClock::time_point> ParseExpiry(std::string_view value)
     return MeshRegistryClock::from_time_t(epochSeconds);
 }
 
+std::optional<MeshElection> ReadElection(const nlohmann::json& document) {
+    const auto item = document.find("election");
+    if (item == document.end() || !item->is_object()) return std::nullopt;
+    const auto& term = item->at("term");
+    const auto& candidate = item->at("candidate");
+    const auto& primary = item->at("primary");
+    const auto& expiry = item->at("expires_at");
+    if (!term.is_number_unsigned() || term == 0) return std::nullopt;
+    MeshElection result{term.get<std::uint64_t>(), {}, {}};
+    if (!candidate.is_null()) {
+        result.candidate = candidate.get<std::string>();
+        if (!IsInstanceId(result.candidate)) return std::nullopt;
+    }
+    if (!primary.is_null()) {
+        result.primary = primary.get<std::string>();
+        if (result.primary.empty() || result.primary != result.candidate || !expiry.is_number_unsigned()) return std::nullopt;
+        const auto maximum = std::chrono::duration_cast<std::chrono::seconds>(MeshRegistryClock::time_point::max().time_since_epoch()).count();
+        const auto seconds = expiry.get<std::uint64_t>();
+        if (seconds > static_cast<std::uint64_t>(maximum)) return std::nullopt;
+        result.expiresAt = MeshRegistryClock::time_point(std::chrono::seconds(seconds));
+    }
+    return result;
+}
+
+nlohmann::json ParseRegistryJson(std::string_view body) {
+    return nlohmann::json::parse(body, [](int depth, nlohmann::json::parse_event_t, nlohmann::json&) {
+        if (depth > 12) throw std::invalid_argument("Mesh registry response is too deeply nested.");
+        return true;
+    });
+}
+
 } // namespace
 
+std::optional<MeshElection> ParseMeshHeartbeatElection(std::string_view body) {
+    if (body.empty() || body.size() > 16384) return std::nullopt;
+    try {
+        return ReadElection(ParseRegistryJson(body));
+    } catch (const nlohmann::json::exception&) {
+        return std::nullopt;
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
+}
+
 std::optional<MeshRegistrySnapshot> ParseMeshRegistrySnapshot(std::string_view body) {
-    using Json = nlohmann::json;
     if (body.empty() || body.size() > MaxMeshRegistryResponseBytes) return std::nullopt;
 
     try {
-        const auto document = Json::parse(body, [](int depth, Json::parse_event_t, Json&) {
-            if (depth > 12) throw std::invalid_argument("Mesh registry response is too deeply nested.");
-            return true;
-        });
+        const auto document = ParseRegistryJson(body);
         const auto& entries = document.at("instances");
         if (!entries.is_array() || entries.size() > 256 || !document.at("policy").is_object()) return std::nullopt;
 
         MeshRegistrySnapshot snapshot;
+        snapshot.election = ReadElection(document);
         snapshot.leases.reserve(entries.size());
         std::set<std::string> ids;
         for (const auto& entry : entries) {
@@ -87,7 +126,7 @@ std::optional<MeshRegistrySnapshot> ParseMeshRegistrySnapshot(std::string_view b
             return left.instanceId < right.instanceId;
         });
         return snapshot;
-    } catch (const Json::exception&) {
+    } catch (const nlohmann::json::exception&) {
         return std::nullopt;
     } catch (const std::invalid_argument&) {
         return std::nullopt;

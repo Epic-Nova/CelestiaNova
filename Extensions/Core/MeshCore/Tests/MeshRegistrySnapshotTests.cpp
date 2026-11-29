@@ -60,6 +60,13 @@ int main() {
         "Reject deeply nested JSON.");
     Require(!ParseMeshRegistrySnapshot(std::string(MeshCore::MaxMeshRegistryResponseBytes + 1, ' ')),
         "Reject an oversized response.");
+    const auto election = MeshCore::ParseMeshHeartbeatElection(
+        R"({"election":{"term":5,"candidate":"mesh-a","primary":"mesh-a","expires_at":1900000000}})");
+    Require(election && election->primary == "mesh-a" && election->term == 5, "Read the elected primary lease.");
+    Require(!MeshCore::ParseMeshHeartbeatElection(
+        R"({"election":{"term":5,"candidate":"mesh-a","primary":"mesh-b","expires_at":1900000000}})"),
+        "Reject a leader that does not match its candidate.");
+
     const auto empty = ParseMeshRegistrySnapshot(R"({"instances":[],"policy":{}})");
     Require(empty && empty->leases.empty(), "Accept a registry with no active registrations.");
 
