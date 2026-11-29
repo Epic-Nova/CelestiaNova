@@ -126,7 +126,7 @@ std::optional<VerticalScalingPolicy> DecodeShardScalingProfile(
 
     VerticalScalingPolicy policy;
     const auto& enabled = Field(scaling, "enabled");
-    const auto horizontalFields = scaling.count("min_replicas") + scaling.count("max_replicas");
+    const auto horizontalFields = scaling.count("min_replicas") + scaling.count("max_replicas") + scaling.count("horizontal");
     if (scaling.size() == horizontalFields || (enabled.is_boolean() && !enabled.get<bool>())) {
         return policy;
     }

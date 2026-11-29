@@ -41,6 +41,10 @@ void TestPolicy() {
     const auto horizontalOnly = DecodeShardScalingProfile(
         R"({"shard_id":"workload:fixture","scaling":{"min_replicas":1,"max_replicas":2}})", Shard);
     Expect(horizontalOnly && !horizontalOnly->enabled, "A horizontal-only Auth profile opts out of vertical advice.");
+    const auto nestedHorizontal = DecodeShardScalingProfile(
+        R"({"shard_id":"workload:fixture","scaling":{"horizontal":{"enabled":true,"min_replicas":1,"max_replicas":3,
+          "scale_up_percent":70,"scale_down_percent":25,"cooldown_seconds":60}}})", Shard);
+    Expect(nestedHorizontal && !nestedHorizontal->enabled, "A service replica policy leaves vertical advice disabled.");
     Expect(!DecodeShardScalingProfile(
         R"({"shard_id":"workload:fixture","scaling":{"scale_up_percent":75}})", Shard),
         "Vertical policy options require an explicit enabled flag.");

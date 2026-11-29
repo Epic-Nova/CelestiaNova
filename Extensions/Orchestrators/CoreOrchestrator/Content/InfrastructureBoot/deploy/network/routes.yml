@@ -31,6 +31,12 @@ http:
       service: auth-api
       middlewares: [auth-namespace, bounded-read]
 
+    auth-network-admin-scaling:
+      entryPoints: [gateway]
+      rule: '(Host(`127.0.0.1`) || Host(`localhost`)) && (Method(`GET`) || Method(`PUT`)) && PathRegexp(`^/api/(auth/)?v1/network-admin/applications/[0-9a-fA-F-]{36}/scaling$`)'
+      service: auth-api
+      middlewares: [auth-namespace, bounded-execution]
+
     auth-nova-id-configuration:
       entryPoints: [gateway]
       rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`GET`) && PathRegexp(`^/api/(auth/)?v1/(authentication/bootstrap|authentication-providers/contracts)$`)'
