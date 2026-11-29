@@ -29,6 +29,12 @@ if (!registryControl && environment === 'development') {
         if (ready) registryControl = local;
     }
 }
+const composeEnv = resolve(root, '.runtime/compose.env');
+const localRegistry = environment === 'development' && Boolean(registryControl);
+const registryShared = localRegistry && (process.env.REGISTRY_SHARED_ASSIGNMENTS === 'true' ||
+    (process.env.REGISTRY_SHARED_ASSIGNMENTS === undefined && existsSync(composeEnv) &&
+        /^REGISTRY_SHARED_ASSIGNMENTS=true\r?$/m.test(readFileSync(composeEnv, 'utf8'))));
+const sharedAssignments = process.env.EPIC_NOVA_PACKAGE_ASSIGNMENTS_SHARED ?? (registryShared ? 'true' : undefined);
 const child = spawn(process.execPath, [entrypoint], {
     cwd: portal,
     stdio: 'inherit',
@@ -39,6 +45,10 @@ const child = spawn(process.execPath, [entrypoint], {
         PORT: String(port),
         EPIC_NOVA_PORTAL_ENVIRONMENT: environment,
         ...(registryControl && { EPIC_NOVA_PACKAGE_STORAGE_CONTROL_ORIGIN: registryControl }),
+        ...(sharedAssignments && {
+            EPIC_NOVA_PACKAGE_ASSIGNMENTS_SHARED: sharedAssignments,
+            EPIC_NOVA_PACKAGE_ASSIGNMENTS_IMPORT_LOCAL: process.env.EPIC_NOVA_PACKAGE_ASSIGNMENTS_IMPORT_LOCAL ?? 'true',
+        }),
         EPIC_NOVA_LEGACY_REGISTRY_PACKAGES: process.env.EPIC_NOVA_LEGACY_REGISTRY_PACKAGES ??
             resolve(root, '.runtime/artifacts/packages'),
         EPIC_NOVA_ENDPOINT_TEST_LOCAL_INSTANCES: 'novagatewayservice/local-gateway-1,auth-api/local-auth-1,celestia-primary/local-primary',

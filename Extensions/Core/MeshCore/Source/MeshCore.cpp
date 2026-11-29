@@ -506,7 +506,10 @@ void MeshCoreModule::PublishLocalHeartbeat() {
         return provider && provider->GetHealthSnapshot().status == "healthy";
     };
     const bool ingressReady = healthy("novagatewayservice") && healthy("novafirewallservice");
-    const bool ready = healthy("keyforge") && healthy("novaapiservice") && (state->voter || state->replicaWorker || ingressReady);
+    // The scoped OAuth lease proves the identity of a voting or worker node.
+    // Such nodes do not require the broader KeyForge bootstrap credential.
+    const bool meshRole = state->voter || state->replicaWorker;
+    const bool ready = healthy("novaapiservice") && (meshRole || (healthy("keyforge") && ingressReady));
     std::vector<std::string> capabilities{"status.snapshot"};
     if (ready && ingressReady) capabilities.push_back("local.ingress");
     if (state->voter) capabilities.push_back("mesh.primary");
