@@ -9,6 +9,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from websites import website
+
 
 PROBES = {
     "primary": ("celestia-primary", 19080, "/status", "ready"),
@@ -131,6 +133,7 @@ class Topology:
         self.optional_services = {"cdn": load_cdn_service(environment, deployment),
                                   "storage": load_storage_service(environment, deployment)}
         self.seen = set()
+        self.website_services = {}
         path = os.environ.get("CELESTIA_STATUS_INSTANCES_FILE")
         if path:
             with pathlib.Path(path).open("rb") as source:
@@ -148,6 +151,19 @@ class Topology:
                 values = tuple(entry[key] for key in ("service", "id", "host_id"))
                 if any(not isinstance(value, str) or not ID.fullmatch(value) for value in values):
                     raise ValueError("Invalid instance declaration")
+                if entry["probe"] == "website":
+                    _, target, path = website(entry)
+                    if (entry["environment"], entry["deployment"]) != self.selection:
+                        continue
+                    if values[:2] in ids:
+                        raise ValueError("Duplicate website instance")
+                    service = {"id": entry["service"], "name": entry["name"], "environment": environment,
+                               "deployment": deployment, "layer": "edge", "dependencies": entry["dependencies"], "endpoints": []}
+                    if self.website_services.setdefault(entry["service"], service) != service:
+                        raise ValueError("Inconsistent website service declaration")
+                    ids.add(values[:2])
+                    self.instances.append((entry, (target, path)))
+                    continue
                 if values[:2] in ids or entry["probe"] not in PROBES:
                     raise ValueError("Invalid instance probe")
                 if not isinstance(entry["name"], str) or not 0 < len(entry["name"]) <= 96:
@@ -172,7 +188,9 @@ class Topology:
     def describe(self, entry, health, version=None):
         visible = {field: entry[field] for field in PUBLIC_FIELDS if field in entry}
         visible["health"] = health
-        if "route" in entry:
+        if entry["probe"] == "website":
+            visible["public_origin"] = entry["public_origin"]
+        elif "route" in entry:
             visible["public_origin"] = entry["route"]["public_origin"]
         if isinstance(version, str) and ID.fullmatch(version):
             visible["version"] = version
@@ -204,7 +222,7 @@ class Topology:
             for entry, upstream in self.instances:
                 key = (entry["service"], entry["id"])
                 timestamp, health, _ = self.observations.get(key, (now, "unknown", None))
-                if upstream is not None and health == "healthy" and now - timestamp < PROBE_MAX_AGE_SECONDS:
+                if "route" in entry and upstream is not None and health == "healthy" and now - timestamp < PROBE_MAX_AGE_SECONDS:
                     eligible.append({"service": entry["service"], "id": entry["id"],
                                      "public_origin": entry["route"]["public_origin"]})
         environment, deployment = self.selection
@@ -214,9 +232,13 @@ class Topology:
         if probe == "primary" and (upstream is None or upstream.scheme == "http"):
             self.observe_primary()
             return None
-        host, port, path, expected = PROBES[probe]
-        if upstream is not None:
-            host, port = upstream.hostname, upstream.port
+        if probe == "website":
+            upstream, path = upstream
+            host, port, expected = upstream.hostname, upstream.port, None
+        else:
+            host, port, path, expected = PROBES[probe]
+            if upstream is not None:
+                host, port = upstream.hostname, upstream.port
         if upstream is not None and upstream.scheme == "https":
             connection = http.client.HTTPSConnection(host, port, timeout=PROBE_TIMEOUT_SECONDS, context=self.tls)
         else:

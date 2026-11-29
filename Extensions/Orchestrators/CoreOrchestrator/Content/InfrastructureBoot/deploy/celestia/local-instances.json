@@ -18,6 +18,12 @@
     },
     {
       "service": "novastorageservice", "id": "local-storage-1", "name": "Storage API 1", "host_id": "local-container-host", "probe": "storage"
+    },
+    {
+      "service": "website-novaverse", "id": "local-novaverse-1", "name": "Novaverse", "host_id": "local-container-host",
+      "probe": "website", "environment": "development", "deployment": "testing",
+      "public_origin": "http://127.0.0.1:4331", "health_origin": "http://novaverse-status:8080", "health_path": "/up",
+      "dependencies": ["auth-api", "novagatewayservice"]
     }
   ]
 }

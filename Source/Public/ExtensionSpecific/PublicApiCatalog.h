@@ -68,6 +68,40 @@ inline bool IsDeploymentOrigin(const std::string& url, std::string_view instance
     return true;
 }
 
+inline bool IsWebsiteOrigin(std::string_view url, std::string_view environment) {
+    if (url.size() > 240) return false;
+    constexpr std::string_view secure = "https://";
+    constexpr std::string_view loopback = "http://127.0.0.1:";
+    const auto local = environment == "development" && url.substr(0, loopback.size()) == loopback;
+    if (!local && url.substr(0, secure.size()) != secure) return false;
+    url.remove_prefix(local ? loopback.size() : secure.size());
+    const auto separator = local ? 0 : url.find(':');
+    if (separator != std::string_view::npos) {
+        const auto port = url.substr(local ? 0 : separator + 1);
+        if (port.empty() || port.size() > 5) return false;
+        unsigned number = 0;
+        for (const auto c : port) {
+            if (c < '0' || c > '9') return false;
+            number = number * 10 + static_cast<unsigned>(c - '0');
+        }
+        if (number == 0 || number > 65535) return false;
+    }
+    if (local) return true;
+    auto labels = url.substr(0, separator);
+    if (labels.empty() || labels.back() == '.' || labels.find('.') == std::string_view::npos) return false;
+    while (!labels.empty()) {
+        const auto dot = labels.find('.');
+        const auto label = labels.substr(0, dot);
+        if (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-' ||
+            std::any_of(label.begin(), label.end(), [](char c) {
+                return !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-';
+            })) return false;
+        if (dot == std::string_view::npos) break;
+        labels.remove_prefix(dot + 1);
+    }
+    return true;
+}
+
 inline Json Parse(std::string_view body) {
     if (body.empty() || body.size() > MaximumBytes) throw InvalidCatalog();
     const auto bounded = [](int depth, Json::parse_event_t, Json&) {
@@ -184,7 +218,7 @@ inline Json Service(const Json& input, std::string_view environment, std::string
     }
     if (input.contains("layer")) {
         const auto& layer = Text(input.at("layer"), 16);
-        if (!IsOneOf(layer, {"ingress", "control", "data", "artifacts"})) throw InvalidCatalog();
+        if (!IsOneOf(layer, {"edge", "ingress", "control", "data", "artifacts"})) throw InvalidCatalog();
         result["layer"] = layer;
     }
     if (input.contains("dependencies")) {
@@ -206,7 +240,7 @@ inline Json Envelope() {
     return {{"schema_version", 1}, {"data", {{"services", Json::array()}}}};
 }
 
-inline Json Instances(const Json& input, const std::set<std::string>& services,
+inline Json Instances(const Json& input, const std::set<std::string>& services, const std::set<std::string>& websites,
                       std::string_view environment, std::string_view deployment) {
     if (!input.is_array() || input.size() > 128) throw InvalidCatalog();
     auto instances = Json::array();
@@ -223,7 +257,10 @@ inline Json Instances(const Json& input, const std::set<std::string>& services,
         if (item.contains("version")) instance["version"] = Identifier(item.at("version"));
         if (item.contains("public_origin")) {
             const auto& url = item.at("public_origin").get_ref<const std::string&>();
-            if (IsDeploymentOrigin(url, id, environment, deployment)) instance["public_origin"] = url;
+            if (websites.count(service) != 0 ? IsWebsiteOrigin(url, environment)
+                                             : IsDeploymentOrigin(url, id, environment, deployment)) {
+                instance["public_origin"] = url;
+            }
         }
         instances.push_back(std::move(instance));
     }
@@ -238,10 +275,14 @@ inline Json Sanitize(const Json& input, std::string_view environment = DefaultEn
     auto result = Envelope();
     auto& published = result["data"]["services"];
     std::set<std::string> ids;
+    std::set<std::string> websites;
     for (const auto& service : services) {
         auto record = Service(service, environment, deployment);
         if (record.is_null()) continue;
         if (!ids.insert(record.at("id").get<std::string>()).second) throw InvalidCatalog();
+        if (record.value("layer", "") == "edge" && record.at("id").get_ref<const std::string&>().compare(0, 8, "website-") == 0) {
+            websites.insert(record.at("id").get<std::string>());
+        }
         published.push_back(std::move(record));
     }
     for (auto& service : published) {
@@ -252,7 +293,7 @@ inline Json Sanitize(const Json& input, std::string_view environment = DefaultEn
         }), dependencies.end());
     }
     if (input.at("data").contains("instances")) {
-        result["data"]["instances"] = Instances(input.at("data").at("instances"), ids, environment, deployment);
+        result["data"]["instances"] = Instances(input.at("data").at("instances"), ids, websites, environment, deployment);
     }
     if (result.dump().size() > MaximumBytes) throw InvalidCatalog();
     return result;

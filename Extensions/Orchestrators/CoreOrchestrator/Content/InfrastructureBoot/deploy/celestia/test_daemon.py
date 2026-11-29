@@ -48,7 +48,7 @@ class CatalogBridgeTests(unittest.TestCase):
             server.worker = SimpleNamespace(poll=lambda: None)
             server.selection = ("development", "testing")
             server.auth_prefix = "auth"
-            server.topology = topology or SimpleNamespace(current=[], optional_services={})
+            server.topology = topology or SimpleNamespace(current=[], optional_services={}, website_services={})
             worker = threading.Thread(target=server.handle_request)
             worker.start()
             client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
@@ -88,7 +88,7 @@ class CatalogBridgeTests(unittest.TestCase):
         service = {"id": "novastorageservice", "name": "Storage API", "version": "0.1.0", "environment": "development",
                    "deployment": "testing", "layer": "artifacts", "dependencies": ["auth-api", "novacdnservice"], "endpoints": []}
         instance = {"service": service["id"], "id": "local-storage-1", "name": "Storage API 1", "health": "healthy"}
-        topology = SimpleNamespace(current=[instance], optional_services={"storage": service})
+        topology = SimpleNamespace(current=[instance], optional_services={"storage": service}, website_services={})
         status, payload = self.request("/catalog", {"schema_version": 1, "data": {"services": []}}, topology)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(payload)["data"], {"services": [dict(service, health="healthy")], "instances": [instance]})

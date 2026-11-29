@@ -67,6 +67,28 @@ class RoutingEligibilityTests(unittest.TestCase):
         self.assertEqual([(item["id"], item["health"]) for item in topology.current],
                          [("local-auth-1", "healthy"), ("local-auth-2", "unhealthy")])
 
+
+    def test_site_is_scoped_probed_and_kept_out_of_api_routes(self):
+        site = {
+            "service": "website-novaverse", "id": "local-novaverse-1", "host_id": "compose", "name": "Novaverse",
+            "probe": "website", "environment": "development", "deployment": "testing",
+            "public_origin": "http://127.0.0.1:4331", "health_origin": "http://novaverse-status:8080",
+            "health_path": "/up", "dependencies": ["auth-api"],
+        }
+        topology = self.topology(site, {**site, "id": "release-site", "deployment": "release"})
+        self.assertEqual(topology.website_services[site["service"]]["layer"], "edge")
+        with patch("topology.http.client.HTTPConnection") as http:
+            http.return_value.getresponse.return_value.status = 200
+            topology.refresh(*topology.instances[0])
+            http.assert_called_once_with("novaverse-status", 8080, timeout=PROBE_TIMEOUT_SECONDS)
+            http.return_value.request.assert_called_once_with("GET", "/up", headers={"Accept": "application/json"})
+        self.assertEqual(topology.current[0]["health"], "healthy")
+        self.assertEqual(topology.current[0]["public_origin"], site["public_origin"])
+        self.assertNotIn("health_origin", topology.current[0])
+        self.assertEqual(topology.routing_eligibility()["instances"], [])
+        with self.assertRaises(ValueError):
+            self.topology({**site, "public_origin": "https://example.test@malicious.test"})
+
     def test_healthy_observations_expire_independently_and_legacy_rows_are_ineligible(self):
         legacy = {"service": "auth-api", "id": "legacy-auth", "name": "Legacy", "host_id": "fixture", "probe": "auth"}
         topology = self.topology(self.first, self.second, legacy)

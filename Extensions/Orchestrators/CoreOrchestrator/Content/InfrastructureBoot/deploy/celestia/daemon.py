@@ -108,7 +108,8 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
                     services = catalog["data"]["services"]
                     project_services(services, environment, deployment, self.server.auth_prefix)
                     instances = self.server.topology.current
-                    project_runtime_health(services, instances, *self.server.topology.optional_services.values())
+                    project_runtime_health(services, instances, *self.server.topology.optional_services.values(),
+                                           *self.server.topology.website_services.values())
                     catalog["data"]["instances"] = instances
                     if self.send_json(200, catalog, body, CATALOG_LIMIT):
                         return

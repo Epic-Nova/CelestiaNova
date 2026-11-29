@@ -9,6 +9,7 @@ RUN apt-get update \
 COPY --from=celestia_release / /opt/celestianova/
 COPY daemon.py /opt/infrastructureboot/daemon.py
 COPY topology.py /opt/infrastructureboot/topology.py
+COPY websites.py /opt/infrastructureboot/websites.py
 
 RUN test -x /opt/celestianova/bin/CelestiaNova \
     && test -d /opt/celestianova/Binaries \

@@ -473,7 +473,7 @@ function developmentStorageSettings(settings) {
 
 function gatewayRelease() {
     return process.env.CELESTIA_GATEWAY_RELEASE_DIRECTORY
-        ?? ['.runtime/celestia-gateway-provider-documents-shipping', '.runtime/celestia-gateway-minimum-catalog-shipping', recoveryGatewayShippingDirectory,
+        ?? ['.runtime/celestia-gateway-websites-shipping', '.runtime/celestia-gateway-provider-documents-shipping', '.runtime/celestia-gateway-minimum-catalog-shipping', recoveryGatewayShippingDirectory,
             catalogGatewayShippingDirectory, instanceGatewayShippingDirectory, '.runtime/celestia-gateway-shipping']
             .find((directory) => existsSync(resolve(root, directory, 'bin/CelestiaNova')))
         ?? '.runtime/celestia-gateway-shipping';
@@ -593,8 +593,13 @@ function applyDevelopment() {
     const storage = includeStorage ? prepareStorageDashboard(root, staged.CELESTIA_STORAGE_RELEASE_DIRECTORY) : {};
     const statusSettings = developmentStatusSettings();
     const registry = developmentRegistrySettings();
+    const localWebsiteInventory = resolve(root, '.runtime', 'website-inventory.json');
+    if (!process.env.CELESTIA_INSTANCE_INVENTORY_FILE && existsSync(localWebsiteInventory)) {
+        environment.CELESTIA_INSTANCE_INVENTORY_FILE = localWebsiteInventory;
+    }
     const composeEnvironment = { ...environment, ...developmentCatalogSettings(), ...developmentAccountSettings(),
         ...staged, ...storage, ...statusSettings, ...registry.environment,
+        ...(environment.CELESTIA_INSTANCE_INVENTORY_FILE ? { CELESTIA_INSTANCE_INVENTORY_FILE: environment.CELESTIA_INSTANCE_INVENTORY_FILE } : {}),
         REGISTRY_ISOLATED_DEV: 'true',
         REGISTRY_INSTALL_ORIGIN: process.env.REGISTRY_INSTALL_ORIGIN ?? ('http://127.0.0.1:' + (process.env.INFRA_REGISTRY_CONTROL_PORT ?? '18076')) };
     const status = docker(['up', '-d', '--build', '--wait', '--wait-timeout', '180',
