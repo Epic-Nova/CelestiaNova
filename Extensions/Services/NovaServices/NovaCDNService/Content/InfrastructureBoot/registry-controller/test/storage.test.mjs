@@ -133,3 +133,25 @@ test('uses an existing local snapshot for initial import and then observes share
   assert.equal(value.destinations['smoke-2.0.0'].digest, published.digest);
   assert.equal(JSON.parse(await readFile(join(firstDirectory, 'storage.json'), 'utf8')).destinations['smoke-2.0.0'], undefined);
 });
+
+test('protects the shared assignment snapshot with the registry operator check', async t => {
+  const { dir, root } = await fixture(t);
+  const service = await createRegistryStorage({ packagesRoot: root, stateDirectory: join(dir, 'state') });
+  const state = { version: 1, assignments: [], grace: {}, descriptions: {} };
+  const attachment = {
+    async assignmentState() { return { revision: 1, state }; },
+    async commitAssignments(input) {
+      assert.deepEqual(input, { expected_revision: 1, state });
+      return { revision: 2, state };
+    },
+  };
+  const origin = await listen(t, registryServer({ service, attachment, verifyAdmin: async token => token === 'Bearer valid.test.admin' }));
+  const endpoint = origin + '/v1/registry/assignments';
+  assert.equal((await fetch(endpoint)).status, 401);
+  assert.equal((await fetch(endpoint, { headers: { authorization: 'Bearer invalid.test.admin' } })).status, 403);
+  const headers = { authorization: 'Bearer valid.test.admin', 'content-type': 'application/json' };
+  assert.deepEqual(await (await fetch(endpoint, { headers })).json(), { revision: 1, state });
+  const response = await fetch(endpoint, { method: 'PUT', headers, body: JSON.stringify({ expected_revision: 1, state }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { revision: 2, state });
+});

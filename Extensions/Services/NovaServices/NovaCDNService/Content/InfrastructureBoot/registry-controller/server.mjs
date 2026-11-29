@@ -14,13 +14,13 @@ function reply(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-async function readInput(request) {
+async function readInput(request, maximum = 16384) {
   if (request.headers['content-type'] !== 'application/json') throw new RegistryError(415, 'invalid_content_type');
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 16384) throw new RegistryError(413, 'request_too_large');
+    if (size > maximum) throw new RegistryError(413, 'request_too_large');
     chunks.push(chunk);
   }
   try {
@@ -37,7 +37,7 @@ function sameSecret(left, right) {
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
-export function registryServer({ service, verifyAdmin, catalog, installToken }) {
+export function registryServer({ service, verifyAdmin, catalog, installToken, attachment }) {
   const listener = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     const route = request.url;
     const method = request.method;
@@ -78,8 +78,9 @@ export function registryServer({ service, verifyAdmin, catalog, installToken }) 
     }
     const settings = route === '/v1/registry/storage';
     const stage = route === '/v1/registry/artifacts/stage';
-    if (!settings && !stage) return reply(response, 404, { error: 'not_found' });
-    if (settings && method !== 'GET' && method !== 'PUT' || stage && method !== 'POST') {
+    const assignments = Boolean(attachment) && route === '/v1/registry/assignments';
+    if (!settings && !stage && !assignments) return reply(response, 404, { error: 'not_found' });
+    if ((settings || assignments) && method !== 'GET' && method !== 'PUT' || stage && method !== 'POST') {
       return reply(response, 405, { error: 'method_not_allowed' });
     }
 
@@ -90,8 +91,9 @@ export function registryServer({ service, verifyAdmin, catalog, installToken }) 
       }
       const permitted = await verifyAdmin(authorization);
       if (!permitted) return reply(response, 403, { error: 'network_administrator_required' });
-      if (method === 'GET') return reply(response, 200, await service.settings());
-      const input = await readInput(request);
+      if (method === 'GET') return reply(response, 200, await (assignments ? attachment.assignmentState() : service.settings()));
+      const input = await readInput(request, assignments ? 262144 : undefined);
+      if (assignments) return reply(response, 200, await attachment.commitAssignments(input));
       if (settings && Object.keys(input).length === 2 && typeof input.provider === 'string') {
         return reply(response, 200, await service.select(input.provider, input.values));
       }
@@ -151,7 +153,7 @@ async function main() {
       bearer: await readToken(env.REGISTRY_CDN_BEARER_FILE), isolated },
   });
   const catalog = publicInstallerOrigin ? installCatalog(env.REGISTRY_PACKAGES_ROOT, publicInstallerOrigin, service.artifact) : undefined;
-  const listener = registryServer({ service, catalog, installToken, async verifyAdmin(authorization) {
+  const listener = registryServer({ service, catalog, installToken, attachment, async verifyAdmin(authorization) {
     const response = await fetch(auth + '/api/v1/network-admin/applications?per_page=1', {
       signal: AbortSignal.timeout(4500), redirect: 'error',
       headers: { authorization, accept: 'application/json' },
