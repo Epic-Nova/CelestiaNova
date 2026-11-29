@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+if [ "${CELESTIA_AUTH_REPLICA:-0}" = 1 ]; then
+    exec supervisord -c /etc/auth-supervisord.conf
+fi
+
 php artisan migrate --force --no-interaction --database=AuthConnection \
     --path=database/migrations/AuthConnection
 php artisan migrate --force --no-interaction --database=RestrictionsConnection \

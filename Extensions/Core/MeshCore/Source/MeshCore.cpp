@@ -152,6 +152,7 @@ struct MeshCoreModule::LocalRegistryState {
     std::string authOrigin = "http://127.0.0.1:8000";
     std::optional<MeshCore::MeshElection> election;
     bool voter = false;
+    bool replicaWorker = false;
     std::chrono::steady_clock::time_point lastAttempt{};
     std::chrono::steady_clock::time_point lastSuccess{};
     std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
@@ -469,7 +470,7 @@ void MeshCoreModule::PublishLocalHeartbeat() {
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         const auto now = std::chrono::steady_clock::now();
-        const auto interval = std::chrono::seconds(state->voter ? 10 : 30);
+        const auto interval = std::chrono::seconds((state->voter || state->replicaWorker) ? 10 : 30);
         if (state->stopping || state->inFlight || now - state->lastAttempt < interval) return;
         election = state->election;
         state->lastAttempt = now;
@@ -505,10 +506,11 @@ void MeshCoreModule::PublishLocalHeartbeat() {
         return provider && provider->GetHealthSnapshot().status == "healthy";
     };
     const bool ingressReady = healthy("novagatewayservice") && healthy("novafirewallservice");
-    const bool ready = healthy("keyforge") && healthy("novaapiservice") && (state->voter || ingressReady);
+    const bool ready = healthy("keyforge") && healthy("novaapiservice") && (state->voter || state->replicaWorker || ingressReady);
     std::vector<std::string> capabilities{"status.snapshot"};
     if (ready && ingressReady) capabilities.push_back("local.ingress");
     if (state->voter) capabilities.push_back("mesh.primary");
+    if (state->replicaWorker) capabilities.push_back("mesh.replica");
     auto heartbeat = nlohmann::json{{"instance_id", state->instanceId}, {"mesh_endpoint", state->meshEndpoint},
         {"health", ready ? "healthy" : "degraded"}, {"uptime_seconds", uptime}, {"capabilities", capabilities}};
     if (state->voter && ready && election && !election->candidate.empty()) {
@@ -531,18 +533,22 @@ void MeshCoreModule::StartupModule() {
     const auto* local = std::getenv("CELESTIA_LOCAL_INTEGRATION");
     const auto* uiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
     const auto* voter = std::getenv("CELESTIA_MESH_PRIMARY_VOTER");
+    const auto* replicaWorker = std::getenv("CELESTIA_MESH_REPLICA_WORKER");
     const auto* instance = std::getenv("CELESTIA_MESH_INSTANCE_ID");
     const auto* endpoint = std::getenv("CELESTIA_MESH_ENDPOINT");
     const auto* authOrigin = std::getenv("CELESTIA_MESH_AUTH_ORIGIN");
-    const bool voting = voter && std::string_view(voter) == "1" && instance && *instance &&
-        endpoint && *endpoint && authOrigin && std::string_view(authOrigin).substr(0, 8) == "https://";
-    if ((voting || (local && std::string_view(local) == "1")) && !(uiClient && std::string_view(uiClient) == "1")) {
+    const bool privateAuth = instance && *instance && endpoint && *endpoint &&
+        authOrigin && std::string_view(authOrigin).substr(0, 8) == "https://";
+    const bool voting = privateAuth && voter && std::string_view(voter) == "1";
+    const bool servingReplicas = privateAuth && replicaWorker && std::string_view(replicaWorker) == "1";
+    if ((voting || servingReplicas || (local && std::string_view(local) == "1")) && !(uiClient && std::string_view(uiClient) == "1")) {
         LocalRegistry_ = std::make_shared<LocalRegistryState>();
-        if (voting) {
+        if (voting || servingReplicas) {
             LocalRegistry_->instanceId = instance;
             LocalRegistry_->meshEndpoint = endpoint;
             LocalRegistry_->authOrigin = authOrigin;
-            LocalRegistry_->voter = true;
+            LocalRegistry_->voter = voting;
+            LocalRegistry_->replicaWorker = servingReplicas;
         }
     }
     TickerHandle_ = Core::FTSTicker::GetCoreTicker().AddTicker([this](float) -> bool {

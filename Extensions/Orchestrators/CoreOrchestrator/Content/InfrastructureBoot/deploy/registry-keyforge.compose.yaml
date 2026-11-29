@@ -6,6 +6,7 @@ services:
       REGISTRY_KEYFORGE_BEARER_FILE: /run/registry-identity/workload-token
       REGISTRY_S3_ENDPOINT: ${REGISTRY_S3_ENDPOINT:-}
       REGISTRY_SHARED_STATE: ${REGISTRY_SHARED_STATE:-false}
+      REGISTRY_SHARED_ASSIGNMENTS: ${REGISTRY_SHARED_ASSIGNMENTS:-false}
     volumes:
       - type: bind
         source: ${REGISTRY_WORKLOAD_IDENTITY_DIRECTORY:?Provide the renewable registry identity directory}

@@ -142,10 +142,13 @@ async function main() {
   const installToken = await readToken(installTokenFile);
   if (publicInstallerOrigin && !installToken && !isolated) throw new Error('installer_token_required');
   const shared = env.REGISTRY_SHARED_STATE === 'true';
-  if (shared && !vault) throw new Error('registry_attachment_requires_workload_identity');
-  const attachment = shared ? attachmentState({ origin: auth, shard: env.REGISTRY_KEYFORGE_SHARD, workloadToken: vault.workloadToken, isolated }) : undefined;
+  const sharedAssignments = shared || env.REGISTRY_SHARED_ASSIGNMENTS === 'true';
+  if (sharedAssignments && !vault) throw new Error('registry_attachment_requires_workload_identity');
+  const attachment = sharedAssignments
+    ? attachmentState({ origin: auth, shard: env.REGISTRY_KEYFORGE_SHARD, workloadToken: vault.workloadToken, isolated })
+    : undefined;
   const service = await createRegistryStorage({
-    attachment,
+    attachment: shared ? attachment : undefined,
     packagesRoot: env.REGISTRY_PACKAGES_ROOT,
     stateDirectory: env.REGISTRY_STATE_DIRECTORY,
     vault, s3Endpoint,

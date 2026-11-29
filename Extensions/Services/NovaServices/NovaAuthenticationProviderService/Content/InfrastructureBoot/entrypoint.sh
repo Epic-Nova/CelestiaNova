@@ -31,7 +31,7 @@ if [ "${AUTH_PASSWORD_RECOVERY_ENABLED:-false}" = true ]; then
     install -d -m 0700 /run/auth/supervisord
     install -m 0600 /etc/auth-recovery-worker.conf /run/auth/supervisord/recovery.conf
 fi
-if [ "${INFRA_DEV_SANDBOX:-}" = development ] && [ -f /run/secrets/dev-auth-status-reporter ]; then
+if [ "${CELESTIA_AUTH_REPLICA:-0}" != 1 ] && [ "${INFRA_DEV_SANDBOX:-}" = development ] && [ -f /run/secrets/dev-auth-status-reporter ]; then
     install -d -m 0700 /run/auth/supervisord
     install -m 0600 /run/secrets/dev-auth-status-reporter /run/auth/status-reporter-token
     install -m 0600 /etc/auth-status-reporter.conf /run/auth/supervisord/status-reporter.conf

@@ -66,3 +66,29 @@ The JSON menu contribution in `ui/package-and-deploy.menu.json` follows Celestia
 - Upload server URL, gateway identity mechanism, release-uploader principals, channel permissions, and audit retention.
 
 The Auth API and login UI files are intentionally reserved slots. Auth API currently has parallel uncommitted contract work; the UI remains a versioned build dependency, not a public service.
+
+
+## Development replicas over the Mesh VPN
+
+Run the replica gate and the mesh nodes on Linux hosts with addresses on the private VPN. Use a shared Auth API with the `CELESTIA_MESH_ELECTION_NODES` roster configured and a distinct enrolled KeyForge identity per voting Celestia instance. See [MeshCore](../../Extensions/Core/MeshCore/README.md) for the election configuration. The primary watcher runs on each voting host, alongside MeshCore. It sends work only while Auth reports that host as the elected Primary.
+
+Enroll the Docker host as a Mesh worker using `CELESTIA_MESH_REPLICA_WORKER=1` and bind the `mesh.replica` capability to its exact Auth Application and endpoint. Its `mesh_registry[instance].replicas` map uses keys such as `development:testing:auth-api`. Each value has `application_id` for the service's active Server Application, `registry_shard` for the Package Registry and `package_id` for the single permitted deployment package. The service profile supplies the replica minimum and the Registry supplies the exact namespace pin and retirement date. Enable `REGISTRY_SHARED_ASSIGNMENTS=true` on the enrolled registry controller and `EPIC_NOVA_PACKAGE_ASSIGNMENTS_SHARED=true` on the Portal to use the Auth-backed pin store. Use the Portal's first-write import option when transferring existing local pins.
+
+For each predeclared slot, keep a private worker configuration with these fields.
+
+| Fields | Value |
+| --- | --- |
+| `slot`, `slot_index`, `service`, `worker`, `environment`, `deployment` | Unique slot ID, index from 1 to 16, scoped service and worker IDs, and Dev deployment |
+| `state_directory`, `compose_file`, `runtime_env_file` | Protected state directory shared by this host's slots, trusted Compose blueprint and external application environment |
+| `auth_origin`, `registry_origin`, `ca_file`, `worker_bearer_file` | Private HTTPS origins, pinned CA trust bundle and the automatically renewable OAuth bearer for the enrolled worker |
+| `registry_bearer_file` | Optional renewable registry credential for the verified archive download |
+| `vpn_network`, `gate_address`, `gate_port`, `gate_certificate`, `gate_key` | Private IPv4 WireGuard subnet, exact worker address, TLS listener port and provisioned certificate files |
+| `backend_port`, `health_path` | Local loopback port and health path such as `/up` |
+
+The Compose blueprint has a single managed service named `app`, selects `${CELESTIA_REPLICA_IMAGE}`, and publishes its HTTP port to `127.0.0.1:${CELESTIA_REPLICA_PORT}` only. Give it a Compose healthcheck. Auth API replicas must use an image with `CELESTIA_AUTH_REPLICA=1` support and a schema already initialized by the main deployment. They skip migrations, seeding and the Dev status reporter. In the trusted Primary and Gateway inventories, register the slot with the exact HTTPS gate as its upstream. The Gateway shared route joins that slot only while the Primary sees a healthy gate.
+
+Run `python3 replica_runtime.py <worker-config> serve` as a managed service for each slot. Restrict the SSH listener to the VPN. For each voting node key, configure the worker's dedicated SSH account with `restrict,command="/usr/bin/python3 /opt/celestia/replica_runtime.py /etc/celestia/slot.json reconcile --sender mesh-a"` using that node's actual ID. The worker verifies the VPN source and destination, the current Primary and term, and the current Registry pin. Use a separate SSH key per voter and pin the server's host key.
+
+Run `python3 replica_primary.py <voter-config> --watch` on each voting host. Its configuration includes `instance`, `auth_origin`, `ca_file`, a renewable `reader_bearer_file` with `mesh.registry.read`, `vpn_network`, `source_address`, `known_hosts`, and `workers`. Each worker entry specifies `slot`, `address`, `port`, `account` and `identity_file`.
+
+The Development watcher brings enabled slots up to the configured minimum using the verified Docker archive. Unlinked slots with a finite deadline close their gate after the deadline, wait for in-flight requests, recheck the lease and retirement decision, and stop the managed Compose service. Indefinitely retained versions keep running. An uncertain authority response keeps the worker from making a new lifecycle mutation. Production raw Docker archives require a separate signed release contract.
