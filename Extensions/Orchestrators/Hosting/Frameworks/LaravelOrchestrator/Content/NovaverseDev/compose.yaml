@@ -24,9 +24,10 @@ services:
       APP_DEBUG: "false"
       APP_URL: http://127.0.0.1:${NOVAVERSE_DEV_PORT:?Select a loopback port}
       LOG_CHANNEL: stderr
-      DB_CONNECTION: sqlite
-      DB_DATABASE: /var/opt/novaverse/site.sqlite
-      DB_BUSY_TIMEOUT: 5000
+      DB_CONNECTION: mariadb
+      DB_HOST: mariadb
+      DB_DATABASE: NovaverseApp
+      DB_USERNAME: novaverse_site
       CACHE_STORE: database
       SESSION_DRIVER: database
       SESSION_COOKIE: novaverse_celestia_dev_session
@@ -47,7 +48,7 @@ services:
       NOVA_ID_NATIVE_DEVICE_APPROVAL_ENABLED: ${NOVAVERSE_DEV_NATIVE_DEVICE_APPROVAL:-false}
       NOVA_ID_MAGIC_LINK_REDIRECT_URI: http://127.0.0.1:${NOVAVERSE_DEV_PORT}/login
       NOVA_ID_REGISTRATION_REDIRECT_URI: http://127.0.0.1:${NOVAVERSE_DEV_PORT}/login
-    secrets: [app-key, client-id, client-secret, status-reporter-token, status-db-password, status-redis-password]
+    secrets: [app-key, client-id, client-secret, site-db-password, status-reporter-token, status-db-password, status-redis-password]
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,mode=1777
       - /srv/novaverse/bootstrap/cache:rw,noexec,nosuid,nodev,mode=0700,uid=82,gid=82
@@ -97,6 +98,8 @@ secrets:
     file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/client-secret
   status-reporter-token:
     file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/status-reporter-token
+  site-db-password:
+    file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/site-db-password
   status-db-password:
     file: ${NOVAVERSE_DEV_SECRETS_DIRECTORY}/status-db-password
   status-redis-password:

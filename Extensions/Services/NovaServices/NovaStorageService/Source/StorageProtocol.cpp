@@ -68,7 +68,7 @@ Json ParseJson(std::string_view text, std::size_t limit) {
     if (text.size() > limit) throw Fault(413, "request_too_large");
     constexpr int depthLimit = 16;
     std::array<std::set<std::string>, depthLimit + 1> keys;
-    const auto bounded = [&keys](int depth, Json::parse_event_t event, Json& value) {
+    const auto bounded = [&keys, depthLimit](int depth, Json::parse_event_t event, Json& value) {
         if (depth < 0 || depth > depthLimit) throw Fault(400, "invalid_json");
         const auto index = static_cast<std::size_t>(depth);
         if (event == Json::parse_event_t::object_start) keys[index].clear();

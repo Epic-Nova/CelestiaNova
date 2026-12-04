@@ -46,7 +46,6 @@ constexpr auto DiscoveryPath = "/api/v1/discovery/endpoints";
 constexpr auto AuthServiceId = "auth-api";
 constexpr auto CompatibilityAuthServiceId = "novaauthenticationproviderservice";
 constexpr auto AuthorizedDiscoveryDeadline = std::chrono::milliseconds(3000);
-constexpr std::size_t MaximumAuthorizedPages = 8;
 constexpr std::size_t MaximumForwardedResponseBytes = 512 * 1024;
 constexpr auto DiscoveryRefreshInterval = std::chrono::seconds(5);
 constexpr auto DiscoveryDeadline = std::chrono::milliseconds(1250);
@@ -267,7 +266,7 @@ public:
         }
         std::shared_ptr<const AuthPublication> updated;
         try {
-            updated = std::make_shared<AuthPublication>(Fetch({}));
+            updated = std::make_shared<AuthPublication>(Fetch());
         } catch (...) {
             // An unavailable publication supplies no operation metadata.
         }
@@ -280,23 +279,18 @@ public:
         return cached_;
     }
 
-    AuthPublication GetAuthorizedEndpoints(const std::string& bearer) const { return Fetch(bearer); }
 
 private:
-    AuthPublication Fetch(const std::string& bearer) const {
-        const bool authorized = !bearer.empty();
-        const auto pageLimit = authorized ? MaximumAuthorizedPages : MaximumDiscoveryPages;
-        const auto maximum = authorized ? MaximumAuthorizedPages * DiscoveryPageSize : MaximumPublishedAuthEndpoints;
-        const auto deadline = Clock::now() + (authorized ? AuthorizedDiscoveryDeadline : DiscoveryDeadline);
+    AuthPublication Fetch() const {
+        const auto deadline = Clock::now() + DiscoveryDeadline;
         httplib::Client client(origin_);
         ConfigureCatalogClient(client);
         client.set_keep_alive(true);
         httplib::Headers headers{{"Accept", "application/json"}};
-        if (authorized) headers.emplace("Authorization", "Bearer " + bearer);
         AuthPublication publication;
         std::set<std::string> operations;
         std::size_t total = 0;
-        for (std::size_t page = 1; page <= pageLimit; ++page) {
+        for (std::size_t page = 1; page <= MaximumDiscoveryPages; ++page) {
             const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
             if (remaining.count() <= 0) throw Catalog::InvalidCatalog();
             client.set_connection_timeout(std::min(remaining, std::chrono::milliseconds(1000)));
@@ -306,14 +300,11 @@ private:
             const auto path = std::string(DiscoveryPath) + "?page=" + std::to_string(page) +
                 "&per_page=" + std::to_string(DiscoveryPageSize);
             const auto response = client.Get(path, headers);
-            if (authorized && response && (response->status == 401 || response->status == 403)) {
-                throw Fault(response->status, "auth_discovery_denied", "Auth API rejected the discovery bearer.");
-            }
             const auto document = ParseCatalogResponse(response);
             if (Clock::now() > deadline) throw Catalog::InvalidCatalog();
             const auto& pagination = document.at("pagination");
             const auto& data = document.at("data");
-            const auto published = BoundedCatalogInteger(pagination.at("total"), maximum);
+            const auto published = BoundedCatalogInteger(pagination.at("total"), MaximumPublishedAuthEndpoints);
             const auto binding = document.find("route_binding");
             const bool routeBinding = binding != document.end() && binding->is_number_integer() && *binding == 1;
             if (page == 1) {
@@ -321,7 +312,7 @@ private:
                 publication.routeBinding = routeBinding;
             }
             if (!document.at("schema_version").is_number_integer() || document.at("schema_version") != 1 ||
-                BoundedCatalogInteger(pagination.at("page"), pageLimit) != page ||
+                BoundedCatalogInteger(pagination.at("page"), MaximumDiscoveryPages) != page ||
                 BoundedCatalogInteger(pagination.at("per_page"), DiscoveryPageSize) != DiscoveryPageSize ||
                 published != total || routeBinding != publication.routeBinding || !data.is_array() ||
                 data.size() != std::min(DiscoveryPageSize, total - publication.endpoints.size())) {
@@ -868,7 +859,7 @@ public:
         if (publishedAuthRouting_) {
             const auto proxy = [this](const auto& request, auto& response) {
                 if (!RouteDeploymentRequest(request, response, false)) {
-                    ExecutePublishedAuth(request, response, authCatalog_, authority_.Origin());
+                    ExecutePublishedAuth(request, response, authority_.Origin());
                 }
             };
             constexpr auto pattern = R"(/api/auth/v1/.+)";
@@ -977,11 +968,8 @@ private:
                     request.get_header_value_count("Authorization") > 0 ? GatewayAuthBearer(request) : std::string{};
                 DispatchDeploymentRead(target.upstream, *discovery, bearer, response);
                 if (!branchBearer) response.set_header("Vary", "Authorization");
-            } else if (target.upstream == authority_.Origin()) {
-                ExecutePublishedAuth(request, response, authCatalog_, target.upstream);
             } else {
-                AuthCatalogDiscovery discovery(target.upstream);
-                ExecutePublishedAuth(request, response, discovery, target.upstream);
+                ExecutePublishedAuth(request, response, target.upstream);
             }
             return;
         }
@@ -1021,47 +1009,40 @@ private:
     }
 
     void ExecutePublishedAuth(const httplib::Request& request, httplib::Response& response,
-                              AuthCatalogDiscovery& discovery, const std::string& origin) {
+                              const std::string& origin) {
         try {
             const auto target = PublishedAuth::ParseTarget(request.target, request.path);
             if (!target) throw Fault(404, "unknown_route", "The endpoint does not exist.");
 
-            const auto publication = discovery.GetPublishedEndpoints();
-            if (!publication || !publication->routeBinding) throw Catalog::InvalidCatalog();
-
-            auto match = PublishedAuth::Resolve(publication->endpoints, request.method, target->path);
-            const auto authorizations = request.get_header_value_count("Authorization");
-            std::string bearer;
-            AuthPublication authorized;
-            if (match.endpoint && match.endpoint->at("operation") == "server-login.profile") {
-                bearer = GatewayAuthBearer(request);
-            } else if (authorizations != 0 &&
-                       (!match.endpoint || match.endpoint->at("authentication") == "required" ||
-                        match.endpoint->at("path").get_ref<const std::string&>().find('{') != std::string::npos)) {
-                bearer = GatewayAuthBearer(request);
-                authorized = discovery.GetAuthorizedEndpoints(bearer);
-                if (!authorized.routeBinding) throw Catalog::InvalidCatalog();
-                match = PublishedAuth::Resolve(authorized.endpoints, request.method, target->path);
-            }
-
-            if (!match.endpoint) {
-                if (!match.methods.empty() &&
-                    std::find(match.methods.begin(), match.methods.end(), request.method) == match.methods.end()) {
-                    std::string allowed;
-                    for (const auto& method : match.methods) {
-                        if (!allowed.empty()) allowed += ", ";
-                        allowed += method;
-                    }
-                    response.set_header("Allow", allowed);
-                    throw Fault(405, "method_not_allowed", "The published operation requires a different HTTP method.");
+            const auto bearer = request.get_header_value_count("Authorization") == 0
+                ? std::string{} : GatewayAuthBearer(request);
+            const auto path = target->backend.substr(0, target->backend.find('?'));
+            httplib::Client client(origin);
+            ConfigureCatalogClient(client);
+            client.set_max_timeout(AuthorizedDiscoveryDeadline);
+            httplib::Headers headers{{"Accept", "application/json"}};
+            if (!bearer.empty()) headers.emplace("Authorization", "Bearer " + bearer);
+            const auto reply = client.Get(std::string(DiscoveryPath) + "/resolve",
+                                          httplib::Params{{"method", request.method}, {"path", path}}, headers);
+            if (reply && (reply->status == 401 || reply->status == 403 || reply->status == 404 || reply->status == 405)) {
+                if (reply->status == 405 && reply->has_header("Allow")) {
+                    response.set_header("Allow", reply->get_header_value("Allow"));
                 }
-                throw Fault(404, "unknown_route", "The endpoint does not exist.");
+                throw Fault(reply->status, "auth_route_denied", "The Auth API rejected the published operation.");
             }
-            if (match.endpoint->at("authentication") == "required" && bearer.empty()) {
+            const auto document = ParseCatalogResponse(reply);
+            if (document.at("route_binding") != 1 || !document.at("forward_bearer").is_boolean()) {
+                throw Catalog::InvalidCatalog();
+            }
+            const auto endpoint = Catalog::Endpoint(document.at("data"));
+            if (!PublishedAuth::Resolve(Json::array({endpoint}), request.method, target->path).endpoint) {
+                throw Catalog::InvalidCatalog();
+            }
+            const auto forward = document.at("forward_bearer").get<bool>();
+            if ((forward && bearer.empty()) || (!forward && endpoint.at("authentication") == "required")) {
                 throw Fault(401, "unauthenticated", "A valid Auth API bearer is required.");
             }
-
-            DispatchPublishedAuth(origin, request, response, *target, *match.endpoint, bearer);
+            DispatchPublishedAuth(origin, request, response, *target, endpoint, forward ? bearer : std::string{});
         } catch (const Fault& fault) {
             SendFault(response, fault);
         } catch (...) {

@@ -22,3 +22,4 @@ Use `--describe-infrastructure-offering <offering-id>` to read composed Celestia
 The current executor applies local container placements. Native and remote placements stay available for planning. Stage the approved Celestia role bundles and any selected WireGuard, CDN or Storage artifacts in the operator workspace before applying.
 
 From the Celestia source checkout, `scripts/build-native-role.sh <role> <absolute-operator-workspace> [destination]` builds the selected roles. The `planner` role includes the CoreOrchestrator executor and its metadata. To start the built Network Portal on loopback, run `node scripts/start-network-portal.mjs <absolute-operator-workspace>` from this directory.
+s

@@ -448,7 +448,7 @@ function docker(extra, profiles = [], environment = {}, overlays = [], input) {
     localDocker ??= selectLocalDocker(root);
     const args = [...localDocker.prefix, 'compose', '-p', project, '--project-directory', root, '--env-file', resolve(root, '.runtime/compose.env')];
     for (const file of ['compose.yaml', 'deploy/datastores.compose.yaml', 'deploy/network.compose.yaml', 'deploy/auth.compose.yaml',
-        'deploy/gateway-runtime.compose.yaml', 'deploy/storage.compose.yaml', ...overlays]) args.push('-f', resolve(assets, file));
+        'deploy/gateway-runtime.compose.yaml', 'deploy/storage.compose.yaml', 'deploy/document-center.compose.yaml', ...overlays]) args.push('-f', resolve(assets, file));
     for (const profile of profiles) args.push('--profile', profile);
     const result = spawnSync('docker', [...args, ...extra], {
         cwd: root,
@@ -705,8 +705,8 @@ async function main() {
     localDocker = selectLocalDocker(root);
     const overlays = developmentSelected() ? providerOverlays : [];
     const profiles = developmentSelected() ? ['storage', 'providers', 'native'] : ['storage'];
-    if (action === 'status') return docker(['ps', '--all'], profiles, {}, overlays);
-    if (action === 'stop') return docker(['stop'], [...new Set([...supportedProfiles, ...profiles])], {}, overlays);
+    if (action === 'status') return docker(['ps', '--all'], [...profiles, 'document-center'], {}, overlays);
+    if (action === 'stop') return docker(['stop'], [...new Set([...supportedProfiles, ...profiles, 'document-center'])], {}, overlays);
     if (action === 'check') return docker(['config', '--quiet'], profiles, developmentCatalogSettings(), overlays);
     return docker(['run', '--rm', '--no-deps', 'workload-smoke'], ['test']);
 }

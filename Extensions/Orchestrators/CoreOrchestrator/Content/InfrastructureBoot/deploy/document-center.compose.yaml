@@ -1,0 +1,33 @@
+services:
+  nova-document-center:
+    profiles: [document-center]
+    build:
+      context: ${NOVA_DOCUMENT_CENTER_SOURCE:-../Nova-Document-Center}
+      dockerfile: docker/Dockerfile
+    image: infrastructureboot/nova-document-center:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /app/data
+      PORT: "3001"
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "true"
+      ALLOWED_ORIGINS: https://docs.epicnova.net
+    networks: [workloads]
+    volumes:
+      - document-center-data:/app/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    shm_size: 1gb
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/auth/session').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  document-center-data:
+    name: ${CONTRACTING_DATA_VOLUME:-epicnova-contracting-data}

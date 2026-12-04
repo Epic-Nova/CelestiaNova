@@ -164,7 +164,10 @@ inline std::set<std::string, std::less<>> HealthyAuthorities(const Catalog::Json
                                                             std::string_view environment, std::string_view deployment) {
     const auto& instances = document.at("instances");
     if (!document.at("schema_version").is_number_integer() || document.at("schema_version") != 1 ||
-        document.at("environment") != environment || document.at("deployment") != deployment ||
+        !document.at("environment").is_string() ||
+        std::string_view(document.at("environment").get_ref<const std::string&>()) != environment ||
+        !document.at("deployment").is_string() ||
+        std::string_view(document.at("deployment").get_ref<const std::string&>()) != deployment ||
         !instances.is_array() || instances.size() > MaximumInstances) throw Catalog::InvalidCatalog();
 
     std::set<std::pair<std::string, std::string>> identities;

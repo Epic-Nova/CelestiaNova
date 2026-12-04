@@ -11,7 +11,7 @@ DEPLOY_FILES = ("compose.yaml", "Novaverse.Dockerfile", ".dockerignore", "fpm.co
 WEBSITE_DIRECTORIES = ("app", "bootstrap", "config", "database", "lang", "Legal", "public", "resources", "routes")
 WEBSITE_FILES = ("artisan", "composer.json", "composer.lock")
 PRIVATE_FILES = ("app-key", "client-id", "client-secret")
-STATUS_FILES = ("status-reporter-token", "status-db-password", "status-redis-password")
+GENERATED_CREDENTIALS = ("status-reporter-token", "site-db-password", "status-db-password", "status-redis-password")
 
 
 def runtime_path(path):
@@ -61,7 +61,7 @@ def stage(source, bundle, work, secrets, project, port, php_image, enable_native
         path = secrets / name
         if is_link(path) or not path.is_file() or not 1 <= path.stat().st_size <= 4096:
             raise ValueError("The selected credentials directory is incomplete.")
-    for name in STATUS_FILES:
+    for name in GENERATED_CREDENTIALS:
         path = secrets / name
         if not path.exists() and not is_link(path):
             try:
@@ -73,7 +73,7 @@ def stage(source, bundle, work, secrets, project, port, php_image, enable_native
                     output.write(random_secrets.token_hex(32) + "\n")
         if is_link(path) or not path.is_file() or path.stat().st_size not in (64, 65) \
                 or re.fullmatch(r"[a-f0-9]{64}\n?", path.read_text(encoding="ascii")) is None:
-            raise ValueError("A Novaverse status credential is invalid.")
+            raise ValueError("A Novaverse database or status credential is invalid.")
     for name in (*WEBSITE_FILES, "public/build/manifest.json"):
         path = source / name
         if is_link(path) or not path.is_file():

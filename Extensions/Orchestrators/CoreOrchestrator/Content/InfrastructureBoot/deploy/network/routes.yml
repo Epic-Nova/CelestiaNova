@@ -1,5 +1,10 @@
 http:
   routers:
+    nova-document-center:
+      entryPoints: [gateway]
+      rule: 'Host(`docs.epicnova.net`)'
+      service: nova-document-center
+
     deployment-instance:
       entryPoints: [gateway]
       priority: 1000
@@ -146,6 +151,10 @@ http:
         maxResponseBodyBytes: 65536
 
   services:
+    nova-document-center:
+      loadBalancer:
+        servers:
+          - url: http://nova-document-center:3001
     auth-api:
       loadBalancer:
         serversTransport: local-upstream

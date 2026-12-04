@@ -2,8 +2,8 @@
   "$schema": "../../Content/Schemas/KeyForgeLocalVault.schema.json",
   "backend": "windows-dpapi-current-user",
   "vaultPath": "Content/.runtime/keyforge-v1.dpapi",
-  "authApiProvisionEndpoint": "",
+  "authApiProvisionEndpoint": "http://127.0.0.1:8000/api/v1/oauth/provision-application",
   "bootstrapSecretReference": "keyforge://bootstrap/auth-api/provisioning",
   "authApiRegisterCommand": "",
-  "deviceAuthorizationEndpoint": ""
+  "deviceAuthorizationEndpoint": "http://127.0.0.1:8000/api/v1/oauth/device-authorize"
 }

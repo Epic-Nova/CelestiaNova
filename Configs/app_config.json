@@ -5,7 +5,7 @@
             "id": "httpagent"
         }
     },
-    "mkdocsProjectPath": "Rawr, I am a Dinosaur!",
+    "mkdocsProjectPath": "",
     "noRoot": true,
     "requestRootForBrew": true,
     "requestRootForPip": true,

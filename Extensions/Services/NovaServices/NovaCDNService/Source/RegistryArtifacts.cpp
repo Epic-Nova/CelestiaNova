@@ -197,7 +197,8 @@ RegistryArtifact ParseArtifact(const std::string& text, std::string_view version
         if (!manifest.is_object() || manifest.size() != 9 ||
             !manifest.at("schemaVersion").is_number_unsigned() || manifest.at("schemaVersion") != 1 ||
             manifest.at("kind") != "docker-image-archive" || manifest.at("channel") != "development" ||
-            manifest.at("version") != version) {
+            !manifest.at("version").is_string() ||
+            std::string_view(manifest.at("version").get_ref<const std::string&>()) != version) {
             throw std::runtime_error("Invalid development artifact manifest.");
         }
         const auto packageId = manifest.at("packageId").get<std::string>();

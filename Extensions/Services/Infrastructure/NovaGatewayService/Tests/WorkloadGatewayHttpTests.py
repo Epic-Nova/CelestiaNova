@@ -4,6 +4,7 @@ import http.client
 import http.server
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import ssl
@@ -56,6 +57,9 @@ class Auth(http.server.BaseHTTPRequestHandler):
             return
         if self.handle_dispatched_auth():
             return
+        if self.path.startswith('/api/v1/discovery/endpoints/resolve?'):
+            self.resolve_contract(self.server.discovery_endpoints, self.server.authorized_endpoints)
+            return
         bearer = self.headers.get('Authorization')
         assert 'X-Infra-Authority' not in self.headers
         if self.path == '/catalog':
@@ -66,7 +70,7 @@ class Auth(http.server.BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(request.query, strict_parsing=True)
             assert set(query) == {'page', 'per_page'} and query['per_page'] == ['16']
             page = int(query['page'][0])
-            assert page in range(1, 9) if bearer else page in (1, 2)
+            assert page in range(1, 17) if bearer else page in (1, 2)
             self.server.discovery_pages.append(page)
             if bearer:
                 self.server.authorized_pages.append(page)
@@ -83,6 +87,30 @@ class Auth(http.server.BaseHTTPRequestHandler):
         if self.path.startswith('/api/v1/discovery/endpoints?') and self.server.route_binding:
             document['route_binding'] = 1
         self.send_json(status, document)
+
+    def resolve_contract(self, public, authorized):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, strict_parsing=True)
+        assert set(query) == {'method', 'path'}
+        method, internal = query['method'][0], query['path'][0]
+        bearer = self.headers.get('Authorization')
+        if hasattr(self.server, 'resolved_routes'):
+            self.server.resolved_routes.append((method, internal))
+        path = internal.replace('/api/v1/', '/api/auth/v1/', 1)
+        contracts = {entry['operation']: entry for entry in [*authorized, *public]}
+        candidates = [
+            contract for contract in contracts.values()
+            if re.fullmatch(re.sub(r'\\\{[^}]+\\\}', '[^/]+', re.escape(contract['path'])), path)
+        ]
+        candidates.sort(key=lambda entry: entry['path'].count('{'))
+        match = next((entry for entry in candidates if entry['method'] == method), None)
+        if match is None:
+            self.send_json(405 if candidates else 404, {'error': 'unknown_route'})
+            return
+        forward = match['authentication'] == 'required' or match not in public
+        if forward and (not bearer or getattr(self.server, 'revoked', threading.Event()).is_set()):
+            self.send_json(401, {'error': 'unauthenticated'})
+            return
+        self.send_json(200, {'route_binding': int(getattr(self.server, 'route_binding', True)), 'forward_bearer': forward, 'data': match})
 
     def send_json(self, status, document, binding=None):
         payload = json.dumps(document).encode()
@@ -324,6 +352,9 @@ class AuthReplica(Auth):
                 {**auth_endpoint('shards.list', '/api/auth/v1/shards/list'), 'authentication': 'none'},
                 {**auth_endpoint('shards.update', '/api/auth/v1/shards/{id}'), 'method': 'PATCH'},
             ]
+            if self.path.startswith('/api/v1/discovery/endpoints/resolve?'):
+                self.resolve_contract(operations[:1], operations)
+                return
             self.send_json(200, {'schema_version': 1, 'route_binding': 1, 'data': operations,
                                  'pagination': {'page': 1, 'per_page': 16, 'total': len(operations)},
                                  'authenticated': self.headers.get('Authorization') == 'Bearer jwt.writer.sig'})
@@ -845,6 +876,7 @@ def test_published_auth_routing(port, authority):
     assert public_query == (200, {'query': 'per_page=8&needle=hello%20nova'}), (public_query, authority.dispatches)
     assert exchange(port, prefix + 'shards/acme:api', token='') == (200, {'shard': 'acme:api'})
     assert exchange(port, prefix + 'shards/list', {}, token='', method='POST')[0] == 405
+    assert len(authority.authorized_endpoints) == 271
     assert exchange(port, prefix + 'server-login/profile/infra.auth-api', token='')[0] == 401
     assert exchange(port, prefix + 'server-login/profile/infra.auth-api', token='workload') == (200, {'profile': True})
     assert authority.authorized_pages == []
@@ -866,7 +898,8 @@ def test_published_auth_routing(port, authority):
         403, {'error': 'role_required'}
     )
     assert exchange(port, prefix + 'shards/acme:api', edit, token='writer', method='PATCH') == (200, edit)
-    assert authority.authorized_pages == [1, 2, 1, 2]
+    assert authority.authorized_pages == []
+    assert authority.resolved_routes.count(('PATCH', '/api/v1/shards/acme:api')) == 2
     count = len(authority.dispatches)
     authority.revoked.set()
     try:
@@ -936,6 +969,7 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
         authority.route_binding = False
         authority.authorized_endpoints = []
         authority.authorized_pages = []
+        authority.resolved_routes = []
         authority.dispatches = []
         authority.deployment_checks = []
         authority.cdn_status_reads = []
@@ -1052,7 +1086,7 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
             auth_endpoint('server-login.profile', prefix + 'server-login/profile/{shard}'),
         ]
         authority.authorized_endpoints = authority.discovery_endpoints + [
-            auth_endpoint(f'extra.read-{i}', f'{prefix}extra/{i}') for i in range(13)
+            auth_endpoint(f'extra.read-{i}', f'{prefix}extra/{i}') for i in range(267)
         ] + [{**auth_endpoint('shards.update', prefix + 'shards/{id}'), 'method': 'PATCH'}]
         environment.update(GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED='1', GATEWAY_CATALOG_ENVIRONMENT='development',
                            GATEWAY_CATALOG_DEPLOYMENT='testing')

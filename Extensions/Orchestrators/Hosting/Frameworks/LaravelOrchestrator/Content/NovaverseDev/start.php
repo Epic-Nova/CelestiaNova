@@ -6,7 +6,7 @@ umask(0077);
 
 foreach (['APP_KEY' => 'app-key', 'NOVA_ID_CLIENT_ID' => 'client-id', 'NOVA_ID_CLIENT_SECRET' => 'client-secret',
     'STATUS_AUTH_API_REPORTER_SECRET' => 'status-reporter-token', 'STATUS_DB_PASSWORD' => 'status-db-password',
-    'STATUS_REDIS_PASSWORD' => 'status-redis-password'] as $key => $file) {
+    'STATUS_REDIS_PASSWORD' => 'status-redis-password', 'DB_PASSWORD' => 'site-db-password'] as $key => $file) {
     $raw = @file_get_contents('/run/secrets/'.$file, false, null, 0, 4097);
     $value = is_string($raw) ? rtrim($raw, "\r\n") : '';
     if ($value === '' || strlen($raw) > 4096 || preg_match('/[\x00-\x20\x7f]/', $value)) {
@@ -22,8 +22,17 @@ foreach (['app/private', 'app/public', 'framework/cache', 'framework/sessions', 
         exit(1);
     }
 }
-$database = '/var/opt/novaverse/site.sqlite';
-if (!is_file($database) && !touch($database)) {
+try {
+    $database = new PDO(
+        'mysql:host='.getenv('DB_HOST').';port='.(getenv('DB_PORT') ?: '3306').';dbname='.getenv('DB_DATABASE'),
+        getenv('DB_USERNAME'), getenv('DB_PASSWORD'),
+        [PDO::ATTR_TIMEOUT => 5, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+    if ((int) $database->query("SELECT GET_LOCK('novaverse:site-bootstrap', 60)")->fetchColumn() !== 1) {
+        throw new RuntimeException();
+    }
+} catch (Throwable) {
+    fwrite(STDERR, "The shared Novaverse database bootstrap lock is unavailable.\n");
     exit(1);
 }
 $streams = [STDIN, STDOUT, STDERR];
@@ -40,6 +49,8 @@ $status = proc_open([PHP_BINARY, 'artisan', 'status:register-celestia', '--gatew
 if (!is_resource($status) || proc_close($status) !== 0) {
     exit(1);
 }
+$database->query("SELECT RELEASE_LOCK('novaverse:site-bootstrap')");
+$database = null;
 if (!function_exists('pcntl_exec')) {
     fwrite(STDERR, "The prepared PHP runtime requires pcntl.\n");
     exit(1);
