@@ -4,6 +4,18 @@ import { join, posix } from 'node:path';
 
 export const project = 'infrastructureboot';
 
+const providerCredentials = 'authentication-providers/credentials/';
+const stdinComposeMounts = new Map([
+    ['gateway-runtime', [
+        ['gateway-state', '/state', true],
+        [providerCredentials + 'auth-gateway.token', '/run/provider-credentials/auth-gateway.token', false],
+    ]],
+    ['celestia-primary', [
+        [providerCredentials + 'primary-host.token', '/run/provider-credentials/primary-host.token', false],
+        [providerCredentials + 'gateway-primary.token', '/run/provider-credentials/gateway-primary.token', false],
+    ]],
+]);
+
 function identity(path) {
     const portable = path.replaceAll('\\', '/').replace(/^\/mnt\/([a-z])\//i, '$1:/');
     const normalized = posix.normalize(portable);
@@ -40,25 +52,49 @@ export function selectLocalDocker(workspace, { claim = false } = {}) {
     delete env.BUILDX_BUILDER;
     const prefix = ['--host', host];
     const label = 'label=com.docker.compose.project=' + project;
-    const labels = readDocker([...prefix, 'ps', '-a', '--filter', label, '--format',
-        '{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.service"}}'], canonical, env);
+    const labels = readDocker([...prefix, 'ps', '-a', '--no-trunc', '--filter', label, '--format',
+        '{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.service"}}'
+        + '\t{{.Label "com.docker.compose.project.config_files"}}\t{{.ID}}'], canonical, env);
     const containers = labels ? labels.split(/\r?\n/).map(line => line.split('\t')) : [];
-    if (containers.some(([existing, service]) => identity(existing) !== owner || !service)) {
-        throw new Error('The existing Docker project belongs to a different operator workspace.');
-    }
     const runtime = join(canonical, '.runtime');
     const identityPath = join(runtime, 'celestia-compose-owner.json');
     const binding = JSON.stringify({ schema_version: 1, project, workspace: owner }) + '\n';
-    if (existsSync(identityPath)) {
+    const hasOwner = existsSync(identityPath);
+    if (hasOwner) {
         const metadata = lstatSync(identityPath);
         if (!metadata.isFile() || metadata.size > 4096 || readFileSync(identityPath, 'utf8') !== binding) {
             throw new Error('The saved infrastructure ownership record does not match this workspace.');
         }
-    } else if (containers.length === 0) {
+    }
+    const runtimeOwner = identity(runtime);
+    for (const [existing, service, configFiles, id] of containers) {
+        if (service && identity(existing) === owner) continue;
+
+        // Compose reads stdin configurations relative to the launching shell.
+        // Confirm the original Dev workspace from the mounts and its saved owner.
+        const requiredMounts = hasOwner && configFiles === '-' && stdinComposeMounts.get(service);
+        if (requiredMounts && /^[a-f0-9]{64}$/.test(id)) {
+            const mounts = JSON.parse(readDocker(
+                [...prefix, 'container', 'inspect', '--format', '{{json .Mounts}}', id], canonical, env,
+            ));
+            const bound = mounts.filter(mount => mount.Type === 'bind').map(mount => ({
+                source: identity(mount.Source.replace(/^\/run\/desktop\/mnt\/host\//, '/mnt/')),
+                target: mount.Destination,
+                writable: mount.RW,
+            }));
+            if (bound.every(mount => mount.source.startsWith(runtimeOwner + '/'))
+                && requiredMounts.every(([source, target, writable]) => bound.some(mount =>
+                    mount.source === runtimeOwner + '/' + source && mount.target === target && mount.writable === writable))) {
+                continue;
+            }
+        }
+        throw new Error('The existing Docker project belongs to a different operator workspace.');
+    }
+    if (!hasOwner && containers.length === 0) {
         const volumes = readDocker([...prefix, 'volume', 'ls', '--filter', label, '--quiet'], canonical, env);
         if (volumes) throw new Error('The existing Docker project volumes have no matching operator workspace record.');
     }
-    if (claim && !existsSync(identityPath)) {
+    if (claim && !hasOwner) {
         mkdirSync(runtime, { recursive: true, mode: 0o700 });
         try {
             writeFileSync(identityPath, binding, { flag: 'wx', mode: 0o600, flush: true });

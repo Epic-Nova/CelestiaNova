@@ -15,6 +15,12 @@ Operations use the selected local Docker socket or named pipe and check the exis
 
 CoreOrchestrator also accepts `--infrastructure-bootstrap`, `--apply-development-infrastructure`, `--infrastructure-status`, `--infrastructure-stop`, `--infrastructure-check` and `--infrastructure-smoke`. Stopping retains the named volumes. The explicit Dev operation provisions the local provider catalog and checks Password and TOTP readiness.
 
+When Dev includes Storage, the operator can load the staged publication path,
+index digest and CDN release from `.runtime/cdn-dev-publication.env`. Explicit
+environment variables take precedence. Stage this file with the previously
+approved digest. The operator verifies the index against that digest before
+starting Docker Compose.
+
 `--infrastructure-migrate-dev-bindings` recreates the existing local Dev Gateway, Primary, provider-host and Storage roles with the Celestia-owned mounts using their installed images. It preserves the named volumes and the current operator workspace.
 
 Use `--describe-infrastructure-offering <offering-id>` to read composed Celestia parameter metadata. The machine response is one `CELESTIA_INFRASTRUCTURE_PARAMETERS ` line followed by JSON.

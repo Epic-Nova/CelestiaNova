@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { parseEnv } from 'node:util';
 import { prepareRuntime } from './bootstrap.mjs';
 import { findCelestia, releaseDirectory, runCelestia } from './celestia-process.mjs';
 import { defaultCatalogBase, discoverCatalog, normalizeCatalogBase } from './infrastructure-catalog.mjs';
@@ -467,8 +468,17 @@ function developmentSelected() {
 }
 
 function developmentStorageSettings(settings) {
-    return { ...settings, CELESTIA_CDN_PUBLICATION_DIRECTORY: settings.CELESTIA_CDN_PUBLICATION_DIRECTORY ?? '.runtime/cdn-dev-publication',
-        CELESTIA_STORAGE_CDN_ENVIRONMENT: 'development', CELESTIA_STORAGE_CDN_DEPLOYMENT: 'testing' };
+    const filename = resolve(root, '.runtime/cdn-dev-publication.env');
+    const saved = existsSync(filename) ? parseEnv(readBoundedFile(filename, 4096).toString('utf8')) : {};
+    return {
+        ...settings,
+        CELESTIA_CDN_PUBLICATION_DIRECTORY: settings.CELESTIA_CDN_PUBLICATION_DIRECTORY
+            ?? saved.CELESTIA_CDN_PUBLICATION_DIRECTORY ?? '.runtime/cdn-dev-publication',
+        CELESTIA_CDN_INDEX_SHA256: settings.CELESTIA_CDN_INDEX_SHA256 ?? saved.CELESTIA_CDN_INDEX_SHA256,
+        CELESTIA_CDN_RELEASE_DIRECTORY: settings.CELESTIA_CDN_RELEASE_DIRECTORY ?? saved.CELESTIA_CDN_RELEASE_DIRECTORY,
+        CELESTIA_STORAGE_CDN_ENVIRONMENT: 'development',
+        CELESTIA_STORAGE_CDN_DEPLOYMENT: 'testing',
+    };
 }
 
 function gatewayRelease() {
