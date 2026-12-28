@@ -1,6 +1,7 @@
 #include "KeyForge.h"
 #include "ServiceSeed.h"
 #include "CertificateStore.h"
+#include "ProtectedDownload.h"
 #include <iostream>
 #include "SigningMaterial.h"
 #include "WorkloadCrypto.h"
@@ -344,7 +345,9 @@ void KeyForgeModule::ShutdownModule() {
 std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescriptors() const {
     return {
 #ifndef _WIN32
-        {"keyforge-ca", "Manage the internal server CA with init, certificate, list or crl.", true},
+        {"keyforge-protect", "Seal an approved per-device WireGuard client profile.", true},
+        {"keyforge-download", "Redeem a signed one-time download grant.", true},
+        {"keyforge-ca", "Manage the internal server CA with init, adopt, fingerprint, reset-<sha256>, certificate, list or crl.", true},
         {"keyforge-piv", "Inspect or provision one YubiKey PIV slot from a private JSON request.", true},
 #ifdef __linux__
         {"keyforge-seed", "Prepare private service credentials and native database provisioning files.", true},
@@ -363,7 +366,7 @@ std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescripto
 KeyForge::CertificateFiles KeyForgeModule::EnsureCertificate(const std::string& scope, const std::string& hostname) {
 #ifndef _WIN32
     return KeyForge::ResolveCertificate(scope, hostname, [this] {
-        return ReadSecret("keyforge://pki/ca-password").value_or("");
+        return ReadSecret("keyforge://pki/ca-password", SecretScope::Pki).value_or("");
     });
 #else
     throw std::runtime_error("Managed server certificates require a POSIX host.");
@@ -390,8 +393,13 @@ void KeyForgeModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& arg
 #ifndef _WIN32
     if (args.front().Flag != "keyforge-provision-signing") {
         try {
-            std::cout << KeyForge::CertificateCommand(args.front().Flag, args.front().Value, [this] {
-                return ReadSecret("keyforge://pki/ca-password").value_or("");
+            if (args.front().Flag == "keyforge-protect" || args.front().Flag == "keyforge-download") {
+                std::cout << KeyForge::ProtectedDownload(args.front().Flag == "keyforge-protect", args.front().Value,
+                    [this](const std::string& resource) {
+                        return ReadSecret("keyforge://pki/download-" + resource, SecretScope::Pki).value_or("");
+                    }) << '\n';
+            } else std::cout << KeyForge::CertificateCommand(args.front().Flag, args.front().Value, [this] {
+                return ReadSecret("keyforge://pki/ca-password", SecretScope::Pki).value_or("");
             }) << '\n';
             Core::ProgressTracker::Publish({"keyforge-tls", "keyforge", "Certificate operation completed.", 100, false, false});
         } catch (const std::exception& error) {
@@ -536,9 +544,12 @@ bool KeyForgeModule::StoreSecret(const std::string& reference, const std::string
 #endif
 }
 
-std::optional<std::string> KeyForgeModule::ReadSecret(const std::string& reference) const {
-#ifndef _WIN32
+std::optional<std::string> KeyForgeModule::ReadSecret(const std::string& reference, SecretScope scope) const {
     if (!IsKeyForgeReference(reference)) return std::nullopt;
+    // Block PKI material in generic .env, OAuth and bootstrap requests, including
+    // flattened aliases that point to the same systemd credential file.
+    if ((CredentialFileName(reference).rfind("pki-", 0) == 0) != (scope == SecretScope::Pki)) return std::nullopt;
+#ifndef _WIN32
     const char* credentialDirectory = std::getenv("CREDENTIALS_DIRECTORY");
     if (!credentialDirectory || credentialDirectory[0] == '\0') return std::nullopt;
     // systemd credential names are flat identifiers; reference slashes were
@@ -550,7 +561,6 @@ std::optional<std::string> KeyForgeModule::ReadSecret(const std::string& referen
     while (!value.empty() && (value.back() == '\n' || value.back() == '\r')) value.pop_back();
     return value.empty() || value.find('\0') != std::string::npos ? std::nullopt : std::optional<std::string>(std::move(value));
 #else
-    if (!IsKeyForgeReference(reference)) return std::nullopt;
     const auto vault = VaultPath();
     if (vault.empty()) return std::nullopt;
     const ScopedVaultLock lock(vault);

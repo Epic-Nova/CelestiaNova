@@ -8,7 +8,6 @@
 #include "ExtensionSpecific/IOperatorCredentialVault.h"
 #include "KeyForgeDeploymentContracts.h"
 #include "CertificateProvider.h"
-#include "AttachmentClient.h"
 #include "OAuthAccessTokenCache.h"
 
 #include <map>
@@ -28,7 +27,6 @@ class KEYFORGE_API KeyForgeModule : public IExtensionInterface,
                                    public Core::IExtensionCliProvider,
                                    public KeyForge::IDeploymentSecretBroker,
                                    public KeyForge::ICertificateProvider,
-                                   public KeyForge::IAttachmentClient,
                                    public Core::INovaCapabilityProvider,
                                    public Core::IPkceChallengeProvider,
                                    public Core::IOperatorCredentialVault {
@@ -49,8 +47,6 @@ public:
     void ClearOperatorSession() override;
 
 
-    std::string DnsAttachment(const std::string& action, const std::string& type,
-                              const std::string& body) const override;
     KeyForge::CertificateFiles EnsureCertificate(const std::string& scope, const std::string& hostname) override;
     KeyForge::OAuthApplicationLease EnsureOAuthApplication(
         const KeyForge::OAuthApplicationRequest& request) override;
@@ -65,7 +61,8 @@ public:
 
 private:
     bool StoreSecret(const std::string& reference, const std::string& value);
-    std::optional<std::string> ReadSecret(const std::string& reference) const;
+    enum class SecretScope { Runtime, Pki };
+    std::optional<std::string> ReadSecret(const std::string& reference, SecretScope scope = SecretScope::Runtime) const;
     std::string VaultPath() const;
     std::mutex OAuthLeaseMutex_;
     std::map<std::string, KeyForge::OAuthApplicationLease> OAuthLeases_;

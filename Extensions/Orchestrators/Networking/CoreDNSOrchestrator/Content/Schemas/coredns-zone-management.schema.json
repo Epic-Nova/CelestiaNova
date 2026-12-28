@@ -145,6 +145,58 @@
           "maximum": 10
         }
       }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metricsPort",
+        "readyPort",
+        "healthPort"
+      ],
+      "properties": {
+        "metricsPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "readyPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "healthPort": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      }
+    },
+    "dnsOverTls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port",
+        "hostname"
+      ],
+      "properties": {
+        "port": {
+          "anyOf": [
+            {
+              "const": 853
+            },
+            {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 65535
+            }
+          ]
+        },
+        "hostname": {
+          "type": "string",
+          "format": "hostname"
+        }
+      }
     }
   },
   "$defs": {

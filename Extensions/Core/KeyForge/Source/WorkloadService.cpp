@@ -195,7 +195,12 @@ private:
 std::unique_ptr<httplib::Server> MakeListener() {
     const auto cert = Environment("KEYFORGE_TLS_CERT_FILE");
     const auto key = Environment("KEYFORGE_TLS_KEY_FILE");
-    if (cert.empty() && key.empty()) return std::make_unique<httplib::Server>();
+    if (cert.empty() && key.empty()) {
+        const auto host = Environment("KEYFORGE_HOST", "127.0.0.1");
+        if (host != "127.0.0.1" && host != "::1" && host != "localhost")
+            throw std::runtime_error("A non-loopback KeyForge listener requires TLS.");
+        return std::make_unique<httplib::Server>();
+    }
     if (cert.empty() || key.empty()) throw std::runtime_error("Incomplete KeyForge listener TLS configuration");
     return std::make_unique<httplib::SSLServer>(cert.c_str(), key.c_str());
 }

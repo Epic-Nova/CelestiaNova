@@ -158,12 +158,13 @@ with tempfile.TemporaryDirectory(prefix="nova-seed-") as tmp:
     for mode in ("auto", "minimal", "normal", "advanced"):
         dns = action("coredns-setup", "mirai", "--configuration-depth", mode, CELESTIA_DNS_REDIS_HOST="redis.svc.test")
         assert dns["configurationDepth"] == mode and dns["derived"]["hostname"] == "mirai.epicnova.net"
-        assert dns["derived"]["membership"]["username"] == "writer"
+        assert dns["derived"]["membership"]["backend"] == "postgresql"
+        assert dns["secretRefs"]["databaseWriter"].endswith("/writer")
     prior = root / "previous"
     prior.write_text(json.dumps(dns))
     other = action("coredns-setup", "east", CELESTIA_SETUP_SOURCE=str(prior))
-    assert other["derived"]["membership"]["host"] == "redis.svc.test"
-    assert other["derived"]["membership"]["username"] == "reader"
+    assert other["derived"]["membership"]["listener"]["redisCache"]["host"] == "redis.svc.test"
+    assert other["secretRefs"]["databaseReader"].endswith("/reader")
     assert "writer" not in json.dumps(other) and "initialSpecification" not in other["derived"]
     action("coredns-setup", "mirai", "--configuration-depth", "invalid", fail=True)
     action("stalwart-setup", "first", CELESTIA_SETUP_SOURCE=str(prior), fail=True)
@@ -201,6 +202,7 @@ with tempfile.TemporaryDirectory(prefix="nova-seed-") as tmp:
         compose = (files / "compose.json").read_text()
         assert "postgres:" not in compose and "redis:" not in compose and "authSecret" not in compose
         db = json.loads((files / "credential").read_text().split("=", 1)[1])
+        assert json.loads(compose)["services"]["wireguard"]["extra_hosts"] == [db["host"] + "=10.76.10.1"]
         assert db["useTls"] and not db["allowInvalidCerts"] and db["tlsSettings"]["verifyHostname"]
     assert (vault / "keyforge_wireguard-mlsrv1").read_bytes() != (vault / "keyforge_wireguard-mlsrv2").read_bytes()
     print("Four setup depths, DNS membership, private seeds and two native mail manifests passed.")

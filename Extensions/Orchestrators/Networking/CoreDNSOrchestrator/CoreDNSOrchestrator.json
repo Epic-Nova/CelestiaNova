@@ -7,7 +7,7 @@
   "startupDelayMs": 0,
   "description": "Validate and activate authoritative CoreDNS configurations.",
   "longDescription": "Renders and validates bounded zone input and atomically activates or restores authoritative configuration revisions in a private runtime directory.",
-  "dependencies": ["coreorchestrator", "keyforge", "novahttptransportservice", "canvascore"],
+  "dependencies": ["coreorchestrator", "keyforge", "dockerorchestrator", "terminalagent", "pulsecore", "canvascore"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -24,6 +24,11 @@
     "schema_version": 1,
     "required": [],
     "optional": [
+      {"key": "CELESTIA_DNS_METRICS_PORT", "label": "Local Prometheus port", "type": "string", "secret": false, "description": "Local Prometheus port for CoreDNS.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_METRICS_PORT"}},
+      {"key": "CELESTIA_DNS_HEALTH_PORT", "label": "Local health port", "type": "string", "secret": false, "description": "Local health port for CoreDNS.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_HEALTH_PORT"}},
+      {"key": "CELESTIA_DNS_READY_PORT", "label": "Local readiness port", "type": "string", "secret": false, "description": "Local readiness port for CoreDNS.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_READY_PORT"}},
+      {"key": "CELESTIA_DNS_DOT", "label": "DNS over mutual TLS (on/off)", "type": "string", "secret": false, "description": "DNS over mutual TLS (on/off) for CoreDNS.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_DOT"}},
+      {"key": "CELESTIA_DNS_DOT_PORT", "label": "DNS over TLS port", "type": "string", "secret": false, "description": "DNS over TLS port for CoreDNS.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_DOT_PORT"}},
       {"key": "CELESTIA_DNS_NAMESPACE", "label": "DNS Redis namespace", "type": "string", "secret": false, "description": "DNS Redis namespace for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_NAMESPACE"}},
       {"key": "CELESTIA_DNS_ADDRESS", "label": "IPv4 bind address", "type": "string", "secret": false, "description": "IPv4 bind address for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_ADDRESS"}},
       {"key": "CELESTIA_DNS_PORT", "label": "DNS listener port", "type": "string", "secret": false, "description": "DNS listener port for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_PORT"}},
@@ -37,7 +42,9 @@
        "description": "Absolute private POSIX directory shared with the dedicated CoreDNS daemon for apply and rollback.",
        "injection": {"kind": "env-file", "target": "CELESTIA_COREDNS_RUNTIME_ROOT"}},
       {"key":"CELESTIA_RUNTIME_ROOT","label":"Private runtime","type":"string","secret":false,"description":"Existing mode-0700 directory for private plugin mounts.","injection":{"kind":"env-file","target":"CELESTIA_RUNTIME_ROOT"}},
-      {"key":"CELESTIA_DNS_BINDING","label":"DNS domain binding","type":"string","secret":false,"description":"Private binding file specifying approved zones and the registered Auth server.","injection":{"kind":"env-file","target":"CELESTIA_DNS_BINDING"}},
+      {"key":"CELESTIA_DNS_BINDING","label":"DNS domain binding","type":"string","secret":false,"description":"Approved domains and PostgreSQL membership for this DNS instance.","injection":{"kind":"env-file","target":"CELESTIA_DNS_BINDING"}},
+      {"key":"CELESTIA_DNS_POSTGRES_HOST","label":"DNS database TLS name","type":"string","secret":false,"description":"Server certificate name checked on the DNS WireGuard link.","injection":{"kind":"env-file","target":"CELESTIA_DNS_POSTGRES_HOST"}},
+      {"key":"CELESTIA_DNS_POSTGRES_CA","label":"DNS database trust anchor","type":"string","secret":false,"description":"Path to a KeyForge public root PEM.","injection":{"kind":"env-file","target":"CELESTIA_DNS_POSTGRES_CA"}},
       {"key":"CELESTIA_DNS_REDIS_PASSWORD","label":"Redis password reference","type":"string","secret":true,"description":"KeyForge reference for the DNS response cache password.","injection":{"kind":"env-file","target":"CELESTIA_DNS_REDIS_PASSWORD"}},
       {"key":"CELESTIA_DNS_SYNC_PASSWORD","label":"Redis snapshot credential","type":"string","secret":true,"description":"KeyForge reference for a dedicated Redis snapshot writer or reader.","injection":{"kind":"env-file","target":"CELESTIA_DNS_SYNC_PASSWORD"}},
       {"key":"CELESTIA_DNS_REDIS_CA","label":"Redis CA","type":"string","secret":false,"description":"Private local path to a Redis TLS root certificate.","injection":{"kind":"env-file","target":"CELESTIA_DNS_REDIS_CA"}}

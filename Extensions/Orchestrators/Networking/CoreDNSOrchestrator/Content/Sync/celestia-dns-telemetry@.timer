@@ -1,0 +1,9 @@
+[Unit]
+Description=Sample CoreDNS metrics for %i
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -8,15 +8,20 @@ import (
 
 	"github.com/coredns/coredns/core/dnsserver"
 	"github.com/coredns/coredns/coremain"
+	"github.com/coredns/coredns/plugin"
 
 	// Restrict the custom server to the plugins used by the orchestrator.
 	_ "github.com/coredns/coredns/plugin/bind"
 	_ "github.com/coredns/coredns/plugin/cache"
 	_ "github.com/coredns/coredns/plugin/errors"
 	_ "github.com/coredns/coredns/plugin/file"
+	_ "github.com/coredns/coredns/plugin/health"
 	_ "github.com/coredns/coredns/plugin/metrics"
+	_ "github.com/coredns/coredns/plugin/ready"
 	_ "github.com/coredns/coredns/plugin/reload"
 	_ "github.com/coredns/coredns/plugin/template"
+	_ "github.com/coredns/coredns/plugin/timeouts"
+	_ "github.com/coredns/coredns/plugin/tls"
 	_ "github.com/coredns/rrl/plugins/rrl"
 	_ "github.com/dragoangel/coredns-redis-cache-plugin"
 )
@@ -59,6 +64,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "CoreDNS credential setup failed.", err)
 		os.Exit(1)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "catalog" {
+		if catalog(os.Args[2:]) != nil {
+			fmt.Fprintln(os.Stderr, pgError)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "snapshot" {
 		if err := snapshot(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -68,5 +80,7 @@ func main() {
 	}
 	// Enforce limits on both cache hits and authoritative file replies.
 	dnsserver.Directives = append([]string{"rrl"}, dnsserver.Directives...)
+	plugin.Register("nova_postgres", setupPostgres)
+	dnsserver.Directives = append(dnsserver.Directives, "nova_postgres")
 	coremain.Run()
 }

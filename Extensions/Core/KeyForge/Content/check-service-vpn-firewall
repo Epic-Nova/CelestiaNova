@@ -1,0 +1,39 @@
+#!/bin/bash
+# Fail closed on missing rules, changed chain priority, unexpected allows or a
+# non-standard ruleset. Run on the native server before starting wg-quick.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $# == 1 ]] || exit 2
+case "$1" in
+    nova_pg) interfaces=(wg-db-mail wg-db-dns); subnets=(10.76.10 10.76.20); port=5432;;
+    nova_kf) interfaces=(wg-keyforge); subnets=(10.76.30); port=8070;;
+    *) exit 2;;
+esac
+expected_rules() {
+    echo "table inet $1 {"
+    echo 'chain input {'
+    echo 'type filter hook input priority -10; policy accept;'
+    for i in "${!interfaces[@]}"; do
+        printf 'iifname "%s" ip daddr %s.1 tcp dport %s accept\n' "${interfaces[i]}" "${subnets[i]}" "$port"
+        printf 'iifname "%s" drop\n' "${interfaces[i]}"
+        printf 'ip daddr %s.1 tcp dport %s drop\n' "${subnets[i]}" "$port"
+        printf 'ip saddr %s.0/24 drop\n' "${subnets[i]}"
+    done
+    echo '}'
+    echo 'chain forward {'
+    echo 'type filter hook forward priority -10; policy accept;'
+    if [[ $1 == nova_pg ]]; then
+        echo 'iifname { "wg-db-dns", "wg-db-mail" } drop'
+    else
+        echo 'iifname "wg-keyforge" drop'
+    fi
+    echo '}'
+    echo '}'
+}
+# nft may return either order for the anonymous set of two interfaces.
+actual=$(nft -nn -y list table inet "$1" | awk 'NF {$1=$1;print}' |
+    sed 's/{ "wg-db-mail", "wg-db-dns" }/{ "wg-db-dns", "wg-db-mail" }/')
+[[ $actual == "$(expected_rules "$1")" ]] || {
+    echo "Unexpected nftables rules for $1. Review the KeyForge server bundle." >&2
+    exit 1
+}

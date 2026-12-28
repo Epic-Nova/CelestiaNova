@@ -1,21 +1,8 @@
 # CoreDNS with Redis and response rate limiting
 
-Use this image on every Linux host that serves Redis-cached DNS, limits DNS
-traffic or exchanges zone snapshots. Celestia manages two Redis workloads.
+Use this image for [native PostgreSQL deployments](../POSTGRES.md). The C++ orchestrator manages listener configuration and the validated zone catalogue. The Go plugin `nova_postgres` uses lib/pq with TLS hostname validation and a pinned WireGuard address. Its pool is bounded to eight connections. `redis_cache` v1.3.2 handles positive and negative responses. On each miss PostgreSQL confirms the current revision. A timeout produces SERVFAIL. Cache entries are namespaced by cluster, zone and active revision.
 
-* **Response cache.** [redis_cache v1.3.2](https://github.com/dragoangel/coredns-redis-cache-plugin/tree/v1.3.2)
-  runs in the CoreDNS plugin chain. Each lookup can reuse a response across
-  nodes. Cache entries expire. On a miss or Redis outage, the CoreDNS
-  [file plugin](https://github.com/coredns/coredns/tree/v1.15.0/plugin/file)
-  answers locally. Cache keys include the namespace, zone and revision. A
-  successful configuration reload changes the key prefix
-  `nova-<namespace>:<zone>-r<revision>` immediately, so an
-  old positive answer or NXDOMAIN cannot mask the new data on that server.
-  Downstream resolvers can retain answers until their own TTL expires.
-* **Revision exchange.** A short-lived process publishes a complete JSON
-  snapshot from the primary or retrieves one for a replica. This uses
-  [go-redis v9.24.1](https://github.com/redis/go-redis/tree/v9.24.1) directly.
-  The answering process has no SQL client, publisher key or Auth API token.
+The older standalone and Redis snapshot modes described below are explicit alternatives for existing deployments. Only these modes answer from local master files. The long-lived PostgreSQL listener has a reader credential. A short-lived publication container receives the writer credential on the primary.
 
 ## Build and verify
 
@@ -26,7 +13,7 @@ CoreDNS 1.15.0 and Redis module checksums against `go.sum`. No image registry
 push is required.
 
 ```bash
-image=celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e
+image=celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1
 extension=Extensions/Orchestrators/Networking/CoreDNSOrchestrator
 docker build --tag "$image" "$extension/Content/Plugins"
 docker run --rm --network none "$image" -version

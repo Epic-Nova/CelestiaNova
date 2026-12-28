@@ -7,7 +7,10 @@
 namespace NovaCoreDNS {
 using Json = nlohmann::json;
 using Path = std::filesystem::path;
-constexpr auto PluginImage = "celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e";
+constexpr auto PluginImage = "celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1";
+void BootstrapDocker();
+Json Sanitize(const Json& spec);
+Json Telemetry(const Json& spec);
 Json Resolver(const std::string& action, const Path& profile = {});
 Json InventoryPlan(const Path& root, const Path& inventory);
 Json Join(const Path& root, const Path& configuration);

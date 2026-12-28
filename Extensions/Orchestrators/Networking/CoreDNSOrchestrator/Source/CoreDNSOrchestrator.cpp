@@ -79,6 +79,14 @@ nlohmann::json SetupDns(const std::string& profile, const std::string& depth) {
               {"exposure", local ? "loopback" : "authoritative"}, {"rrl", {{"mode", rrl}}},
               {"redisCache", {{"namespace", cluster}, {"host", redis}, {"port", port},
                   {"username", "cache"}, {"usePrivateCA", true}}}, {"zones", Json::array()}};
+    spec["telemetry"] = {
+        {"metricsPort",setup.Port("CELESTIA_DNS_METRICS_PORT","Local Prometheus port",9153,3)},
+        {"healthPort",setup.Port("CELESTIA_DNS_HEALTH_PORT","Local health port",8080,3)},
+        {"readyPort",setup.Port("CELESTIA_DNS_READY_PORT","Local readiness port",8181,3)}};
+    if (setup.Value("CELESTIA_DNS_DOT", "Private mutual TLS (on/off)", "off", 3) == "on")
+        spec["dnsOverTls"] = {{"hostname",host},{"port",setup.Port("CELESTIA_DNS_DOT_PORT","DNS over TLS port",853,3)}};
+    else if (setup.context["public"]["CELESTIA_DNS_DOT"] != "off")
+        throw std::invalid_argument("Expected on or off for DNS over TLS.");
     Json records = Json::array({{{"name", profile}, {"type", "A"}, {"value", published}}});
     if (primary) {
         spec["zones"].push_back({{"name", "epicnova.net"}, {"primaryNameServer", host},
@@ -87,18 +95,25 @@ nlohmann::json SetupDns(const std::string& profile, const std::string& depth) {
         records.push_back({{"name", "@"}, {"type", "NS"}, {"value", host}});
     }
     NovaCoreDNS::ParsePlan(spec.dump());
+    auto pgListener = spec;
+    pgListener["zones"] = Json::array();
+    const auto database = setup.Value("CELESTIA_DNS_POSTGRES_HOST", "PostgreSQL TLS name",
+                                      "pg." + cluster + ".epicnova.net", 2, true);
+    Setup::Host(database);
     Json membership{{"role", primary ? "primary" : "replica"}, {"namespace", cluster},
-                    {"host", redis}, {"port", port}, {"username", primary ? "writer" : "reader"}};
-    if (!primary) membership["listener"] = spec;
+                    {"backend", "postgresql"}, {"host", database}, {"address", "10.76.20.1"}, {"port", 5432},
+                    {"domains", {"epicnova.net"}}, {"listener", pgListener}};
     auto& out = setup.context["derived"];
     out = {{"hostname", host}, {"primary", "mirai.epicnova.net"}, {"membership", membership},
            {"loopback", local}, {"recordsForPrimary", records}};
     if (primary) {
         out["initialSpecification"] = spec;
+        out["databaseSeed"] = {{"service", "dnsdb"}, {"cluster", cluster}};
         out["seed"] = {{"service", "dns"}, {"cluster", cluster}};
     }
     setup.context["secretRefs"] = {{"CELESTIA_DNS_REDIS_PASSWORD", "keyforge://dns/cache"},
-        {"CELESTIA_DNS_SYNC_PASSWORD", primary ? "keyforge://dns/writer" : "keyforge://dns/reader"}};
+        {"databaseReader", "keyforge://postgresql/dns/" + cluster + "/reader"}};
+    if (primary) setup.context["secretRefs"]["databaseWriter"] = "keyforge://postgresql/dns/" + cluster + "/writer";
     return setup.context;
 }
 
@@ -118,8 +133,8 @@ nlohmann::json Edit() {
     if (!schema) throw std::runtime_error("Missing DNS schema.");
     const auto snapshot = Show(root, "active");
     const auto revision = snapshot.at("revision").get<std::uint32_t>();
-    const auto bound = std::filesystem::exists(root / "attachment.json");
-    const auto checkpoint = bound ? Read(root / "attachment.json") : "";
+    const auto bound = std::filesystem::exists(root / "cluster.json") &&
+        Json::parse(Read(root / "cluster.json")).value("backend", "") == "postgresql";
     const auto draft = editor->EditCollection({
         "CoreDNS   /   revision " + std::to_string(revision), std::string(std::istreambuf_iterator<char>(schema), {}),
         "zones", snapshot.at("specification").dump(), [](const std::string& value) -> std::string {
@@ -132,9 +147,9 @@ nlohmann::json Edit() {
     if (plan.specification == snapshot.at("specification")) return {{"status", "unchanged"}, {"revision", revision}};
     const Lock lock(root);
     if (bound) {
-        if (Read(root / "attachment.json") != checkpoint || Show(root, "active").at("revision") != revision)
+        if (Show(root, "active").at("revision") != revision)
             throw std::runtime_error("The active revision changed during editing.");
-        return Sync(root, "publish", &plan, Json::parse(checkpoint).at("generation").get<std::uint32_t>());
+        return Sync(root, "publish", &plan, revision);
     }
     RequireLocalWriter(root);
     return Distribute(root, {{"status", "active"}, {"revision", Apply(root, plan, revision)}});
@@ -142,7 +157,9 @@ nlohmann::json Edit() {
 
 nlohmann::json Service(const std::string& action) {
     using nlohmann::json;
-    if (action == "install") {
+    if (action == "bootstrap" || action == "install") {
+        NovaCoreDNS::BootstrapDocker();
+        if (action == "bootstrap") return {{"status", "available"}};
         const auto descriptor = Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(ExtensionId);
         if (descriptor.empty()) throw std::runtime_error("Missing CoreDNS plugin assets.");
         const auto source = std::filesystem::path(descriptor).parent_path() / "Content/Plugins";
@@ -160,6 +177,8 @@ nlohmann::json Service(const std::string& action) {
     const auto& spec = snapshot.at("specification");
     const auto port = std::to_string(spec.at("listenPort").get<int>());
     auto bind = spec.at("bindAddress").get<std::string>();
+    if (action == "telemetry") return NovaCoreDNS::Telemetry(spec);
+    if (action == "sanitize") return NovaCoreDNS::Sanitize(spec);
     if (action == "probe") {
         if (bind == "0.0.0.0") bind = "127.0.0.1";
         if (bind == "::") bind = "::1";
@@ -190,7 +209,26 @@ nlohmann::json Service(const std::string& action) {
         if (ch == ':' || ch == '.') ch = '-';
         if (ch >= 'A' && ch <= 'F') ch = static_cast<char>(ch + ('a' - 'A'));
     }
-    if (action == "up") {
+    if (action == "update") {
+        // Only reconcile an already running instance to the pinned release.
+        // Compare Docker's actual image ID, not a possibly failed Compose plan.
+        if (!std::filesystem::exists(root / "compose.json")) return {{"status", "inactive"}};
+        auto args = Networking::ComposeArguments(root, project);
+        args.insert(args.end(), {"ps", "-q", "--status", "running", "dns"});
+        const auto docker = Networking::Tool("docker");
+        const auto current = Core::LocalProcess::Run(docker, args);
+        if (current.exitCode || !current.error.empty()) throw std::runtime_error("Cannot inspect the active DNS service.");
+        const auto id = current.output.substr(0, current.output.find_first_of("\r\n"));
+        if (id.empty()) return {{"status", "inactive"}};
+        if (id.size() > 64 || id.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error("Unexpected Docker identity.");
+        const auto running = Core::LocalProcess::Run(docker, {"inspect","--format","{{.Image}}",id});
+        if (running.exitCode || running.output.empty()) throw std::runtime_error("Missing DNS image identity.");
+        const auto image = Core::LocalProcess::Run(docker, {"image","inspect","--format","{{.Id}}",NovaCoreDNS::PluginImage});
+        if (image.exitCode) Service("install");
+        else if (image.output == running.output) return {{"status","current"},{"image",NovaCoreDNS::PluginImage}};
+    }
+    if (action == "up" || action == "update") {
         const auto info = Core::LocalProcess::Run(Networking::Tool("docker"), {"info", "--format", "{{json .SecurityOptions}}"});
         if (info.exitCode) throw std::runtime_error("Local Docker required.");
         const bool rootless = info.output.find("rootless") != std::string::npos;
@@ -205,11 +243,13 @@ nlohmann::json Service(const std::string& action) {
         NovaCoreDNS::ConfigureCache(root, spec, project, services);
         Core::PrivateDirectory::Write(root / "compose.json", json{{"services", services}}.dump(2));
     }
-    auto receipt = Networking::Compose(root, project, action);
+    auto receipt = Networking::Compose(root, project, action == "update" ? "up" : action);
     if (action == "status") {
         receipt["revision"] = snapshot.at("revision");
         receipt["role"] = std::filesystem::exists(root / "cluster.json") ?
             json::parse(Core::PrivateDirectory::Read(root / "cluster.json")).at("role") : json("standalone");
+        receipt["dnsOverTls"] = spec.contains("dnsOverTls");
+        receipt["telemetry"] = spec.contains("telemetry");
         receipt["redisCache"] = spec.contains("redisCache");
         const auto exposure = spec.value("exposure", "loopback");
         const bool local = bind == "127.0.0.1" || bind == "::1";
@@ -240,17 +280,17 @@ std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliA
             {DepthFlag, "Setup depth (auto, minimal, normal, advanced).", true},
             {ShowFlag, "Read active or numbered DNS revision.", true},
             {ChangeFlag, "Apply a JSON Patch to the active zones.", true},
-            {ServiceFlag, "Manage CoreDNS with install, up, down, status or probe.", true},
+            {ServiceFlag, "Manage CoreDNS with bootstrap, install, update, up, down, status, probe, telemetry or sanitize.", true},
             {InventoryFlag, "Preview gateway CNAMEs from a reviewed Auth inventory export.", true},
             {PrivateFlag, "Prepare a separate private resolver and Unbound from a JSON profile.", true},
             {ResolverFlag, "Manage private DNS with up, down or status.", true},
             {EditFlag, "Edit active zones and records in CanvasCore.", false},
-            {JoinFlag, "Bind this runtime to a primary or replica Redis profile.", true},
+            {JoinFlag, "Bind this runtime to a PostgreSQL or Redis profile.", true},
             {SyncFlag, "Initialize, inspect, refresh or retry DNS distribution.", true},
-            {PublishFlag, "Publish approved zones through the primary to the Auth API.", true},
+            {PublishFlag, "Publish approved zones through the primary to PostgreSQL.", true},
             {ApplyFlag, "Activate a configuration revision in the managed CoreDNS directory.", true},
             {RollbackFlag, "Activate a saved CoreDNS specification as a new revision.", true},
-            {ExpectFlag, "Supply the local revision for apply, change or rollback, or the Auth generation for publish.", true},
+            {ExpectFlag, "Supply the local revision for apply, change or rollback, or the PostgreSQL revision for publish.", true},
 #endif
     };
 }

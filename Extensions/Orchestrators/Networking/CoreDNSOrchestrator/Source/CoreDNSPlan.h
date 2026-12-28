@@ -29,6 +29,7 @@ std::uint32_t ApplyReplica(const std::filesystem::path& root, const Plan& plan, 
 nlohmann::json Show(const std::filesystem::path& root, const std::string& revision, bool render = false);
 std::uint32_t Change(const std::filesystem::path& root, const std::filesystem::path& file, std::uint32_t expected);
 #endif
+std::string RenderZone(const Zone& zone, std::uint32_t serial);
 Plan ParsePlan(const std::string& contents);
 Plan ReadPlan(const std::filesystem::path& file);
 nlohmann::json ImportQuickStart(const std::filesystem::path& file, std::string origin);

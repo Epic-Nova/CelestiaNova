@@ -1,6 +1,4 @@
 """Two CoreDNS instances and an isolated TLS Redis. No public listeners.
-
-Add --with-auth to include the MariaDB-backed Auth API contract fixture.
 """
 import contextlib
 import json
@@ -50,7 +48,6 @@ user writer on >{passwords['writer']} ~nova:snapshot:example +hmget +hset +watch
                 "--entrypoint", "redis-server", REDIS, "/backend/redis.conf")
     cleanup.callback(docker, "rm", "-fv", db, check=False)
 
-    primary_env = {}
 
     def cli(role, flag, *values, fail=False):
         user = "writer" if role == "primary" else "reader"
@@ -59,8 +56,6 @@ user writer on >{passwords['writer']} ~nova:snapshot:example +hmget +hset +watch
                    CELESTIA_COREDNS_RUNTIME_ROOT=str(root / role), CREDENTIALS_DIRECTORY=str(auth),
                    CELESTIA_DNS_REDIS_PASSWORD="keyforge://dns/cache", CELESTIA_DNS_REDIS_CA=str(ca),
                    CELESTIA_DNS_SYNC_PASSWORD=f"keyforge://dns/{user}")
-        if role == "primary":
-            env.update(primary_env)
         proc = subprocess.run([package / "bin/CelestiaNova", "--run-once", "--load-extension", "corednsorchestrator",
                                "--status-file", root / "status.json", "--coredns-" + flag, *map(str, values)],
                               capture_output=True, text=True, timeout=90, cwd=package, env=env)
@@ -122,38 +117,6 @@ user writer on >{passwords['writer']} ~nova:snapshot:example +hmget +hset +watch
     assert cli("replica", "sync", "refresh")["revision"] == 3
     assert cli("replica", "show", "active")["specification"]["zones"][0]["records"][0]["value"] == "192.0.2.3"
     print("Primary, read-only replica, TLS Redis, hot reload, outage fallback and recovery passed.")
-
-    if "--with-auth" in sys.argv[2:]:
-        import http.server
-        import threading
-        from AttachmentSmoke import SERVER, TYPE, adapter, database
-
-        token = secrets.token_urlsafe(32)
-        with database(root) as query, http.server.HTTPServer(("127.0.0.1", 0), adapter(query, token)) as httpd:
-            origin = f"http://127.0.0.1:{httpd.server_port}"
-            binding = write(root / "binding.json", json.dumps(
-                {"scope": "test", "serverId": SERVER, "domains": ["example.test"]}))
-            write(auth / "keyforge_dns-attachment-session", json.dumps({"origin": origin, "token": token}))
-            primary_env.update(CELESTIA_DNS_BINDING=str(binding), CELESTIA_AUTH_API_BASE_URL=origin,
-                               CELESTIA_LOCAL_TEST_MODE="1")
-            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-            thread.start()
-            try:
-                cli("primary", "sync", "init")
-                plan["zones"][0]["records"][0]["value"] = "192.0.2.4"
-                publication = cli("primary", "publish", write(spec, json.dumps(plan)), "--coredns-expect", 0)
-                assert publication["generation"] == 1 and publication["redis"]["revision"] == 4
-                assert json.loads(query("SELECT AttachedData FROM AttachedData WHERE AttachedDataType=?", TYPE))[
-                    "zones"] == plan["zones"]
-                assert cli("primary", "sync", "refresh")["revision"] == 4
-                assert cli("replica", "sync", "refresh")["revision"] == 4
-                assert cli("replica", "show", "active")["specification"]["zones"] == plan["zones"]
-                time.sleep(3)
-                assert cli("replica", "service", "probe")["revision"] == 4
-            finally:
-                httpd.shutdown()
-                thread.join()
-        print("Primary, MariaDB attachment, Redis and secondary DNS round trip passed.")
 
     # Separate loopback-only cache managed by Compose.
     (root / "local").mkdir(mode=0o700)

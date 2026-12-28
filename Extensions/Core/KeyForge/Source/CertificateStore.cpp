@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <array>
 #include <ctime>
+#include <sstream>
+#include <set>
 #include <memory>
 #include <vector>
 
@@ -120,7 +122,7 @@ void SetSerial(ASN1_INTEGER* number, const std::string& id) {
     BIGNUM* value = nullptr;
     const auto digits = BN_hex2bn(&value, id.c_str());
     const std::unique_ptr<BIGNUM, Release<BN_free>> guard(value);
-    Check(digits == 32 && !BN_is_zero(value) && BN_to_ASN1_INTEGER(value, number));
+    Check(digits >= 32 && digits <= 40 && digits == static_cast<int>(id.size()) && !BN_is_zero(value) && BN_to_ASN1_INTEGER(value, number));
 }
 
 Key Generate() {
@@ -361,6 +363,118 @@ class Store {
         auto key = ReadKey(authority_ / "ca.key", password_());
         Check(X509_check_private_key(ca, key.get()) == 1);
         return key;
+    }
+
+    // The fingerprint is the confirmation value for root replacement. Index
+    // serials from openssl ca are variable-width hexadecimal (up to 20 bytes).
+    static std::string RootFingerprint(X509* cert) {
+        unsigned char bytes[EVP_MAX_MD_SIZE]{};
+        unsigned size{};
+        Check(X509_digest(cert, EVP_sha256(), bytes, &size) == 1 && size == 32);
+        std::string result;
+        for (unsigned i = 0; i < size; ++i) {
+            result += "0123456789abcdef"[bytes[i] >> 4];
+            result += "0123456789abcdef"[bytes[i] & 15];
+        }
+        return result;
+    }
+
+    static std::string LegacySerial(std::string serial) {
+        Check(!serial.empty() && serial.size() <= 40 &&
+              serial.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos);
+        serial.erase(0, serial.find_first_not_of('0'));
+        Check(!serial.empty());
+        for (auto& ch : serial) if (ch >= 'A' && ch <= 'F') ch += 'a' - 'A';
+        if (serial.size() < 32) serial.insert(0, 32 - serial.size(), '0');
+        return serial;
+    }
+
+    static std::time_t LegacyTime(const std::string& text) {
+        std::unique_ptr<ASN1_TIME, Release<ASN1_TIME_free>> value(ASN1_TIME_new());
+        std::tm time{};
+        Check(value && ASN1_TIME_set_string_X509(value.get(), text.c_str()) == 1 &&
+              ASN1_TIME_to_tm(value.get(), &time) == 1);
+        return timegm(&time);
+    }
+
+    void LoadIndex(const std::string& data) {
+        Check(data.find('\0') == std::string::npos);
+        std::istringstream input(data);
+        std::set<std::string> seen;
+        for (std::string line; std::getline(input, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty()) continue;
+            std::istringstream row(line);
+            std::array<std::string, 6> f;
+            for (auto& field : f) Check(bool(std::getline(row, field, '\t')));
+            Check(row.eof() && (f[0] == "V" || f[0] == "R" || f[0] == "E") &&
+                  (f[0] == "R") == !f[2].empty() && !f[5].empty());
+            const auto serial = LegacySerial(f[3]);
+            Check(seen.insert(serial).second);
+            index["issued"].push_back({{"id", serial}, {"name", "legacy/" + serial},
+                {"expiresAt", LegacyTime(f[1])}, {"legacyStatus", f[0]}});
+            if (f[0] == "R") index["revoked"][serial] = LegacyTime(f[2].substr(0, f[2].find(',')));
+        }
+    }
+
+    Json Adopt() {
+        Check(!fs::exists(authority_) && !fs::exists(index_));
+        const auto src = Private::Root("KEYFORGE_LEGACY_CA_ROOT");
+        auto chain = Chain(Private::Require(src / "certs") / "ca.cert.pem");
+        auto* ca = chain.front().get();
+        auto fingerprint = RootFingerprint(ca);
+        // Never trust the example authority distributed with the old scripts.
+        Check(fingerprint != "d1a8a3f8ee883d85080d001de44cda56d8804269105f5ca21780988030380cf6");
+        const auto password = password_();
+        Check(password.size() >= 24 && password.size() <= 512);
+        const auto key = ReadKey(Private::Require(src / "private") / "ca.key.pem", Private::Read(src / "import-password", 512));
+        const auto usage = X509_get_key_usage(ca);
+        Check(chain.size() == 1 && X509_check_ca(ca) > 0 && X509_check_issued(ca, ca) == X509_V_OK &&
+              (usage & KU_KEY_CERT_SIGN) && (usage & KU_CRL_SIGN) &&
+              X509_cmp_current_time(X509_get0_notBefore(ca)) < 0 && X509_cmp_current_time(X509_get0_notAfter(ca)) > 0 &&
+              EVP_PKEY_get_security_bits(key.get()) >= 112 && X509_check_private_key(ca, key.get()) == 1 &&
+              X509_verify(ca, key.get()) == 1);
+        const auto data = Private::Read(src / "index.txt");
+        LoadIndex(data);
+        auto serial = Private::Read(src / "serial", 64);
+        while (!serial.empty() && (serial.back() == '\r' || serial.back() == '\n')) serial.pop_back();
+        index["legacyNextSerial"] = LegacySerial(serial);
+        const auto stage = root_ / RandomId();
+        PendingCertificate pending(stage);
+        Private::Write(stage / "ca.key", PrivateKey(key.get(), password));
+        Private::Write(stage / "ca.pem", PublicCertificate(ca));
+        Private::Write(stage / "index.txt", data);
+        Private::Write(stage / "serial", serial + "\n");
+        // Prepare the CRL and validate the index before exposing this signer.
+        authority_ = stage;
+        Crl();
+        Save();
+        fs::rename(stage, root_ / "authority");
+        pending.Keep();
+        return {{"status", "adopted"}, {"sha256", fingerprint}, {"issued", index.at("issued").size()},
+                {"revoked", index.at("revoked").size()}};
+    }
+
+    Json Reset(const std::string& expected) {
+        const auto signer = Root();
+        Check(RootFingerprint(signer.get()) == expected);
+        Crl();
+        const auto archive = Private::Require(root_ / "archive", true) / expected;
+        Check(!fs::exists(archive));
+        PendingCertificate pending(archive);
+        Private::Write(archive / "index.json", index.dump());
+        auto retained = Json{{"active", Json::object()}, {"revoked", Json::object()}, {"issued", Json::array()}};
+        for (const auto& entry : index.at("active").items())
+            if (entry.key().rfind("public/", 0) == 0) retained["active"][entry.key()] = entry.value();
+        for (const auto& row : index.at("issued"))
+            if (row.at("name").get<std::string>().rfind("public/", 0) == 0) retained["issued"].push_back(row);
+        // Disable signing first. A failed operation must never remove the
+        // archived key or let the old root sign with an empty revocation list.
+        pending.Keep();
+        fs::rename(authority_, archive / "authority");
+        index = std::move(retained);
+        Save();
+        return {{"status", "archived"}, {"sha256", expected}, {"requiresInit", true}};
     }
 
     void Save() const {
@@ -604,7 +718,14 @@ public:
 #endif
         }
         if (flag == "keyforge-ca") {
+            if (value == "adopt") return Adopt();
+            if (value.rfind("reset-", 0) == 0) return Reset(value.substr(6));
+            if (value == "fingerprint") return {{"sha256", RootFingerprint(Root().get())}};
             if (value == "init") {
+                if (!index.at("revoked").empty() || index.contains("legacyNextSerial") || index.contains("piv"))
+                    throw std::runtime_error("Previous authority missing. Restore the complete backup.");
+                for (const auto& item : index.at("issued"))
+                    Check(item.at("name").get<std::string>().rfind("public/", 0) == 0);
                 if (fs::exists(authority_)) throw std::runtime_error("Existing CA preserved.");
                 const auto password = password_();
                 if (password.size() < 24 || password.size() > 512) throw std::runtime_error("CA password must be 24 to 512 bytes.");
@@ -619,7 +740,7 @@ public:
                 Crl();
             } else if (value == "list") return index;
             else if (value == "crl") return {{"crl", Crl()}};
-            else if (value != "certificate") throw std::invalid_argument("Expected init, list, crl or certificate.");
+            else if (value != "certificate") throw std::invalid_argument("Expected init, adopt, fingerprint, reset-<sha256>, list, crl or certificate.");
             return {{"certificate", PublicCertificate(Root().get())}};
         }
         if (flag == "keyforge-export" || flag == "keyforge-renew") {
@@ -640,7 +761,7 @@ public:
             const auto match = std::find_if(issued.begin(), issued.end(), [&](const Json& item) {
                 const auto name = item.at("name").get<std::string>();
                 return item.at("id") == value && (name.rfind("internal/", 0) == 0 ||
-                        name.rfind("client/", 0) == 0 || name.rfind("piv/", 0) == 0);
+                        name.rfind("client/", 0) == 0 || name.rfind("piv/", 0) == 0 || name.rfind("legacy/", 0) == 0);
             });
             Check(match != issued.end());
             const auto ca = Root();

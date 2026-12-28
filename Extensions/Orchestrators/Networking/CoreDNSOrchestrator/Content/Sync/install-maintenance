@@ -1,0 +1,13 @@
+#!/bin/bash
+# The package owner installs these units. The services run as celestianova.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID == 0 && $# == 1 && $1 =~ ^[a-z][a-z0-9-]{0,31}$ ]] ||
+    { echo 'Usage (root): install-maintenance <profile>' >&2; exit 2; }
+[[ -f /etc/celestianova/dns/$1.env && -d /etc/celestianova/dns/$1.credentials ]]
+[[ -x /opt/celestianova/bin/CelestiaNova && -x /usr/bin/curl ]]
+cd "$(dirname "$0")"
+install -d -m 0700 -o celestianova -g celestianova /var/lib/celestianova/status
+install -m 0644 celestia-dns-{sync,update,telemetry}@.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now "celestia-dns-sync@$1.timer" "celestia-dns-update@$1.timer" "celestia-dns-telemetry@$1.timer"

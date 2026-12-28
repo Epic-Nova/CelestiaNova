@@ -1,0 +1,74 @@
+#!/bin/bash
+# Provision one reviewed KeyForge bundle profile on a native Linux host.
+# This helper is for a trusted administrator. Do not grant passwordless sudo.
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $# == 2 && $EUID == 0 ]] || { echo "Usage (root): install-service-vpn server|client <profile>" >&2; exit 2; }
+source_file=$2
+case "$1:${source_file##*/}" in
+    server:wg-db-dns.conf|server:wg-db-mail.conf|server:wg-keyforge.conf)
+        interface=${source_file##*/}; interface=${interface%.conf}
+        ;;
+    client:*.wg-db-dns.conf|client:*.wg-db-mail.conf|client:*.wg-keyforge.conf)
+        interface=${source_file##*/}; interface=${interface#*.}; interface=${interface%.conf}
+        ;;
+    *) echo "Unexpected service profile name" >&2; exit 2;;
+esac
+case "$interface" in
+    wg-db-mail) address=10.76.10; port=51840; table=nova_pg;;
+    wg-db-dns) address=10.76.20; port=51841; table=nova_pg;;
+    wg-keyforge) address=10.76.30; port=51842; table=nova_kf;;
+    *) exit 2;;
+esac
+[[ -f $source_file && ! -L $source_file && $(stat -c %u:%a -- "$source_file") == 0:600 ]] ||
+    { echo "Expected a staged root-owned 0600 profile" >&2; exit 1; }
+for tool in systemctl wg wg-quick ip; do command -v "$tool" >/dev/null; done
+install -d -o root -g root -m 0700 /etc/wireguard
+dest=/etc/wireguard/$interface.conf
+tmp=$(mktemp /etc/wireguard/.stage-XXXXXXXX)
+trap 'rm -f -- "$tmp"' EXIT
+cat -- "$source_file" >"$tmp"
+# wg-quick runs hooks as root. Accept only the data fields emitted by KeyForge.
+awk -v side="$1" -v ip="$address" -v port="$port" '
+    /^$/ {next}
+    /^\[Interface\]$/ {if (++i != 1 || p) exit 1; next}
+    /^\[Peer\]$/ {if (!i || p!=pub || p!=routes) exit 1; ++p; next}
+    !p && /^PrivateKey = [A-Za-z0-9+\/]+=$/ && length($3)==44 {++priv; next}
+    p && /^PublicKey = [A-Za-z0-9+\/]+=$/ && length($3)==44 {++pub; next}
+    !p && side=="server" && $0=="ListenPort = " port {++listen; next}
+    !p && $1=="Address" && $2=="=" && NF==3 { field="address" }
+    p && $1=="AllowedIPs" && $2=="=" && NF==3 { field="route" }
+    field!="" {
+        if (index($3,ip ".")!=1) exit 1
+        tail=substr($3,length(ip)+2)
+        if (tail!~/^[1-9][0-9]*\/32$/ || tail+0>254) exit 1
+        if ((tail=="1/32")!=((side=="server")==(field=="address"))) exit 1
+        if (field=="address") ++addr; else ++routes
+        field=""; next
+    }
+    p && side=="client" && /^Endpoint = [0-9.]+:[0-9]+$/ && $3 ~ (":" port "$") {++endpoint; next}
+    p && side=="client" && $0=="PersistentKeepalive = 25" {next}
+    {exit 1}
+    END {if (i!=1 || !p || p!=pub || p!=routes || addr!=1 || priv!=1 ||
+             (side=="server" ? listen!=1 : (p!=1 || endpoint!=1))) exit 1}
+' "$tmp" || { echo "Invalid KeyForge WireGuard profile" >&2; exit 1; }
+if [[ $1 == server ]]; then
+    # Do not expose the database or KeyForge before its ingress rules exist.
+    check=$(dirname -- "$0")/check-service-vpn-firewall
+    /bin/bash "$check" "$table"
+    install -o root -g root -m 0700 "$check" /etc/wireguard/check-service-vpn-firewall
+    systemctl is-enabled nftables.service >/dev/null
+    install -d -m 0755 "/etc/systemd/system/wg-quick@$interface.service.d"
+    printf '[Unit]\nRequires=nftables.service\nAfter=nftables.service\n[Service]\nExecStartPre=/bin/bash /etc/wireguard/check-service-vpn-firewall %s\n' "$table" \
+      >"/etc/systemd/system/wg-quick@$interface.service.d/10-celestia.conf"
+    systemctl daemon-reload
+fi
+if [[ -e $dest || -L $dest ]]; then
+    [[ -f $dest && ! -L $dest && $(stat -c %u:%a "$dest") == 0:600 ]] && cmp -s -- "$dest" "$tmp" ||
+        { echo "Existing VPN profile differs. Review rotation separately." >&2; exit 1; }
+else
+    ln -- "$tmp" "$dest"
+fi
+systemctl enable --now "wg-quick@$interface.service"
+wg show "$interface" >/dev/null

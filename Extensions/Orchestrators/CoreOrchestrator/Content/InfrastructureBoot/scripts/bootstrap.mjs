@@ -1,3 +1,4 @@
+import { sharedAuthKey, verifyExistingAuthKey } from './auth-key.mjs';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +20,8 @@ export function prepareRuntime() {
     mkdirSync(join(runtime, 'artifacts', 'packages'), { recursive: true, mode: 0o755 });
     mkdirSync(join(runtime, 'keyforge-state'), { recursive: true, mode: 0o700 });
     mkdirSync(join(runtime, 'gateway-state'), { recursive: true, mode: 0o700 });
+    const key = sharedAuthKey();
+    if (key && existsSync(join(runtime, 'auth.env'))) verifyExistingAuthKey(join(runtime, 'auth.env'), key);
     const present = (name) => existsSync(join(runtime, name));
     if ([...files, ...signingFiles, 'workload-verifier.token', 'cdn-verifier.token'].every(present) && portalReady()) return;
     const lock = join(runtime, '.bootstrap-lock');
@@ -34,7 +37,8 @@ export function prepareRuntime() {
             throw new Error('The runtime contains a partial bootstrap. Restore its missing files from the same deployment.');
         }
         if (!signingFiles.every(present)) provisionSigningMaterial();
-        if (fresh) writeRuntimeConfiguration();
+        if (key && !fresh) verifyExistingAuthKey(join(runtime, 'auth.env'), key);
+        if (fresh) writeRuntimeConfiguration(key);
         if (!present('workload-verifier.token')) writeRuntimeFile('workload-verifier.token', makeSecret());
         if (!present('cdn-verifier.token')) writeRuntimeFile('cdn-verifier.token', makeSecret());
         if (!portalReady()) preparePortalIdentity();
@@ -68,7 +72,7 @@ function provisionSigningMaterial() {
     }
 }
 
-function writeRuntimeConfiguration() {
+function writeRuntimeConfiguration(sharedKey) {
     const profileKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' });
     const datasource = {
         MARIADB_ROOT_PASSWORD: makeSecret(),
@@ -95,7 +99,7 @@ function writeRuntimeConfiguration() {
         APP_NAME: 'InfrastructureBoot',
         APP_ENV: 'production',
         APP_DEBUG: 'false',
-        APP_KEY: 'base64:' + randomBytes(32).toString('base64'),
+        APP_KEY: sharedKey ?? ('base64:' + randomBytes(32).toString('base64')),
         APP_URL: 'http://auth-api:8080',
         INFRA_BOOT_AUTH_SHARD_ID: 'infra.auth-api',
         INFRA_BOOT_AUTH_IDENTITY_UUID: randomUUID(),

@@ -78,7 +78,10 @@ public:
         Check(token.size() == 64 && token.find_first_not_of("0123456789abcdef") == std::string::npos);
         return token;
     }
-    void WireGuard(const std::string& profile) const {
+    std::string TokenKey(const std::string& profile) const {
+        return Private::Read(dir / ("keyforge_wireguard-" + profile), 44);
+    }
+    std::string WireGuard(const std::string& profile, bool single = true) const {
         const std::string name = "keyforge_wireguard-" + profile;
         std::array<unsigned char, 32> key{}, pub{};
         std::array<unsigned char, 45> encoded{};
@@ -103,7 +106,9 @@ public:
         size_t len = pub.size();
         Check(p && EVP_PKEY_get_raw_public_key(p.get(), pub.data(), &len) == 1 && len == pub.size() &&
               EVP_EncodeBlock(encoded.data(), pub.data(), pub.size()) == 44);
-        Put("wireguard.pub", std::string(reinterpret_cast<char*>(encoded.data()), 44) + "\n");
+        const std::string publicKey(reinterpret_cast<char*>(encoded.data()), 44);
+        Put(single ? "wireguard.pub" : name + ".pub", publicKey + "\n");
+        return publicKey;
     }
 };
 
@@ -140,6 +145,34 @@ void CheckClient(const std::string& client) {
     Check((ip >> 24) == 10 || (ip >> 20) == 0xac1 || (ip >> 16) == 0xc0a8);
 }
 
+// Laravel's AES-256 application key is an environment-wide identity. Its
+// lifetime is independent of database users, node names and deployments.
+void AuthApplicationKey(const Bundle& out, const fs::path& directory, const std::string& cluster, bool import) {
+    const auto name = "keyforge_content-auth-api-" + cluster + "-app-key";
+    const auto path = directory / name;
+    std::string value;
+    if (fs::exists(path)) {
+        value = Private::Read(path, 51);
+    } else if (import) {
+        value = Private::Read(Private::Root("KEYFORGE_IMPORT_DIRECTORY") / "auth-app-key", 53);
+        while (!value.empty() && (value.back() == '\r' || value.back() == '\n')) value.pop_back();
+    } else {
+        std::array<unsigned char, 32> bytes{};
+        std::array<unsigned char, 45> encoded{};
+        Check(RAND_priv_bytes(bytes.data(), bytes.size()) == 1);
+        Check(EVP_EncodeBlock(encoded.data(), bytes.data(), bytes.size()) == 44);
+        value = "base64:" + std::string(reinterpret_cast<char*>(encoded.data()), 44);
+        OPENSSL_cleanse(bytes.data(), bytes.size());
+        OPENSSL_cleanse(encoded.data(), encoded.size());
+    }
+    Check(value.size() == 51 && value.rfind("base64:",0) == 0 && value.back() == '=' &&
+          value.substr(7,43).find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/") ==
+              std::string::npos && std::string("AEIMQUYcgkosw048").find(value[49]) != std::string::npos);
+    out.Put(name, value);
+    OPENSSL_cleanse(value.data(), value.size());
+    out.Put("auth-bindings.json", Json{{"APP_KEY","keyforge://content/auth-api/" + cluster + "/app-key"}}.dump(2));
+}
+
 void Maria(const Bundle& out, const std::string& cluster, const Json& plan) {
     const auto host = plan.at("host").get<std::string>();
     const auto client = plan.at("client").get<std::string>();
@@ -163,6 +196,131 @@ void Maria(const Bundle& out, const std::string& cluster, const Json& plan) {
     }
     out.Put("mariadb.sql", sql);
     out.Put("api-bindings.json", bindings.dump(2));
+}
+
+// The database owner never logs in. Runtime credentials cannot create
+// schemas, delete the singleton or grant access to other applications.
+void DnsDatabase(const Bundle& out, const std::string& cluster) {
+    const auto db = "nova_dns_" + cluster;
+    std::string sql = "\\set ON_ERROR_STOP on\nSET password_encryption = 'scram-sha-256';\n"
+        "CREATE ROLE " + db + " NOLOGIN;\nCREATE DATABASE " + db + " OWNER " + db + ";\n"
+        "REVOKE ALL ON DATABASE " + db + " FROM PUBLIC;\n";
+    for (const std::string access : {"reader", "writer"}) {
+        const auto role = db + "_" + access;
+        const auto password = out.Token("keyforge_postgresql-dns-" + cluster + "-" + access);
+        sql += "CREATE ROLE " + role + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" +
+            password + "';\nGRANT CONNECT ON DATABASE " + db + " TO " + role + ";\n";
+    }
+    sql += "\\connect " + db + "\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nSET ROLE " + db + ";\n"
+        "CREATE SCHEMA dns;\nCREATE TABLE dns.catalog (singleton boolean PRIMARY KEY CHECK (singleton),"
+        " revision integer NOT NULL CHECK (revision BETWEEN 0 AND 2147483646),"
+        " zones jsonb NOT NULL CHECK (jsonb_typeof(zones)='array'),"
+        " rendered jsonb NOT NULL CHECK (jsonb_typeof(rendered)='object'));\n"
+        "INSERT INTO dns.catalog VALUES (true,0,'[]','{}');\n"
+        "GRANT USAGE ON SCHEMA dns TO " + db + "_reader, " + db + "_writer;\n"
+        "GRANT SELECT ON dns.catalog TO " + db + "_reader, " + db + "_writer;\n"
+        "GRANT UPDATE (revision,zones,rendered) ON dns.catalog TO " + db + "_writer;\nRESET ROLE;\n";
+    out.Put("postgresql.sql", sql);
+}
+
+void ValidateVPN(const Json& plan, bool database) {
+    const auto endpoint = plan.at("endpoint").get<std::string>();
+    in_addr address{};
+    Check(endpoint.find('\0') == std::string::npos && inet_pton(AF_INET, endpoint.c_str(), &address) == 1 &&
+          (ntohl(address.s_addr) >> 24) != 0 && (ntohl(address.s_addr) >> 24) != 127 &&
+          (ntohl(address.s_addr) >> 28) < 14 && endpoint.rfind("10.76.10.", 0) && endpoint.rfind("10.76.20.", 0) &&
+          endpoint.rfind("10.76.30.", 0));
+    for (const auto* key : {"mail", "dns", "peers"}) {
+        if (database == (std::string(key) == "peers")) continue;
+        const auto& peers = plan.at(key);
+        Check(peers.is_array() && !peers.empty() && peers.size() <= 253);
+        std::set<std::string> seen;
+        for (const auto& peer : peers) {
+            const auto name = peer.get<std::string>();
+            Check(!name.empty() && name.size() <= 32 && name.front() != '-' && name.back() != '-' &&
+                  name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos &&
+                  seen.insert(name).second);
+        }
+        if (std::string(key) == "dns") Check(seen.count("mirai"));
+    }
+}
+
+void WorkloadVPN(const Bundle& out, const Json& plan) {
+    const auto endpoint = plan.at("endpoint").get<std::string>();
+    const auto pub = out.WireGuard("wg-keyforge", false);
+    std::string host = "[Interface]\nAddress = 10.76.30.1/32\nListenPort = 51842\nPrivateKey = " +
+                       out.TokenKey("wg-keyforge") + "\n";
+    unsigned last = 1;
+    for (const auto& peer : plan.at("peers")) {
+        const auto name = peer.get<std::string>();
+        const auto id = "wg-keyforge-" + name;
+        const auto source = "10.76.30." + std::to_string(++last) + "/32";
+        host += "\n[Peer]\nPublicKey = " + out.WireGuard(id, false) + "\nAllowedIPs = " + source + "\n";
+        out.Put(name + ".wg-keyforge.conf", "[Interface]\nAddress = " + source + "\nPrivateKey = " + out.TokenKey(id) +
+            "\n\n[Peer]\nPublicKey = " + pub + "\nAllowedIPs = 10.76.30.1/32\nEndpoint = " +
+            endpoint + ":51842\nPersistentKeepalive = 25\n");
+    }
+    out.Put("wg-keyforge.conf", host);
+    out.Put("keyforge.env", "KEYFORGE_HOST=10.76.30.1\nKEYFORGE_PORT=8070\n"
+        "KEYFORGE_TLS_CERT_FILE=/run/credentials/keyforge.service/fullchain.pem\n"
+        "KEYFORGE_TLS_KEY_FILE=/run/credentials/keyforge.service/privkey.pem\n");
+    out.Put("keyforge.nft", "table inet nova_kf {\n chain input { type filter hook input priority -10; policy accept;\n"
+        "  iifname \"wg-keyforge\" ip daddr 10.76.30.1 tcp dport 8070 accept\n"
+        "  iifname \"wg-keyforge\" drop\n  ip daddr 10.76.30.1 tcp dport 8070 drop\n"
+        "  ip saddr 10.76.30.0/24 drop\n }\n chain forward { type filter hook forward priority -10; policy accept;\n"
+        "  iifname \"wg-keyforge\" drop\n }\n}\n");
+}
+
+// One interface per service on the writer. Each host has a distinct key
+// and /32 on each interface, even when it runs both mail and DNS.
+void DatabaseVPN(const Bundle& out, const Json& plan, const std::string& cluster) {
+    const auto endpoint = plan.at("endpoint").get<std::string>();
+    std::string hba = "# Install before broader rules. Keep a local administration path.\n";
+    std::string firewall = "table inet nova_pg {\n chain input { type filter hook input priority -10; policy accept;\n";
+    for (const std::string service : {"mail", "dns"}) {
+        const auto& peers = plan.at(service);
+        const bool dns = service == "dns";
+        const std::string subnet = dns ? "10.76.20." : "10.76.10.";
+        const std::string port = dns ? "51841" : "51840";
+        const auto iface = "wg-db-" + service;
+        const auto ip = subnet + "1";
+        const auto pub = out.WireGuard(iface, false);
+        std::string config = "[Interface]\nAddress = " + ip + "/32\nListenPort = " + port +
+            "\nPrivateKey = " + out.TokenKey(iface) + "\n";
+        unsigned last = 1;
+        for (const auto& peer : peers) {
+            const auto name = peer.get<std::string>();
+            const auto id = iface + "-" + name;
+            const auto source = subnet + std::to_string(++last) + "/32";
+            config += "\n[Peer]\nPublicKey = " + out.WireGuard(id, false) + "\nAllowedIPs = " + source + "\n";
+            out.Put(name + "." + iface + ".conf",
+                "[Interface]\nAddress = " + source + "\nPrivateKey = " + out.TokenKey(id) +
+                "\n\n[Peer]\nPublicKey = " + pub + "\nAllowedIPs = " + ip + "/32\nEndpoint = " +
+                endpoint + ":" + port + "\nPersistentKeepalive = 25\n");
+            const auto db = "nova_" + service + "_" + cluster;
+            const auto allow = [&](const std::string& role) {
+                hba += "hostssl " + db + " " + role + " " + source + " scram-sha-256\n";
+            };
+            allow(dns ? db + "_reader" : db);
+            if (dns && name == "mirai") {
+                allow(db + "_writer");
+            }
+        }
+        out.Put(iface + ".conf", config);
+        firewall += "  iifname \"" + iface + "\" ip daddr " + ip + " tcp dport 5432 accept\n"
+            "  iifname \"" + iface + "\" drop\n  ip daddr " + ip + " tcp dport 5432 drop\n"
+            "  ip saddr " + subnet + "0/24 drop\n";
+    }
+    for (const std::string source : {"10.76.10.0/24", "10.76.20.0/24"})
+        hba += "host all all " + source + " reject\n";
+    const auto roles = "nova_mail_" + cluster + ",nova_dns_" + cluster + "_reader,nova_dns_" + cluster + "_writer";
+    hba += "host all " + roles + " all reject\nlocal all " + roles + " reject\n";
+    hba += "host nova_mail_" + cluster + ",nova_dns_" + cluster + " all all reject\n";
+    out.Put("pg_hba.conf", hba);
+    out.Put("database.nft", firewall + " }\n chain forward { type filter hook forward priority -10; policy accept;\n"
+        "  iifname { \"wg-db-mail\", \"wg-db-dns\" } drop\n }\n}\n");
+    out.Put("postgresql.conf", "listen_addresses = '10.76.10.1,10.76.20.1'\nssl = on\n"
+        "ssl_min_protocol_version = 'TLSv1.2'\npassword_encryption = 'scram-sha-256'\n");
 }
 
 void Dns(const Bundle& out, const std::string& cluster) {
@@ -196,13 +354,27 @@ std::string SeedService(const std::string& request) {
                 fields.insert("client");
                 CheckClient(plan.at("client"));
             }
-        } else Check(service == "dns" || service == "wireguard");
+        } else if (service == "authkey") {
+            fields.insert("provision");
+            Check(plan.at("provision") == "import" || plan.at("provision") == "new");
+        } else if (service == "dbvpn") {
+            fields.insert({"mail", "dns", "endpoint"});
+            ValidateVPN(plan, true);
+        } else if (service == "kfvpn") {
+            fields.insert({"peers", "endpoint"});
+            ValidateVPN(plan, false);
+        } else Check(service == "dns" || service == "dnsdb" || service == "wireguard");
         for (const auto& item : plan.items()) Check(fields.count(item.key()));
         Check(plan.size() == fields.size());
         const auto name = service + "-" + cluster;
-        const Bundle out(Private::Root("KEYFORGE_SEED_ROOT") / name, plan);
+        const auto directory = Private::Root("KEYFORGE_SEED_ROOT") / name;
+        const Bundle out(directory, plan);
         if (service == "dns") Dns(out, cluster);
+        else if (service == "dnsdb") DnsDatabase(out, cluster);
+        else if (service == "dbvpn") DatabaseVPN(out, plan, cluster);
+        else if (service == "kfvpn") WorkloadVPN(out, plan);
         else if (service == "wireguard") out.WireGuard(cluster);
+        else if (service == "authkey") AuthApplicationKey(out, directory, cluster, plan.at("provision") == "import");
         else if (service == "api") Maria(out, cluster, plan);
         else Postgres(out, plan, service, cluster);
         out.Put("ready", "v1\n");

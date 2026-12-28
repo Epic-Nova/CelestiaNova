@@ -30,7 +30,11 @@
       "retry"
     ],
     "serviceActions": [
+      "bootstrap",
       "install",
+      "update",
+      "telemetry",
+      "sanitize",
       "up",
       "status",
       "probe",
@@ -41,7 +45,8 @@
   "effects": {
     "plannedArtifacts": [
       "Corefile",
-      "revisions/rN/*.zone",
+      "revisions/rN/*.zone (standalone only)",
+      "PostgreSQL dns.catalog (bound primary)",
       "revisions/rN/plan.json"
     ],
     "rollback": "Restore an earlier specification as a new SOA revision."

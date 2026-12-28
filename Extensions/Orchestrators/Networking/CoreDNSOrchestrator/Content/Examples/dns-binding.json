@@ -1,7 +1,33 @@
 {
-  "serverId": "0195076f-504f-74c1-80a8-6351f7c640ea",
-  "scope": "west",
+  "role": "primary",
+  "backend": "postgresql",
+  "namespace": "staging",
+  "host": "pg.staging.epicnova.net",
+  "address": "10.76.20.1",
+  "port": 5432,
   "domains": [
-    "example.test"
-  ]
+    "epicnova.net"
+  ],
+  "listener": {
+    "schema_version": 1,
+    "bindAddress": "127.0.0.1",
+    "listenPort": 10553,
+    "zones": [],
+    "exposure": "loopback",
+    "rrl": {
+      "mode": "observe"
+    },
+    "telemetry": {
+      "metricsPort": 9153,
+      "healthPort": 8080,
+      "readyPort": 8181
+    },
+    "redisCache": {
+      "namespace": "staging",
+      "host": "dns-redis.staging.epicnova.net",
+      "port": 6380,
+      "username": "cache",
+      "usePrivateCA": true
+    }
+  }
 }

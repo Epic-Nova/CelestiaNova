@@ -252,22 +252,45 @@ std::string Cache(const Plan& plan, const std::string& zone, std::uint32_t revis
         "        password {$CELESTIA_DNS_REDIS_PASSWORD}\n        timeout {\n            read 50ms\n        }\n    }\n";
 }
 
-std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t revision) {
+std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t revision, bool postgres = false) {
     std::string result = ManagedHeader + std::to_string(revision) + '\n';
-    const auto limits = plan.specification.contains("rrl") ? Limits(plan.specification.at("rrl")) : "";
-    // Keep the reload loop alive when the last zone is removed.
-    if (plan.zones.empty()) {
-        return result + ".:" + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
-            "\n    errors\n    reload 2s 0s\n" + limits + "    template ANY ANY {\n        rcode REFUSED\n    }\n}\n";
-    }
-    for (const auto& zone : plan.zones) {
-        result += zone.name + ':' + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
-            "\n    errors\n    reload 2s 0s\n" + limits + Cache(plan, zone.name, revision) + "    file " + base + "/" + zone.name + ".zone " + zone.name + " {\n        reload 0\n    }\n}\n";
+    const auto& spec = plan.specification;
+    const auto limits = spec.contains("rrl") ? Limits(spec.at("rrl")) : "";
+    const auto backend = [&](const Zone* zone) -> std::string {
+        if (!zone) return "    template ANY ANY {\n        rcode REFUSED\n    }\n";
+        const auto cache = Cache(plan, zone->name, revision);
+        return cache + (postgres ? "    nova_postgres " + zone->name + "\n" :
+            "    file " + base + "/" + zone->name + ".zone " + zone->name + " {\n        reload 0\n    }\n");
+    };
+    const auto block = [&](const Zone* zone, bool tls, bool first) {
+        const auto port = tls ? spec.at("dnsOverTls").at("port").dump() : std::to_string(plan.port);
+        result += std::string(tls ? "tls://" : "") + (zone ? zone->name : ".") + ':' + port +
+                  " {\n    bind " + plan.bindAddress + "\n    errors\n    reload 2s 0s\n";
+        if (tls) {
+            result += "    tls /run/secrets/dot-chain.pem /run/secrets/dot-key.pem /run/secrets/dot-ca.pem {\n"
+                      "        client_auth require_and_verify\n    }\n"
+                      "    timeouts {\n        read 10s\n        write 20s\n        idle 60s\n    }\n";
+        }
+        if (spec.contains("telemetry") && !tls) {
+            const auto& metrics = spec.at("telemetry");
+            result += "    prometheus 127.0.0.1:" + metrics.at("metricsPort").dump() + "\n";
+            if (first) result += "    health 127.0.0.1:" + metrics.at("healthPort").dump() +
+                " {\n        lameduck 5s\n    }\n    ready 127.0.0.1:" + metrics.at("readyPort").dump() + "\n";
+        }
+        result += limits + backend(zone) + "}\n";
+    };
+    // Empty catalogues must still reload and return REFUSED on both transports.
+    for (bool tls : {false, true}) {
+        if (tls && !spec.contains("dnsOverTls")) continue;
+        if (plan.zones.empty()) block(nullptr, tls, true);
+        for (const auto& zone : plan.zones) block(&zone, tls, &zone == &plan.zones.front());
     }
     return result;
 }
 
 } // namespace
+
+std::string RenderZone(const Zone& zone, std::uint32_t serial) { return ZoneText(zone, serial); }
 
 Plan ParsePlan(const std::string& contents) {
     if (contents.size() > MaximumPlanBytes) Invalid();
@@ -276,7 +299,7 @@ Plan ParsePlan(const std::string& contents) {
             if (depth > 6) Invalid();
             return true;
         });
-        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones", "exposure", "redisCache", "rrl"});
+        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones", "exposure", "redisCache", "rrl", "telemetry", "dnsOverTls"});
         if (!spec.at("schema_version").is_number_integer() || spec.at("schema_version") != 1) Invalid();
         const auto bind = spec.at("bindAddress").get<std::string>();
         const auto exposure = spec.value("exposure", "loopback");
@@ -285,6 +308,23 @@ Plan ParsePlan(const std::string& contents) {
         } else if (exposure != "authoritative" || (!Address(bind, AF_INET) && !Address(bind, AF_INET6))) Invalid();
         const auto port = JsonNumber(spec.at("listenPort"), 65535);
         if (port < 1024 && !(port == 53 && exposure == "authoritative")) Invalid();
+        std::set<unsigned> ports{port};
+        if (spec.contains("telemetry")) {
+            const auto& metrics = spec.at("telemetry");
+            RequireKeys(metrics, {"metricsPort", "healthPort", "readyPort"});
+            for (const auto* key : {"metricsPort", "healthPort", "readyPort"}) {
+                const auto n = JsonNumber(metrics.at(key), 65535);
+                if (n < 1024 || !ports.insert(n).second) Invalid();
+            }
+        }
+        if (spec.contains("dnsOverTls")) {
+            const auto& tls = spec.at("dnsOverTls");
+            RequireKeys(tls, {"port", "hostname"});
+            const auto n = JsonNumber(tls.at("port"), 65535);
+            const auto host = tls.at("hostname").get<std::string>();
+            if ((n < 1024 && n != 853) || !ports.insert(n).second ||
+                host != Domain(host) || host.find('.') == std::string::npos) Invalid();
+        }
         const auto& zones = spec.at("zones");
         if (!zones.is_array() || zones.size() > 32) Invalid();
         std::size_t count = 0;
@@ -294,7 +334,7 @@ Plan ParsePlan(const std::string& contents) {
             const auto& cache = spec.at("redisCache");
             ValidateCache(cache);
             if ((bind == "127.0.0.1" || bind == "0.0.0.0" || bind == "::") &&
-                cache.value("host", "127.0.0.1") == "127.0.0.1" && cache.at("port") == port) Invalid();
+                cache.value("host", "127.0.0.1") == "127.0.0.1" && ports.count(cache.at("port").get<unsigned>())) Invalid();
         }
         std::vector<Zone> parsed;
         for (const auto& item : zones) {
@@ -376,9 +416,11 @@ public:
 
     std::uint32_t Activate(const Plan& plan, std::uint32_t expected, std::uint32_t replicaRevision = 0) const {
         const auto active = Current();
+        bool postgres = false;
         if (std::filesystem::exists(root_ / "cluster.json")) {
             const auto cluster = Json::parse(ReadFile(root_ / "cluster.json", 16384));
-            if ((cluster.at("role") == "replica") != (replicaRevision != 0))
+            postgres = cluster.value("backend", "") == "postgresql";
+            if ((postgres || cluster.at("role") == "replica") != (replicaRevision != 0))
                 throw std::runtime_error("Replica is read-only. Send DNS writes to the primary.");
         } else if (replicaRevision) throw std::runtime_error("Unregistered DNS replica.");
         if (active != expected) throw std::runtime_error("The active CoreDNS revision has changed.");
@@ -403,10 +445,10 @@ public:
             throw std::runtime_error("Stale DNS snapshot or conflicting revision directory.");
         const auto folder = RevisionPath(revision);
         if (mkdir(folder.c_str(), 0700) != 0) throw std::runtime_error("Could not create CoreDNS revision.");
-        for (const auto& zone : plan.zones) WriteFile(folder / (zone.name + ".zone"), ZoneText(zone, revision));
+        if (!postgres) for (const auto& zone : plan.zones) WriteFile(folder / (zone.name + ".zone"), ZoneText(zone, revision));
         WriteFile(folder / "plan.json", plan.specification.dump());
         const auto staged = folder / "Corefile";
-        WriteFile(staged, Corefile(plan, folder.string(), revision));
+        WriteFile(staged, Corefile(plan, folder.string(), revision, postgres));
         SyncDirectory(folder);
         SyncDirectory(revisions_);
         if (rename(staged.c_str(), (root_ / "Corefile").c_str()) != 0) throw std::runtime_error("Could not activate CoreDNS configuration.");

@@ -312,7 +312,7 @@ Json BootstrapRequest(const Node& node, const fs::path& directory, bool coordina
         Core::LocalProcess::Options options;
         options.timeout = std::chrono::minutes(4);
         options.workingDirectory = directory.string();
-        const auto result = Core::LocalProcess::Run(Networking::Tool("docker"), {
+        std::vector<std::string> args{
             "run", "--rm", "--log-driver", "none", "--network", node.registry == "native" ? "bridge" : node.databaseNetwork,
             "--read-only", "--tmpfs", "/tmp:mode=1777,noexec,nosuid,nodev", "--user", "0:0",
             "-v", (directory / "credential").string() + ":/run/keyforge/registry:ro",
@@ -323,7 +323,12 @@ Json BootstrapRequest(const Node& node, const fs::path& directory, bool coordina
             "-e", "STALWART_RECOVERY_MODE_BIND=127.0.0.1", "-e", "STALWART_HOSTNAME=" + node.host,
             "--entrypoint", "/bin/sh", "stalwartlabs/stalwart:v1.4.0", "/run/bootstrap",
             coordinate ? "coordinate" : "bootstrap"
-        }, options);
+        };
+        if (node.registry == "native") {
+            const auto db = Json::parse(Private::Read(directory / "credential").substr(9));
+            args.insert(args.begin()+1, {"--add-host",db.at("host").get<std::string>() + ":10.76.10.1"});
+        }
+        const auto result = Core::LocalProcess::Run(Networking::Tool("docker"), args, options);
         if (coordinate) fs::remove(auth);
         if (result.exitCode || !result.error.empty())
             throw std::runtime_error("Isolated Stalwart setup failed. Check image availability and database connectivity.");
@@ -376,7 +381,7 @@ void NativeRegistry(const Node& node, const fs::path& directory, const fs::path&
     if (!config.is_object() || config.value("@type", "") != "PostgreSql" ||
         !config.value("useTls", false) || config.value("allowInvalidCerts", true) ||
         !config.at("tlsSettings").value("verifyHostname", false) ||
-        config.value("database", "") != "nova_mail_" + node.cluster ||
+        config.value("port", 0) != 5432 || config.value("database", "") != "nova_mail_" + node.cluster ||
         config.value("authUsername", "") != "nova_mail_" + node.cluster ||
         (!Setting("STALWART_DATABASE_HOST").empty() && config.at("host") != Setting("STALWART_DATABASE_HOST")))
         throw std::runtime_error("Expected a matching native PostgreSQL seed with verified TLS.");
@@ -461,6 +466,10 @@ Json Manifest(const Node& node, const fs::path& dir, const KeyForge::Certificate
         {"healthcheck", {{"test", {"CMD-SHELL", "wg show wg0 >/dev/null && nft list table inet celestia_mail >/dev/null"}},
                          {"interval", "3s"}, {"timeout", "2s"}, {"retries", 5}}}
     };
+    if (node.registry == "native") {
+        const auto db = Json::parse(Private::Read(dir / "credential").substr(9));
+        tunnel["extra_hosts"] = Json::array({db.at("host").get<std::string>() + "=10.76.10.1"});
+    }
     const Json guarded{
         {"network_mode", "service:wireguard"}, {"restart", "unless-stopped"},
         {"depends_on", {{"wireguard", {{"condition", "service_healthy"}, {"restart", true}}}}}
@@ -585,7 +594,10 @@ Json Command(const std::string& flag, const std::string& profile) {
     node.tunnel = vpn.TunnelFor("mail-" + profile, true);
     const auto tls = Provider<KeyForge::ICertificateProvider>("keyforge").EnsureCertificate("internal", node.host);
     if (node.registry == "managed") ManagedRegistry(node, directory, root, flag != "stalwart-prepare");
-    else if (node.registry == "native") NativeRegistry(node, directory, root, flag == "stalwart-registry-up");
+    else if (node.registry == "native") {
+        if (flag == "stalwart-up" || flag == "stalwart-registry-up") Networking::RequireDatabaseTunnel(true);
+        NativeRegistry(node, directory, root, flag == "stalwart-registry-up");
+    }
     else Deliver(node, directory);
     Private::Write(directory / "nginx.conf", Proxy(node));
     Private::Write(directory / "tunnel", Asset("wireguardorchestrator", "InfrastructureBoot/tunnel"));

@@ -1,0 +1,10 @@
+[Unit]
+Description=Activate the installed CoreDNS release for %i
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -6,9 +6,9 @@ line alongside its logs. Check the exit status and read the line starting with
 [input schema](Schemas/coredns-zone-management.schema.json) describe the
 interface for future automation. The C++ validator also checks record semantics.
 
-See [CanvasCore, Redis and Auth synchronization](SYNC.md) for the schema-driven
+See [CanvasCore and synchronization](SYNC.md) for the schema-driven
 terminal editor, plugin image, optional response limits and the primary/replica
-setup. Only the primary accepts zone changes in that setup.
+setup. Use [PostgreSQL over WireGuard](POSTGRES.md) for new clusters. Only the primary accepts zone changes in that setup.
 
 ## Staging setup
 
@@ -16,12 +16,14 @@ Run `./bin/CelestiaNova --celest setup coredns mirai auto`. The primary
 context includes `derived.initialSpecification` and `derived.membership`.
 Any other node label receives a read-only membership and an empty listener.
 Use the private, reviewed output of a previous setup as `CELESTIA_SETUP_SOURCE`
-to copy only the Redis endpoint, port and namespace. Profiles use loopback
+to copy the approved Redis and PostgreSQL endpoints and namespace. Profiles use loopback
 by default. Set the listener and advertised address independently. Review
 `derived.recordsForPrimary` on the primary before delegating a secondary.
 The setup command prints a plan and makes no live DNS changes.
 
-## Run the loopback example
+## Run the standalone loopback example
+
+This example stores zone files locally. The PostgreSQL profile has a separate [installation and publishing procedure](POSTGRES.md). Keep the two runtime directories separate.
 
 Linux hosting needs a local Docker Engine with Compose v2, host networking,
 a free socket on both transports, and `dig` on the host. The private directory
@@ -72,10 +74,10 @@ at 1 MiB. Includes, multiline groups, unrecognized types and unrelated names
 are rejected. Mixed record-set TTLs use the lowest value and are reported.
 The SOA serial is informational. Celestia manages new revisions. Preserve the
 active listener, other zones and plugins when merging the zone on the primary.
-Use [the publishing workflow](SYNC.md) for a database-backed primary. The
+Use [the publishing workflow](POSTGRES.md) for a database-backed primary. The
 preview alone never replaces state or starts a service.
 
-## Manage zones and records
+## Manage zones and records in standalone mode
 
 `show active` returns `revision` and `specification`. Pass a revision number
 to inspect history. Save `.specification` with `jq` for editing and reapply
@@ -83,7 +85,9 @@ the complete JSON document with `--coredns-expect <current revision>`.
 `export` returns portable Corefile text and a map of RFC 1035 master files
 for a sibling `zones/` directory. Keep the JSON specification for re-import.
 
-For a partial edit supply an RFC 6902 array of `test`, `add`, `remove` and
+For a PostgreSQL-bound runtime, run `--coredns-sync show` to check the catalog revision and `--coredns-sync refresh` to activate it. Edit on the primary with `--coredns-edit` or publish a complete plan with `--coredns-publish FILE --coredns-expect N`. Keep the registered listener unchanged and use the expected PostgreSQL revision for `N`. To roll back, review the previous zones and publish them as a new revision. Direct `apply`, `change` and `rollback` commands are disabled on this profile.
+
+For a partial standalone edit supply an RFC 6902 array of `test`, `add`, `remove` and
 `replace` operations below `/zones/`. The following change builds on revision 1
 of the example. It adds a zone, updates an address, appends an alias, then
 removes both the alias and the new zone in a second transaction.
@@ -146,6 +150,6 @@ managed directory, including `Corefile`, at its original absolute path.
   Delegation, public secondary transfers, signing and domain ownership remain
   separate operator tasks.
 
-The native renderer uses the [CoreDNS file plugin](https://coredns.io/plugins/file/)
+The standalone renderer uses the [CoreDNS file plugin](https://coredns.io/plugins/file/)
 and the zone layout from [CoreDNS-QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart).
 The revision writer and reload plugin replace the separate watcher.

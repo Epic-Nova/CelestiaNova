@@ -4,3 +4,4 @@
 !main.go
 !Dockerfile
 !snapshot.go
+!postgres.go

@@ -23,6 +23,24 @@ inline std::string Tool(const std::string& name) {
     }
     throw std::runtime_error("Missing or unsafe absolute executable for " + name + ".");
 }
+// Check both route and link type before using a service-specific SQL endpoint.
+// pg_hba and the server firewall enforce this again for each connection.
+inline void RequireDatabaseTunnel(bool mail) {
+    const std::string device = mail ? "wg-db-mail" : "wg-db-dns";
+    const std::string address = mail ? "10.76.10.1" : "10.76.20.1";
+    const auto query = [](const std::vector<std::string>& args) {
+        const auto result = Core::LocalProcess::Run("/usr/sbin/ip", args);
+        const auto response = nlohmann::json::parse(result.output, nullptr, false);
+        if (result.exitCode || !result.error.empty() || !response.is_array() || response.size() != 1)
+            throw std::runtime_error("Missing native database route. Check iproute2 and WireGuard.");
+        return response.front();
+    };
+    const auto route = query({"-j","route","get",address});
+    if (route.value("dev","") != device ||
+        query({"-j","-d","link","show","dev",device}).at("linkinfo").value("info_kind","") != "wireguard")
+        throw std::runtime_error("Expected a WireGuard route via " + device + ".");
+}
+
 inline std::vector<std::string> ComposeArguments(const std::filesystem::path& directory, const std::string& project) {
     return {"compose", "--env-file", "/dev/null", "--project-name", project, "--file", (directory / "compose.json").string()};
 }
