@@ -41,6 +41,7 @@ class State:
         self.database = database
         self.token = token
         self.reader_token = reader_token
+        self.fleet = None
         self.verifier = verifier
         self.max_upload = min(max_upload, MAX_UPLOAD)
         self.rate_lock = threading.Lock()
@@ -88,16 +89,63 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self) -> None:
+        match = re.fullmatch(r"/v1/fleet/(plan|report|assign)/([^/]+)/([^/]+)", self.path)
+        if not match or self.state.fleet is None:
+            self.reply(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+            return
+        try:
+            bearer = self.headers.get("Authorization", "")
+            if not bearer.startswith("Bearer "):
+                raise PermissionError()
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 65536:
+                raise ValueError()
+            result = self.state.fleet.request(*match.groups(), bearer[7:], json.loads(self.rfile.read(size)))
+            self.reply(HTTPStatus.OK, result)
+        except (KeyError, PermissionError):
+            self.reply(HTTPStatus.FORBIDDEN, {"error": "not_authorized"})
+        except (ValueError, TypeError, LookupError, AttributeError):
+            self.reply(HTTPStatus.CONFLICT, {"error": "invalid_or_stale_assignment"})
+
     def do_GET(self) -> None:
         if self.path == "/healthz":
             self.reply(HTTPStatus.OK, {"status": "ok"})
             return
         authorization = self.headers.get("Authorization", "")
         supplied = authorization.removeprefix("Bearer ") if authorization.startswith("Bearer ") else ""
-        if not supplied or not hmac.compare_digest(supplied, self.state.reader_token):
+        path = urlparse(self.path).path
+        scoped = re.fullmatch(r"/v1/fleet/artifact/([^/]+)/([^/]+)(/v1/releases/.+)", path)
+        if scoped and self.state.fleet:
+            host, role, path = scoped.groups()
+            match = ROUTE.fullmatch(path) or PACKAGE_ROUTE.fullmatch(path)
+            try:
+                if not match or not supplied:
+                    raise PermissionError()
+                source = self.state.fleet.authorize_artifact(host, role, *match.groups(), supplied)
+                if source != "PackageServer" and PACKAGE_ROUTE.fullmatch(path):
+                    raise PermissionError()
+            except (LookupError, ValueError, PermissionError, TypeError):
+                self.reply(HTTPStatus.FORBIDDEN, {"error": "resource_not_authorized"})
+                return
+        elif not supplied or not hmac.compare_digest(supplied, self.state.reader_token):
             self.reply(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized"}); return
-        latest = LATEST_ROUTE.fullmatch(urlparse(self.path).path)
-        package_match = PACKAGE_ROUTE.fullmatch(urlparse(self.path).path)
+        latest = LATEST_ROUTE.fullmatch(path)
+        exact = ROUTE.fullmatch(path)
+        if exact:
+            package_id, version = exact.groups()
+            release_dir = self.state.root / package_id / version
+            with sqlite3.connect(self.state.database) as connection:
+                if not connection.execute("SELECT 1 FROM releases WHERE package_id=? AND version=?",
+                                          (package_id, version)).fetchone():
+                    self.reply(HTTPStatus.NOT_FOUND, {"error": "release_not_found"})
+                    return
+            self.reply(HTTPStatus.OK, {
+                "manifest": base64.b64encode((release_dir / "release.json").read_bytes()).decode("ascii"),
+                "signature": base64.b64encode((release_dir / "release.asc").read_bytes()).decode("ascii"),
+            })
+            return
+        package_match = PACKAGE_ROUTE.fullmatch(path)
         if latest:
             channel, package_id = latest.groups()
             with sqlite3.connect(self.state.database) as connection:
@@ -174,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ReleaseError("Uploaded package does not match the signed hash and size")
             validated = temporary / "validated"
             deployment = safe_extract(package_path, validated)
+            if deployment["packageId"] != package_id or deployment["version"] != version:
+                raise ReleaseError("Embedded deployment identity mismatch")
             if hashlib.sha256(canonical_json(deployment)).hexdigest() != manifest["deploymentManifestSha256"]:
                 raise ReleaseError("Embedded deployment manifest does not match the signed release")
             import shutil
@@ -201,6 +251,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Celestia TLS release intake")
+    parser.add_argument("--fleet", type=pathlib.Path, help="Fleet assignment policy file")
     parser.add_argument("--bind", default="127.0.0.1"); parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--storage", required=True, type=pathlib.Path); parser.add_argument("--database", required=True, type=pathlib.Path)
     parser.add_argument("--keyring", required=True, type=pathlib.Path); parser.add_argument("--fingerprint", required=True)
@@ -215,6 +266,11 @@ def main() -> int:
         raise SystemExit("TLS certificate/key are required outside explicit loopback development mode")
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
     server.state = State(args.storage, args.database, token, reader_token, GpgPinnedVerifier(args.keyring, args.fingerprint), args.max_upload)  # type: ignore[attr-defined]
+    if args.fleet:
+        from fleet_registry import Registry
+        if not (args.tls_cert and args.tls_key):
+            raise SystemExit("Fleet requires TLS")
+        server.state.fleet = Registry(args.fleet, args.database)
     if args.tls_cert and args.tls_key:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args.tls_cert, args.tls_key); server.socket = context.wrap_socket(server.socket, server_side=True)

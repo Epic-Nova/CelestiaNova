@@ -90,6 +90,23 @@ def validate_deployment(manifest: dict[str, Any]) -> None:
     if not SAFE_VERSION.fullmatch(str(manifest["version"])):
         raise ReleaseError("Version must be SemVer")
     runtime = manifest["runtime"]
+    if isinstance(runtime, dict) and runtime.get("kind") == "celestia-image":
+        if (set(runtime) != {"kind", "imageId"} or manifest["packageId"] != "net.epicnova.celestia-base"
+                or not re.fullmatch("sha256:[0-9a-f]{64}", str(runtime["imageId"]))
+                or manifest["operations"] != [] or manifest["healthChecks"] != [{"kind": "image-id"}]
+                or manifest["secrets"] != {"mode": "external-env-file", "requiredKeys": []}):
+            raise ReleaseError("Invalid Celestia base image")
+        return
+    if isinstance(runtime, dict) and runtime.get("kind") == "celestia-role":
+        ids = runtime.get("extensions")
+        if (set(runtime) != {"kind", "abi", "extensions"} or runtime["abi"] != "nova-linux-1"
+                or not isinstance(ids, list) or not ids or len(ids) > 512
+                or not all(isinstance(item, str) and SAFE_ID.fullmatch(item) for item in ids)
+                or len(set(ids)) != len(ids) or manifest["operations"] != []
+                or manifest["healthChecks"] != [{"kind": "nova-status"}]
+                or manifest["secrets"] != {"mode": "external-env-file", "requiredKeys": []}):
+            raise ReleaseError("Invalid Celestia role contract")
+        return
     if not isinstance(runtime, dict) or runtime.get("kind") != "docker-compose":
         raise ReleaseError("Only the allowlisted docker-compose runtime is supported")
     compose_files = runtime.get("composeFiles")
@@ -366,6 +383,8 @@ def install(release_path: pathlib.Path, signature: pathlib.Path, package: pathli
     audit.parent.mkdir(parents=True, exist_ok=True)
     try:
         deployment = safe_extract(package, staging)
+        if deployment["runtime"]["kind"] != "docker-compose":
+            raise ReleaseError("Use the elected fleet controller for role installation")
         if hashlib.sha256(canonical_json(deployment)).hexdigest() != release["deploymentManifestSha256"]:
             raise ReleaseError("Deployment manifest hash does not match signed release")
         configured_keys = {
@@ -429,6 +448,15 @@ def install(release_path: pathlib.Path, signature: pathlib.Path, package: pathli
     return event
 
 
+class NoReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ReleaseError("Release endpoints must not redirect bearer credentials")
+
+
+def release_request(request, timeout):
+    return urllib.request.build_opener(NoReleaseRedirect()).open(request, timeout=timeout)
+
+
 def upload(server: str, token_env: str, release: pathlib.Path, signature: pathlib.Path, package: pathlib.Path, timeout: int) -> dict[str, Any]:
     if not server.startswith("https://"):
         raise ReleaseError("Uploads require HTTPS")
@@ -446,7 +474,7 @@ def upload(server: str, token_env: str, release: pathlib.Path, signature: pathli
         "X-Celestia-Signature": base64.b64encode(signature.read_bytes()).decode("ascii"),
     })
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with release_request(request, timeout) as response:
             return json.loads(response.read())
     except urllib.error.URLError as exc:
         raise ReleaseError(f"Upload failed: {exc}") from exc
@@ -461,18 +489,21 @@ def fetch_update(server: str, package_id: str, channel: str, token_env: str, out
     headers = {"Authorization": f"Bearer {token}"}
     metadata_url = f"{server.rstrip('/')}/v1/channels/{channel}/{package_id}/latest"
     try:
-        with urllib.request.urlopen(urllib.request.Request(metadata_url, headers=headers), timeout=timeout) as response:
+        with release_request(urllib.request.Request(metadata_url, headers=headers), timeout) as response:
             metadata = json.loads(response.read())
         manifest_bytes = base64.b64decode(metadata["manifest"], validate=True)
         signature_bytes = base64.b64decode(metadata["signature"], validate=True)
         package_url = urllib.parse.urljoin(server.rstrip("/") + "/", metadata["packageUrl"])
-        if urllib.parse.urlparse(package_url).netloc != urllib.parse.urlparse(server).netloc:
+        if (urllib.parse.urlparse(package_url).scheme != "https"
+                or urllib.parse.urlparse(package_url).netloc != urllib.parse.urlparse(server).netloc):
             raise ReleaseError("Release server attempted a cross-origin package redirect")
         output.mkdir(parents=True, exist_ok=True)
         release_path = output / "release.json"; signature_path = output / "release.asc"; package_path = output / "package.zip"
         release_path.write_bytes(manifest_bytes); signature_path.write_bytes(signature_bytes)
         release = read_json(release_path); validate_release(release); verifier.verify(release_path, signature_path)
-        with urllib.request.urlopen(urllib.request.Request(package_url, headers=headers), timeout=timeout) as response, package_path.open("wb") as handle:
+        if release["packageId"] != package_id or release["channel"] != channel:
+            raise ReleaseError("Release channel or package mismatch")
+        with release_request(urllib.request.Request(package_url, headers=headers), timeout) as response, package_path.open("wb") as handle:
             total = 0
             while chunk := response.read(1024 * 1024):
                 total += len(chunk)

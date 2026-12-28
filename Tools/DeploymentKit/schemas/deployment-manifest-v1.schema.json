@@ -11,6 +11,22 @@
     "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"},
     "runtime": {
       "type": "object",
+      "oneOf": [{
+        "required": ["kind", "imageId"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"const": "celestia-image"},
+          "imageId": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }, {
+        "required": ["kind", "abi", "extensions"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"const": "celestia-role"},
+          "abi": {"const": "nova-linux-1"},
+          "extensions": {"type": "array", "minItems": 1, "maxItems": 512, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"}}
+        }
+      }, {
       "required": ["kind", "projectName", "composeFiles"],
       "properties": {
         "kind": {"const": "docker-compose"},
@@ -18,6 +34,7 @@
         "composeFiles": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "profiles": {"type": "array", "items": {"type": "string"}}
       }
+      }]
     },
     "artifacts": {"type": "array", "items": {"type": "object"}},
     "operations": {
@@ -32,7 +49,7 @@
         }
       }
     },
-    "healthChecks": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["compose-service", "http"]}}},
+    "healthChecks": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["compose-service", "http", "nova-status", "image-id"]}}}},
     "persistentVolumes": {"type": "array", "items": {"type": "string"}},
     "secrets": {"type": "object", "required": ["mode", "requiredKeys"], "properties": {"mode": {"const": "external-env-file"}, "requiredKeys": {"type": "array", "items": {"type": "string"}}}},
     "routing": {"type": "object"},

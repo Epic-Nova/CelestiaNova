@@ -1,0 +1,34 @@
+{
+  "host": "mirai",
+  "runtime": "embedded",
+  "root": "/var/lib/celestia-fleet",
+  "bind": "0.0.0.0",
+  "port": 9443,
+  "manager": "https://manager.internal:9443",
+  "ca_file": "/etc/celestia-fleet/trust.pem",
+  "cert": "/etc/celestia-fleet/node.pem",
+  "key": "/etc/celestia-fleet/node.key",
+  "keyring": "/etc/celestia-fleet/release.gpg",
+  "fingerprint": "REPLACE_WITH_SIGNING_KEY_FINGERPRINT",
+  "peers": {
+    "REPLACE_WITH_MANAGER_CERT_SHA256": {"kind": "manager"}
+  },
+  "auth_origin": "https://auth.internal",
+  "registry": "https://packages.internal:8443",
+  "primaries": {"nova1": "https://nova1.internal:9443", "nova2": "https://nova2.internal:9443"},
+  "relays": ["https://nova2.internal:9443", "https://nova1.internal:9443"],
+  "broker": {"host": "rabbit.internal", "vhost": "staging", "port": 5671},
+  "keyforge": {
+    "origin": "https://keyforge.internal:8070",
+    "shard": "staging",
+    "workload_token_file": "/etc/celestia-fleet/workload.jwt",
+    "keys": {
+      "rabbitmq": "fleet.mirai.rabbitmq",
+      "package": "fleet.mirai.package",
+      "host": "fleet.mirai.host",
+      "election": "fleet.mirai.election",
+      "cdn": "fleet.mirai.cdn",
+      "github": "fleet.mirai.github"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Celestia fleet host daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /opt/celestia-fleet/fleet_node.py /etc/celestia-fleet/host.json
+Restart=on-failure
+RestartSec=5
+StateDirectory=celestia-fleet
+StateDirectoryMode=0755
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

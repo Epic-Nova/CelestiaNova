@@ -2,7 +2,11 @@
 
 This directory is the secure, versioned deployment foundation for Novaverse and future Celestia-managed services. It does not modify the historical `ScriptVersion/Merged` scripts and never reads or packages `CelestiaNova/Keys`.
 
-## Architecture decision
+## Ubuntu base and fleet operations
+
+The [fleet runbook](fleet/README.md) covers the Ubuntu bootstrap image, signed role bundles, host enrollment, KeyForge workload grants, RabbitMQ, ordered client batches, and retirement on Docker and systemd. The [flow diagram](../../Docs/Zusammenfassung/Diagramme/Paketfluss.svg) shows the authority boundaries. Use `base_image.py` for image imports and the elected controller for `celestia-role` packages.
+
+## Compose architecture
 
 Celestia's existing production-adjacent primitive is Docker Compose, so the kit keeps Compose as the runtime adapter instead of inventing a second orchestrator. A deterministic ZIP is the transport boundary. It contains application payload, a deployment manifest, and a complete SHA-256 file inventory. A separate canonical release manifest binds the ZIP hash and size, package/version/channel/platform, client floor, validity window, deployment-manifest hash, migration policy, and rollback metadata. That release manifest is the only signed object.
 

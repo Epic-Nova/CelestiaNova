@@ -1,0 +1,21 @@
+[Unit]
+Description=Celestia role instance %i
+After=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=celestia-role-%i
+WorkingDirectory=/var/lib/celestia-fleet/instances/%i
+Environment=HOME=/var/lib/celestia-role-%i
+Environment=CELESTIA_RUNTIME_ROOT=/var/lib/celestia-role-%i/content
+Environment=CELESTIA_LOG_DIRECTORY=/var/lib/celestia-role-%i/logs
+ExecStart=/var/lib/celestia-fleet/instances/%i/bin/CelestiaNova --service-mode --status-file /var/lib/celestia-role-%i/status.json --status-interval-seconds 5
+KillSignal=SIGTERM
+SendSIGKILL=no
+TimeoutStopSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
