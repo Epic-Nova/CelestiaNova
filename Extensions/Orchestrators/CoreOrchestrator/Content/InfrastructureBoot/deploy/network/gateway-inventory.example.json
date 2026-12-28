@@ -18,7 +18,7 @@
       "route": {
         "environment": "development",
         "deployment": "testing",
-        "public_origin": "https://local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net",
+        "public_origin": "https://auth-api.sakuras-playtime.example-application-host.satorus-laboratory.epicnova.net",
         "upstream": "https://auth-replica-1.internal.example.test"
       }
     },
@@ -31,7 +31,7 @@
       "route": {
         "environment": "development",
         "deployment": "testing",
-        "public_origin": "https://lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net",
+        "public_origin": "https://auth-api.sakuras-playtime.example-application-host-2.satorus-laboratory.epicnova.net",
         "upstream": "https://auth-replica-2.internal.example.test"
       }
     }

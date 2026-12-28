@@ -4,6 +4,10 @@ This repository contains the Celestia Nova host, its extensions, the `celest`
 command surface, and the Linux service-mode package. Build helpers generate
 extension CMake projects from JSON descriptors before compiling.
 
+For the hosting extensions see the [mail and DNS staging guide](Docs/MAIL-DNS-STAGING.md),
+[deployment naming and inventory](Docs/NETWORK-ROUTING.md), the [CoreDNS plugin selection](Docs/COREDNS-PLUGINS.md)
+and [remaining dashboard tasks](Docs/DASHBOARD-BACKLOG.md).
+
 ## Linux production package (VM/staging)
 
 This is the authoritative command for the VM hosting slice. It configures,

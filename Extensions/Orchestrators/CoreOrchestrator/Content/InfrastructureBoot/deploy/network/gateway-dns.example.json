@@ -4,13 +4,13 @@
   "listenPort": 10553,
   "zones": [
     {
-      "name": "api.epicnova.net",
+      "name": "epicnova.net",
       "records": [
-        { "name": "gateway-ingress", "type": "A", "value": "192.0.2.10", "ttl": 60 },
-        { "name": "gateway-ingress", "type": "AAAA", "value": "2001:db8::10", "ttl": 60 },
-        { "name": "auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
-        { "name": "local-auth-1.satorus-laboratory.sakuras-playtime.auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
-        { "name": "lrjga8.satorus-laboratory.sakuras-playtime.auth", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 }
+        { "name": "gateway-ingress.api", "type": "A", "value": "192.0.2.10", "ttl": 60 },
+        { "name": "gateway-ingress.api", "type": "AAAA", "value": "2001:db8::10", "ttl": 60 },
+        { "name": "auth.api", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
+        { "name": "auth-api.sakuras-playtime.example-application-host.satorus-laboratory", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 },
+        { "name": "auth-api.sakuras-playtime.example-application-host-2.satorus-laboratory", "type": "CNAME", "value": "gateway-ingress.api.epicnova.net", "ttl": 60 }
       ]
     }
   ]

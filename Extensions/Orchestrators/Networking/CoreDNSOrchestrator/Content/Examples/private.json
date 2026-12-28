@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "bind": "127.0.0.1",
+  "port": 15553,
+  "clients": ["127.0.0.1/32"],
+  "unboundPort": 15554,
+  "authoritative": {"address":"127.0.0.1","port":10553},
+  "sites": [{"name":"west","address":"10.70.0.53","port":53}],
+  "commands": [{"service":"auth-api","host_id":"workstation","address":"10.70.0.4"}],
+  "panels": [{"node":1,"address":"10.70.0.5"}],
+  "mdns": {"interfaceAddress":"10.70.0.4","filter":"celestia"}
+}

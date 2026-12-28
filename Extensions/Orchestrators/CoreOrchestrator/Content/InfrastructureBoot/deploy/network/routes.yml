@@ -8,7 +8,7 @@ http:
     deployment-instance:
       entryPoints: [gateway]
       priority: 1000
-      rule: 'HostRegexp(`(?i)^[a-z0-9-]+\.(hikarukuns-path|satoshis-venture|akitos-genesis|satorus-laboratory)\.[a-z0-9.-]+\.epicnova\.net$`)'
+      rule: 'HostRegexp(`(?i)^[a-z0-9-]+\.(yukichans-empire|akiras-harbor|sakuras-playtime)\.[a-z0-9-]+\.(hikarukuns-path|satoshis-venture|akitos-genesis|satorus-laboratory)\.epicnova\.net$`)'
       service: gateway-runtime
       middlewares: [bounded-execution]
 

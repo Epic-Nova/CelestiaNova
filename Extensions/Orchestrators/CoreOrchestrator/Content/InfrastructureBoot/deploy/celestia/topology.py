@@ -98,9 +98,9 @@ def validate_route(entry):
     origin = route.get("public_origin")
     if not isinstance(origin, str) or len(origin) > 240 or not origin.startswith("https://"):
         raise ValueError("Invalid instance branch origin")
-    labels = origin[8:].split(".")
-    if (len(labels) < 6 or labels[:3] != [entry["id"], DEPLOYMENT_NAMES[deployment], SANDBOX_NAMES[environment]]
-            or labels[-2:] != ["epicnova", "net"] or not all(DNS_LABEL.fullmatch(label) for label in labels)):
+    expected = f'https://{entry["service"]}.{SANDBOX_NAMES[environment]}.{entry["host_id"]}.{DEPLOYMENT_NAMES[deployment]}.epicnova.net'
+    if (origin != expected or entry["host_id"].startswith("cmd-")
+            or not all(DNS_LABEL.fullmatch(entry[key]) for key in ("service", "host_id", "id"))):
         raise ValueError("Invalid instance branch origin")
 
     probe = entry["probe"]
@@ -115,7 +115,7 @@ def validate_route(entry):
     target = urlsplit(upstream)
     authority = target.hostname.removesuffix(".").split(".")
     if (target.port == 0 or (len(authority) >= 4 and authority[-2:] == ["epicnova", "net"]
-                             and authority[1] in DEPLOYMENT_NAMES.values())):
+                             and (authority[1] in (*DEPLOYMENT_NAMES.values(), *SANDBOX_NAMES.values()) or authority[-3] in DEPLOYMENT_NAMES.values()))):
         raise ValueError("Invalid instance route upstream")
     return (environment, deployment), target
 
@@ -223,7 +223,7 @@ class Topology:
                 key = (entry["service"], entry["id"])
                 timestamp, health, _ = self.observations.get(key, (now, "unknown", None))
                 if "route" in entry and upstream is not None and health == "healthy" and now - timestamp < PROBE_MAX_AGE_SECONDS:
-                    eligible.append({"service": entry["service"], "id": entry["id"],
+                    eligible.append({"service": entry["service"], "id": entry["id"], "host_id": entry["host_id"],
                                      "public_origin": entry["route"]["public_origin"]})
         environment, deployment = self.selection
         return {"schema_version": 1, "environment": environment, "deployment": deployment, "instances": eligible}

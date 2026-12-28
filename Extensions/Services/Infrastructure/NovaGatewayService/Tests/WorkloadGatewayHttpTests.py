@@ -19,8 +19,8 @@ import urllib.request
 
 secret = 'q' * 43
 shard = 'infra.auth-api'
-instance_host = 'local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net'
-cdn_instance_host = 'local-cdn-1.satorus-laboratory.sakuras-playtime.cdn.api.epicnova.net'
+instance_host = 'auth-api.sakuras-playtime.local-host.satorus-laboratory.epicnova.net'
+cdn_instance_host = 'novacdnservice.sakuras-playtime.local-host.satorus-laboratory.epicnova.net'
 password_provider = 'com.epicnova.authentication_provider.password'
 totp_provider = 'com.epicnova.authentication_provider.totp'
 legacy_provider_version = '1.2.0'
@@ -290,7 +290,7 @@ def envelope(operation, input_, shard_id=shard):
 def test_instance_routing(port, auth):
     path = '/api/auth/v1/shards/list'
     assert exchange(port, path, token='', host=instance_host)[0] == 401
-    assert exchange(port, path, host=instance_host.replace('local-auth-1', 'unknown-auth'))[0] == 404
+    assert exchange(port, path, host=instance_host.replace('local-host', 'unknown-auth'))[0] == 404
     assert exchange(port, path, host=instance_host.replace('sakuras-playtime', 'akiras-harbor'))[0] == 404
     assert exchange(port, path, host=instance_host.replace('satorus-laboratory', 'hikarukuns-path'))[0] == 404
     assert exchange(port, '/gateway/v1/status', token='', host=instance_host + '.')[0] == 404
@@ -323,7 +323,7 @@ def test_instance_routing(port, auth):
 def test_cdn_instance_status(port, auth):
     assert exchange(port, '/', token='', host=cdn_instance_host)[0] == 401
     assert exchange(port, '/', token='reader', host=cdn_instance_host)[0] == 403
-    assert exchange(port, '/', host=cdn_instance_host.replace('local-cdn-1', 'unknown-cdn'))[0] == 404
+    assert exchange(port, '/', host=cdn_instance_host.replace('local-host', 'unknown-cdn'))[0] == 404
     for path in ('/api/auth/v1/shards/list', '/api/cdn/v1/assets', '/v1/cdn/status', '/?paths=1'):
         assert exchange(port, path, host=cdn_instance_host)[0] == 404
     assert exchange(port, '/', {}, host=cdn_instance_host)[0] == 404
@@ -397,8 +397,8 @@ def test_shared_routes(port, location, environment, authority, tls):
     shard_list = '/api/auth/v1/shards/list'
     scope = {'environment': 'development', 'deployment': 'testing'}
     eligible = [
-        {'service': 'auth-api', 'id': f'replica-{label}',
-         'public_origin': f'https://replica-{label}.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net'}
+        {'service': 'auth-api', 'id': f'replica-{label}', 'host_id': f'node-{label}',
+         'public_origin': f'https://auth-api.sakuras-playtime.node-{label}.satorus-laboratory.epicnova.net'}
         for label in ('a', 'b')
     ]
 
@@ -409,7 +409,7 @@ def test_shared_routes(port, location, environment, authority, tls):
         document = {
             'schema_version': 1,
             'instances': [
-                {'service': entry['service'], 'id': entry['id'], 'probe': 'auth',
+                {'service': entry['service'], 'id': entry['id'], 'host_id': entry['host_id'], 'probe': 'auth',
                  'route': {**scope, 'public_origin': entry['public_origin'],
                            'upstream': f'https://127.0.0.1:{replica.server_port}'}}
                 for entry, replica in zip(eligible, (first, second))
@@ -1075,7 +1075,7 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
         authority.catalog['data']['instances'] = [
             {'service': 'auth-api', 'id': 'local-auth-1', 'name': 'Auth API 1', 'host_id': 'local-host',
              'health': 'healthy', 'public_origin': 'https://' + instance_host, 'upstream': 'https://private.test'},
-            {'service': 'auth-api', 'id': 'wrong-id', 'name': 'Wrong instance id', 'host_id': 'local-host',
+            {'service': 'auth-api', 'id': 'wrong-id', 'name': 'Wrong host', 'host_id': 'unexpected-host',
              'health': 'healthy', 'public_origin': 'https://' + instance_host},
             {'service': 'novacdnservice', 'id': 'local-cdn-1', 'name': 'CDN 1', 'host_id': 'local-host',
              'health': 'healthy', 'public_origin': 'https://' + cdn_instance_host, 'upstream': 'https://private.test'},
@@ -1092,8 +1092,10 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
         environment.update(GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED='1', GATEWAY_CATALOG_ENVIRONMENT='development',
                            GATEWAY_CATALOG_DEPLOYMENT='testing')
         registry = root / 'instances.json'
-        registry.write_text(json.dumps({'schema_version': 1, 'instances': [
-            {'service': service, 'id': identifier, 'probe': probe,
+        registry.write_text(json.dumps({'schema_version': 1,
+            'local_commands': [{'id': 'local-auth-1', 'service': 'auth-api', 'host_id': 'workstation',
+                                'command_host_id': 'cmd-workstation'}], 'instances': [
+            {'service': service, 'id': identifier, 'host_id': 'local-host', 'probe': probe,
              'route': {'environment': 'development', 'deployment': 'testing', 'public_origin': 'https://' + host,
                        'upstream': environment['GATEWAY_AUTHORITY_URL']}}
             for service, identifier, probe, host in (
@@ -1105,9 +1107,34 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
         with running_gateway(environment):
             test_published_auth_routing(port, authority)
             test_instance_routing(port, authority)
+            command = instance_host.replace("local-host", "workstation")
+            assert exchange(port, "/", token="", host=command)[0] == 401
+            assert exchange(port, "/", token="reader", host=command)[0] == 403
+            assert exchange(port, "/?token=hidden", host=command)[0] == 400
+            assert exchange(port, "/", method="POST", host=command)[0] == 400
+            assert exchange(port, "/", host=command.replace("workstation", "cmd-workstation"))[0] == 404
+            client = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+            client.request('GET', '/', headers={'Host': command, 'Authorization': 'Bearer jwt.writer.sig'})
+            response = client.getresponse()
+            assert response.status == 302, response.status
+            assert response.getheader("Location") == "https://" + command.replace("workstation", "cmd-workstation") + "/"
+            assert "no-store" in response.getheader("Cache-Control") and response.getheader("Referrer-Policy") == "no-referrer"
+            client.close()
             test_cdn_instance_status(port, authority)
         test_native_device_poll_deadline(port, authority, environment)
         test_shared_routes(port, root, environment, authority, context)
+        # A live gateway must authorize the target development instance in its own scope.
+        with running_gateway({**environment, 'GATEWAY_CATALOG_ENVIRONMENT': 'production',
+                              'GATEWAY_CATALOG_DEPLOYMENT': 'release', 'GATEWAY_ALLOW_INTERNAL_HTTP': 'false'}):
+            assert exchange(port, "/", host=command, token='reader')[0] == 403
+            client = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+            client.request('HEAD', '/', headers={'Host': command, 'Authorization': 'Bearer jwt.writer.sig'})
+            response = client.getresponse()
+            assert response.status == 302, response.status
+            assert response.getheader("Location") == "https://" + command.replace("workstation", "cmd-workstation") + "/"
+            client.close()
+            assert authority.deployment_checks[-1] == {
+                'instance_id': 'local-auth-1', 'environment': 'development', 'deployment': 'testing'}
         with running_gateway({**environment, 'GATEWAY_ALLOW_INTERNAL_HTTP': 'false'}):
             assert exchange(port, prefix + 'shards/list', token='', host=instance_host + ':18080')[0] == 404
             assert exchange(port, prefix + 'shards/list', token='', host=instance_host + ':443')[0] == 401

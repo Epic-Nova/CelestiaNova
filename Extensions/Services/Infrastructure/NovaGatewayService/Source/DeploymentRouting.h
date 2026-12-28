@@ -46,7 +46,13 @@ struct SharedRoute {
     std::size_t index;
 };
 
+struct CommandRoute {
+    Instance instance;
+    std::string hostname;
+};
+
 struct Registry {
+    std::map<std::string, CommandRoute, std::less<>> commands;
     std::map<std::string, Instance, std::less<>> instances;
     std::map<std::string, SharedRoute, std::less<>> sharedRoutes;
 };
@@ -62,8 +68,17 @@ inline bool IsBranchAuthority(std::string_view authority) {
     const auto instance = authority.find('.');
     if (instance == std::string_view::npos) return false;
     authority.remove_prefix(instance + 1);
-    return Catalog::IsOneOf(authority.substr(0, authority.find('.')),
-                            {"hikarukuns-path", "satoshis-venture", "akitos-genesis", "satorus-laboratory"});
+    if (authority.size() <= suffix.size()) return false;
+    const auto branch = authority.substr(0, authority.find('.'));
+    const auto tail = authority.substr(0, authority.size() - suffix.size());
+    const auto delimiter = tail.rfind('.');
+    const auto deployment = delimiter == std::string_view::npos ? tail : tail.substr(delimiter + 1);
+    // Reserve both the current format and obsolete branch names to prevent
+    // malformed or stale hosts falling through to unrestricted routes.
+    return Catalog::IsOneOf(deployment, {"hikarukuns-path", "satoshis-venture", "akitos-genesis", "satorus-laboratory"}) ||
+           Catalog::IsOneOf(branch,
+                            {"yukichans-empire", "akiras-harbor", "sakuras-playtime",
+                             "hikarukuns-path", "satoshis-venture", "akitos-genesis", "satorus-laboratory"});
 }
 
 inline std::string NormalizeAuthority(std::string authority) {
@@ -108,6 +123,24 @@ inline Registry Load(const std::string& path, std::string_view environment,
 
     Registry result;
     std::set<Surface> sharedSurfaces;
+    // Command targets are derived exclusively from an administrator-owned
+    // inventory. They are never gateway upstreams or load-balancer candidates.
+    if (const auto commands = document.find("local_commands"); commands != document.end()) {
+        if (!commands->is_array() || commands->size() > MaximumInstances) throw Catalog::InvalidCatalog();
+        for (const auto& entry : *commands) {
+            if (!entry.is_object() || entry.size() != 4) throw Catalog::InvalidCatalog();
+            const auto& id = Catalog::Identifier(entry.at("id"));
+            const auto& service = FindService(Catalog::Identifier(entry.at("service")));
+            const auto& host = Catalog::Identifier(entry.at("host_id"));
+            const auto& target = Catalog::Identifier(entry.at("command_host_id"));
+            if (!Catalog::IsDnsLabel(id) || host.rfind("cmd-", 0) == 0 ||
+                target != "cmd-" + host) throw Catalog::InvalidCatalog();
+            const auto name = Catalog::DeploymentHostname(service.id, "development", host, "testing");
+            const auto command = Catalog::DeploymentHostname(service.id, "development", target, "testing");
+            if (!result.commands.emplace(name, CommandRoute{{id, service, {}}, command}).second)
+                throw Catalog::InvalidCatalog();
+        }
+    }
     if (const auto routes = document.find("shared_routes"); routes != document.end()) {
         if (!routes->is_array() || routes->size() > MaximumInstances) throw Catalog::InvalidCatalog();
         for (const auto& route : *routes) {
@@ -134,7 +167,10 @@ inline Registry Load(const std::string& path, std::string_view environment,
         const auto& routeDeployment = Catalog::Text(route.at("deployment"), 16);
         const auto& publicOrigin = route.at("public_origin").get_ref<const std::string&>();
         const auto& id = Catalog::Identifier(entry.at("id"));
-        if (!Catalog::IsDeploymentOrigin(publicOrigin, id, routeEnvironment, routeDeployment)) throw Catalog::InvalidCatalog();
+        const auto& serviceId = Catalog::Identifier(entry.at("service"));
+        const auto& hostId = Catalog::Identifier(entry.at("host_id"));
+        if (!Catalog::IsDnsLabel(id) || !Catalog::IsDeploymentOrigin(publicOrigin, serviceId, routeEnvironment, hostId, routeDeployment) ||
+            result.commands.count(publicOrigin.substr(Https.size()))) throw Catalog::InvalidCatalog();
         if (routeEnvironment != environment || routeDeployment != deployment) continue;
 
         const auto& service = FindService(Catalog::Identifier(entry.at("service")));
@@ -176,9 +212,9 @@ inline std::set<std::string, std::less<>> HealthyAuthorities(const Catalog::Json
         const auto& service = Catalog::Identifier(entry.at("service"));
         const auto& id = Catalog::Identifier(entry.at("id"));
         const auto& origin = entry.at("public_origin").get_ref<const std::string&>();
-        if (!identities.emplace(service, id).second || !Catalog::IsDeploymentOrigin(origin, id, environment, deployment)) {
-            throw Catalog::InvalidCatalog();
-        }
+        if (!identities.emplace(service, id).second) throw Catalog::InvalidCatalog();
+        if (!Catalog::IsDeploymentOrigin(origin, service, environment, Catalog::Identifier(entry.at("host_id")), deployment))
+            continue;
         const auto authority = std::string_view(origin).substr(Https.size());
         const auto instance = registry.instances.find(authority);
         if (instance != registry.instances.end() && instance->second.id == id && instance->second.service.id == service) {

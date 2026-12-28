@@ -923,6 +923,20 @@ private:
             if (delimiter != std::string::npos && IsAllowedDeploymentPort(std::string_view(authority).substr(delimiter))) {
                 authority.resize(delimiter);
             }
+            if (const auto command = deploymentRoutes_.commands.find(authority);
+                command != deploymentRoutes_.commands.end()) {
+                const auto bearer = GatewayAuthBearer(request);
+                if (!authority_.VerifyDeployment(bearer, command->second.instance, {"development", "testing"}))
+                    throw Fault(403, "instance_access_forbidden", "The local deployment requires a gateway bypass grant.");
+                // Never replay writes or transfer query parameters or tokens to a different origin.
+                if ((request.method != "GET" && request.method != "HEAD") || request.target != "/")
+                    throw Fault(400, "invalid_command_request", "Open the local command host at / with GET or HEAD.");
+                response.set_header("Cache-Control", "private, no-store");
+                response.set_header("Referrer-Policy", "no-referrer");
+                response.set_header("Location", "https://" + command->second.hostname + "/");
+                response.status = 302;
+                return;
+            }
             const auto instance = deploymentRoutes_.instances.find(authority);
             if (instance == deploymentRoutes_.instances.end()) {
                 throw Fault(404, "unknown_instance", "The instance is not registered at this host.");

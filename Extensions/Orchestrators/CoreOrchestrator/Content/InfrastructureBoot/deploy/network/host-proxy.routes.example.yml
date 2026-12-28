@@ -6,8 +6,8 @@ http:
       rule: >-
         (Host(`gateway-ingress.api.epicnova.net`) ||
         Host(`auth.api.epicnova.net`) ||
-        Host(`local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`) ||
-        Host(`lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`)) &&
+        Host(`auth-api.sakuras-playtime.example-application-host.satorus-laboratory.epicnova.net`) ||
+        Host(`auth-api.sakuras-playtime.example-application-host-2.satorus-laboratory.epicnova.net`)) &&
         Method(`POST`) && Path(`/api/auth/v1/native-login/device-token`)
       service: native-device-poll
       tls:
@@ -17,8 +17,8 @@ http:
       rule: >-
         Host(`gateway-ingress.api.epicnova.net`) ||
         Host(`auth.api.epicnova.net`) ||
-        Host(`local-auth-1.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`) ||
-        Host(`lrjga8.satorus-laboratory.sakuras-playtime.auth.api.epicnova.net`)
+        Host(`auth-api.sakuras-playtime.example-application-host.satorus-laboratory.epicnova.net`) ||
+        Host(`auth-api.sakuras-playtime.example-application-host-2.satorus-laboratory.epicnova.net`)
       service: native-gateway
       tls:
         options: ingress

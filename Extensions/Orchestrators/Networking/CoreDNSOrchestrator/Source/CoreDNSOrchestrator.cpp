@@ -25,6 +25,9 @@ constexpr auto ExportFlag = "coredns-export";
 constexpr auto ChangeFlag = "coredns-change";
 constexpr auto ServiceFlag = "coredns-service";
 constexpr auto JoinFlag = "coredns-join";
+constexpr auto ResolverFlag = "coredns-resolver";
+constexpr auto PrivateFlag = "coredns-private";
+constexpr auto InventoryFlag = "coredns-inventory";
 constexpr auto EditFlag = "coredns-edit";
 constexpr auto SyncFlag = "coredns-sync";
 constexpr auto PublishFlag = "coredns-publish";
@@ -33,7 +36,14 @@ constexpr auto ExpectFlag = "coredns-expect";
 std::filesystem::path RuntimeRoot() {
     const auto* value = std::getenv("CELESTIA_COREDNS_RUNTIME_ROOT");
     if (!value || !*value) throw std::runtime_error("The managed CoreDNS runtime directory is unconfigured.");
-    return std::filesystem::u8path(value);
+    const auto path = std::filesystem::u8path(value);
+#ifndef _WIN32
+    const auto* resolver = std::getenv("CELESTIA_DNS_PRIVATE_ROOT");
+    if ((resolver && *resolver && path == std::filesystem::u8path(resolver).lexically_normal()) ||
+        std::filesystem::exists(path / "private.conf") || std::filesystem::exists(path / "port"))
+        throw std::runtime_error("Use separate authoritative and private DNS runtime directories.");
+#endif
+    return path;
 }
 
 #ifndef _WIN32
@@ -172,6 +182,9 @@ std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliA
             {ShowFlag, "Read active or numbered DNS revision.", true},
             {ChangeFlag, "Apply a JSON Patch to the active zones.", true},
             {ServiceFlag, "Manage CoreDNS with install, up, down, status or probe.", true},
+            {InventoryFlag, "Preview gateway CNAMEs from a reviewed Auth inventory export.", true},
+            {PrivateFlag, "Prepare a separate private resolver and Unbound from a JSON profile.", true},
+            {ResolverFlag, "Manage private DNS with up, down or status.", true},
             {EditFlag, "Edit active zones and records in CanvasCore.", false},
             {JoinFlag, "Bind this runtime to a primary or replica Redis profile.", true},
             {SyncFlag, "Initialize, inspect, refresh or retry DNS distribution.", true},
@@ -193,6 +206,7 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             else if (!command && (argument.Flag == PlanFlag || argument.Flag == ValidateFlag ||
                      argument.Flag == ApplyFlag || argument.Flag == RollbackFlag || argument.Flag == ShowFlag || argument.Flag == ExportFlag ||
                      argument.Flag == JoinFlag || argument.Flag == SyncFlag || argument.Flag == PublishFlag ||
+                     argument.Flag == InventoryFlag || argument.Flag == ResolverFlag || argument.Flag == PrivateFlag ||
                      argument.Flag == ChangeFlag || argument.Flag == ServiceFlag || argument.Flag == EditFlag) &&
                      (!argument.Value.empty() || argument.Flag == EditFlag)) command = &argument;
             else throw std::invalid_argument("Supply one CoreDNS command and the expected revision for changes.");
@@ -210,7 +224,13 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             writer.emplace(Core::PrivateDirectory::Require(RuntimeRoot()));
             if (edit && flag != ApplyFlag) NovaCoreDNS::RequireLocalWriter(RuntimeRoot());
         }
-        if (flag == EditFlag) result = Edit();
+        if (flag == InventoryFlag) result = NovaCoreDNS::InventoryPlan(Core::PrivateDirectory::Require(RuntimeRoot()), command->Value);
+        else if (flag == PrivateFlag) result = NovaCoreDNS::Resolver("prepare", command->Value);
+        else if (flag == ResolverFlag) {
+            if (command->Value == "prepare") throw std::invalid_argument("Use --coredns-private with a profile.");
+            result = NovaCoreDNS::Resolver(command->Value);
+        }
+        else if (flag == EditFlag) result = Edit();
         else if (flag == SyncFlag) result = NovaCoreDNS::Sync(RuntimeRoot(), command->Value);
         else if (flag == JoinFlag) result = NovaCoreDNS::Join(RuntimeRoot(), command->Value);
         else if (flag == PublishFlag) {
@@ -253,7 +273,7 @@ Core::NovaCapabilityDescriptor CoreDNSOrchestratorModule::GetCapabilityDescripto
     descriptor.description = "Validates and manages versioned authoritative CoreDNS configurations.";
     descriptor.serviceCapabilities = {"coredns.plan", "coredns.validate"};
 #ifndef _WIN32
-    descriptor.serviceCapabilities.insert(descriptor.serviceCapabilities.end(), {"coredns.apply", "coredns.rollback", "coredns.show", "coredns.export", "coredns.change", "coredns.service", "coredns.join", "coredns.sync", "coredns.publish", "coredns.edit"});
+    descriptor.serviceCapabilities.insert(descriptor.serviceCapabilities.end(), {"coredns.apply", "coredns.rollback", "coredns.show", "coredns.export", "coredns.change", "coredns.service", "coredns.join", "coredns.sync", "coredns.publish", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"});
 #endif
     return descriptor;
 }

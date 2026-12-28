@@ -18,12 +18,13 @@
   "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
     "contentRoots": ["Content"],
-    "serviceCapabilities": ["coredns.plan", "coredns.validate", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit"]
+    "serviceCapabilities": ["coredns.plan", "coredns.validate", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"]
   },
   "parameterSchema": {
     "schema_version": 1,
     "required": [],
     "optional": [
+      {"key":"CELESTIA_DNS_PRIVATE_ROOT","label":"Private resolver runtime","type":"string","secret":false,"description":"Separate absolute mode-0700 directory for private DNS.","injection":{"kind":"env-file","target":"CELESTIA_DNS_PRIVATE_ROOT"}},
       {"key": "CELESTIA_COREDNS_RUNTIME_ROOT", "label": "Managed DNS runtime directory", "type": "string", "secret": false,
        "description": "Absolute private POSIX directory shared with the dedicated CoreDNS daemon for apply and rollback.",
        "injection": {"kind": "env-file", "target": "CELESTIA_COREDNS_RUNTIME_ROOT"}},

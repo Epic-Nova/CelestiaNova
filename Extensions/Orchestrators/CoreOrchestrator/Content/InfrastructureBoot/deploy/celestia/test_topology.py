@@ -10,13 +10,13 @@ from topology import PROBE_MAX_AGE_SECONDS, PROBE_TIMEOUT_SECONDS, Topology
 
 
 def auth_instance(instance_id, upstream, *, production=False):
-    branch = "hikarukuns-path.yukichans-empire" if production else "satorus-laboratory.sakuras-playtime"
+    branch = f"yukichans-empire.{instance_id}.hikarukuns-path" if production else f"sakuras-playtime.{instance_id}.satorus-laboratory"
     return {
-        "service": "auth-api", "id": instance_id, "name": instance_id, "host_id": "fixture", "probe": "auth",
+        "service": "auth-api", "id": instance_id, "name": instance_id, "host_id": instance_id, "probe": "auth",
         "route": {
             "environment": "production" if production else "development",
             "deployment": "release" if production else "testing",
-            "public_origin": f"https://{instance_id}.{branch}.auth.api.epicnova.net",
+            "public_origin": f"https://auth-api.{branch}.epicnova.net",
             "upstream": upstream,
         },
     }
@@ -61,7 +61,7 @@ class RoutingEligibilityTests(unittest.TestCase):
 
         self.assertEqual(topology.routing_eligibility(), {
             "schema_version": 1, "environment": "development", "deployment": "testing",
-            "instances": [{"service": "auth-api", "id": "local-auth-1",
+            "instances": [{"service": "auth-api", "id": "local-auth-1", "host_id": "local-auth-1",
                            "public_origin": self.first["route"]["public_origin"]}],
         })
         self.assertEqual([(item["id"], item["health"]) for item in topology.current],
@@ -137,6 +137,8 @@ class RoutingEligibilityTests(unittest.TestCase):
                 self.assertFalse(runner.is_alive())
 
     def test_invalid_identity_and_origins_are_rejected_at_load(self):
+        with self.assertRaises(ValueError):
+            self.topology(auth_instance("cmd-workstation", "https://replica.example.test"))
         for upstream in (
             "http://replica.example.test:8080", "https://replica.example.test/redirect",
             self.first["route"]["public_origin"], "https://replica.example.test:65536",
@@ -144,7 +146,7 @@ class RoutingEligibilityTests(unittest.TestCase):
             with self.subTest(upstream=upstream), self.assertRaises(ValueError):
                 self.topology(auth_instance("local-auth-2", upstream))
 
-        for key, value in (("id", "different-instance"), ("service", "novacdnservice")):
+        for key, value in (("id", "invalid.instance"), ("host_id", "different-host"), ("service", "novacdnservice")):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 self.topology(dict(self.first, **{key: value}))
 

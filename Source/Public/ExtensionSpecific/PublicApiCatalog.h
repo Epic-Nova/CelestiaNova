@@ -38,34 +38,28 @@ inline bool IsDeployment(std::string_view value) {
     return IsOneOf(value, {"release", "beta", "alpha", "testing"});
 }
 
-inline bool IsDeploymentOrigin(const std::string& url, std::string_view instance, std::string_view environment,
-                               std::string_view deployment) {
-    if (!IsEnvironment(environment) || !IsDeployment(deployment)) return false;
+inline bool IsDnsLabel(std::string_view value) {
+    return !value.empty() && value.size() <= 63 && value.front() != '-' && value.back() != '-' &&
+        std::all_of(value.begin(), value.end(), [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        });
+}
+
+inline std::string DeploymentHostname(std::string_view service, std::string_view environment,
+                                      std::string_view host, std::string_view deployment) {
+    if (!IsEnvironment(environment) || !IsDeployment(deployment) ||
+        !IsDnsLabel(service) || !IsDnsLabel(host)) throw InvalidCatalog();
     const auto sandbox = environment == "production" ? "yukichans-empire" :
         environment == "staging" ? "akiras-harbor" : "sakuras-playtime";
     const auto release = deployment == "release" ? "hikarukuns-path" : deployment == "beta" ? "satoshis-venture" :
         deployment == "alpha" ? "akitos-genesis" : "satorus-laboratory";
-    constexpr std::string_view scheme = "https://";
-    constexpr std::string_view domain = ".epicnova.net";
-    if (url.size() > 240 || url.compare(0, scheme.size(), scheme) != 0) return false;
-    const std::string_view host(url.data() + scheme.size(), url.size() - scheme.size());
-    if (host.size() <= domain.size() || host.substr(host.size() - domain.size()) != domain) return false;
-    const auto first = host.find('.');
-    const auto branch = std::string(".") + release + "." + sandbox + ".";
-    if (first == std::string::npos || host.substr(0, first) != instance ||
-        host.size() <= first + branch.size() + domain.size() || host.substr(first, branch.size()) != branch) return false;
-    auto labels = host;
-    while (!labels.empty()) {
-        const auto dot = labels.find('.');
-        const auto label = labels.substr(0, dot);
-        if (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-' ||
-            std::any_of(label.begin(), label.end(), [](char c) {
-                return !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-';
-            })) return false;
-        if (dot == std::string_view::npos) break;
-        labels.remove_prefix(dot + 1);
-    }
-    return true;
+    return std::string(service) + "." + sandbox + "." + std::string(host) + "." + release + ".epicnova.net";
+}
+
+inline bool IsDeploymentOrigin(const std::string& url, std::string_view service, std::string_view environment,
+                               std::string_view host, std::string_view deployment) {
+    return IsEnvironment(environment) && IsDeployment(deployment) && IsDnsLabel(service) && IsDnsLabel(host) &&
+        host.rfind("cmd-", 0) != 0 && url == "https://" + DeploymentHostname(service, environment, host, deployment);
 }
 
 inline bool IsWebsiteOrigin(std::string_view url, std::string_view environment) {
@@ -258,7 +252,7 @@ inline Json Instances(const Json& input, const std::set<std::string>& services, 
         if (item.contains("public_origin")) {
             const auto& url = item.at("public_origin").get_ref<const std::string&>();
             if (websites.count(service) != 0 ? IsWebsiteOrigin(url, environment)
-                                             : IsDeploymentOrigin(url, id, environment, deployment)) {
+                                             : IsDeploymentOrigin(url, service, environment, Identifier(item.at("host_id")), deployment)) {
                 instance["public_origin"] = url;
             }
         }

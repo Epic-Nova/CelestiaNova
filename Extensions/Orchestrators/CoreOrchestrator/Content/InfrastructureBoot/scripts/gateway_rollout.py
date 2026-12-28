@@ -157,8 +157,9 @@ def load_rollout(path):
         if route and (route["environment"], route["deployment"]) == scope:
             origin = route["public_origin"]
             name = dns_name(origin.removeprefix("https://"))
-            branch = f'{row["id"]}.{DEPLOYMENTS[scope[1]]}.{SCOPES[scope[0]]}.'
-            if (origin != "https://" + name or not name.startswith(branch) or not name.endswith(".epicnova.net")
+            branch = f'{row["service"]}.{SCOPES[scope[0]]}.{row["host_id"]}.{DEPLOYMENTS[scope[1]]}.epicnova.net'
+            if (origin != "https://" + name or name != branch or not LABEL.fullmatch(row["host_id"])
+                    or row["host_id"].startswith("cmd-") or not LABEL.fullmatch(row["id"])
                     or name in routes or row["service"] not in ROUTED_SERVICES):
                 raise RolloutError("Invalid or repeated exact branch hostname in the selected inventory.")
             routes[name] = (401, None)

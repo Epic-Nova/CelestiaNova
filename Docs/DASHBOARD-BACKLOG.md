@@ -2,6 +2,15 @@
 
 Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [übrigen Portal-Ideen](Ideen/DASHBOARD-IDEEN.md) und die [kategorisierten Notizen](Ideen/README.md) ergänzen diese Liste. Die lokale Terminaloberfläche läuft schon in Celestia Nova.
 
+## Netzwerkinventar und lokale Entwicklung
+
+- [ ] **Inventar-Editor** für die neue Admin-API mit Standorten, VRFs, VLANs, IPv4/IPv6-Präfixen, Hosts, Schnittstellen, Serverprofilen und Ports. Revisionen vergleichen, bei HTTP 409 neu laden, historische Stände gezielt wiederherstellen und sensible Daten im Audit begrenzen.
+- [ ] **Deployment-Namen** aus dem [festen Schema](NETWORK-ROUTING.md) anzeigen. Namen und Konflikte vor der Freigabe prüfen. Die Inventarvorschau am Primary anfordern und einen geprüften Unterschied anzeigen. Ausgeschiedene Instanzen gesondert bereinigen. Es fehlt noch die automatisierte, authentifizierte Übergabe zwischen Auth-API, Primary und Gateway.
+- [ ] **Lokale Dienste** mit expliziter Freigabe und Ablaufdatum verknüpfen. Command-Name, privates Ziel, gültige TLS-Kette und VPN-Verfügbarkeit prüfen. Kein Token an das Ziel übertragen. Widerruf auf Gateway, VPN und DNS abstimmen.
+- [ ] **Private Resolver** mit erlaubten Clientnetzen, Standorten, Command-Adressen, VPN-Panels und optionaler mDNS-Schnittstelle verwalten. Ergebnisse der Gerätesuche vor einer Registrierung bestätigen. Ausfall und letzte erfolgreiche Aktualisierung sichtbar machen.
+- [ ] **Plugin-Übersicht** aus den [44 Entscheidungen](COREDNS-PLUGINS.md) ableiten. Zwischen eingebaut, aktiviert, später prüfen und ausgelassen unterscheiden. Änderungen am Offline-Fragebogen alleine verändern keine Server.
+- [ ] **Ausbau der Auth-API** für weitergehende NetBox-Funktionen planen. Noch offen sind reservierbare freie Adressen, differenzierte Mandanten- und Standortrechte, Suche und Filter, Freigaben, Geräte- und VM-Typen, Racks, Verkabelung, Stromversorgung und Provider-Leitungen. Der aktuelle Stand deckt das für Routing benötigte Inventar ab.
+
 ## Zonen und verbundene Domains
 
 - [ ] **Berechtigungen** aus der angemeldeten Organisation und nachgewiesenen Domain-Zuordnung ableiten. Dem Primary nur die freigegebenen Namen übergeben. Domainwechsel, Entzug, Subdomains und zwei Mandanten mit ähnlichen Namen testen. Die lokale `domains`-Liste ersetzt keine Eigentumsprüfung.

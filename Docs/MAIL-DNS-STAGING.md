@@ -10,6 +10,10 @@ Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitun
 4. Vor der ersten Reservierung [verwaltete Mailgruppe](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) oder externen Cluster wählen. `STALWART_REGISTRY=managed` und `STALWART_CLUSTER=west` aktivieren die Verwaltung auf einem Docker-Host. Bestehende Standalone-Datenbanken werden nicht automatisch migriert. Jeder Knoten braucht eine eigene Bind-Adresse, eigene WireGuard-Schlüssel und ein eigenes Tunnelnetz.
 5. Die Beispielnamen `mlsrv1.epicnova.net` und `mlsrv2.epicnova.net` werden im lokalen Inventar reserviert. Daraus entstehen keine öffentlichen DNS-Einträge. Den öffentlichen Maildienst und die interne Auflösung zum VPN-Panel getrennt prüfen.
 
+## Netzwerkinventar und privater Resolver
+
+Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Übergang vom Auth-Inventar zum Primary. Für interne Auflösung das zweite Image-Archiv mit `docker image load -i private-resolvers.tar.gz` laden und das [private Profil](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) einrichten. Die [Plugin-Liste](COREDNS-PLUGINS.md) dokumentiert alle Entscheidungen. Der mDNS-Browser ist optional und auf eine lokale Schnittstelle beschränkt.
+
 ## In der Cloud geprüft
 
 | Prüffall | Ergebnis |
@@ -22,6 +26,9 @@ Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitun
 | Stalwart 1.4 und PostgreSQL 17 | Zwei Profile, getrennte Leases, Admin-Anmeldung, zwei aktive Redis-Abonnements und Neustart bestanden |
 | Gateway und KeyForge | Protokoll-, HTTPS-, Zertifikats- und Pakettests bestanden. Für öffentliche Ausstellung kam ein lokaler Testanbieter zum Einsatz |
 | WireGuard | Image gebaut, nftables-Regeln in eigenem Netzwerk-Namensraum geladen. Der Kernel meldet für WireGuard `Unknown device type`. Kein `/dev/net/tun` im Testcontainer |
+| Private DNS-Dienste | Loopback, getrenntes Unbound, Standortauflösung, Command- und Panel-Adressen, Client-ACL und Vorschau auf dem Primary bestanden |
+| Instanznamen | Gateway-HTTP-Tests einschließlich Production nach Development mit Test-Autorisierung, Topologie und Rollout bestanden |
+| Netzwerk-Inventar in Auth | 31 Laravel-Tests mit SQLite für Inventar, Eigentümer, Deployment-Zugriff, Attachments und Endpoint-Katalog bestanden |
 | Zeitgeber | Syntax und Kalender geprüft. Auf keinem Zielhost aktiviert |
 
 Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect`, Docker-Zugang, `dig` und OpenSSL. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
@@ -31,6 +38,7 @@ dns=Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests
 mail=Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests
 python3 "$dns/CanvasSmoke.py" "$package"
 python3 "$dns/PluginSmoke.py"
+python3 "$dns/PrivateSmoke.py" "$package"
 python3 "$dns/AttachmentSmoke.py" "$package"
 python3 "$dns/ReplicationSmoke.py" "$package" --with-auth
 python3 "$mail/HostingTests.py" "$package" --docker-dns
@@ -39,6 +47,8 @@ python3 "$mail/ManagedRegistrySmoke.py" "$package"
 ```
 
 ## Vor Freigabe offen
+
+- [ ] Inventarmigration in Test-MariaDB prüfen. DNS-Namen, Proxy und Zertifikate gemeinsam umstellen. Den privaten Resolver mit echten VPN-Clients prüfen, besonders Panelzugriff, getrenntes Mailrouting, mDNS auf dem Entwicklernetz und externe DNSSEC-Auflösung.
 
 - [ ] Mit echter Auth-API am freigegebenen Server anmelden. Domainrechte, Entzug, konkurrierende Updates, abgelaufene Sitzung und Wiederaufnahme prüfen. Ohne Freigabe den lokalen Primary verwenden.
 - [ ] WireGuard-Handshake vom zweiten Gerät herstellen. Von dort `https://mlsrv1.epicnova.net/admin/` mit gültiger interner Kette öffnen. Von außen und nach Entzug des Peers darf kein Zugriff auf Management und API möglich sein.

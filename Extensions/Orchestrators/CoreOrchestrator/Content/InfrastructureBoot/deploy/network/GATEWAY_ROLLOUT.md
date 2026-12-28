@@ -42,7 +42,7 @@ Save a JSON manifest in the operator workspace. The example IP, zone ID and name
   "bind_ip": "10.0.0.42",
   "public_hosts": [
     "auth.api.epicnova.net",
-    "zdbnjw.hikarukuns-path.yukichans-empire.auth.api.epicnova.net"
+    "auth-api.yukichans-empire.zdbnjw.hikarukuns-path.epicnova.net"
   ],
   "acme_email": "operator@example.test",
   "cloudflare_credentials": "/etc/celestianova/cloudflare.ini",

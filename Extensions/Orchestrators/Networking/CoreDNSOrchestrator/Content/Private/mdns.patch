@@ -1,0 +1,37 @@
+--- a/mdns.go
++++ b/mdns.go
+@@ -131,0 +132,13 @@
++	// Celestia: fail closed on missing interfaces, drain both collectors before publishing.
++	var iface net.Interface
++	if m.bindAddress != "" {
++		foundIface, err := publisher.FindIface(net.ParseIP(m.bindAddress))
++		if err != nil || foundIface.Name == "" {
++			log.Errorf("Failed to find interface for '%s'\n", m.bindAddress)
++			return
++		} else {
++			iface = foundIface
++		}
++	}
++	var complete sync.WaitGroup
++	complete.Add(2)
+@@ -137,0 +151 @@
++		defer complete.Done()
+@@ -157,0 +172 @@
++		defer complete.Done()
+@@ -174,9 +188,0 @@
+-	var iface net.Interface
+-	if m.bindAddress != "" {
+-		foundIface, err := publisher.FindIface(net.ParseIP(m.bindAddress))
+-		if err != nil {
+-			log.Errorf("Failed to find interface for '%s'\n", m.bindAddress)
+-		} else {
+-			iface = foundIface
+-		}
+-	}
+@@ -185,0 +192 @@
++	complete.Wait()
+@@ -213 +220 @@
+-	log.Infof("mdnsHosts: %v", m.mdnsHosts)
++	log.Debugf("mdnsHosts: %v", m.mdnsHosts)
+@@ -232,0 +240 @@
++		close(channel)

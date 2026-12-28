@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "instances": [
+    {
+      "service": "auth-api", "id": "auth-1", "host_id": "workstation",
+      "environment": "development", "deployment": "testing",
+      "hostname": "auth-api.sakuras-playtime.workstation.satorus-laboratory.epicnova.net"
+    }
+  ],
+  "local_commands": [
+    {"service":"auth-api","id":"auth-1","host_id":"workstation","command_host_id":"cmd-workstation"}
+  ]
+}

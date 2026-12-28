@@ -13,7 +13,7 @@ import gateway_rollout as rollout
 ZONE = "epicnova.net"
 EDGE = "gateway.api.epicnova.net"
 SHARED = "auth.api.epicnova.net"
-BRANCH = "zdbnjw.hikarukuns-path.yukichans-empire.auth.api.epicnova.net"
+BRANCH = "auth-api.yukichans-empire.zdbnjw.hikarukuns-path.epicnova.net"
 ORIGIN = "https://" + BRANCH
 
 
@@ -39,7 +39,7 @@ class GatewayRolloutTests(unittest.TestCase):
                 {"hostname": "auth.staging.api.epicnova.net", "service": "auth-api",
                  "environment": "staging", "deployment": "alpha"},
             ],
-            "instances": [{"service": "auth-api", "id": "zdbnjw",
+            "instances": [{"service": "auth-api", "id": "zdbnjw", "host_id": "zdbnjw",
                            "route": {"public_origin": ORIGIN, "upstream": "https://auth.internal.example.test",
                                      **self.scope}}],
         }

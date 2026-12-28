@@ -145,7 +145,7 @@ dialog a { color:var(--blue); font-weight:600 }
     <div class="legend"><span><i class="yes"></i>Einbauen</span><span><i class="later"></i>Später prüfen</span><span><i class="no"></i>Auslassen</span><span><i></i>Offen</span></div>
   </div>
   <button id="openNext">Nächste offene Frage</button>
-  <div class="info"><p>Du hast fünf Antworten vorgegeben. 01 und 18 sind fest. Du kannst 02, 03 und 05 noch ändern.</p></div>
+  <div class="info"><p>Alle 44 Antworten aus dem Chat sind eingetragen. 01 und 18 bleiben fest. Deine Änderungen werden lokal gespeichert.</p></div>
 </aside>
 <article>
   <div class="row"><span id="group"></span><span id="position"></span></div>
@@ -236,13 +236,59 @@ const plugins = [
 const byId=id=>document.getElementById(id);
 const labels={yes:"Einbauen", later:"Später prüfen", no:"Auslassen", open:"Offen"};
 const radio=[...document.querySelectorAll('input[name="choice"]')];
-const answers=plugins.map(()=> "open");
+const decisions=[
+  "In den DNS-Antwortcache aufgenommen.",
+  "Für öffentliche Server vorbereitet und getestet. Zuerst beobachten.",
+  "Nach Auswahl eines CDN-Ziels prüfen.",
+  "Mit zwei Standorten und simuliertem Ausfall testen.",
+  "Nur im privaten VPN prüfen.",
+  "Für internes Monitoring mit begrenzter Aufbewahrung vormerken.",
+  "Dienstnamen ausschließlich aus dem Primary-Inventar erzeugen.",
+  "Auth-API als eigenes Inventar ausbauen.",
+  "Im privaten Resolver für ausgewählte Dev-Geräte nutzen. Registrierung bleibt authentifiziert.",
+  "Bei mehreren Standorten prüfen.",
+  "Beim privaten Resolver prüfen.",
+  "Dynamische Updates später als eingeschränkte Celestia-Aktion auf dem Primary.",
+  "Für fremde Datenquellen prüfen.",
+  "MariaDB ausschließlich über Auth anbinden.",
+  "Keine PowerDNS-Übernahme geplant.",
+  "Nur für Testumgebungen prüfen.",
+  "Geprüften Staging-Import über den Primary vormerken.",
+  "Keine AWS-Anbindung.",
+  "Für eine interne DNS-API vormerken.",
+  "Für den privaten Resolver prüfen.",
+  "Nur interne Latenztests.",
+  "Für Standortnetze im privaten Resolver vorbereiten.",
+  "Als separaten internen Unbound-Dienst betreiben.",
+  "Bei vorhandenem etcd prüfen.",
+  "Bei Kubernetes-Einsatz prüfen.",
+  "Nur in isoliertem Staging prüfen.",
+  "Für Kubernetes-Monitoring vormerken.",
+  "Import über den Primary vormerken.",
+  "Bei dynamischem Resolver-Pool prüfen.",
+  "Für das private Betriebsnetz vormerken.",
+  "Erst bei mehreren Clustern prüfen.",
+  "Bei Submariner prüfen.",
+  "Bei mehreren Clustern prüfen.",
+  "Nur im Labor mit Testdaten.",
+  "Bei vorhandener Gravwell-Installation prüfen.",
+  "Nur bei gemessenem Engpass im Labor prüfen.",
+  "Betriebsaktionen bei Celestia belassen.",
+  "Nur in isolierten Testnetzen prüfen.",
+  "Bei Bedarf im Labor prüfen.",
+  "Bei einem kompatiblen Mesh prüfen.",
+  "Für dezentrale Testnetze prüfen.",
+  "Kein ENS.",
+  "Keine Schulungsdemo.",
+  "Keine Entwicklungsvorlage."
+];
+const initial=["yes","yes","later","later","later","later","no","no","yes","later","later","no","later","no","no","later","later","no","later","later","later","yes","yes","later","later","later","later","later","later","later","later","later","later","later","later","later","no","later","later","later","later","no","no","no"];
+const answers=initial.slice();
 const fixed=new Set([0,17]);
 const pad=index=>String(index+1).padStart(2,"0");
 const group=index=>index<11?0:index<19?1:index<33?2:3;
-const key="celestia.coredns.ac92d6b.2";
-let cursor=3;
-answers[0]="yes"; answers[1]="yes"; answers[2]="later"; answers[4]="later"; answers[17]="no";
+const key="celestia.coredns.ac92d6b.3";
+let cursor=30;
 try {
   const saved=JSON.parse(localStorage.getItem(key));
   if (Array.isArray(saved?.answers) && saved.answers.length===plugins.length) {
@@ -301,7 +347,7 @@ function select(index){
     meaning.textContent=explanation;
     list.append(termName,meaning);
   });
-  byId("suggestion").textContent=(fixed.has(index)?"Festgelegt":"Empfehlung · "+labels[recommend])+" · "+reason;
+  byId("suggestion").textContent="Im Chat entschieden · "+decisions[index];
   byId("choices").disabled=fixed.has(index);
   radio.forEach(input=>input.checked=input.value===answers[index]);
   byId("jump").selectedIndex=index;
@@ -369,7 +415,7 @@ function summary() {
   const count=[],lines=["Meine CoreDNS-Auswahl für Celestia Nova"];
   Object.entries(labels).forEach(([choice,label])=>{
     const names=plugins.flatMap(([name],i)=>answers[i]===choice?
-      [pad(i)+" "+name+(i===1 && choice==="yes"?" (zunächst vorbereiten und testen)":"")]:[]);
+      [pad(i)+" "+name+(choice===initial[i]?" ("+decisions[i]+")":"")]:[]);
     count.push(label+" "+names.length);
     if(names.length) lines.push(label+" ("+names.length+")\n"+names.join(", "));
   });
