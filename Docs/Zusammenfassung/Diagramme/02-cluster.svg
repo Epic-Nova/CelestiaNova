@@ -72,8 +72,8 @@
     <text x="779.0" y="799" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Redis 7 · privat</text>
     <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Koordination und Benachrichtigungen</text>
     <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Getrennt vom Redis für DNS</text>
-    <text x="520.0" y="953" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Gemeinsamer lokaler Test bestanden</text>
-    <text x="520.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Normales Postfach speichert Entwurf und Anhang auf Knoten 1</text>
+    <text x="520.0" y="953" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Docker-Labor west · Test bestanden</text>
+    <text x="520.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Postfach in celestia speichert Entwurf und Anhang auf Knoten 1</text>
     <text x="520.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Knoten 2 und ein neuer Container lesen dieselben Bytes</text>
     <text x="520.0" y="1107" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Offen vor der zweiten MX-Freigabe</text>
     <text x="520.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Export für Knoten 2, Zertifikate und Postzustellung prüfen</text>

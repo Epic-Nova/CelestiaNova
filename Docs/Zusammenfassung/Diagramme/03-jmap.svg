@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1287" viewBox="0 0 1040 1287" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
-  <title id="title">Mailclient öffentlich, Verwaltung privat</title>
+  <title id="title">Öffentliches JMAP als Vorschlag</title>
   <desc id="desc">Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN. Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/.</desc>
   <rect width="1040" height="1287" fill="#FFFFFF" />
   <g>
@@ -46,7 +46,7 @@
   </g>
   <g>
     <text x="42" y="42" fill="#12685F" font-size="16" font-weight="700">CELESTIA NOVA     /     03    ·    JMAP UND PANEL</text>
-    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Mailclient öffentlich, Verwaltung privat</text>
+    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Öffentliches JMAP als Vorschlag</text>
     <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN.</text>
     <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/.</text>
     <text x="261.0" y="183" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Mailclient ohne VPN</text>

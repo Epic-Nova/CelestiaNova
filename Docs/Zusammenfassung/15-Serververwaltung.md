@@ -15,7 +15,7 @@
 | Fleet Registry am privaten Gateway | Eigener Celestia-Service mit CanvasCore-Menü für Rollenzuweisungen, Zielversionen, Rückmeldungen und Fristen. Verknüpfung über stabile IDs. |
 | Paketserver | Als Celestia-Service einrichten und verwalten. Pakete bereitstellen, Zugriffe prüfen und neue Versionen veröffentlichen. |
 | Host-Daemon und Base | Führen freigegebene Aufträge aus und liefern Statusmeldungen. Ein verwalteter Dienst erhält dadurch keine Stimme bei der Primary-Wahl. |
-| Auth-API und Dashboard | Berechtigte Sicht auf First-, Second- und Third-Party-Netze. Fremde Ressourcen und interne Adressen bleiben geschützt. |
+| Auth-API und Dashboard | [Schemabasierte Bedienung](04-Dashboard.md#vom-schema-zum-command) und berechtigte Sicht auf First-, Second- und Third-Party-Netze. Fremde Ressourcen und interne Adressen bleiben geschützt. |
 
 ![Celestia-internes Inventar und Lastverteilung für Leseabfragen](Diagramme/09-server-registry.png)
 
@@ -30,7 +30,7 @@ Celestia soll mit lokaler Identität und bekannten Startadressen auch ohne laufe
 
 ## 3. Vom Zeitfenster zum Broadcast
 
-**Gemeinsamer Kanal im Deployment Kit.** Der Paketserver sammelt die Freigaben eines Zeitfensters ohne Auswahl nach Host. Zur nächsten festen UTC-Grenze sendet er die gleiche Liste an alle berechtigten Abonnenten. Die Fenster sind eine, fünf, zehn, dreißig oder sechzig Minuten. Patches gehen sofort hinaus. Das Stundenfenster für Major-Updates ist ein Beispiel.
+**Gemeinsamer Kanal im Deployment Kit.** Der Paketserver sammelt die Freigaben eines Zeitfensters ohne Auswahl nach Host. Zur nächsten festen UTC-Grenze sendet er die gleiche Liste an alle berechtigten Abonnenten. Die Fenster sind eine, fünf, zehn, dreißig oder sechzig Minuten. Erstveröffentlichungen und Patches gehen sofort hinaus. Das Stundenfenster für Major-Updates ist ein Beispiel.
 
 ![Alle Hosts erhalten im WireGuard-Netz die gleiche Liste und filtern sie lokal](Diagramme/11-update-server-a.png)
 

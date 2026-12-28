@@ -1,10 +1,66 @@
-# Dashboard · Was später ins Web gehört
+# Developer-Dashboard · Celestia über Schemas und Commands steuern
 
 [Gesamtüberblick](README.md) · [Ausführliche Aufgabenliste](../DASHBOARD-BACKLOG.md) · [Weitere Portalideen](../Ideen/DASHBOARD-IDEEN.md)
 
 Der Celestia-Terminaleditor und das private Stalwart-Panel existieren bereits. Die folgenden Aufgaben gehören zum künftigen Web-Dashboard. Die Reihenfolge ist ein Vorschlag für die Umsetzung.
 
+[Steuerung](#vom-schema-zum-command) · [DNS-Beispiel](#beispiel-für-eine-änderung-am-mx-eintrag) · [Funktionsumfang](#welche-funktionen-diesen-weg-nutzen-sollen)
+
 Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-serverrollen) umfassen Zuweisungen, Downloadquellen, geordnete Auftragslisten und die Prüfung laufender Versionswechsel. Das [Ablaufdiagramm](Diagramme/Paketfluss.svg) trennt die Aufgaben von Client, Primary, Host und Base.
+
+## Vom Schema zum Command
+
+**Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit FTXUI dieselben fachlichen Regeln und Ergebnisse verwenden. Die gemeinsame Webschnittstelle für Commands und das Dashboard sind noch offen.
+
+[Diagramm als PNG](Diagramme/12-developer-dashboard.png) · [SVG](Diagramme/12-developer-dashboard.svg) · [Aktionskatalog von CoreDNS](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) · [Zonenschema](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Schemas/coredns-zone-management.schema.json)
+
+![Das Developer-Dashboard erstellt ein Formular aus dem Schema. Celestia prüft den Auftrag und meldet das Ergebnis zurück.](Diagramme/12-developer-dashboard.png)
+
+### Zuständigkeiten
+
+1. **Extension.** Das Eingabeschema legt Felder, Pflichtangaben, Datentypen und Grenzen fest. Der versionierte Aktionskatalog ordnet erlaubte Aktionen den Celestia-Commands zu. Beim DNS-Editor existieren bereits die Definition `coredns-zone-management`, ihr `inputSchema` und die Zuordnungen unter `execution`. Die Felder für die Webdarstellung und die Freigabe je Rolle sind noch festzulegen.
+2. **Developer-Dashboard.** Die angemeldete Person sieht die unterstützten Aktionen für ihre Organisation, ihren Netzbereich und ihr Ziel. Ein Auftrag enthält Aktions-ID, Aktion, Vertragsversion, Ziel-ID, Eingaben und bei Änderungen den erwarteten Stand. Die Oberfläche zeigt eine Vorschau und holt bei Bedarf die Bestätigung ein. Der Browser erhält weder Schlüsselmaterial noch Zugriff auf eine Shell.
+3. **Serverseitige Prüfung.** Der geschützte Zugang prüft Identität und Rechte für die jeweilige Organisation. Celestia prüft erneut das Ziel, den aktuellen Stand, das installierte Schema und die erlaubte Aktion. Nur die serverseitige Zuordnung wählt den Command. Unbekannte Versionen, fremde Ziele und freie Befehle werden abgewiesen. Die Auth-API kann die Berechtigungen prüfen. Die geplante [Server Registry](15-Serververwaltung.md) bleibt bei Celestia.
+4. **Ausführung.** Lesezugriffe auf das Inventar sollen aktuelle Lesekopien nutzen können. Der Celestia-Primary autorisiert Änderungen und beauftragt bei Bedarf den zuständigen Host-Daemon. Zonenänderungen gehen immer an den DNS-Primary. Diese beiden Rollen können auf unterschiedlichen Maschinen laufen. Die Browseranwendung spricht weder direkt mit MeshCore noch mit der Update-Queue.
+5. **Rückmeldung.** Das Dashboard zeigt Auftrags-ID, Ziel, Status und Ergebnis je Schritt. Ein wiederholter Klick mit derselben Auftrags-ID darf dieselbe Änderung nur einmal auslösen. Bei Ablehnung oder Versionskonflikt zeigt die Oberfläche den Grund und bietet eine neue Vorschau an. Im Protokoll stehen Akteur, Ziel, Aktion, Zeitpunkt und Ergebnis ohne Geheimnisse.
+
+### Beispiel für eine Änderung am MX-Eintrag
+
+Eine Betreiberin ändert die TTL von 300 auf 600 Sekunden. Das Dashboard zeigt die Änderung für die ausgewählte Domain. Die freigegebene Aktion bestimmt, wie der DNS-Primary den vollständigen Zonenplan prüft und speichert. Die Zuordnung zu den Befehlen bleibt in Celestia.
+
+```mermaid
+flowchart TD
+    Form["Developer-Dashboard · TTL von 300 auf 600 Sekunden"] --> Gate{"Aktion, Schema, Ziel und Rechte gültig?"}
+    Gate -->|Nein| Deny["Ablehnen und Grund anzeigen"]
+    Gate -->|Ja| Plan["CoreDNS · validieren und Änderung anzeigen"]
+    Plan -->|Bestätigt| Target{"DNS-Primary · Auth-Bindung aktiv?"}
+    Target -->|Nein| Local["apply · lokale Revision prüfen"]
+    Target -->|Ja| Auth["publish · Auth-Generation prüfen"]
+    Local --> Compare{"Erwarteter Stand aktuell?"}
+    Auth --> Compare
+    Compare -->|Nein| Reload["Aktuellen Stand laden und Unterschiede zeigen"]
+    Reload -.-> Form
+    Compare -->|Ja| Save["Speichern und aktive Zone prüfen"]
+    Save --> Result["Dashboard · Speicherung, lokale Aktivierung und Verteilung"]
+```
+
+| Betriebsart | Bestehender Celestia-Command | Was bei einem Konflikt zu tun ist |
+| --- | --- | --- |
+| Lokaler Zonenbestand | `--coredns-apply` mit `--coredns-expect` und der lokalen Revision | Aktuellen lokalen Plan neu laden und die Änderung erneut prüfen. |
+| Zone mit Auth-Bindung | `--coredns-publish` mit `--coredns-expect` und der Auth-Generation | Die neue Generation laden und die Vorschau erneut bestätigen. Alle Schreibzugriffe laufen über denselben DNS-Primary mit seiner lokalen Schreibsperre. |
+
+Ist die Zone gespeichert, aber die Redis-Verteilung fehlgeschlagen, zeigt das Dashboard diesen Teilerfolg. Nach Abgleich des Stands kann der Betreiber die [Verteilung wiederholen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md). Er muss die Zone dafür nicht erneut schreiben.
+
+### Welche Funktionen diesen Weg nutzen sollen
+
+| Bereich | Geplante Aktionen und Grenzen |
+| --- | --- |
+| DNS und verbundene Domains | Zonen, SOA, NS, TTL und Records bearbeiten, Replikate abgleichen und Veröffentlichungen prüfen. Der vorhandene DNS-Katalog dient als erstes Beispiel. |
+| Stalwart, WireGuard und KeyForge | Profile, Domains und Postfächer verwalten, Peers freigeben, Zertifikate anfordern und öffentliche Bestandteile herunterladen. Das private Stalwart-Panel bleibt für erweiterte Funktionen zuständig. Hardwareaktionen erfordern einen autorisierten lokalen Client. |
+| Server und Netzbereiche | First, Second und Third Party nach Leserecht anzeigen. Hosts, Adressen und Routen versioniert ändern. Offline-Status und den gesondert bestätigten Auftrag „Kill Instance“ unterscheiden. |
+| Pakete, Rollen und Betrieb | Setup-Tiefe auswählen, Rollen zuweisen, Updates freigeben, Aufträge verketten und den Status pro Host verfolgen. [Update-Broadcast](Diagramme/11-update-server-a.png), lokale Filterung und Freigabe durch den Primary bleiben getrennte Schritte. |
+
+**Erste Abnahme im Webprojekt.** Dieselbe DNS-Eingabe muss für dieselbe Revision im Dashboard und im Terminal denselben Änderungsplan ergeben. Einen fremden Mandanten, eine unbekannte Command-ID und eine veraltete Revision jeweils ablehnen. Zwei Bestätigungen desselben Auftrags dürfen nur eine neue Revision erzeugen. Einen Redis-Ausfall nach erfolgreichem Speichern als Teilerfolg anzeigen.
 
 ## Netzbereiche und Kundenprojekte
 
@@ -38,7 +94,7 @@ Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-server
 
 ## 3. Netzwerk, Betrieb und Kontosicherheit
 
-- [ ] Netzwerk-Inventar mit Revisionen bearbeiten. Umgebung, Deployment und Host auswählen. Private Command-Ziele mit Ablauf und Widerruf freigeben.
+- [ ] In der geplanten Server Registry von Celestia das Inventar mit Revisionen bearbeiten. Umgebung, Deployment und Host auswählen. Private Command-Ziele mit Ablauf und Widerruf freigeben.
 - [ ] Interne und öffentliche Endpunkte einschließlich Ports, Protokollen und VPN-Pflicht getrennt anzeigen. Im Infrastrukturgraphen Erreichbarkeit, letzte Rückmeldung und Updates sichtbar machen.
 - [ ] Für Websites Dauerbetrieb, Ruhezustand, Aufwecken und Störungen darstellen. Öffentliche Statusseiten dürfen keine privaten Adressen zeigen.
 - [ ] Neue Anmeldungen melden, Geräte und Sitzungen verwalten sowie MFA und Kontowiederherstellung anbieten.

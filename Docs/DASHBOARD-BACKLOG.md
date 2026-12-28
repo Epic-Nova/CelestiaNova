@@ -1,5 +1,14 @@
 # Was im Dashboard noch fehlt
 
+## Schemabasierte Steuerung als Grundlage
+
+[Vom Schema zum Command](Zusammenfassung/04-Dashboard.md#vom-schema-zum-command) · [Ablaufdiagramm](Zusammenfassung/Diagramme/12-developer-dashboard.png)
+
+- [ ] Versionierte Schemas und freigegebene Aktionen pro Extension, Ziel und Rolle abrufen. Mit dem DNS-Editor beginnen und dieselben Aktionen in CLI, CanvasCore und Developer-Dashboard prüfen.
+- [ ] Formulare und Bestätigungen aus der Definition erzeugen. Den Auftrag mit Aktions-ID, Vertragsversion, Ziel und erwarteter Revision an Celestia senden. Serverseitig Berechtigungen und Eingaben prüfen. Keine frei eingegebenen Shell-Befehle ausführen.
+- [ ] Vorschau, Konflikte, Teilerfolge und Auftragsstatus je Schritt anzeigen. Wiederholungen anhand derselben Auftrags-ID erkennen. Aktionen ohne Geheimnisse protokollieren.
+- [ ] Die übrigen Bereiche über diesen Weg anbinden. Für jede Funktion das Schema, die erlaubten Commands und die Grenzen der jeweiligen Berechtigung dokumentieren.
+
 ## Nameserver und Staging
 
 - [ ] `mirai.epicnova.net` als einzigen Primary führen. Standort und Namen einer Replica wählen. VPN-Verbindung, letzte Revision und Cache prüfen. NS und A/AAAA nur über den Primary ergänzen, Glue beim Registrar getrennt behandeln.
@@ -21,7 +30,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 ## Netzwerkinventar und lokale Entwicklung
 
 - [ ] **Inventar-Editor** für die [geplante Server Registry](Zusammenfassung/15-Serververwaltung.md) mit Standorten, VRFs, VLANs, IPv4/IPv6-Präfixen, Hosts, Schnittstellen, Serverprofilen und Ports. Revisionen vergleichen, bei HTTP 409 neu laden, historische Stände gezielt wiederherstellen und sensible Daten im Audit begrenzen.
-- [ ] **Deployment-Namen** aus dem [festen Schema](NETWORK-ROUTING.md) anzeigen. Namen und Konflikte vor der Freigabe prüfen. Die Inventarvorschau am Primary anfordern und einen geprüften Unterschied anzeigen. Ausgeschiedene Instanzen gesondert bereinigen. Es fehlt noch die automatisierte, authentifizierte Übergabe zwischen Auth-API, Primary und Gateway.
+- [ ] **Deployment-Namen** aus dem [festen Schema](NETWORK-ROUTING.md) anzeigen. Namen und Konflikte vor der Freigabe prüfen. Die Inventarvorschau am Primary anfordern und einen geprüften Unterschied anzeigen. Ausgeschiedene Instanzen gesondert bereinigen. Es fehlt noch die automatisierte, authentifizierte Übergabe zwischen Server Registry, Primary und Gateway.
 - [ ] **Lokale Dienste** mit expliziter Freigabe und Ablaufdatum verknüpfen. Command-Name, privates Ziel, gültige TLS-Kette und VPN-Verfügbarkeit prüfen. Kein Token an das Ziel übertragen. Widerruf auf Gateway, VPN und DNS abstimmen.
 - [ ] **Private Resolver** mit erlaubten Clientnetzen, Standorten, Command-Adressen, VPN-Panels und optionaler mDNS-Schnittstelle verwalten. Ergebnisse der Gerätesuche vor einer Registrierung bestätigen. Ausfall und letzte erfolgreiche Aktualisierung sichtbar machen.
 - [ ] **Plugin-Übersicht** aus den [44 Entscheidungen](COREDNS-PLUGINS.md) ableiten. Zwischen eingebaut, aktiviert, später prüfen und ausgelassen unterscheiden. Änderungen am Offline-Fragebogen alleine verändern keine Server.

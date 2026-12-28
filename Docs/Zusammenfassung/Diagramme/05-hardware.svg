@@ -50,7 +50,7 @@
     <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Mit simulierten Geräten geprüft. PC/SC und die Anmeldung mit echten Token stehen aus.</text>
     <text x="520.0" y="183" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Eine geprüfte Konto-ID</text>
     <text x="520.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Profil und Zweck wählen · Anmeldung, Signatur oder Entschlüsselung</text>
-    <text x="520.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Geräte und Slots einzeln im Inventar führen</text>
+    <text x="520.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">KeyForge führt Geräte und Slots getrennt</text>
     <text x="261.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Empfohlen · eigene Schlüssel</text>
     <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">generate · Schlüssel je Gerät erzeugen</text>
     <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Hauptgerät A und Ersatzgeräte B bis N</text>
@@ -74,7 +74,7 @@
     <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Bisherigen Zugang bis zur Prüfung erhalten</text>
     <text x="779.0" y="799" fill="#963832" font-size="22" font-weight="700" text-anchor="middle">Gemeinsames Verlustrisiko</text>
     <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eine kompromittierte Kopie betrifft alle</text>
-    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Jede Kopie muss im Inventar erfasst sein</text>
+    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Jedes Zielgerät bei KeyForge erfassen</text>
     <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Rotation je Gerät</text>
     <text x="261.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">rotate · Neues Gerät aktivieren</text>
     <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Sitzungen im Zielsystem separat entziehen</text>

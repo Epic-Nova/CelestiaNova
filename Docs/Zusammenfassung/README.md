@@ -1,8 +1,8 @@
 # Celestia Nova · Gespräch und Projektstand
 
-**Ziel** ist ein reproduzierbares Deployment von CoreDNS und Stalwart aus einer Infrastructure-Boot-Datei. Celestia Nova übernimmt den Betrieb und bietet eine CLI sowie einen schemabasierten Terminaleditor. Das spätere Dashboard nutzt dieselben Aktionen. Der Staging-Primary heißt `mirai.epicnova.net`. Der vollständige Staging-Lauf steht aus.
+**Ziel** ist ein reproduzierbares Deployment von CoreDNS und Stalwart aus einer Infrastructure-Boot-Datei. Celestia Nova übernimmt den Betrieb und bietet eine CLI sowie einen schemabasierten Terminaleditor. Das geplante [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) nutzt Schemas und dieselben freigegebenen Celestia-Aktionen. Der Staging-Primary heißt `mirai.epicnova.net`. Der vollständige Staging-Lauf steht aus.
 
-**Direkter Einstieg** · [Alle Links und Downloads](UEBERSICHT.md) · [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md) · [Done](../Done.md) · [Setup und Debian 12](12-Setup-und-Staging.md) · [Was wir jetzt tun können](07-Aktueller-Stand.md) · [Von der Installation bis zur Netzwerkfreigabe](09-Installation-und-Netzwerk.md) · [Netzbereiche und zwei Websites](14-Netzbereiche-und-Webhosting.md) · [Acht editierbare Diagramme](Diagramme/Celestia-Netzwerk.drawio)
+**Direkter Einstieg** · [Alle Links und Downloads](UEBERSICHT.md) · [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md) · [Done](../Done.md) · [Setup und Debian 12](12-Setup-und-Staging.md) · [Was wir jetzt tun können](07-Aktueller-Stand.md) · [Von der Installation bis zur Netzwerkfreigabe](09-Installation-und-Netzwerk.md) · [Netzbereiche und zwei Websites](14-Netzbereiche-und-Webhosting.md) · [Zwölf editierbare Diagramme](Diagramme/Celestia-Netzwerk.drawio)
 
 | Thema | Wichtigste Entscheidung | Noch offen |
 | --- | --- | --- |

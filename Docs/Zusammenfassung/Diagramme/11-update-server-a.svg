@@ -16,7 +16,7 @@
   <circle cx="96" cy="315" r="20" fill="none" stroke="#006659" stroke-width="3.5" />
   <path d="M96 303.4 v11.6 l9.6 4.0" stroke="#006659" stroke-width="3.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <text x="135" y="325" fill="#10293F" font-size="30" font-weight="700" text-anchor="start">Zeitplan für den Versand</text>
-  <text x="1066" y="324" fill="#93450F" font-size="25" font-weight="700" text-anchor="end">Patches gehen sofort raus.</text>
+  <text x="1066" y="324" fill="#93450F" font-size="25" font-weight="700" text-anchor="end">Erstversion und Patches sofort</text>
   <rect x="74" y="353" width="151" height="56" fill="#FFEED9" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
   <text x="149" y="391" fill="#93450F" font-size="27" font-weight="700" text-anchor="middle">Sofort</text>
   <rect x="242" y="353" width="151" height="56" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
@@ -91,7 +91,7 @@
   <text x="1095" y="1271" fill="#487186" font-size="21" font-weight="700" text-anchor="end">BEISPIEL  /  HOST A</text>
   <rect x="44" y="1304" width="1052" height="111" fill="#10293F" stroke="none" rx="17" stroke-width="2" stroke-dasharray="none" />
   <text x="570" y="1349" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="middle">Host A → Relay → Celestia Primary</text>
-  <text x="570" y="1390" fill="#DBEDFC" font-size="25" font-weight="400" text-anchor="middle">Der Primary prüft die zwei Treffer anhand der Fleet Registry und erteilt die Freigabe.</text>
+  <text x="570" y="1390" fill="#DBEDFC" font-size="25" font-weight="400" text-anchor="middle">Der Primary prüft beide Zuweisungen und gibt die Zielversionen frei.</text>
   <path d="M570 1417 V1471" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M570 1481 l-10 -15 h20 Z" fill="#006659" />
   <text x="601" y="1458" fill="#006659" font-size="23" font-weight="700" text-anchor="start">Auftrag per mTLS</text>
@@ -138,7 +138,7 @@
   <text x="1095" y="2030" fill="#487186" font-size="21" font-weight="700" text-anchor="end">ABLAUFFRIST</text>
   <rect x="44" y="2065" width="498" height="190" fill="#E0EDFF" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
   <text x="67" y="2111" fill="#204D95" font-size="31" font-weight="700" text-anchor="start">Patch  ·  separat</text>
-  <text x="67" y="2150" fill="#153249" font-size="25" font-weight="400" text-anchor="start">5 Minuten ab Freigabe der Rolle</text>
+  <text x="67" y="2150" fill="#153249" font-size="25" font-weight="400" text-anchor="start">5 Minuten ab Rollenfreigabe</text>
   <text x="67" y="2198" fill="#204D95" font-size="24" font-weight="700" text-anchor="start">Beispiel  ·  Freigabe um 12:02</text>
   <text x="67" y="2232" fill="#204D95" font-size="24" font-weight="700" text-anchor="start">Übernahme bis 12:07 Uhr</text>
   <rect x="598" y="2065" width="498" height="190" fill="#D6F4E9" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
@@ -148,8 +148,8 @@
   <text x="621" y="2232" fill="#006659" font-size="24" font-weight="700" text-anchor="start">Fristende um 15:04 Uhr</text>
   <rect x="44" y="2281" width="1052" height="173" fill="#10293F" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
   <text x="74" y="2325" fill="#FFFFFF" font-size="31" font-weight="700" text-anchor="start">Erst prüfen, dann umschalten</text>
-  <text x="74" y="2363" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Der Load Balancer gibt erst nach erfolgreicher Prüfung neue Anfragen frei.</text>
-  <text x="74" y="2399" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Der Host meldet den Stand zurück und stoppt gezielt die alte Instanz.</text>
+  <text x="74" y="2363" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Geplant ist die Lastverteilung nach bestandener Gesundheitsprüfung.</text>
+  <text x="74" y="2399" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Der Host meldet den Stand und stoppt nur die freigegebene alte Instanz.</text>
   <text x="74" y="2434" fill="#96F1D4" font-size="25" font-weight="700" text-anchor="start">Fehlt ein gesunder Ersatz, bleibt die letzte gesunde Version aktiv.</text>
-  <text x="570" y="2483" fill="#405F75" font-size="20" font-weight="400" text-anchor="middle">Zielbild  ·  Uhrzeiten und Versionen sind Beispiele. Die Auslauffrist ist unabhängig vom Versandfenster.</text>
+  <text x="570" y="2483" fill="#405F75" font-size="20" font-weight="400" text-anchor="middle">Beispiel mit fiktiven Zeiten und Versionen. Versandfenster und Auslauffrist sind unabhängig.</text>
 </svg>

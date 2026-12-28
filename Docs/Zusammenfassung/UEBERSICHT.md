@@ -14,6 +14,7 @@
 | [Labor](../Done.md) | 32 Deployment-Kit-Tests, KeyForge-Zertifikate, WireGuard mit zwei Peers und ein Patchwechsel mit zwei Celestia-Prozessen wurden geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
 | [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel wurden als Rollenpakete im Ubuntu-Labor gestartet und gestoppt. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
 | [Serververwaltung](15-Serververwaltung.md) | Rollen, Zuständigkeiten und Ablauf des Versionswechsels sind beschrieben. Der Inventar-Commit der Auth-API wurde zurückgenommen. | Server Registry in Celestia Nova, Umzug der Fleet Registry zum Gateway und dynamische Lastverteilung umsetzen. |
+| [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
 | [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
 
 ## Downloads
@@ -22,7 +23,7 @@ Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den 
 
 | Vorhaben | Datei |
 | --- | --- |
-| In einem neuen Chat fortsetzen | [Übergabe mit 64 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
+| In einem neuen Chat fortsetzen | [Übergabe mit 66 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
 | Lokal entwickeln | [Git-Bundles, Änderungen, Skill und Übergabe](../../Artifacts/Releases/secure-updates/CelestiaNova-Lokal-Updates.zip) |
 | Ubuntu-Base und drei Rollen testen | [Laborpakete 1.0.1, Linux amd64, unsigniert](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) |
 | Alle Grafiken lokal öffnen | [Diagramme als ZIP](../../Artifacts/Releases/secure-updates/CelestiaNova-Diagramme.zip) |
@@ -40,7 +41,7 @@ Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den 
 | 01 | [CoreDNS](01-DNS.md) | Primary, Zonenverwaltung, Redis und lokale Ausfallkopien |
 | 02 | [Stalwart, WireGuard und KeyForge](02-Mail-und-Vertrauen.md) | Mailports, privates Panel und Vertrauenskette |
 | 03 | [Netzwerk und Gateway](03-Netzwerk.md) | Hostnamen, Umgebungen, Deployments und Auth-API |
-| 04 | [Dashboard](04-Dashboard.md) | Aufgaben für das spätere Webprojekt |
+| 04 | [Developer-Dashboard](04-Dashboard.md) | Schemas, freigegebene Commands und ein DNS-Beispiel |
 | 05 | [Staging](05-Staging.md) | Testumfang, Grenzen und nächste Abnahme |
 | 06 | [Ideensammlung](06-Ideensammlung.md) | Notizen aus dem Gespräch und den Anhängen |
 | 07 | [Aktueller Stand](07-Aktueller-Stand.md) | Offene Aufgaben und nächste Schritte |
@@ -59,6 +60,7 @@ Die PNG- und SVG-Dateien lassen sich im Browser öffnen. Die drei jüngsten Ansi
 
 | Nr. | Ansicht | Weitere Formate |
 | --- | --- | --- |
+| 12 | [Developer-Dashboard · vom Schema zum Celestia-Command](Diagramme/12-developer-dashboard.png) | [SVG](Diagramme/12-developer-dashboard.svg) |
 | 11 | [Zeitfenster, Broadcast und lokaler Filter auf Server A](Diagramme/11-update-server-a.png) | [SVG](Diagramme/11-update-server-a.svg) |
 | 10 | [Versionswechsel und Load Balancing](Diagramme/10-versionswechsel.png) | [SVG](Diagramme/10-versionswechsel.svg) |
 | 09 | [Server Registry, Fleet Registry und MeshCore](Diagramme/09-server-registry.png) | [SVG](Diagramme/09-server-registry.svg) |
@@ -71,7 +73,7 @@ Die PNG- und SVG-Dateien lassen sich im Browser öffnen. Die drei jüngsten Ansi
 | 07 | [Zwiebelmodell der drei Netzbereiche](Diagramme/07-netzbereiche.svg) | |
 | 08 | [Zwei Third-Party-Websites](Diagramme/08-websites.svg) | |
 
-[Seiten 01 bis 08 zum Bearbeiten in draw.io](Diagramme/Celestia-Netzwerk.drawio)
+[Seiten 01 bis 12 zum Bearbeiten in draw.io](Diagramme/Celestia-Netzwerk.drawio)
 
 ## Betriebsanleitungen
 

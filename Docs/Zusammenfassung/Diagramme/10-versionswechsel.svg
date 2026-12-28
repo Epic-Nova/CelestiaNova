@@ -5,32 +5,32 @@
   <rect x="0" y="0" width="1000" height="1412" fill="#F1F6FA" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
   <rect x="0" y="0" width="1000" height="168" fill="#10293F" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
   <text x="43" y="45" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
-  <text x="955" y="45" fill="#CEDEEA" font-size="22" font-weight="700" text-anchor="end">02   /   02</text>
+  <text x="955" y="45" fill="#CEDEEA" font-size="22" font-weight="700" text-anchor="end">VERSIONSWECHSEL   /   10</text>
   <text x="41" y="104" fill="#FFFFFF" font-size="48" font-weight="700" text-anchor="start">Wann übernimmt die neue Version?</text>
   <text x="43" y="145" fill="#DBEBFA" font-size="25" font-weight="400" text-anchor="start">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</text>
   <rect x="40" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
   <text x="180.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Paketserver</text>
-  <text x="180.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Veröffentlicht</text>
+  <text x="180.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Bündelt Freigaben</text>
   <path d="M323 261 h23" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M356 261 l-13 -9 v18 Z" fill="#006659" />
   <rect x="360" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
   <text x="500.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">RabbitMQ</text>
-  <text x="500.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Meldet das Update</text>
+  <text x="500.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">An alle Abonnenten</text>
   <path d="M643 261 h23" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M676 261 l-13 -9 v18 Z" fill="#006659" />
   <rect x="680" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="820.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Relay</text>
-  <text x="820.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Bündelt Aufträge</text>
+  <text x="820.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Host filtert</text>
+  <text x="820.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Treffer ans Relay</text>
   <path d="M820 322 V356" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M820 366 l-10 -15 h20 Z" fill="#006659" />
   <rect x="40" y="369" width="920" height="141" fill="#10293F" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="69" y="414" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="start">Primary erteilt dem Host den Auftrag</text>
-  <text x="69" y="455" fill="#D6EAF8" font-size="25" font-weight="400" text-anchor="start">Der Host übergibt ihn an den Container oder startet den nativen Dienst.</text>
+  <text x="69" y="414" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="start">Relay → Primary → zuständiger Host</text>
+  <text x="69" y="455" fill="#D6EAF8" font-size="25" font-weight="400" text-anchor="start">Der Primary prüft die Zielversion. Der Host startet den Wechsel.</text>
   <text x="69" y="489" fill="#96F1D4" font-size="25" font-weight="400" text-anchor="start">KeyForge sichert den Zugang. ContentForge holt und prüft das Paket.</text>
   <path d="M500 512 V544" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M500 554 l-10 -15 h20 Z" fill="#006659" />
   <rect x="40" y="557" width="920" height="467" fill="#FFFFFF" stroke="#C6D9E5" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="68" y="603" fill="#153249" font-size="32" font-weight="700" text-anchor="start">Load Balancer für den Dienst</text>
+  <text x="68" y="603" fill="#153249" font-size="32" font-weight="700" text-anchor="start">Geplant · Last schrittweise verlagern</text>
   <circle cx="727" cy="593" r="10" fill="#204D95" />
   <text x="746" y="602" fill="#204D95" font-size="25" font-weight="700" text-anchor="start">Alt</text>
   <circle cx="841" cy="593" r="10" fill="#006659" />

@@ -31,17 +31,19 @@ Beispiel für einen neuen MX-Eintrag, Revision 42. Nach erfolgreichem Reload ver
 ```mermaid
 flowchart TD
     E["CLI · FTXUI · später Dashboard"] --> P["DNS-Primary · einziger Schreiber"]
-    P <-->|"Lesen und Speichern"| API["Auth-API · Server-Attachment"]
+    P -->|"Mit Auth-Bindung"| API["Auth-API · Zonen-Attachment"]
     API <--> DB[("MariaDB · Zonendefinitionen und Generation")]
-    P -->|"Prüfen und aktivieren"| L["Lokale Zonendateien des Primary"]
+    API -->|"Speicherung bestätigt"| A["Primary prüft und aktiviert die Zone"]
+    P -->|"Ohne Bindung · lokaler Plan"| A
+    A --> L["Lokale Zonendateien des Primary"]
     L -->|"Versionierten Zonenstand veröffentlichen"| R["Redis · Zonenverteilung"]
     R -->|"Replica lädt und prüft"| F["Letzte gültige lokale Dateien der Replica"]
 ```
 
 Für die [Hochverfügbarkeit](08-Datenbanken-und-HA.md) müssen die autoritativen Server auf getrennten Hosts laufen. Eine bereits geladene Zone beantwortet Anfragen auch bei gestörter Verteilung. Für neue Änderungen bleibt ein einzelner freigegebener Primary zuständig.
 
-1. **Schreiben** geht immer an den Primary. Das gilt für CLI, CanvasCore und das spätere Dashboard. Replikate lehnen Änderungen ab.
-2. **Speichern** erfolgt im Zielbetrieb über ein Server-Attachment wie `dns.zones.west` in MariaDB. Nur der Primary bekommt Zugang zur Auth-API. Gespeichert werden Schema, Generation und Zonen einschließlich SOA, TTL und Records. Die Listener und Zugangsdaten bleiben außerhalb des Attachments.
+1. **Schreiben** geht immer an den Primary. Das gilt für CLI, CanvasCore und das spätere [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command). Replikate lehnen Änderungen ab.
+2. **Speichern** erfolgt ohne Bindung lokal. Mit Auth-Bindung sichert der Primary die Zonen über ein Server-Attachment wie `dns.zones.west` in MariaDB. Nur der Primary bekommt Zugang zur Auth-API. Gespeichert werden Schema, Generation und Zonen einschließlich SOA, TTL und Records. Die Listener und Zugangsdaten bleiben außerhalb des Attachments.
 3. **Verteilen** geschieht beim Speichern über einen vollständigen, versionierten Zonenstand in Redis. Replikate prüfen ihn vor der Übernahme. Der Redis-Antwortcache arbeitet davon getrennt und verwendet eigene Rechte.
 4. **Aktualisieren** ist alle 30 Minuten über systemd-Vorlagen vorgesehen. Für sofortige Übernahme zuerst auf dem Primary, danach auf den Replikaten `--coredns-sync refresh` ausführen. Die Timer müssen auf den Zielhosts noch aktiviert werden.
 5. **Bei Ausfall** liefern die Server die letzten gültigen Zonendateien weiter aus. Wenn der Primary schon gespeichert hat, die Veröffentlichung mit `--coredns-sync retry` nachholen. Externe Caches folgen weiterhin der TTL.

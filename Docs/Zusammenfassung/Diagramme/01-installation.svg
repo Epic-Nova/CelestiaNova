@@ -82,34 +82,34 @@
     <text x="261.0" y="337" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">02   StalwartOrchestrator</text>
     <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">celest setup stalwart first auto</text>
     <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-plan first · ohne Reservierung</text>
-    <text x="779.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">WireGuardOrchestrator</text>
+    <text x="779.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · vor der Reservierung</text>
     <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--keyforge-seed für VPN und Mail</text>
-    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Subnetz, Peer und Port prüfen</text>
+    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">SQL anwenden und Zugänge verteilen</text>
     <text x="261.0" y="491" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">03   Profil reservieren</text>
     <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-prepare first</text>
     <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">nodes.json vergibt mlsrv1.epicnova.net</text>
     <text x="779.0" y="491" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">WireGuard → KeyForge</text>
     <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">TunnelFor(mail-first, true)</text>
-    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Server-Schlüssel beziehen und wg0 anlegen</text>
+    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Schlüssel holen und wg0.conf schreiben</text>
     <text x="261.0" y="645" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">04   Panel absichern</text>
     <text x="261.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Interne Kette für mlsrv1 anfordern</text>
     <text x="261.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Ohne gültiges Paar stoppt der Ablauf</text>
     <text x="779.0" y="645" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · internal</text>
     <text x="779.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">EnsureCertificate für den Knoten</text>
     <text x="779.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kette und Schlüssel nur an den TLS-Proxy</text>
-    <text x="261.0" y="799" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">05   Speicher vorbereiten</text>
+    <text x="261.0" y="799" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">05   Native Zugänge prüfen</text>
     <text x="261.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL · nova_mail_staging</text>
     <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Redis für Mail getrennt betreiben</text>
-    <text x="779.0" y="799" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · Broker</text>
-    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">SQL einmal auf dem Writer anwenden</text>
-    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eigenes Geheimnis für den Koordinator</text>
-    <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">06   Registry starten</text>
+    <text x="779.0" y="799" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Datenbankhost · Debian 12</text>
+    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Getrennte Zugänge für SQL und Redis</text>
+    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Keine Datenbankcontainer im Profil</text>
+    <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">06   Mail-Registry initialisieren</text>
     <text x="261.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-registry-up first</text>
     <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">prepare allein startet keine Container</text>
     <text x="779.0" y="953" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Einmal je neuer Gruppe</text>
     <text x="779.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">x:Bootstrap/set → x:Coordinator/set</text>
     <text x="779.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Stalwart erstellt Domain, Admin und Store</text>
-    <text x="261.0" y="1107" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">07   Compose schreiben</text>
+    <text x="261.0" y="1107" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">07   Mail-TLS prüfen</text>
     <text x="261.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">STALWART_MAIL_TLS=public im Beispiel</text>
     <text x="261.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mail-Listener auf die Kette einstellen</text>
     <text x="779.0" y="1107" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · public</text>
@@ -132,7 +132,7 @@
     <text x="779.0" y="1623" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mailziele als direkte A- und AAAA-Records</text>
     <text x="261.0" y="1723" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">11   Primary mirai.epicnova.net</text>
     <text x="261.0" y="1752" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mail-Records prüfen, MX zuletzt freigeben</text>
-    <text x="261.0" y="1777" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Zonengeneration über die Auth-API sichern</text>
+    <text x="261.0" y="1777" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mit Auth-Bindung die DNS-Zone sichern</text>
     <text x="779.0" y="1723" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Freigabe prüfen</text>
     <text x="779.0" y="1752" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Primary und Replica getrennt prüfen</text>
     <text x="779.0" y="1777" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Versand, Empfang und VPN verifizieren</text>

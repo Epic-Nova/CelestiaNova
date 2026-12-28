@@ -26,7 +26,7 @@ flowchart TB
     PUB -.-> M
     K -.->|"Interne CA signiert"| INT["Internes Panelzertifikat"]
     INT -.-> P
-    K -.->|"Öffentliches CA-Zertifikat"| ADMIN
+    K -.->|"Vertrauensanker der internen CA"| ADMIN
     M --> DB[("PostgreSQL 17 · Mailbestand")]
     M --> R["Redis 7 · Koordination"]
 ```

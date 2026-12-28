@@ -4,6 +4,11 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Diagramme und Developer-Dashboard
+
+- [x] [Diagramme 01 bis 12](Zusammenfassung/UEBERSICHT.md#diagramme) mit bearbeitbaren Seiten, SVG-Ansichten und den zugehörigen Markdown-Abläufen abgeglichen. Der Installationsweg verwendet eine geprüfte Exportdatei. Das Inventar in Celestia und die Lastverteilung sind als Planung gekennzeichnet.
+- [x] [Vom Schema zum Command](Zusammenfassung/04-Dashboard.md#vom-schema-zum-command) anhand des CoreDNS-Aktionskatalogs beschrieben. Fertig ist die Dokumentation. Weboberfläche und allgemeine Command-Schnittstelle bleiben im [Backlog](DASHBOARD-BACKLOG.md).
+
 ## Privater RabbitMQ-Update-Kanal
 
 - [x] [Zeitfenster und lokale Filterung](Zusammenfassung/15-Serververwaltung.md#3-vom-zeitfenster-zum-broadcast) implementiert. Die gleiche Liste ergab im [Dreihosttest](../Tools/DeploymentKit/tests/test_update_channel.py) zwei, einen und keinen Auftrag. Ein Neustart vor der Publisher-Bestätigung verlor keine Nachricht. Der Primary holt je Auftrag die freigegebene Zielrevision ab. Nach einem zwischenzeitlichen Versionswechsel bricht der Worker den alten Auftrag vor dem Download ab. Vor Fälligkeit blieb die bisherige Version abrufbar.

@@ -16,11 +16,13 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 ## Festgehaltene Entscheidungen
 
+- **[Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command)** als separates Webprojekt planen. Formulare aus den Schemas der Extensions ableiten, autorisierte Celestia-Commands gemeinsam mit CLI und CanvasCore nutzen. Der DNS-Aktionskatalog ist vorhanden. Die allgemeine Webschnittstelle ist offen.
+
 - **[Update-Kanal im Deployment Kit](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md)** · Alle berechtigten Hosts erhalten denselben RabbitMQ-Broadcast. Die Verbindung nutzt WireGuard, TLS 1.3, AES-256-GCM und gegenseitige ECDSA-P-256-Zertifikate von KeyForge. Der Host filtert lokal vor seinen Containern. Erst der Primary autorisiert die Ausführung.
 
 - **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** als neues Zielbild. Ausschließlich der Celestia-Primary aktualisiert das Inventar und verteilt es über MeshCore an die Lesekopien. Offline und Kill Instance sind getrennte Zustände. Die [Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) soll an den Gateway wechseln. Beides ist noch offen.
 
-- **DNS** schreibt ausschließlich am Primary. Zonen liegen über die Auth-API in MariaDB. Redis verteilt die Daten und puffert Antworten. Ein manueller Abgleich ergänzt den regelmäßigen 30-Minuten-Lauf.
+- **DNS** schreibt ausschließlich am Primary. Ohne Bindung werden Zonen lokal verwaltet, mit Bindung über die Auth-API in MariaDB. Redis verteilt die Daten und puffert Antworten. Ein manueller Abgleich ergänzt den regelmäßigen 30-Minuten-Lauf.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.
 - **Deployment** beginnt mit einer leeren Ubuntu-Base. Primary und Host weisen Rollen zu. KeyForge, AMQPS und ContentForge schützen Zugriff und Paketbezug. Die fünfminütige Patchfrist und die konfigurierbaren Feature-Fristen sind im Labor geprüft. Die produktive Ablösung auf Bare Metal steht aus.
 - **Netze** im künftigen Dashboard gemeinsam oder gefiltert anzeigen. First Party umfasst Epic Nova, Second Party eigenständig verwaltete Partner, Third Party externe Kundenprojekte. Rechte begrenzen die Sicht. Pfotenpfad und Atelier Linde sind fiktive Beispiele. Es wurde keine der beiden Websites veröffentlicht.
@@ -55,20 +57,20 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 
 ## Diagramme
 
+- [12 · Developer-Dashboard und Celestia-Commands](Diagramme/12-developer-dashboard.png) · [Vektorgrafik](Diagramme/12-developer-dashboard.svg)
 - [11 · Zeitfenster und Broadcast für Server A](Diagramme/11-update-server-a.png) · [Vektorgrafik](Diagramme/11-update-server-a.svg)
-
-- [09 · Server Registry](Diagramme/09-server-registry.png) · [Vektorgrafik](Diagramme/09-server-registry.svg)
 - [10 · Versionswechsel](Diagramme/10-versionswechsel.png) · [Vektorgrafik](Diagramme/10-versionswechsel.svg)
-
-- [Bisherige Seiten 01 bis 08 in draw.io](Diagramme/Celestia-Netzwerk.drawio)
-- [01 · Installation und Registrierung](Diagramme/01-installation.svg)
-- [02 · Zweiter Mailknoten](Diagramme/02-cluster.svg)
-- [03 · JMAP und privates Panel](Diagramme/03-jmap.svg)
-- [04 · DNS und Redis](Diagramme/04-dns.svg)
-- [05 · Hardware-Schlüssel](Diagramme/05-hardware.svg)
-- [06 · Ubuntu-Base, Rollen und Updates](Diagramme/Paketfluss.svg)
-- [07 · Zwiebelmodell der drei Netzbereiche](Diagramme/07-netzbereiche.svg)
+- [09 · Server Registry](Diagramme/09-server-registry.png) · [Vektorgrafik](Diagramme/09-server-registry.svg)
 - [08 · Zwei Kundenwebsites](Diagramme/08-websites.svg)
+- [07 · Zwiebelmodell der drei Netzbereiche](Diagramme/07-netzbereiche.svg)
+- [06 · Ubuntu-Base, Rollen und Updates](Diagramme/Paketfluss.svg)
+- [05 · Hardware-Schlüssel](Diagramme/05-hardware.svg)
+- [04 · DNS und Redis](Diagramme/04-dns.svg)
+- [03 · JMAP und privates Panel](Diagramme/03-jmap.svg)
+- [02 · Zweiter Mailknoten](Diagramme/02-cluster.svg)
+- [01 · Installation und Registrierung](Diagramme/01-installation.svg)
+
+- [Seiten 01 bis 12 in draw.io](Diagramme/Celestia-Netzwerk.drawio)
 - [Stalwart-Aufbau als HTML](Diagramme/stalwart-aufbau.html)
 
 ## DNS, Mail und Identitäten

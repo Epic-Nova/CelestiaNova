@@ -51,20 +51,20 @@
     <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">Links wird eine neue Revision verteilt. Rechts beantwortet ein Nameserver eine einzelne DNS-Anfrage.</text>
     <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Der Mail-Koordinator bleibt getrennt. Für DNS-Verteilung und Antwortcache gelten eigene Redis-Rechte.</text>
     <text x="261.0" y="183" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">CLI und CanvasCore</text>
-    <text x="261.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--coredns-edit oder --coredns-publish</text>
-    <text x="261.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Später dieselben Aktionen im Portal</text>
+    <text x="261.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--coredns-edit auf dem Primary</text>
+    <text x="261.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Geplant im Portal über dasselbe Schema</text>
     <text x="779.0" y="183" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Anfrage über UDP oder TCP 53</text>
     <text x="779.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Ein Client fragt nach dem MX der Domain</text>
     <text x="779.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Die aktive Revision gilt auf diesem Knoten</text>
     <text x="261.0" y="337" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">mirai.epicnova.net · Primary</text>
-    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Domainliste und Generation prüfen</text>
+    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Berechtigung und Revision prüfen</text>
     <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Replikate sind schreibgeschützt</text>
     <text x="779.0" y="337" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Redis-Antwortcache zuerst</text>
     <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Namespace, Zone, Revision und TTL prüfen</text>
     <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Lesefrist im Profil 50 ms</text>
-    <text x="261.0" y="491" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Auth-API → MariaDB</text>
-    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Zonendefinition als Server-Attachment</text>
-    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Generation nur bei erfolgreichem Speichern</text>
+    <text x="261.0" y="491" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Optional · Auth-API → MariaDB</text>
+    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mit Bindung die DNS-Zone dort sichern</text>
+    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Ohne Bindung lokal verwalten</text>
     <text x="779.0" y="491" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Treffer · Antwort sofort liefern</text>
     <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Auch gültige negative Antworten zählen</text>
     <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Keine Abfrage der Auth-API oder MariaDB</text>
@@ -82,7 +82,7 @@
     <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Fehler ändern die gelieferte Antwort nicht</text>
     <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Replica liest und validiert</text>
     <text x="261.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Refresh per CLI oder aktiviertem Timer</text>
-    <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Vorgesehenes Intervall 30 Minuten</text>
+    <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Timer alle 30 Minuten, wenn aktiviert</text>
     <text x="779.0" y="953" fill="#963832" font-size="22" font-weight="700" text-anchor="middle">Ungültiger Stand oder Ausfall</text>
     <text x="779.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Aktive Dateien unverändert lassen</text>
     <text x="779.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Überfällige Revision melden und nachholen</text>

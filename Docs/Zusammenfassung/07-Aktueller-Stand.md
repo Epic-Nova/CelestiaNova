@@ -45,5 +45,5 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 - [QuickStart](01-DNS.md#abgleich-mit-coredns-quickstart) um zusätzliche Masterfile-Syntax und DNSSEC-Lebenszyklus erweitern.
 - [Infrastructure Boot](../MAIL-DNS-STAGING.md) für den vollständigen Aufbau aus einer Datei mit mehreren Hosts und Rücknahme.
 - [Auth-API und DNS](../NETWORK-ROUTING.md) für einen erneuerbaren, eng begrenzten Dienstzugang, atomare Versionsprüfung der Zonen und automatisierte Inventarübergabe.
-- [Dashboard](04-Dashboard.md) für Zonen, Mail, VPN, Zertifikate, Freigaben und Betriebszustand.
+- [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) aus versionierten Schemas erzeugen und freigegebene Celestia-Commands für Zonen, Mail, VPN, Zertifikate, Server und Updates ausführen. Die gemeinsame Webschnittstelle steht aus.
 - [Weitere Projektideen](06-Ideensammlung.md) mit dem Debug Assist Interface und Ashs Motivation in FH.

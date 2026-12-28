@@ -27,9 +27,9 @@
 <rect x="914" y="196" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="915" y="197" width="394" height="47" rx="12" fill="#e1f4ef" stroke="none" />
 <text x="932" y="228" font-size="20" fill="#11695f" font-weight="700">KeyForge gibt Zugriff</text>
-<text x="932" y="268" font-size="18" fill="#1e3347" font-weight="400">Die Base fragt mit ihrem Token</text>
-<text x="932" y="298" font-size="18" fill="#1e3347" font-weight="400">die eigenen Zugangsdaten ab.</text>
-<text x="932" y="328" font-size="18" fill="#1e3347" font-weight="400">AMQPS über WireGuard.</text>
+<text x="932" y="268" font-size="18" fill="#1e3347" font-weight="400">Host oder Base holt den Zugang</text>
+<text x="932" y="298" font-size="18" fill="#1e3347" font-weight="400">zur eigenen Queue. WireGuard</text>
+<text x="932" y="328" font-size="18" fill="#1e3347" font-weight="400">und mTLS 1.3 schützen den Kanal.</text>
 <rect x="50" y="380" width="44" height="31" rx="7" fill="#2155a0" stroke="none" />
 <text x="59" y="402" font-size="18" fill="white" font-weight="700">02</text>
 <text x="110" y="403" font-size="23" fill="#2155a0" font-weight="700">Die Rolle kommt vom gewählten Primary</text>
@@ -43,9 +43,9 @@
 <rect x="482" y="427" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="483" y="428" width="394" height="47" rx="12" fill="#e4eefc" stroke="none" />
 <text x="500" y="459" font-size="20" fill="#2155a0" font-weight="700">Primary → Host-Daemon</text>
-<text x="500" y="499" font-size="18" fill="#1e3347" font-weight="400">Der Primary gibt Host und Rolle</text>
-<text x="500" y="529" font-size="18" fill="#1e3347" font-weight="400">frei. Der Host leitet den Auftrag</text>
-<text x="500" y="559" font-size="18" fill="#1e3347" font-weight="400">an die registrierte Base weiter.</text>
+<text x="500" y="499" font-size="18" fill="#1e3347" font-weight="400">Der Primary prüft die Zuweisung</text>
+<text x="500" y="529" font-size="18" fill="#1e3347" font-weight="400">und gibt die Zielversion frei.</text>
+<text x="500" y="559" font-size="18" fill="#1e3347" font-weight="400">Der Host beauftragt die Base.</text>
 <path d="M884,506 L907,506" stroke="#60728c" stroke-width="2.6" marker-end="url(#arrow)"/>
 <rect x="914" y="427" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="915" y="428" width="394" height="47" rx="12" fill="#e4eefc" stroke="none" />
@@ -84,14 +84,14 @@
 <text x="68" y="921" font-size="20" fill="#80430c" font-weight="700">Paketserver → RabbitMQ</text>
 <text x="68" y="961" font-size="18" fill="#1e3347" font-weight="400">Zeitfenster → gemeinsamer Kanal</text>
 <text x="68" y="991" font-size="18" fill="#1e3347" font-weight="400">Jeder Host filtert lokal.</text>
-<text x="68" y="1021" font-size="18" fill="#1e3347" font-weight="400">Fristablauf separat an Updates.</text>
+<text x="68" y="1021" font-size="18" fill="#1e3347" font-weight="400">Fristablauf separat melden.</text>
 <path d="M452,968 L475,968" stroke="#60728c" stroke-width="2.6" marker-end="url(#arrow)"/>
 <rect x="482" y="889" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="483" y="890" width="394" height="47" rx="12" fill="#fff0d9" stroke="none" />
 <text x="500" y="921" font-size="20" fill="#80430c" font-weight="700">Relay → Primary → Host</text>
 <text x="500" y="961" font-size="18" fill="#1e3347" font-weight="400">Treffer gehen sofort zum Primary.</text>
 <text x="500" y="991" font-size="18" fill="#1e3347" font-weight="400">Der Primary prüft die Wahl und</text>
-<text x="500" y="1021" font-size="18" fill="#1e3347" font-weight="400">erteilt jeden Auftrag im Batch.</text>
+<text x="500" y="1021" font-size="18" fill="#1e3347" font-weight="400">autorisiert jeden Auftrag einzeln.</text>
 <path d="M884,968 L907,968" stroke="#60728c" stroke-width="2.6" marker-end="url(#arrow)"/>
 <rect x="914" y="889" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="915" y="890" width="394" height="47" rx="12" fill="#fff0d9" stroke="none" />

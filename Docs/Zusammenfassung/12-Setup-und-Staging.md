@@ -11,8 +11,8 @@ flowchart LR
     subgraph staging["First Party · Standort A"]
         primary["mirai.epicnova.net · DNS-Primary"]
         api["Auth-API · Domainrechte und Attachments"]
-        mail["mlsrv1 · Mail und JMAP"]
-        panel["Privater Panel-Proxy"]
+        mail["mlsrv1 · Maildienste"]
+        panel["Privater Proxy · Panel und JMAP"]
         key["KeyForge · CA und Zugangspakete"]
     end
     subgraph site["First Party · Standort B"]
@@ -28,11 +28,13 @@ flowchart LR
     internet -->|"53 UDP und TCP"| primary
     internet -->|"53 UDP und TCP"| rep
     internet -->|"Mailports"| mail
+    internet -.->|"Nach Freigabe · Mailports"| second
+    operator -.->|"Eigener Tunnel · Panel und JMAP"| second
     operator -->|"WireGuard und HTTPS"| panel
     panel -->|"Loopback"| mail
     key -.->|"internes Zertifikat"| panel
     key -.->|"separates Mail-TLS"| mail
-    primary -->|"Zonen über HTTPS"| api
+    primary -->|"Bei Bindung · Zonen über HTTPS"| api
     api -->|"SQL mit TLS"| sql
     primary -->|"Writer und Cache"| cache
     rep -->|"Standort-VPN · Reader und Cache"| cache
