@@ -91,6 +91,9 @@ class Host:
         result = {"target": state["target"], "active": state["active"],
                   "pending": {uid: item["due"] for uid, item in state["pending"].items()}}
         self.registry("report", role, result)
+        if not state.get("reported"):
+            state["reported"] = True
+            save(self.root / "journal" / (role + ".json"), state)
         return result
 
     def execute(self, job, fence):
@@ -107,6 +110,9 @@ class Host:
             plan = self.registry("plan", role)
             if plan["host"] != job["host"] or plan["role"] != role:
                 raise ValueError("Assignment mismatch")
+
+            if "target" in job and job["target"] != plan["target"]:
+                raise RuntimeError("Assignment changed after primary approval")
 
             def guard():
                 if self.registry("plan", role) != plan:

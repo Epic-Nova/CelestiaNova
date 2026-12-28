@@ -30,7 +30,9 @@ def check_job(job):
     name(job["role"])
     fields = {"action", "host", "role", "priority"}
     if action == "reconcile":
-        fields.add("DownloadType")
+        fields.update(("DownloadType", "target"))
+        if "target" in job and not re.fullmatch("[0-9a-f]{64}", job["target"]):
+            raise ValueError("Invalid deployment target")
         if job.get("DownloadType", "PackageServer") not in SOURCES:
             raise ValueError("Invalid update source")
     if action == "retire":

@@ -62,6 +62,21 @@ with tempfile.TemporaryDirectory(prefix="nova-piv-") as tmp:
         return cli("piv", path, fail, TEST_CARD=str(folder), TEST_SERIAL=str(extra.pop("device", serial)), **extra)
 
     (root / "ca.pem").write_text(cli("ca", "init")["certificate"])
+    # The update broker and subscriber can share a DNS identity, never an EKU or key.
+    client = cli("client", "updates.internal")
+    server = cli("internal", "updates.internal")
+    assert cli("client", "updates.internal")["id"] == client["id"]
+    assert client["id"] != server["id"]
+    for entry, purpose, wrong in ((client, "sslclient", "sslserver"), (server, "sslserver", "sslclient")):
+        leaf = pki / entry["id"] / "fullchain.pem"
+        run("openssl", "verify", "-purpose", purpose, "-CAfile", root / "ca.pem", leaf)
+        assert b"prime256v1" in run("openssl", "x509", "-in", leaf, "-noout", "-text").stdout
+        assert subprocess.run(["openssl", "verify", "-purpose", wrong, "-CAfile", root / "ca.pem", leaf],
+                              capture_output=True).returncode != 0
+    assert cli("renew", "client/updates.internal")["id"] != client["id"]
+    cli("revoke", client["id"])
+    assert client["id"] in cli("ca", "list")["revoked"]
+    assert cli("internal", "updates.internal")["id"] == server["id"]
     card(1, "generate", fail=True, device=2)
     assert not (root / "19a/active").exists()
     assert not card(1, "inspect")["certificatePresent"]

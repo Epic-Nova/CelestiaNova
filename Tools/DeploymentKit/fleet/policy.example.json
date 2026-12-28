@@ -1,25 +1,26 @@
 {
   "controller_token_file": "/run/credentials/fleet/controller",
+  "subscribers": ["mirai", "api-staging", "mlsrv1"],
   "hosts": {
     "mirai": {
-      "initial": ["dns"], "allowed": ["dns"], "subscription": true,
+      "initial": ["dns"], "allowed": ["dns"],
       "token_file": "/run/credentials/fleet/mirai",
       "package_token_file": "/run/credentials/fleet/mirai-package"
     },
     "api-staging": {
-      "initial": [], "allowed": ["laravel"], "subscription": true,
+      "initial": [], "allowed": ["laravel"],
       "token_file": "/run/credentials/fleet/api",
       "package_token_file": "/run/credentials/fleet/api-package"
     },
     "mlsrv1": {
-      "initial": [], "allowed": ["mail"], "subscription": true,
+      "initial": [], "allowed": ["mail"],
       "token_file": "/run/credentials/fleet/mlsrv1",
       "package_token_file": "/run/credentials/fleet/mlsrv1-package"
     }
   },
   "roles": {
-    "dns": {"package": "net.epicnova.role.coredns", "channel": "stable", "feature_seconds": 7200, "DownloadType": "PackageServer"},
-    "mail": {"package": "net.epicnova.role.stalwart", "channel": "stable", "feature_seconds": 14400, "DownloadType": "PackageServer"},
-    "laravel": {"package": "net.epicnova.role.laravel", "channel": "stable", "feature_seconds": 3600, "DownloadType": "PackageServer"}
+    "dns": {"package": "net.epicnova.role.coredns", "channel": "stable", "update_window": "1h", "feature_seconds": 7200, "DownloadType": "PackageServer"},
+    "mail": {"package": "net.epicnova.role.stalwart", "channel": "stable", "update_window": "1h", "feature_seconds": 14400, "DownloadType": "PackageServer"},
+    "laravel": {"package": "net.epicnova.role.laravel", "channel": "stable", "update_window": "1h", "feature_seconds": 3600, "DownloadType": "PackageServer"}
   }
 }

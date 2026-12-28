@@ -40,11 +40,11 @@ void Check(bool ok) {
 }
 
 void Validate(const std::string& scope, const std::string& host) {
-    if ((scope != "internal" && scope != "public") || host.empty() || host.size() > 253 ||
+    if ((scope != "internal" && scope != "client" && scope != "public") || host.empty() || host.size() > 253 ||
         host.find('.') == std::string::npos || host.back() == '.' ||
         host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") != std::string::npos ||
         host.find_first_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos)
-        throw std::invalid_argument("Expected internal or public and a canonical lowercase DNS hostname.");
+        throw std::invalid_argument("Expected internal, client or public and a canonical lowercase DNS hostname.");
     std::string_view remaining(host);
     while (!remaining.empty()) {
         const auto dot = remaining.find('.');
@@ -129,7 +129,8 @@ Key Generate() {
     return key;
 }
 
-Cert Issue(const std::string& name, const std::string& id, EVP_PKEY* key, X509* issuer, EVP_PKEY* signingKey) {
+Cert Issue(const std::string& name, const std::string& id, EVP_PKEY* key, X509* issuer, EVP_PKEY* signingKey,
+           bool client = false) {
     const bool ca = !issuer;
     Cert cert(X509_new());
     Check(cert && X509_set_version(cert.get(), 2) && X509_set_pubkey(cert.get(), key));
@@ -154,14 +155,14 @@ Cert Issue(const std::string& name, const std::string& id, EVP_PKEY* key, X509* 
     extension(NID_subject_key_identifier, "hash");
     extension(NID_authority_key_identifier, "keyid:always");
     if (!ca) {
-        extension(NID_ext_key_usage, "serverAuth");
+        extension(NID_ext_key_usage, client ? "clientAuth" : "serverAuth");
         extension(NID_subject_alt_name, "DNS:" + name);
     }
     Check(X509_sign(cert.get(), signingKey, EVP_sha256()) > 0);
     return cert;
 }
 
-void Verify(const std::vector<Cert>& chain, EVP_PKEY* key, const std::string& host, X509* ca) {
+void Verify(const std::vector<Cert>& chain, EVP_PKEY* key, const std::string& host, X509* ca, bool client) {
     auto* leaf = chain.front().get();
     Check(X509_check_ca(leaf) == 0 && X509_check_private_key(leaf, key) &&
           X509_check_host(leaf, host.data(), host.size(), X509_CHECK_FLAG_NEVER_CHECK_SUBJECT, nullptr) == 1);
@@ -173,7 +174,7 @@ void Verify(const std::vector<Cert>& chain, EVP_PKEY* key, const std::string& ho
     Check(ca ? X509_STORE_add_cert(store.get(), ca) == 1 : X509_STORE_set_default_paths(store.get()) == 1);
     for (std::size_t i = 1; i < chain.size(); ++i) Check(sk_X509_push(extra.get(), chain[i].get()) > 0);
     Check(X509_STORE_CTX_init(context.get(), store.get(), leaf, extra.get()) &&
-          X509_STORE_CTX_set_purpose(context.get(), X509_PURPOSE_SSL_SERVER) && X509_verify_cert(context.get()) == 1);
+          X509_STORE_CTX_set_purpose(context.get(), client ? X509_PURPOSE_SSL_CLIENT : X509_PURPOSE_SSL_SERVER) && X509_verify_cert(context.get()) == 1);
 }
 
 // A failed helper or import must not leave a second copy of a private key.
@@ -345,8 +346,8 @@ class Store {
         return std::move(chain.front());
     }
 
-    void VerifyServer(const std::vector<Cert>& chain, EVP_PKEY* key, const std::string& host, X509* ca) const {
-        Verify(chain, key, host, ca);
+    void VerifyLeaf(const std::vector<Cert>& chain, EVP_PKEY* key, const std::string& host, X509* ca, bool client) const {
+        Verify(chain, key, host, ca, client);
         // Operators may also install the internal CA in the machine trust
         // store. That must never qualify one of our own leaves as public.
         if (!ca && fs::exists(authority_)) {
@@ -399,7 +400,8 @@ public:
     CertificateFiles Ensure(const std::string& scope, const std::string& host, bool force = false, bool import = false) {
         Validate(scope, host);
         const auto name = scope + "/" + host;
-        const auto ca = scope == "internal" ? Root() : Cert{};
+        const bool client = scope == "client";
+        const auto ca = scope == "internal" || client ? Root() : Cert{};
         auto& current = index.at("active");
         if (!force && current.contains(name)) {
             const auto prior = current.at(name).get<std::string>();
@@ -408,7 +410,7 @@ public:
             const auto chain = Chain(dir / "fullchain.pem");
             auto cutoff = std::time(nullptr) + 14 * 86400;
             if (X509_cmp_time(X509_get0_notAfter(chain.front().get()), &cutoff) > 0) {
-                VerifyServer(chain, ReadKey(dir / "privkey.pem").get(), host, ca.get());
+                VerifyLeaf(chain, ReadKey(dir / "privkey.pem").get(), host, ca.get(), client);
                 return {(dir / "fullchain.pem").string(), (dir / "privkey.pem").string()};
             }
         }
@@ -422,7 +424,7 @@ public:
             const auto signer = Signer(ca.get());
             auto cutoff = std::time(nullptr) + 90 * 86400;
             Check(X509_cmp_time(X509_get0_notAfter(ca.get()), &cutoff) > 0);
-            const auto cert = Issue(host, id, key.get(), ca.get(), signer.get());
+            const auto cert = Issue(host, id, key.get(), ca.get(), signer.get(), client);
             Private::Write(certPath, PublicCertificate(cert.get()));
             Private::Write(keyPath, PrivateKey(key.get()));
         } else {
@@ -444,7 +446,7 @@ public:
         }
         const auto chain = Chain(certPath);
         const auto key = ReadKey(keyPath);
-        VerifyServer(chain, key.get(), host, ca.get());
+        VerifyLeaf(chain, key.get(), host, ca.get(), client);
         if (!ca) {
             std::string canonical;
             for (const auto& cert : chain) canonical += PublicCertificate(cert.get());
@@ -637,7 +639,8 @@ public:
             const auto& issued = index.at("issued");
             const auto match = std::find_if(issued.begin(), issued.end(), [&](const Json& item) {
                 const auto name = item.at("name").get<std::string>();
-                return item.at("id") == value && (name.rfind("internal/", 0) == 0 || name.rfind("piv/", 0) == 0);
+                return item.at("id") == value && (name.rfind("internal/", 0) == 0 ||
+                        name.rfind("client/", 0) == 0 || name.rfind("piv/", 0) == 0);
             });
             Check(match != issued.end());
             const auto ca = Root();
@@ -658,9 +661,11 @@ public:
             Crl();
             return {{"status", "revoked"}, {"id", value}};
         }
-        if (flag != "keyforge-internal" && flag != "keyforge-public" && flag != "keyforge-import")
+        if (flag != "keyforge-internal" && flag != "keyforge-client" &&
+            flag != "keyforge-public" && flag != "keyforge-import")
             throw std::invalid_argument("Unknown certificate action.");
-        const std::string scope = flag == "keyforge-internal" ? "internal" : "public";
+        const std::string scope = flag == "keyforge-internal" ? "internal" :
+                                  flag == "keyforge-client" ? "client" : "public";
         const bool import = flag == "keyforge-import";
         Ensure(scope, value, import, import);
         return {{"status", "ready"}, {"name", scope + "/" + value}, {"id", index.at("active").at(scope + "/" + value)}};

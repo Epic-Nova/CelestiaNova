@@ -349,6 +349,7 @@ std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescripto
 #ifdef __linux__
         {"keyforge-seed", "Prepare private service credentials and native database provisioning files.", true},
 #endif
+        {"keyforge-client", "Ensure a dedicated internal mTLS client certificate for a DNS hostname.", true},
         {"keyforge-internal", "Ensure an internal server certificate for a DNS hostname.", true},
         {"keyforge-public", "Request a trusted public certificate using the configured issuer.", true},
         {"keyforge-import", "Import a verified external certificate for a DNS hostname.", true},

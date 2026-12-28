@@ -2,40 +2,36 @@
 import argparse
 import json
 from pathlib import Path
-import ssl
 import time
 
 from fleet_common import WINDOWS, MAX_BATCH, call, check_job, digest, name, submit
 from fleet_secrets import credential
+from fleet_tls import transport
+from fleet_updates import select, subscriptions, validate_batch
 from fleet_registry import Registry
 
 PREFIX = "celestia.fleet."
+RELEASES = PREFIX + "releases"
 INBOX = "Updates"
 DEAD = PREFIX + "rejected"
 
 
 def classify(job, now):
     check_job(job)
-    # No caller may delay a retirement. The registry marks new releases immediate.
+    # No caller may delay a retirement. A public hint has already waited its window.
     priority = "immediate" if job["action"] in {"assign", "retire"} else job.get("priority", "immediate")
     seconds = WINDOWS[priority]
     return PREFIX + priority, (int(now) // seconds + 1) * seconds if seconds else int(now)
 
 
 def connect(cfg, listener=False, sender=False):
+    broker = cfg["broker"]
+    address, ctx = transport(broker)
     import pika
-    if "broker" in cfg:
-        broker = cfg["broker"]
-        login = credential(cfg, "rabbitmq")
-        ctx = ssl.create_default_context(cafile=cfg["ca_file"])
-        opts = pika.SSLOptions(ctx, broker["host"])
-        params = pika.ConnectionParameters(host=broker["host"], port=broker.get("port", 5671),
-                                           virtual_host=broker["vhost"], ssl_options=opts,
-                                           credentials=pika.PlainCredentials(login["username"], login["password"]))
-    else:
-        params = pika.URLParameters(Path(cfg["broker_file"]).read_text().strip())
-        if params.host not in ("127.0.0.1", "::1", "localhost") or "keyforge" in cfg:
-            raise ValueError("Remote RabbitMQ requires KeyForge and AMQPS")
+    login = credential(cfg, "rabbitmq")
+    params = pika.ConnectionParameters(host=address, port=broker.get("port", 5671),
+                                       virtual_host=broker["vhost"], ssl_options=pika.SSLOptions(ctx, broker["host"]),
+                                       credentials=pika.PlainCredentials(login["username"], login["password"]))
     params.blocked_connection_timeout = 15
     params.heartbeat = 900
     conn = pika.BlockingConnection(params)
@@ -50,9 +46,9 @@ def connect(cfg, listener=False, sender=False):
     return conn, channel
 
 
-def send(ch, queue, body):
+def send(ch, queue, body, exchange=""):
     import pika
-    ch.basic_publish(exchange="", routing_key=queue, mandatory=True, body=json.dumps(body).encode(),
+    ch.basic_publish(exchange=exchange, routing_key=queue, mandatory=True, body=json.dumps(body).encode(),
                      properties=pika.BasicProperties(delivery_mode=2, content_type="application/json"))
 
 
@@ -61,46 +57,56 @@ def publish(ch, jobs):
         send(ch, INBOX, {"jobs": jobs[i:i + MAX_BATCH]})
 
 
-def distribute(ch, policy, jobs):
-    direct = []
-    for job in jobs:
-        host = name(job["host"])
-        if job["action"] == "reconcile" and policy["hosts"][host].get("subscription"):
-            queue = PREFIX + "host." + host
-            ch.queue_declare(queue=queue, durable=True)
-            send(ch, queue, {"jobs": [job]})
-        else:
-            direct.append(job)
-    publish(ch, direct)
+def bind_subscribers(ch, policy):
+    ch.exchange_declare(exchange=RELEASES, exchange_type="fanout", durable=True)
+    subscribers = policy.get("subscribers")
+    if subscribers is None:
+        subscribers = [host for host, node in policy["hosts"].items() if node.get("subscription")]
+    if not subscribers:
+        raise ValueError("No enrolled update subscribers")
+    for host in subscribers:
+        queue = PREFIX + "host." + name(host)
+        ch.queue_declare(queue=queue, durable=True)
+        ch.queue_bind(exchange=RELEASES, queue=queue, routing_key="")
 
 
-def receive(cfg, ch):
-    """A read-only host credential can only request a fresh check for its own roles."""
-    host = name(cfg["host"])
-    method, _, raw = ch.basic_get(PREFIX + "host." + host)
+def broadcast(ch, batch):
+    validate_batch(batch)
+    send(ch, "", batch, exchange=RELEASES)
+
+
+def announce(ch, registry, now):
+    for batch in registry.broadcasts(now):
+        broadcast(ch, batch)
+        registry.sent(batch, now)
+    # Retirement is a private, fenced command, never part of a public release hint.
+    publish(ch, registry.notices(now, retirement_only=True))
+
+
+def receive(cfg, ch, installed):
+    routes = subscriptions(cfg)
+    method, _, raw = ch.basic_get(PREFIX + "host." + name(cfg["host"]))
     if not method:
         return
     try:
         if len(raw) > 65536:
             raise ValueError()
-        jobs = json.loads(raw)["jobs"]
-        if not isinstance(jobs, list) or not 1 <= len(jobs) <= MAX_BATCH:
-            raise ValueError()
-        for job in jobs:
-            if check_job(job)["action"] != "reconcile" or job["host"] != host:
-                raise ValueError()
+        jobs = select(json.loads(raw), routes, installed)
     except (ValueError, KeyError, TypeError, AttributeError):
         ch.basic_reject(method.delivery_tag, requeue=False)
         return
-    for origin in cfg["relays"]:
-        try:
-            reply = call(cfg, origin, "/network", {"jobs": jobs}, mutual=True, timeout=10)
-            if reply.get("queued") == len(jobs):
-                ch.basic_ack(method.delivery_tag)
-                return
-        except (RuntimeError, OSError):
-            continue
-    raise RuntimeError("No enrolled relay accepted the update")
+    for i in range(0, len(jobs), MAX_BATCH):
+        part = jobs[i:i + MAX_BATCH]
+        for origin in cfg["relays"]:
+            try:
+                reply = call(cfg, origin, "/network", {"jobs": part}, mutual=True, timeout=10)
+                if reply.get("queued") == len(part):
+                    break
+            except (RuntimeError, OSError):
+                continue
+        else:
+            raise RuntimeError("No enrolled relay accepted the update")
+    ch.basic_ack(method.delivery_tag)
 
 
 def ingress(ch, now):
@@ -162,29 +168,24 @@ def flush(ch, queue, now, dispatch):
     return more
 
 
-def watch(cfg, mode):
+def watch(cfg, mode, installed=None):
     registry = Registry(cfg["policy"], cfg["database"]) if mode == "publish" else None
     while True:
         conn = None
         try:
             conn, ch = connect(cfg, listener=mode == "host")
             if registry:
-                for host, node in registry.config()["hosts"].items():
-                    if node.get("subscription"):
-                        ch.queue_declare(queue=PREFIX + "host." + name(host), durable=True)
+                bind_subscribers(ch, registry.config())
             next_poll = {}
             # Refresh workload secrets regularly and immediately on reconnect.
             renew = time.monotonic() + 300
             while time.monotonic() < renew:
                 now = int(time.time())
                 if mode == "host":
-                    receive(cfg, ch)
+                    receive(cfg, ch, installed)
                     conn.sleep(1)
                 elif registry:
-                    jobs = registry.notices(now)
-                    if jobs:
-                        distribute(ch, registry.config(), jobs)
-                        registry.confirmed(jobs, now)
+                    announce(ch, registry, now)
                     conn.sleep(2)
                 else:
                     ingress(ch, now)

@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import broker_lab
 import fleet_broker
 from fleet_download import download
 from fleet_secrets import credential
@@ -69,23 +70,22 @@ class Credentials(unittest.TestCase):
         self.assertEqual(request.call_args.args[1:3],
                          ("https://api.github.com", "/repos/epic-nova/test/releases/assets/17"))
 
-    @unittest.skipUnless(os.getenv("FLEET_TEST_AMQP"), "isolated RabbitMQ required")
+    @unittest.skipUnless(os.getenv("FLEET_TEST_BROKER_TLS"), "isolated RabbitMQ required")
     @patch("fleet_broker.call", return_value={"queued": 1})
     def test_read_only_subscription(self, relay):
-        cfg = {"broker_file": os.environ["FLEET_TEST_AMQP"], "host": "mirai",
-               "relays": ["https://relay.test"]}
-        conn, ch = fleet_broker.connect(cfg)
-        self.addCleanup(conn.close)
-        policy = {"hosts": {"mirai": {"subscription": True}}}
-        job = {"action": "reconcile", "host": "mirai", "role": "dns", "DownloadType": "CDN"}
-        fleet_broker.distribute(ch, policy, [job])
-        reader, channel = fleet_broker.connect(cfg, listener=True)
-        self.addCleanup(reader.close)
-        fleet_broker.receive(cfg, channel)
+        broker_lab.loopback(self)
+        spec = dict(role="dns", package="net.dns", channel="stable")
+        cfg = {"host": "mirai", "subscriptions": [spec], "relays": ["https://relay.test"]}
+        ch = broker_lab.connect(self)
+        broker_lab.bind(self, ch, ["mirai"])
+        job = {"action": "reconcile", "host": "mirai", "role": "dns", "priority": "immediate"}
+        fleet_broker.broadcast(ch, {"window": "1h", "releases": [dict(spec, version="1.0.1")]})
+        channel = broker_lab.connect(self, listener=True)
+        fleet_broker.receive(cfg, channel, lambda _: {})
         relay.assert_called_once_with(cfg, "https://relay.test", "/network", {"jobs": [job]},
                                       mutual=True, timeout=10)
         queue = fleet_broker.PREFIX + "host.mirai"
         fleet_broker.send(ch, queue, {"jobs": [dict(job, host="other")]})
-        fleet_broker.receive(cfg, channel)
+        fleet_broker.receive(cfg, channel, lambda _: {})
         self.assertEqual(relay.call_count, 1)
         self.assertIsNone(channel.basic_get(queue)[0])

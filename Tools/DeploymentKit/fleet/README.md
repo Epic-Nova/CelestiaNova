@@ -1,6 +1,6 @@
 # Ubuntu-Base und Rollenbetrieb
 
-[Ablauf und Fristen](../../../Docs/Zusammenfassung/13-Paketserver-und-Updates.md) · [Diagramm](../../../Docs/Zusammenfassung/Diagramme/Paketfluss.svg) · [Signaturen](../README.md) · [KeyForge](../../../Docs/KEYFORGE.md)
+[Gesicherter Update-Kanal](UPDATE-KANAL.md) · [Ablauf und Fristen](../../../Docs/Zusammenfassung/13-Paketserver-und-Updates.md) · [Diagramm](../../../Docs/Zusammenfassung/Diagramme/Paketfluss.svg) · [Signaturen](../README.md) · [KeyForge](../../../Docs/KEYFORGE.md)
 
 Die folgenden Befehle laufen ab `Tools/DeploymentKit`. Die Rollen benötigen Linux amd64. Für die portable Batch-CLI genügt Python 3.10 oder neuer. Der Host benötigt zusätzlich `gpgv`. RabbitMQ-Prozesse verwenden die in [requirements.txt](requirements.txt) festgelegte Pika-Version. Beim Start sind alle Netzziele und Zertifikate bereits für die jeweilige Umgebung eingetragen. Die Beispielwerte sind Platzhalter.
 
@@ -47,7 +47,7 @@ Der Import prüft die erwartete stabile Version, das signierte Manifest, die Pak
 - Das Verzeichnis mit [host.json](host.example.json), Vertrauenskette, Clientzertifikat, privatem Schlüssel, öffentlichem Release-Keyring und dem erneuerbaren Workload-JWT als `0700` bereitstellen. Das JWT braucht `keyforge.kvs.read` und ein auf die eigene Instanz begrenztes Profil. KeyForge prüft Netzadresse, Shard, Instanz und aktiven Schlüssel. Die Umgebung muss den Token vor Ablauf erneuern. Er liegt außerhalb des Images.
 - Für `rabbitmq` einen KeyForge-KVS-Wert mit `username` und `password` bereitstellen. Der Login wird beim Aufbau der AMQPS-Verbindung, nach Fehlern und nach fünf Minuten neu angefordert. Für `election`, `host`, `package`, gegebenenfalls `cdn`, `github` und `controller` jeweils einen eigenen Wert mit Feld `token` hinterlegen. Ein fehlender KeyForge-Wert bricht den Zugriff ab. Nur die autorisierten Controller erhalten `controller`. Die Base braucht kein Administrationsrecht am Broker.
 - Der Paketserver vergleicht `host` und `package` mit getrennten lokalen Token-Dateien in [policy.example.json](policy.example.json). Jede Datei enthält genau den jeweiligen Token, mindestens 32 druckbare Zeichen und ist nur für die zuständige Dienstidentität lesbar. Für `controller` gilt dasselbe. Kein Produktionsschlüssel steht in dieser Anleitung.
-- Für jede Umgebung einen getrennten RabbitMQ-vHost anlegen. Die Base `mirai` erhält beispielsweise mit `rabbitmqctl set_permissions -p staging mirai-reader '^$' '^$' '^celestia\.fleet\.host\.mirai$'` ausschließlich das Leserecht auf ihre eigene Queue. Ein eigenes Relay-Konto benötigt Lese- und Konfigurationsrechte für `Updates` und die Zeitqueues sowie das Publikationsrecht über den Standard-Exchange. Das Publisher-Konto legt die Fleet-Queues an und veröffentlicht Hinweise. Den Broker nur im Verwaltungsnetz über AMQPS zugänglich machen. Lokale Tests unterstützen die unverschlüsselte Loopback-Verbindung über `broker_file`.
+- [Update-Kanal einrichten](UPDATE-KANAL.md) beschreibt die WireGuard-Peers, das verpflichtende mTLS-Profil, die RabbitMQ-Konfiguration, Firewall und getrennte Rechte für Publisher, Relay, Sender und Leser. Die alte Klartextoption `broker_file` wurde entfernt.
 
 ## 4. Dienste verbinden
 
@@ -73,10 +73,10 @@ Der Import prüft die erwartete stabile Version, das signierte Manifest, die Pak
 | Native Installation | `sudo sh fleet/install-host.sh` installiert Helfer und systemd-Units. Erst die eingeschränkte `/etc/celestia-fleet/host.json` bereitstellen, dann `sudo systemctl enable --now celestia-fleet`. Der Host kann gleichzeitig Manager und nativer Worker sein. |
 | Windows/macOS-Client | mTLS, Wahlabfrage und die Liste der zugelassenen Primary-Adressen. Auf dem verwalteten Desktop ist alternativ zur KVS-Abfrage `reader_bearer_file` für den Wahl-Lesezugang möglich. |
 
-Für eine **leere Docker-Base** auf dem Host mit einem privaten Docker-Netz und bereits vorbereitetem VPN-Routing starten.
+Für eine **leere Docker-Base mit eigenem Abonnement** den Netzwerk-Namespace des vorbereiteten VPN-Sidecars nutzen. Die Alternative mit dem Host als einzigem Abonnenten steht in der [Anleitung](UPDATE-KANAL.md).
 
 ```bash
-bash fleet/start-base.sh "$IMAGE_ID" mirai /etc/celestia-bases/mirai 19443 nova-private
+bash fleet/start-base.sh "$IMAGE_ID" mirai /etc/celestia-bases/mirai 19443 container:vpn-mirai
 ```
 
 Der Port für die Verwaltung wird ausschließlich an Host-Loopback gebunden. Die Base muss den Manager über eine eigens freigegebene Netzadresse erreichen können. Sie sendet ihre Startkennung alle 30 Sekunden, der Manager verwirft veraltete Anmeldungen nach 90 Sekunden. `/execute` ist für eine verwaltete Base gesperrt. Nur der eingetragene Manager darf `/delegate` für die aktuelle Startkennung verwenden. Kein Docker-Socket und kein Rollenverzeichnis werden in die Base durchgereicht.
@@ -85,7 +85,7 @@ Für **Bare Metal** `runtime` auf `systemd` setzen, `manager` entfernen und die 
 
 ## 5. Rollen zuweisen und aktualisieren
 
-`initial` aktiviert freigegebene Rollen ab dem ersten verfügbaren Release. `allowed` begrenzt zusätzliche Zuweisungen. `subscription: true` leitet Abgleiche über die eigene Host-Queue. Mit `false` gehen sie direkt über das Relay. Beim Entfernen einer Berechtigung werden alte Aufträge gesperrt. Ein explizites Stilllegen des letzten aktiven Dienstes benötigt einen eigenen Betriebsentscheid. Die Fleet-Datenbank ersetzt keine bestehende Auth-API-Zuweisung und synchronisiert sich derzeit nicht automatisch mit ihr.
+`initial` aktiviert erlaubte Rollen ab dem ersten verfügbaren Release. `allowed` begrenzt zusätzliche Zuweisungen. `subscribers` nennt die Empfänger des gemeinsamen Broadcasts. Die lokale Auswahl und die Zuordnung zu den Containern stehen in den `subscriptions` des jeweiligen Daemons. Ein explizites Stilllegen des letzten aktiven Dienstes benötigt einen eigenen Betriebsentscheid. Die Fleet-Datenbank synchronisiert sich derzeit nicht automatisch mit der Auth-API.
 
 ```bash
 python3 celest_batch.py new deploy.json
@@ -112,6 +112,6 @@ Für die direkte Nutzung durch andere Ressourcen stellt [fleet_download.py](../f
 
 ## 7. Prüfung und offene Grenzen
 
-`python3 -m unittest discover -s tests` prüft die lokale Logik. `FLEET_TEST_CONTENTFORGE` wählt den gebauten Helfer. Mit `FLEET_TEST_AMQP` als Pfad zu einer privaten Datei mit Loopback-Test-URL laufen die Broker-Tests. Für AMQPS zusätzlich `FLEET_TEST_TLS` mit `cert.pem` und `key.pem`, `FLEET_TEST_AMQPS_PORT` sowie `FLEET_TEST_READER_PASSWORD` als Pfad zum Kennwort des Testkontos `mirai-reader` vorgeben. Nur einen isolierten Test-vHost verwenden. `FLEET_TEST_ROLE` aktiviert im isolierten Ubuntu-Labor den Test zweier echter Celestia-Prozesse mit dem angegebenen Rollen-ZIP. Das temporäre Stammverzeichnis muss für die untergeordnete Dienst-UID schreibgeschützt sein.
+`python3 -m unittest discover -s tests` prüft die lokale Logik. `FLEET_TEST_CONTENTFORGE` wählt den gebauten Helfer. Tests mit Broker legen dauerhafte Queues an und löschen Testqueues. Dafür ausschließlich einen leeren, kurzlebigen Testbroker auf Loopback verwenden. `FLEET_TEST_BROKER_TLS` ist ein geschütztes Verzeichnis mit Testdateien `ca.pem` und je einem Paar `.pem` und `.key` für `rabbit`, `publisher` und `mirai`. Der DNS-SAN des Brokers ist `rabbit.internal`. Die Tests brauchen `FLEET_TEST_AMQP` als Pfad zur privaten AMQPS-URL des Testkontos mit Administrationsrechten im Test-vHost `/`, `FLEET_TEST_AMQPS_PORT` und `FLEET_TEST_READER_PASSWORD` als Pfad zum Kennwort von `mirai-reader`. Nur im Test ersetzt die Fixture die Routenprüfung durch Loopback. `FLEET_TEST_ROLE` aktiviert im isolierten Ubuntu-Labor den Test zweier echter Celestia-Prozesse mit dem angegebenen Rollen-ZIP. Für diesen Test im Ubuntu-Image `TMPDIR=/var/lib/celestia-fleet` setzen. Der gesamte Verzeichnispfad muss für die untergeordnete Dienst-UID schreibgeschützt sein.
 
 Die Laborergebnisse und offenen Abnahmen stehen in [Done](../../../Docs/Done.md) und im [Projektstand](../../../Docs/Zusammenfassung/07-Aktueller-Stand.md). Für Produktionsbetrieb bleiben unter anderem das Einrichten der Workload-Identitäten, das Signieren auf der echten Karte, native Host-Abnahme, Routing-Hooks, Überwachung der Queue `celestia.fleet.rejected` und eine Aufbewahrungsregel für alte Volumes, Cache-Dateien und Release-Versionen erforderlich.

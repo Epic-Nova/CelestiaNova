@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:
-        match = re.fullmatch(r"/v1/fleet/(plan|report|assign)/([^/]+)/([^/]+)", self.path)
+        match = re.fullmatch(r"/v1/fleet/(plan|report|assign|approve)/([^/]+)/([^/]+)", self.path)
         if not match or self.state.fleet is None:
             self.reply(HTTPStatus.NOT_FOUND, {"error": "not_found"})
             return

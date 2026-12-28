@@ -11,6 +11,7 @@ import uuid
 
 from fleet_common import LIMIT, MAX_BATCH, call, check_job, elected, name
 from fleet_secrets import authorization
+from fleet_updates import inventory, subscriptions, validate_active
 
 
 class Node:
@@ -19,11 +20,18 @@ class Node:
         self.registered = {}
         self.boot = uuid.uuid4().hex
 
+    def installed(self, host):
+        if host == self.cfg["host"] and self.worker:
+            return inventory(self.worker)
+        _, expires, active = self.registered.get(host, (None, 0, {}))
+        return active if time.monotonic() < expires else None
+
     def register(self):
         while True:
             try:
                 call(self.cfg, self.cfg["manager"], "/register",
-                     {"host": name(self.cfg["host"]), "boot": self.boot}, mutual=True, timeout=8)
+                     {"host": name(self.cfg["host"]), "boot": self.boot,
+                      "active": inventory(self.worker)}, mutual=True, timeout=8)
                 time.sleep(30)
             except Exception as exc:
                 print(json.dumps({"event": "registration-retry", "error": type(exc).__name__}), flush=True)
@@ -31,7 +39,7 @@ class Node:
 
     def delegate(self, job, primary, term):
         host = job["host"]
-        boot, expires = self.registered.get(host, (None, 0))
+        boot, expires, _ = self.registered.get(host, (None, 0, {}))
         if time.monotonic() >= expires:
             raise RuntimeError("Base daemon has not registered")
         # The primary selects work. Only this host owns the local endpoint map.
@@ -51,7 +59,19 @@ class Node:
         if job["action"] == "assign":
             return call(self.cfg, self.cfg["registry"], f"/v1/fleet/assign/{host}/{job['role']}",
                         {}, **authorization(self.cfg, "controller", "controller_token_file"))
+        if job["action"] == "reconcile":
+            approval = call(self.cfg, self.cfg["registry"], f"/v1/fleet/approve/{host}/{job['role']}",
+                            {}, **authorization(self.cfg, "controller", "controller_token_file"))
+            job = dict(job, target=approval["target"])
+            self.fence(self.cfg["instance"], term)
         return call(self.cfg, origin, "/execute", {"term": term, "job": job}, mutual=True, timeout=240)
+
+    @staticmethod
+    def approved(job):
+        check_job(job)
+        if job["action"] == "reconcile" and "target" not in job:
+            raise PermissionError("Missing primary approval")
+        return job
 
     def handle(self, route, peer, data):
         if route == "/register" and peer["kind"] == "base":
@@ -59,16 +79,19 @@ class Node:
             if host != peer["host"] or host not in self.cfg["containers"]:
                 raise PermissionError()
             boot = uuid.UUID(hex=data["boot"]).hex
-            self.registered[host] = (boot, time.monotonic() + 90)
+            active = data.get("active", {})
+            for role, item in active.items():
+                validate_active(role, item)
+            self.registered[host] = (boot, time.monotonic() + 90, active)
             return {"registered": True}
         if route == "/delegate" and peer["kind"] == "manager":
             if not self.worker or not self.cfg.get("manager") or self.boot != data["boot"]:
                 raise PermissionError()
-            return self.worker.execute(check_job(data["job"]), lambda: self.fence(data["primary"], data["term"]))
+            return self.worker.execute(self.approved(data["job"]), lambda: self.fence(data["primary"], data["term"]))
         if route == "/execute":
             if peer["kind"] != "primary" or self.cfg.get("manager"):
                 raise PermissionError()
-            job = check_job(data["job"])
+            job = self.approved(data["job"])
             if job["host"] in self.cfg.get("containers", {}):
                 return self.delegate(job, peer["instance"], data["term"])
             if not self.worker:
@@ -79,7 +102,7 @@ class Node:
             raise ValueError("Invalid batch")
         for job in jobs:
             check_job(job)
-            if job["host"] not in peer["hosts"] or job["action"] not in peer["actions"]:
+            if "target" in job or job["host"] not in peer["hosts"] or job["action"] not in peer["actions"]:
                 raise PermissionError()
             if peer["kind"] in {"network", "relay"} and job["action"] == "assign":
                 raise PermissionError()
@@ -161,12 +184,18 @@ if __name__ == "__main__":
         from fleet_host import Host
         worker = Host(config)
     node = Node(config, worker)
-    if config.get("runtime") == "embedded" and not all(config.get(k) for k in ("keyforge", "broker", "relays", "manager")):
-        raise SystemExit("Embedded base requires enrolled manager, KeyForge, RabbitMQ and relay configuration")
+    if config.get("runtime") == "embedded" and not (config.get("keyforge") and config.get("manager")):
+        raise SystemExit("Embedded base requires enrolled manager and KeyForge")
+    if config.get("runtime") == "embedded" and bool(config.get("updates_via_manager")) == ("subscriptions" in config):
+        raise SystemExit("Select exactly one subscriber: the manager or the embedded daemon")
+    if "subscriptions" in config:
+        subscriptions(config)
+        if not all(config.get(k) for k in ("keyforge", "broker", "relays")):
+            raise SystemExit("Update subscriber requires KeyForge, RabbitMQ and relay configuration")
     with server(node) as httpd:
         if worker and config.get("manager"):
             threading.Thread(target=node.register, daemon=True).start()
-        if worker and "broker" in config:
+        if "subscriptions" in config:
             from fleet_broker import watch
-            threading.Thread(target=watch, args=(config, "host"), daemon=True).start()
+            threading.Thread(target=watch, args=(config, "host", node.installed), daemon=True).start()
         httpd.serve_forever()

@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import broker_lab
 import fleet_broker as broker
 from celestia_release import TestHmacSigner
 from fleet_common import submit, call
@@ -96,8 +97,10 @@ class MeshTest(unittest.TestCase):
         self.cfg["keyforge"] = {"origin": self.cfg["auth_origin"], "shard": "staging",
                                 "workload_token_file": self.token,
                                 "keys": {k: "test." + k for k in ("election", "host", "package", "controller")}}
-        if os.getenv("FLEET_TEST_AMQPS_PORT"):
-            self.cfg["broker"] = {"host": "127.0.0.1", "vhost": "/", "port": int(os.environ["FLEET_TEST_AMQPS_PORT"])}
+        if os.getenv("FLEET_TEST_BROKER_TLS"):
+            broker_lab.loopback(self)
+            self.cfg["broker"] = broker_lab.profile()
+            self.cfg["subscriptions"] = [dict(role="dns", package="net.dns", channel="stable")]
             self.cfg["keyforge"]["keys"]["rabbitmq"] = "test.rabbitmq"
             network = {"kind": "network", "hosts": ["mirai"], "actions": ["reconcile"]}
             self.cfg["relays"] = [self.serve(server(Node(dict(self.cfg, peers={self.fp: network}))), True)]
@@ -198,9 +201,9 @@ class MeshTest(unittest.TestCase):
 
     def relay(self, jobs):
         self.peer.update(kind="relay", actions=["reconcile", "retire"])
-        if not os.getenv("FLEET_TEST_AMQP"):
+        if not os.getenv("FLEET_TEST_BROKER_TLS"):
             return submit(self.cfg, jobs, chained=False)["results"]
-        config = self.cfg if "broker" in self.cfg else {"broker_file": os.environ["FLEET_TEST_AMQP"]}
+        config = self.cfg
         conn, ch = broker.connect(config)
         try:
             results = []
@@ -211,11 +214,14 @@ class MeshTest(unittest.TestCase):
                 return response
 
             if "broker" in self.cfg and jobs[0]["action"] == "reconcile":
-                broker.distribute(ch, {"hosts": {"mirai": {"subscription": True}}}, jobs)
+                broker.bind_subscribers(ch, {"subscribers": ["mirai"]})
+                ch.queue_purge(broker.PREFIX + "host.mirai")
+                for batch in self.reg.broadcasts(int(time.time())):
+                    broker.broadcast(ch, batch)
                 config = self.reader_config() if os.getenv("FLEET_TEST_READER_PASSWORD") else self.cfg
                 reader, channel = broker.connect(config, listener=True)
                 try:
-                    broker.receive(config, channel)
+                    broker.receive(config, channel, lambda _: {"dns": {"package": "net.dns", "version": "1.0.0"}})
                 finally:
                     reader.close()
             else:
@@ -228,22 +234,29 @@ class MeshTest(unittest.TestCase):
 
     def reader_config(self):
         cfg = dict(self.cfg)
+        cfg["broker"] = broker_lab.profile("mirai")
         cfg["keyforge"] = dict(cfg["keyforge"], keys={"rabbitmq": "test.reader"})
         return cfg
 
     @unittest.skipUnless(os.getenv("FLEET_TEST_READER_PASSWORD"), "restricted broker identity required")
     def test_reader_cannot_consume_updates_or_publish(self):
         from pika.exceptions import ChannelClosedByBroker
-        conn, ch = broker.connect(self.reader_config(), listener=True)
+        publisher, admin = broker.connect(self.cfg)
+        self.addCleanup(publisher.close)
+        broker_lab.bind(self, admin, ["mirai", "other"])
+        conn, _ = broker.connect(self.reader_config(), listener=True)
         self.addCleanup(conn.close)
-        with self.assertRaises(ChannelClosedByBroker) as denied:
-            ch.basic_get(broker.INBOX)
-        self.assertEqual(denied.exception.reply_code, 403)
-        ch = conn.channel()
-        ch.confirm_delivery()
-        with self.assertRaises(ChannelClosedByBroker) as denied:
-            broker.publish(ch, [self.job])
-        self.assertEqual(denied.exception.reply_code, 403)
+        for queue in (broker.INBOX, broker.PREFIX + "host.other"):
+            ch = conn.channel()
+            with self.assertRaises(ChannelClosedByBroker) as denied:
+                ch.basic_get(queue)
+            self.assertEqual(denied.exception.reply_code, 403)
+        for exchange in ("", broker.RELEASES):
+            ch = conn.channel()
+            ch.confirm_delivery()
+            with self.assertRaises(ChannelClosedByBroker) as denied:
+                broker.send(ch, broker.INBOX, {"jobs": [self.job]}, exchange=exchange)
+            self.assertEqual(denied.exception.reply_code, 403)
 
     def test_rollout(self):
         self.publish("1.0.0", invalid=True)
@@ -252,6 +265,7 @@ class MeshTest(unittest.TestCase):
             call(self.cfg, self.cfg["registry"], "/v1/fleet/artifact/mirai/dns/v1/releases/net.dns/1.0.0",
                  token=self.token)
         self.assertEqual(self.reg.notices(int(time.time())), [])
+        self.assertFalse(submit(self.cfg, [self.job])["results"][0]["ok"])
         chain = [dict(self.job, action="assign"), self.job, dict(self.job, action="status")]
         results = submit(self.cfg, chain)["results"]
         self.assertEqual(len(results), 3, results)

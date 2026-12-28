@@ -9,6 +9,7 @@ from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import broker_lab
 import fleet_broker as broker
 from fleet_common import WINDOWS, check_job
 from fleet_host import transition, Host
@@ -137,26 +138,24 @@ class Timing(unittest.TestCase):
             host.execute(job, Mock())
             runtime.stop.assert_called_once_with(state["pending"][OLD["id"]])
 
-    @unittest.skipUnless(os.environ.get("FLEET_TEST_AMQP"), "isolated RabbitMQ required")
+    @unittest.skipUnless(os.getenv("FLEET_TEST_BROKER_TLS"), "isolated RabbitMQ required")
     def test_real_broker_flush(self):
-        conn, ch = broker.connect({"broker_file": os.environ["FLEET_TEST_AMQP"]})
-        try:
-            jobs = [task(priority=priority) for priority in WINDOWS]
-            broker.publish(ch, jobs * 2 + [task("status", priority="1m")])
-            broker.ingress(ch, 3601)
-            delivered = []
+        broker_lab.loopback(self)
+        ch = broker_lab.connect(self)
+        jobs = [task(priority=priority) for priority in WINDOWS]
+        broker.publish(ch, jobs * 2 + [task("status", priority="1m")])
+        broker.ingress(ch, 3601)
+        delivered = []
 
-            def dispatch(batch):
-                delivered.append(batch)
-                return {"results": [{"ok": True} for x in batch]}
+        def dispatch(batch):
+            delivered.append(batch)
+            return {"results": [{"ok": True} for x in batch]}
 
-            for key, delay in WINDOWS.items():
-                due = 3600 + delay if delay else 3601
-                before = len(delivered)
-                broker.flush(ch, broker.PREFIX + key, due - 1, dispatch)
-                self.assertEqual(len(delivered), before)
-                broker.flush(ch, broker.PREFIX + key, due, dispatch)
-                self.assertEqual(len(delivered), before + 1)
-                self.assertEqual(len(delivered[-1]), 2 if key == "1m" else 1)
-        finally:
-            conn.close()
+        for key, delay in WINDOWS.items():
+            due = 3600 + delay if delay else 3601
+            before = len(delivered)
+            broker.flush(ch, broker.PREFIX + key, due - 1, dispatch)
+            self.assertEqual(len(delivered), before)
+            broker.flush(ch, broker.PREFIX + key, due, dispatch)
+            self.assertEqual(len(delivered), before + 1)
+            self.assertEqual(len(delivered[-1]), 2 if key == "1m" else 1)

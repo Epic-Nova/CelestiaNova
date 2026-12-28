@@ -1,0 +1,10 @@
+# Dedicated RabbitMQ node. Load atomically before rabbitmq-server starts.
+table inet celestia_updates
+flush table inet celestia_updates
+table inet celestia_updates {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname != "wg-updates" tcp dport 5671 drop
+        iifname != "lo" tcp dport { 4369, 5672, 15671, 15672, 15692, 25672 } drop
+    }
+}

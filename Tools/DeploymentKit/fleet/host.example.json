@@ -17,7 +17,16 @@
   "registry": "https://packages.internal:8443",
   "primaries": {"nova1": "https://nova1.internal:9443", "nova2": "https://nova2.internal:9443"},
   "relays": ["https://nova2.internal:9443", "https://nova1.internal:9443"],
-  "broker": {"host": "rabbit.internal", "vhost": "staging", "port": 5671},
+  "subscriptions": [
+    {"role": "dns", "package": "net.epicnova.role.coredns", "channel": "stable"}
+  ],
+  "broker": {
+    "host": "rabbit.internal", "vhost": "staging", "port": 5671,
+    "vpn_ip": "10.72.0.2", "interface": "wg-updates",
+    "ca_file": "/etc/celestia-fleet/broker-ca.pem",
+    "cert": "/etc/celestia-fleet/broker-client.pem",
+    "key": "/etc/celestia-fleet/broker-client.key"
+  },
   "keyforge": {
     "origin": "https://keyforge.internal:8070",
     "shard": "staging",

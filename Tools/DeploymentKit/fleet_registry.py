@@ -6,6 +6,7 @@ import sqlite3
 import time
 
 from celestia_release import SAFE_ID, ALLOWED_CHANNELS, version_tuple
+from fleet_updates import eligible, pending, validate
 from fleet_common import SOURCES, name, secret, check_job, digest
 
 
@@ -21,7 +22,19 @@ class Registry:
                 CREATE TABLE IF NOT EXISTS fleet (
                     host TEXT, role TEXT, assigned INTEGER DEFAULT 0, target TEXT, released INTEGER,
                     report TEXT, last_notice INTEGER DEFAULT 0, PRIMARY KEY(host,role));
+                CREATE TABLE IF NOT EXISTS fleet_broadcast (
+                    role TEXT, package TEXT, channel TEXT, version TEXT, sent INTEGER,
+                    PRIMARY KEY(role,package,channel));
             """)
+
+    def broadcasts(self, now):
+        with sqlite3.connect(self.database) as db:
+            return list(pending(db, self.config()["roles"], now))
+
+    def sent(self, batch, now):
+        with sqlite3.connect(self.database) as db:
+            db.executemany("INSERT OR REPLACE INTO fleet_broadcast VALUES(?,?,?,?,?)",
+                           [(*validate(item), item["version"], now) for item in batch["releases"]])
 
     def config(self):
         return json.loads(self.path.read_bytes())
@@ -29,7 +42,7 @@ class Registry:
     def request(self, action, host, role, bearer, body):
         config = self.config()
         node = config["hosts"][name(host)]
-        token = config["controller_token_file"] if action == "assign" else node["token_file"]
+        token = config["controller_token_file"] if action in {"assign", "approve"} else node["token_file"]
         if not hmac.compare_digest(secret(token), bearer):
             raise PermissionError()
         if name(role) not in node["allowed"]:
@@ -41,6 +54,9 @@ class Registry:
                            ON CONFLICT(host,role) DO UPDATE SET assigned=1,last_notice=0""", (host, role))
                 return {"assigned": True}
             plan = self.plan(db, config, host, role, int(time.time()))
+            if action == "approve":
+                # Bind the controller's handoff to a single assigned package revision.
+                return {"target": plan["target"]}
             if action == "report":
                 current = body["active"]
                 if (body["target"] != plan["target"] or current["sha256"] != plan["sha256"]
@@ -80,10 +96,7 @@ class Registry:
             "SELECT assigned,target,released,report FROM fleet WHERE host=? AND role=?", (host, role)).fetchone()
         if not assigned and role not in node.get("initial", []):
             raise PermissionError()
-        row = db.execute("""SELECT version,sha256 FROM releases WHERE package_id=? AND channel=?
-                         ORDER BY accepted_at DESC LIMIT 1""", (pkg, channel)).fetchone()
-        if not row:
-            raise LookupError("Role package not published")
+        row = eligible(db, spec, now)[:2]
         target = digest([host, role, pkg, channel, *row])
         if target != prior:
             released = now
@@ -97,7 +110,7 @@ class Registry:
                 "DownloadType": source, **extra,
                 "sha256": row[1], "featureSeconds": grace, "released": released, "target": target}
 
-    def notices(self, now):
+    def notices(self, now, *, retirement_only=False):
         """Read only host-assigned entries from a mixed release list. Reissue lost hints."""
         config = self.config()
         jobs = []
@@ -121,7 +134,7 @@ class Registry:
                     overdue = changed and old and urgent and now >= plan["released"] + 300
                     if overdue:
                         print(json.dumps({"event": "patch-overdue", "host": host, "role": role}), flush=True)
-                    if not last or now - last >= (30 if changed else 300):
+                    if not retirement_only and (not last or now - last >= (30 if changed else 300)):
                         jobs.append({"action": "reconcile", "host": host, "role": role,
                                      "DownloadType": plan["DownloadType"],
                                      "priority": "immediate" if changed else "5m"})
