@@ -1,0 +1,4 @@
+interface:
+  display_name: "Chat Handoff"
+  short_description: "Projektstand, Links und ZIP für den nächsten Chat"
+  default_prompt: "Erstelle mit $chat-handoff eine geprüfte Übergabe mit Starttext, offenen Aufgaben, Links und ZIP für den nächsten Chat."
