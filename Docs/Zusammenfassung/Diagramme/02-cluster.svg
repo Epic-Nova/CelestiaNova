@@ -76,7 +76,7 @@
     <text x="520.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Normales Postfach speichert Entwurf und Anhang auf Knoten 1</text>
     <text x="520.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Knoten 2 und ein neuer Container lesen dieselben Bytes</text>
     <text x="520.0" y="1107" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Offen vor der zweiten MX-Freigabe</text>
-    <text x="520.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Inventar ergänzen, Zertifikate und Postzustellung prüfen</text>
+    <text x="520.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Export für Knoten 2, Zertifikate und Postzustellung prüfen</text>
     <text x="520.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Backup wiederherstellen und Ausfall eines Knotens testen</text>
   </g>
 </svg>

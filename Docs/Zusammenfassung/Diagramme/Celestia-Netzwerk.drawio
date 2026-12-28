@@ -68,7 +68,7 @@
         <mxCell id="check" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;09   Abnahme vorbereiten&lt;/b&gt;&lt;br/&gt;TLS, DNS, PTR, Postfach und Peer prüfen&lt;br/&gt;Verwaltung ausschließlich im VPN&lt;/div&gt;">
           <mxGeometry x="42" y="1381" width="438" height="112" as="geometry" />
         </mxCell>
-        <mxCell id="auth" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;10   Inventar ergänzen&lt;/b&gt;&lt;br/&gt;Auth-API mit expected_revision&lt;br/&gt;Standort, IP, Serverprofil und Ports&lt;/div&gt;">
+        <mxCell id="serverdata" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;10   Serverdaten für DNS prüfen&lt;/b&gt;&lt;br/&gt;Heute eine geprüfte Exportdatei nutzen&lt;br/&gt;Server Registry in Celestia Nova geplant&lt;/div&gt;">
           <mxGeometry x="42" y="1535" width="438" height="112" as="geometry" />
         </mxCell>
         <mxCell id="export" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;CoreDNSOrchestrator&lt;/b&gt;&lt;br/&gt;--coredns-inventory zeigt die Vorschau&lt;br/&gt;Mailziele als direkte A- und AAAA-Records&lt;/div&gt;">
@@ -128,16 +128,16 @@
         <mxCell id="e16" source="up" target="lease" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e17" source="check" target="auth" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+        <mxCell id="e17" source="check" target="serverdata" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e18" source="auth" target="publish" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+        <mxCell id="e18" source="serverdata" target="publish" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e19" source="publish" target="proof" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e20" source="auth" target="export" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+        <mxCell id="e20" source="serverdata" target="export" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
@@ -190,7 +190,7 @@
         <mxCell id="test" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Gemeinsamer lokaler Test bestanden&lt;/b&gt;&lt;br/&gt;Normales Postfach speichert Entwurf und Anhang auf Knoten 1&lt;br/&gt;Knoten 2 und ein neuer Container lesen dieselben Bytes&lt;/div&gt;">
           <mxGeometry x="186" y="919" width="668" height="112" as="geometry" />
         </mxCell>
-        <mxCell id="mx" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Offen vor der zweiten MX-Freigabe&lt;/b&gt;&lt;br/&gt;Inventar ergänzen, Zertifikate und Postzustellung prüfen&lt;br/&gt;Backup wiederherstellen und Ausfall eines Knotens testen&lt;/div&gt;">
+        <mxCell id="mx" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Offen vor der zweiten MX-Freigabe&lt;/b&gt;&lt;br/&gt;Export für Knoten 2, Zertifikate und Postzustellung prüfen&lt;br/&gt;Backup wiederherstellen und Ausfall eines Knotens testen&lt;/div&gt;">
           <mxGeometry x="186" y="1073" width="668" height="112" as="geometry" />
         </mxCell>
         <mxCell id="e1" source="first" target="one" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
