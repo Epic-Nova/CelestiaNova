@@ -1,6 +1,6 @@
 # Vom Linux-Paket zum registrierten Mailserver
 
-[Übersicht](README.md) · [Befehle und Voraussetzungen](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) · [Verwaltete Gruppe](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) · [Alle acht Diagramme bearbeiten](Diagramme/Celestia-Netzwerk.drawio)
+[Übersicht](README.md) · [Befehle und Voraussetzungen](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) · [Verwaltete Gruppe](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) · [Diagramme 01 bis 08 bearbeiten](Diagramme/Celestia-Netzwerk.drawio)
 
 **Stalwart ist bereits eine Orchestrator-Extension.** Sie fordert das interne Panelzertifikat bei KeyForge an und kann das öffentliche Mailzertifikat ebenfalls dort beziehen. Heute sind drei Schritte zu unterscheiden. Celestia reserviert den Hostnamen, Stalwart registriert den Knoten in seiner eigenen Datenbank, anschließend muss der Betreiber das Netzwerk-Inventar und die DNS-Freigabe ergänzen. Ein gestarteter Container bestätigt erst einen Teil davon.
 
@@ -14,6 +14,8 @@
 | [6 · Ubuntu und Rollen](Diagramme/Paketfluss.svg) | Registrierung, Freigabe und Austausch von Diensten |
 | [7 · Zwiebelmodell](Diagramme/07-netzbereiche.svg) | Zuständigkeiten von Epic Nova, Communitys, Partnern und externen Kunden |
 | [8 · Zwei Websites](Diagramme/08-websites.svg) | Gemeinsames DNS und HTTPS mit getrennten Projektnetzen und optionalem Datenbankzugriff |
+| [9 · Server Registry](Diagramme/09-server-registry.png) | Geplante Verteilung im Celestia-Verbund |
+| [10 · Versionswechsel](Diagramme/10-versionswechsel.png) | Bereitschaft, Lastverteilung und Fristen |
 
 ## 1. Erster Knoten
 
@@ -43,7 +45,7 @@ Im Beispiel nutzt das Panel intern `10.72.30.1` und HTTPS über WireGuard. Die F
 **Heute führt der Betreiber diese Übergabe durch.** Geplant ist ein wiederaufnehmbarer Auftrag von Infrastructure Boot mit getrennten Bestätigungen für Profil, Stalwart, Inventar und DNS.
 
 1. Mailprofil, Serverprofil-ID, Standort, Netz, Schnittstelle, IP und veröffentlichte Ports prüfen. Einträge aus `endpoints.local` bleiben lokal. Interne Panelziele ausschließlich im privaten Resolver führen. Den privaten Dienstnamen gemäß [Namensschema](03-Netzwerk.md) vom öffentlichen Mailnamen unterscheiden.
-2. Aktuellen Stand über `GET /api/v1/network-admin/inventory` laden. Das vollständige Inventar mit `expected_revision` über den [privaten Auth-Endpunkt](../../../Auth-API/docs/NETWORK-INVENTORY.md) einreichen. Bei HTTP 409 neu lesen und vergleichen. Der aktuelle Zugang erfordert eine Plattform-Admin-Sitzung. Vor automatischer Aufnahme fehlt eine begrenzte Dienstberechtigung.
+2. Die Inventar-API ist seit dem Gegencommit nicht mehr verfügbar. Bis zur [Server Registry](15-Serververwaltung.md) für die Vorschau eine geprüfte Exportdatei verwenden. Die automatische Registrierung ist offen.
 3. `--coredns-inventory` erzeugt eine Vorschau für Gateway-Namen. Mailziele brauchen separat direkte A- und gegebenenfalls AAAA-Einträge. Ein MX muss auf einen Host mit Adress-Records zeigen. PTR beim IP-Anbieter setzen. DKIM im privaten Panel vorbereiten, SPF und DMARC am DNS-Primary prüfen. Für DNS-01 die benötigten TXT-Einträge bereits vor Zertifikatsanforderung über einen freigegebenen Primary-Weg ermöglichen. Eine automatische Certbot-Anbindung an diesen Primary fehlt.
 4. Über `--coredns-edit` oder `--coredns-publish` mit aktiver Auth-Bindung die geprüfte Zone am Primary veröffentlichen. Die Generation des Zonen-Attachments ist unabhängig von der Inventarrevision. Aktive Revision je Replica, öffentliches Mail-TLS, Empfang, Versand, VPN und private Auflösung prüfen. Erst dann MX freigeben. Änderungen bei Bedarf mit der vorherigen Zone als neuer Generation zurücknehmen.
 5. Scheitert ein Schritt, die letzte Bestätigung behalten. Keine zweite Hostnummer ziehen oder einen bereits initialisierten Cluster neu erzeugen. Bei gespeicherter, aber unveröffentlichter Zone `--coredns-sync retry` nutzen. Ein Entfernen aus dem Inventar beendet weder den Dienst noch bestehende Sitzungen.

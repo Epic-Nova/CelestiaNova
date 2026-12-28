@@ -1,0 +1,109 @@
+# Celestia Nova · Projektübersicht
+
+[Stand und nächste Schritte](07-Aktueller-Stand.md) · [Erledigt und getestet](../Done.md) · [Übergabe für den nächsten Chat](UEBERGABE.md) · [Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
+
+[Downloads](#downloads) · [Themen](#themen) · [Diagramme](#diagramme) · [Betriebsanleitungen](#betriebsanleitungen) · [Code und Tests](#code-und-tests) · [Ideen](#ideen) · [GitHub](#github) · [Frühere Downloads](#frühere-downloads)
+
+## Stand der Umsetzung
+
+[Feature-Branch auf GitHub](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge) · Update-Code [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) · [Dokumentation und Diagramme](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge/Docs/Zusammenfassung)
+
+| Bereich | Ergebnis | Was noch aussteht |
+| --- | --- | --- |
+| [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
+| [Labor](../Done.md) | 32 Deployment-Kit-Tests, KeyForge-Zertifikate, WireGuard mit zwei Peers und ein Patchwechsel mit zwei Celestia-Prozessen wurden geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
+| [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel wurden als Rollenpakete im Ubuntu-Labor gestartet und gestoppt. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
+| [Serververwaltung](15-Serververwaltung.md) | Rollen, Zuständigkeiten und Ablauf des Versionswechsels sind beschrieben. Der Inventar-Commit der Auth-API wurde zurückgenommen. | Server Registry in Celestia Nova, Umzug der Fleet Registry zum Gateway und dynamische Lastverteilung umsetzen. |
+| [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
+
+## Downloads
+
+Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den Quellcode, die Anleitungen und die Diagramme. Die unter `Artifacts/Releases/` abgelegten ZIP-Dateien, Patches und Git-Bundles sind nur im Cloud-Arbeitsbereich verfügbar. Für die Weiterarbeit auf einem anderen Rechner die gewünschten Archive mitnehmen.
+
+| Vorhaben | Datei |
+| --- | --- |
+| In einem neuen Chat fortsetzen | [Übergabe mit 64 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
+| Lokal entwickeln | [Git-Bundles, Änderungen, Skill und Übergabe](../../Artifacts/Releases/secure-updates/CelestiaNova-Lokal-Updates.zip) |
+| Ubuntu-Base und drei Rollen testen | [Laborpakete 1.0.1, Linux amd64, unsigniert](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) |
+| Alle Grafiken lokal öffnen | [Diagramme als ZIP](../../Artifacts/Releases/secure-updates/CelestiaNova-Diagramme.zip) |
+| Handoff-Skill installieren | [Skill als ZIP](../../Artifacts/Releases/visuals/chat-handoff.zip) · [Installationsanleitung](../../Tools/Skills/README.md) |
+| Nur für ältere Checkouts bei `b27c437` | [Nur Update-Code](../../Artifacts/Releases/secure-updates/Nur-Updatecode.patch) **oder** [gesamter Arbeitsstand einschließlich Planung](../../Artifacts/Releases/secure-updates/CelestiaNova-b27c437-Updates.patch) |
+| Git-Stände übernehmen | [Celestia Nova ab 6be9770](../../Artifacts/Releases/visuals/CelestiaNova-b27c437.bundle) · [Auth-API mit Revert ab 1744453](../../Artifacts/Releases/secure-updates/Auth-API-1e66a51.bundle) |
+| Aktuelle Downloads prüfen | [SHA-256-Prüfsummen](../../Artifacts/Releases/secure-updates/SHA256SUMS) |
+
+## Themen
+
+[Entscheidungen im Überblick](README.md) · [Projekt-README](../../README.md) · [Aufgaben im Repository](../../TODO.md)
+
+| Nr. | Thema | Worum es geht |
+| --- | --- | --- |
+| 01 | [CoreDNS](01-DNS.md) | Primary, Zonenverwaltung, Redis und lokale Ausfallkopien |
+| 02 | [Stalwart, WireGuard und KeyForge](02-Mail-und-Vertrauen.md) | Mailports, privates Panel und Vertrauenskette |
+| 03 | [Netzwerk und Gateway](03-Netzwerk.md) | Hostnamen, Umgebungen, Deployments und Auth-API |
+| 04 | [Dashboard](04-Dashboard.md) | Aufgaben für das spätere Webprojekt |
+| 05 | [Staging](05-Staging.md) | Testumfang, Grenzen und nächste Abnahme |
+| 06 | [Ideensammlung](06-Ideensammlung.md) | Notizen aus dem Gespräch und den Anhängen |
+| 07 | [Aktueller Stand](07-Aktueller-Stand.md) | Offene Aufgaben und nächste Schritte |
+| 08 | [Datenbanken und Hochverfügbarkeit](08-Datenbanken-und-HA.md) | PostgreSQL, MariaDB, Redis und Ausfallziele |
+| 09 | [Installation und Netzwerkbeitritt](09-Installation-und-Netzwerk.md) | Vom Linux-Paket zum registrierten Mailserver |
+| 10 | [KeyForge und Hardware](10-KeyForge-und-Hardware.md) | Interne CA, Hauptgerät, Reserve und Rotation |
+| 11 | [Öffentliches JMAP](11-JMAP-oeffentlich.md) | Vorschlag für den Mailclient-Zugang |
+| 12 | [Setup und Debian 12](12-Setup-und-Staging.md) | Konfigurationstiefe, mirai und native Datenbanken |
+| 13 | [Paketserver und Updates](13-Paketserver-und-Updates.md) | Rolleninstallation, Bezugsquellen und Ablauffristen |
+| 14 | [Netzbereiche und Webhosting](14-Netzbereiche-und-Webhosting.md) | Drei Netzbereiche und zwei Third-Party-Projekte |
+| 15 | [Serververwaltung](15-Serververwaltung.md) | Server Registry, Fleet Registry, MeshCore und Lastverteilung |
+
+## Diagramme
+
+Die PNG- und SVG-Dateien lassen sich im Browser öffnen. Die drei jüngsten Ansichten stehen zuerst.
+
+| Nr. | Ansicht | Weitere Formate |
+| --- | --- | --- |
+| 11 | [Zeitfenster, Broadcast und lokaler Filter auf Server A](Diagramme/11-update-server-a.png) | [SVG](Diagramme/11-update-server-a.svg) |
+| 10 | [Versionswechsel und Load Balancing](Diagramme/10-versionswechsel.png) | [SVG](Diagramme/10-versionswechsel.svg) |
+| 09 | [Server Registry, Fleet Registry und MeshCore](Diagramme/09-server-registry.png) | [SVG](Diagramme/09-server-registry.svg) |
+| 01 | [Installation und Netzwerkregistrierung](Diagramme/01-installation.svg) | [Interaktiver Stalwart-Aufbau](Diagramme/stalwart-aufbau.html) |
+| 02 | [Zweiter Mailserver und Cluster](Diagramme/02-cluster.svg) | |
+| 03 | [JMAP und privates Management](Diagramme/03-jmap.svg) | |
+| 04 | [CoreDNS, Redis und Zonenverteilung](Diagramme/04-dns.svg) | |
+| 05 | [Hardware-Schlüssel](Diagramme/05-hardware.svg) | |
+| 06 | [Ubuntu-Base und Rolleninstallation](Diagramme/Paketfluss.svg) | |
+| 07 | [Zwiebelmodell der drei Netzbereiche](Diagramme/07-netzbereiche.svg) | |
+| 08 | [Zwei Third-Party-Websites](Diagramme/08-websites.svg) | |
+
+[Seiten 01 bis 08 zum Bearbeiten in draw.io](Diagramme/Celestia-Netzwerk.drawio)
+
+## Betriebsanleitungen
+
+| Bereich | Dokumente |
+| --- | --- |
+| DNS | [CoreDNS-Orchestrator und CLI](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) · [Zonenabgleich](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) · [Private Resolver](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) |
+| CoreDNS-Erweiterungen | [Alle 44 Entscheidungen](../COREDNS-PLUGINS.md) · [Interaktiver Fragebogen](../COREDNS-AUSWAHL.html) |
+| Mail | [Stalwart-Orchestrator und CLI](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) · [Gemeinsame Registry](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) |
+| Identitäten und Netzwerk | [KeyForge](../KEYFORGE.md) · [Routing und Gateway](../NETWORK-ROUTING.md) · [Server-Login im benachbarten Auth-API-Checkout](../../../Auth-API/docs/SERVER-LOGIN-TODO.md) |
+| Bereitstellung | [Deployment Kit](../../Tools/DeploymentKit/README.md) · [Ubuntu-Base und Rollen](../../Tools/DeploymentKit/fleet/README.md) · [Linux-Dienst](../LINUX_SERVICE_MODE.md) · [Infrastrukturplanung](../DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md) |
+| Updates | [VPN, Zertifikate und Brokerrechte](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) · [ContentForge](../../Extensions/Core/ContentForge/Content/README.md) · [Signaturen](../SYNCFORGE_SIGNED_UPDATES.md) · [Storage und CDN](../STORAGE_AND_CDN.md) |
+| Bedienung und Tests | [FTXUI und Ratatui](../FTXUI-RATATUI.md) · [Lokale Integration](../LOCAL_INTEGRATION.md) · [Staging-Abnahme](../MAIL-DNS-STAGING.md) |
+
+## Code und Tests
+
+- **Updateverteilung** · [Broker](../../Tools/DeploymentKit/fleet_broker.py) · [Zeitfenster und lokale Filter](../../Tools/DeploymentKit/fleet_updates.py) · [VPN und TLS](../../Tools/DeploymentKit/fleet_tls.py)
+- **Freigabe** · [Fleet Registry](../../Tools/DeploymentKit/fleet_registry.py) · [Primary und Manager](../../Tools/DeploymentKit/fleet_node.py) · [Host-Daemon](../../Tools/DeploymentKit/fleet_host.py) · [Batch-CLI](../../Tools/DeploymentKit/celest_batch.py)
+- **Konfiguration** · [Host](../../Tools/DeploymentKit/fleet/host.example.json) · [Rollen](../../Tools/DeploymentKit/fleet/policy.example.json) · [RabbitMQ](../../Tools/DeploymentKit/fleet/rabbitmq.conf) · [TLS-Profil](../../Tools/DeploymentKit/fleet/advanced.config) · [Firewall](../../Tools/DeploymentKit/fleet/updates.nft)
+- **Prüfungen** · [Update-Kanal](../../Tools/DeploymentKit/tests/test_update_channel.py) · [Rollout mit mTLS](../../Tools/DeploymentKit/tests/test_fleet_tls.py) · [KeyForge-Zertifikate und PIV](../../Extensions/Core/KeyForge/Tests/PivSmoke.py)
+
+## Ideen
+
+[Nach Zuständigkeit](../Ideen/README.md) · [Infrastruktur](../Ideen/CELESTIA.md) · [Portal und Dashboard](../Ideen/DASHBOARD-IDEEN.md) · [Gorgeous Things und Debug Assist](../Ideen/GORGEOUS-THINGS.md) · [FH, Ash, Studios und Web](../Ideen/PROJEKTE.md) · [Spätere Sichtung und Social Media](../Ideen/SICHTUNG.md)
+
+## GitHub
+
+- [Celestia Nova · Feature-Branch](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge)
+- [Auth-API · Rücknahme des Netzwerk-Inventars](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) · [Historischer Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
+- [CoreDNS QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart) · [Internal CA Authority](https://github.com/Epic-Nova/Internal-CA-Authority) · [CoreDNS-Plugin-Katalog](https://coredns.io/explugins/)
+
+## Frühere Downloads
+
+Diese Dateien dokumentieren frühere Laborstände. Das ältere Staging-Paket enthält noch den inzwischen zurückgenommenen Auth-API-Inventarpatch. Für die aktuelle Weiterarbeit die [neuen Pakete](#downloads) verwenden.
+
+[Linux-Staging](../../Artifacts/Releases/staging-native/CelestiaNova-Staging-Linux-x86_64.zip) · [Ursprüngliches Fleet-Labor](../../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip) · [Netzbereiche und Webhosting](../../Artifacts/Releases/visuals/CelestiaNova-Netzbereiche.zip)

@@ -146,6 +146,19 @@ pki_action --keyforge-export internal/mlsrv1.epicnova.net | jq -er .certificate 
 pki_action --keyforge-ca list
 ```
 
+For the [private RabbitMQ update channel](../Tools/DeploymentKit/fleet/UPDATE-KANAL.md),
+use separate server and client credentials. Both use ECDSA P-256. The server
+leaf has only serverAuth and the client leaf has only clientAuth. Reuse,
+renewal, public export and revocation work independently by scope and ID.
+
+```bash
+pki_action --keyforge-internal rabbit.internal
+pki_action --keyforge-client mirai.internal
+pki_action --keyforge-export client/mirai.internal | jq -er .certificate > mirai.pem
+# On rotation, deploy the replacement key and certificate together.
+pki_action --keyforge-renew client/mirai.internal
+```
+
 Verify the root fingerprint out of band before installing `celestia-ca.pem`
 in an operator trust store. The SPKI public key is useful for pinning.
 The CLI export contains public data only. Private TLS leaf keys are stored

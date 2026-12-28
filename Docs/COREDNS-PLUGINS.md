@@ -16,7 +16,7 @@ Im [Fragebogen für alle 44 Plugins](COREDNS-AUSWAHL.html) kannst du die Einsatz
 - 05 [wgsd](https://coredns.io/explugins/wgsd/) – Veröffentlicht WireGuard-Peer-Endpunkte über DNS-SD. Nur im geschützten VPN prüfen. **Später** · Nur im privaten VPN prüfen.
 - 06 [warnlist](https://coredns.io/explugins/warnlist/) – Protokolliert Treffer einer Domainliste und liefert Prometheus-Metriken. Für interne Warnungen. **Später** · Für internes Monitoring mit begrenzter Aufbewahrung vormerken.
 - 07 [docker](https://coredns.io/explugins/docker/) – Liest Containerdaten über den Docker-Daemon. Für interne Dienstenamen, Socketzugriff kritisch. **Aus** · Dienstnamen ausschließlich aus dem Primary-Inventar erzeugen.
-- 08 [netbox](https://coredns.io/explugins/netbox/) – Bezieht Zonen aus NetBox. Für ein zukünftiges IP- und Geräteinventar. **Aus** · Auth-API als eigenes Inventar ausbauen.
+- 08 [netbox](https://coredns.io/explugins/netbox/) – Bezieht Zonen aus NetBox. Für ein zukünftiges IP- und Geräteinventar. **Aus** · Server Registry in Celestia Nova vorsehen.
 - 09 [mdns](https://coredns.io/explugins/mdns/) – Macht lokale mDNS-Namen per klassischem DNS erreichbar. Für ein isoliertes Homelab. **Gewählt** · Im privaten Resolver für ausgewählte Dev-Geräte nutzen. Registrierung bleibt authentifiziert.
 - 10 [gathersrv](https://coredns.io/explugins/gathersrv/) – Bündelt SRV-Antworten mehrerer Domains. Für gemeinsame Service-Suche mehrerer Standorte. **Später** · Bei mehreren Standorten prüfen.
 - 11 [finalize](https://coredns.io/explugins/finalize/) – Löst CNAME-Ketten bis zur IP auf. Für interne Alias-Endpunkte. **Später** · Beim privaten Resolver prüfen.

@@ -12,7 +12,7 @@ Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitun
 
 ## Netzwerkinventar und privater Resolver
 
-Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Übergang vom Auth-Inventar zum Primary. Für interne Auflösung das zweite Image-Archiv mit `docker image load -i private-resolvers.tar.gz` laden und das [private Profil](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) einrichten. Die [Plugin-Liste](COREDNS-PLUGINS.md) dokumentiert alle Entscheidungen. Der mDNS-Browser ist optional und auf eine lokale Schnittstelle beschränkt.
+Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Test mit einem Offline-Export am Primary. Für interne Auflösung das zweite Image-Archiv mit `docker image load -i private-resolvers.tar.gz` laden und das [private Profil](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) einrichten. Die [Plugin-Liste](COREDNS-PLUGINS.md) dokumentiert alle Entscheidungen. Der mDNS-Browser ist optional und auf eine lokale Schnittstelle beschränkt.
 
 ## Tests wiederholen
 

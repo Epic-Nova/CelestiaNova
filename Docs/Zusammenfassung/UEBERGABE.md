@@ -7,14 +7,18 @@
 ## Arbeitsstand
 
 - **CelestiaNova** auf `feature/mail-dns-keyforge`. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
-- **Auth-API** auf `feature/network-inventory` bei `7e438d8`. Das Inventar ist vorhanden. Dienstberechtigungen und die automatische Übergabe an DNS und Gateway sind offen.
-- **Abnahme** im lokalen Labor siehe Done.md. Beim jüngsten Lauf bestanden vier Skill-Tests und 19 Deployment-Kit-Tests. Drei weitere benötigen einen isolierten Broker oder ein eigenes Lesekonto. Der vollständige standortübergreifende Staging-Lauf steht aus.
+- **Auth-API** auf `feature/network-inventory` bei `1e66a51`. Der Inventar-Commit `7e438d8` wurde zurückgenommen. Die neue Server Registry ist noch in Planung.
+- **Abnahme** im lokalen Labor siehe [Done](../Done.md). 32 Deployment-Kit-Tests mit RabbitMQ, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
 
 ## Nächster gemeinsamer Test
 
 Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Testadressen, WireGuard-Peers, Dienstkonten und native Debian-12-Datenbanken prüfen. Eine Testzone über den Primary veröffentlichen und am zweiten Standort dieselbe SOA-Seriennummer nachweisen. Beim Redis-Ausfall muss die letzte gültige Zone weiter antworten. Danach die Rücknahme testen. Für die spätere Mailabnahme müssen beide Knoten dieselbe Testmail samt Anhang lesen können.
 
 ## Festgehaltene Entscheidungen
+
+- **[Update-Kanal im Deployment Kit](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md)** · Alle berechtigten Hosts erhalten denselben RabbitMQ-Broadcast. Die Verbindung nutzt WireGuard, TLS 1.3, AES-256-GCM und gegenseitige ECDSA-P-256-Zertifikate von KeyForge. Der Host filtert lokal vor seinen Containern. Erst der Primary autorisiert die Ausführung.
+
+- **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** als neues Zielbild. Ausschließlich der Celestia-Primary aktualisiert das Inventar und verteilt es über MeshCore an die Lesekopien. Offline und Kill Instance sind getrennte Zustände. Die [Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) soll an den Gateway wechseln. Beides ist noch offen.
 
 - **DNS** schreibt ausschließlich am Primary. Zonen liegen über die Auth-API in MariaDB. Redis verteilt die Daten und puffert Antworten. Ein manueller Abgleich ergänzt den regelmäßigen 30-Minuten-Lauf.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.
@@ -47,10 +51,16 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 - [12 · Staging mit mirai und nativen Datenbanken](12-Setup-und-Staging.md)
 - [13 · Paketserver, Rollen und Updatefristen](13-Paketserver-und-Updates.md)
 - [14 · Drei Netzbereiche und zwei externe Websites](14-Netzbereiche-und-Webhosting.md)
+- [15 · Serververwaltung und Updates](15-Serververwaltung.md)
 
 ## Diagramme
 
-- [Alle acht Seiten in draw.io](Diagramme/Celestia-Netzwerk.drawio)
+- [11 · Zeitfenster und Broadcast für Server A](Diagramme/11-update-server-a.png) · [Vektorgrafik](Diagramme/11-update-server-a.svg)
+
+- [09 · Server Registry](Diagramme/09-server-registry.png) · [Vektorgrafik](Diagramme/09-server-registry.svg)
+- [10 · Versionswechsel](Diagramme/10-versionswechsel.png) · [Vektorgrafik](Diagramme/10-versionswechsel.svg)
+
+- [Bisherige Seiten 01 bis 08 in draw.io](Diagramme/Celestia-Netzwerk.drawio)
 - [01 · Installation und Registrierung](Diagramme/01-installation.svg)
 - [02 · Zweiter Mailknoten](Diagramme/02-cluster.svg)
 - [03 · JMAP und privates Panel](Diagramme/03-jmap.svg)
@@ -76,7 +86,7 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 ## Inventar und Bereitstellung
 
 - [Routing und Gateway](../NETWORK-ROUTING.md)
-- [Auth-API und Inventar](../../../Auth-API/docs/NETWORK-INVENTORY.md)
+- [Historischer Inventarvertrag vor dem Revert](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
 - [Auth-API und Server-Login](../../../Auth-API/docs/SERVER-LOGIN-TODO.md)
 - [Lokale Integration](../LOCAL_INTEGRATION.md)
 - [Staging-Abnahme](../MAIL-DNS-STAGING.md)

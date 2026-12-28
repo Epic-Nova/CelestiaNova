@@ -1,6 +1,17 @@
 # Hostnamen, Gateway und Auth-API
 
-[Gesamtüberblick](README.md) · [Routing und Migration](../NETWORK-ROUTING.md) · [Inventarvertrag der Auth-API](../../../Auth-API/docs/NETWORK-INVENTORY.md)
+[Gesamtüberblick](README.md) · [Routing und Migration](../NETWORK-ROUTING.md) · [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md)
+
+## Server Registry in Celestia Nova
+
+**Architekturentscheidung, Umsetzung offen.** Der Inventar-Commit in der Auth-API wurde zurückgenommen. Die zentrale Wahl hängt derzeit noch von der Auth-API ab. Künftig führt Celestia Nova das dauerhafte Inventar mit Standorten, Netzen, Hosts, Schnittstellen und Diensten selbst. MeshCore dient ausschließlich innerhalb des Celestia-Verbunds der Registrierung, Wahl und Verteilung. Verwaltete Dienste sind keine zusätzlichen Mesh-Teilnehmer. Für den Wiederanlauf bei ausgefallener Auth-API braucht Celestia eigene Startadressen, Identitäten, einen dauerhaften Inventarstand und eine unabhängige Primary-Wahl.
+
+1. Nur der gewählte Celestia-Primary fragt neue Informationen ab, prüft authentifizierte Meldungen und schreibt Änderungen. Die Server-ID bleibt stabil. Bei einem IP-Wechsel wird die bisherige Zuordnung aufgehoben, bevor ein anderer Dienst diese Adresse nutzen darf.
+2. Der Primary verteilt den versionierten Stand über MeshCore an alle anderen Celestia-Instanzen. Jede hält eine lokale Lesekopie. Bei einer Lücke oder einem Neustart liefert der Primary den vollständigen Stand nach. Änderungen einer überholten Wahlperiode werden verworfen.
+3. Der Load Balancer verteilt berechtigte Leseanfragen auf Instanzen mit bestätigter aktueller Revision. Eine zurückliegende Kopie wird erst nach dem Abgleich wieder zugelassen. Bei fehlender Aktualitätsbestätigung muss der letzte bekannte Stand als solcher erkennbar bleiben.
+4. **Offline** erhält den Eintrag und den letzten Kontakt. **Kill Instance** ist eine ausdrückliche, autorisierte Stilllegung. Der Primary sperrt die Instanz, lässt sie vom zuständigen Host stoppen, entzieht ihre Berechtigungen und entfernt ihre Zuordnungen aus allen aktiven Listen. Solange der Host den Stopp nicht bestätigt, bleibt er als ausstehend vermerkt. Alte Meldungen dürfen die Instanz nicht wieder anlegen. Ein neuer Dienst auf derselben IP bleibt unberührt.
+
+Die [Fleet Registry](13-Paketserver-und-Updates.md) referenziert dieselben dauerhaften IDs für Rollen und Versionen. Das Dashboard erhält über die Auth-API nur die erlaubte Sicht auf die Server Registry.
 
 ## Drei Netzbereiche
 
@@ -36,8 +47,8 @@ Die Wahl von `cmd-<host_id>` hält den Namen vorhersehbar. Das Gateway-Manifest 
 
 Der [Vorschlag für den ausfallsicheren Betrieb](08-Datenbanken-und-HA.md) sieht mehrere Gateways mit eigener Zustandsprüfung vor. Freigaben für private Ziele hängen weiter von der Auth-API ab. Eine fehlende Autorisierungsentscheidung sperrt den Zugriff.
 
-Der Endpunkt `/api/v1/network-admin/inventory` verwaltet Standorte, VRFs, VLANs, IPv4- und IPv6-Netze, Hosts, Schnittstellen, Serverprofile und Ports. Plattform-Admins können aktuelle und frühere Revisionen abrufen. Eine veraltete `expected_revision` beim Speichern führt zu HTTP 409. Überschneidungen und doppelte Adressen innerhalb eines VRF werden geprüft.
+Der [frühere Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md) dient als Referenz für Versionskonflikte, Netzgrenzen, VRFs, VLANs sowie die Prüfung doppelter Adressen. Der Endpunkt wurde mit dem Gegencommit entfernt.
 
-Der Betreiber übergibt den geprüften Export vorerst manuell an den Primary. Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision.
+Bis zur neuen Server Registry lässt sich die Vorschau mit einem geprüften Offline-Export testen. Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision.
 
 **Noch offen** sind automatisierte Übernahme, Freigaben pro Gerät und Mandant, IP-Reservierungen, Suche und Filter sowie weitere NetBox-Funktionen für Geräte, VMs, Racks, Verkabelung, Strom und Provideranschlüsse.

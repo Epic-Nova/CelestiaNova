@@ -8,13 +8,19 @@ Das Ubuntu-24.04-Image startet mit einem leeren Daemon und dem C++-Bootstrap von
 
 ![Ablauf von der Anmeldung über die Rolleninstallation bis zur Stilllegung](Diagramme/Paketfluss.svg)
 
+## Geplante Trennung der Dienste
+
+[Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md) · [Versionswechsel als PNG](Diagramme/10-versionswechsel.png)
+
+Der folgende Ablauf beschreibt das bestehende Deployment Kit. Künftig soll Celestia Nova den Paketserver einschließlich seiner Einrichtung als Service verwalten. Die Fleet Registry soll als eigenständiger privater Service am Gateway mit CanvasCore-Menü die Rollenzuweisungen, Versionsmeldungen und Fristen führen. Sie verwendet die IDs der [Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova). Der Paketserver bleibt für Bereitstellung und Veröffentlichung der Pakete zuständig.
+
 ## Vom Boot bis zum Dienst
 
 1. **Starten.** Der [Host](../../Tools/DeploymentKit/fleet/start-base.sh) startet das gepinnte Image. Die Umgebung stellt der Base die eigene mTLS-Identität, den öffentlichen Release-Keyring, die CA, das erneuerbare Workload-JWT und feste Adressen bereit. Der Container erhält keinen Docker-Socket.
 2. **Anmelden.** Die Base meldet sich per mTLS mit der Host-ID und einer neuen Startkennung beim verwaltenden Host an. Die Anmeldung wird alle 30 Sekunden erneuert und läuft nach 90 Sekunden ab. Eine alte Startkennung kann nach einem Neustart keine neuen Aufträge ausführen.
-3. **Zugang beschaffen.** [KeyForge](../KEYFORGE.md) liefert über `/v1/kvs/read` die Zugangsdaten für die eigene AMQPS-Queue. Beim Verbindungsaufbau und nach fünf Minuten werden sie neu angefordert. Das KVS-Profil begrenzt den Zugriff. Auf RabbitMQ muss zusätzlich die Queue-ACL gesetzt sein. Das Konto der Base darf nur `celestia.fleet.host.<host>` lesen.
-4. **Rolle bestimmen.** Der Paketserver hält im [Rollenplan](../../Tools/DeploymentKit/fleet/policy.example.json) die zulässigen Rollen je Host fest. `initial` ist die automatische Erstzuweisung. Eine berechtigte Person kann über den Primary weitere erlaubte Rollen zuweisen. Der Publisher gleicht den freigegebenen Kanal mit den Zuweisungen ab. Bei einer langen Liste erhält `mirai` nur die vorgesehenen Rollen. Rollen verwenden vollständige Pakete mit ihrer Abhängigkeitsmenge.
-5. **Auftrag weitergeben.** Ein Relay bündelt die Hinweise. Die [Auftragsverarbeitung](../../Tools/DeploymentKit/fleet_node.py) fragt die Wahl bei der Auth-API ab. Nur der gewählte Primary beauftragt den zuständigen Host. Der Host prüft die Wahlperiode und übergibt den Auftrag per mTLS an die registrierte Base. Auch die Base prüft Wahl, Ziel und Freigabe. Bei nativen Diensten übernimmt der Host-Daemon diese letzte Prüfung selbst.
+3. **Zugang beschaffen.** [KeyForge](../KEYFORGE.md) liefert über `/v1/kvs/read` die Zugangsdaten für die eigene AMQPS-Queue. Beim Verbindungsaufbau und nach fünf Minuten werden sie neu angefordert. Das KVS-Profil begrenzt den Zugriff. Auf RabbitMQ muss zusätzlich die Queue-ACL gesetzt sein. Das jeweilige Lesekonto darf nur `celestia.fleet.host.<host>` lesen.
+4. **Rolle bestimmen.** Der [Rollenplan](../../Tools/DeploymentKit/fleet/policy.example.json) begrenzt Zuweisungen und Paketabruf. Der Publisher bündelt die fälligen Paketversionen. Alle eingeschriebenen Hosts bekommen dieselbe Liste. Der Host oder die einzeln abonnierende Base filtert lokal anhand von Rolle, Paket, Kanal und gemeldeter Version.
+5. **Auftrag weitergeben.** Ein Relay bündelt lokale Treffer ohne erneute Wartezeit. Die [Auftragsverarbeitung](../../Tools/DeploymentKit/fleet_node.py) fragt die Wahl bei der Auth-API ab. Nur der gewählte Primary beauftragt den zuständigen Host. Der Host prüft die Wahlperiode und übergibt den Auftrag per mTLS an die registrierte Base. Auch die Base prüft Wahl, Ziel und Freigabe. Bei nativen Diensten übernimmt der Host-Daemon diese letzte Prüfung selbst.
 6. **Inhalte abrufen.** Die Base löst die freigegebene Version beim Paketserver auf. Signatur, exakte Version, Plattform, Clientversion, Paketgröße, SHA-256, eingebettetes Manifest, Dateiliste und Extension-Abhängigkeiten werden vor der Aktivierung geprüft. [ContentForge](../../Tools/DeploymentKit/fleet/ContentForgeBootstrap.cpp) übernimmt den authentifiziert geladenen Datenstrom in den schreibgeschützten Paketcache. Die Base speichert Rollen und Laufzeitdaten getrennt.
 7. **Übernehmen.** Ein neuer Celestia-Prozess startet in einem eigenen Verzeichnis. Ein aktueller Heartbeat und alle erwarteten geladenen Extensions sind Pflicht. Ein optionaler örtlicher Hook prüft den eigentlichen Dienst, schaltet den Verkehr um und bestätigt das Auslaufen offener Verbindungen. Erst nach erfolgreichem Start wird die neue Instanz gespeichert und dem Paketserver gemeldet.
 
@@ -32,14 +38,16 @@ Die Auth-API erlaubt `mounted`, `cdn` und `s3` als Speicheranbieter. Die Auswahl
 
 ## Warteschlangen und Clients
 
+**Im Labor umgesetzt** · [Gemeinsamer Broadcast](15-Serververwaltung.md#3-vom-zeitfenster-zum-broadcast) · [Beispiel für Server A](Diagramme/11-update-server-a.png) · [WireGuard und gegenseitiges TLS einrichten](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md)
+
 | Auftrag | Weg |
 | --- | --- |
-| Update | Paketserver → eigene Host-Queue → Base → erreichbares Relay → `Updates`. Ohne Host-Abonnement direkt an `Updates`. |
+| Update | Paketserver → UTC-Fenster → Fanout-Exchange → eigene Queue pro Abonnent → lokaler Filter → Relay → `Updates` → Immediate → Primary. |
 | Fristablauf | Paketserver → `Updates` → verfügbares Relay → Immediate → Primary → verwaltender Host → alte Dienstinstanz. |
 | Allgemeiner Netzwerkauftrag | Authentifizierter Peer → `/network` → Relay → passende Zeitqueue → Primary. Zugelassen sind typisierte Aktionen. |
 | Windows oder macOS | [Batch-CLI](../../Tools/DeploymentKit/celest_batch.py) ermittelt den Primary über Auth und sendet die geordnete Liste direkt dorthin. Ein Wechsel der Wahlperiode sperrt den alten Primary. |
 
-Die sechs dauerhaften Zeitqueues sind `immediate`, `1m`, `5m`, `10m`, `30m` und `1h`. Die Zeitfenster schließen an festen UTC-Grenzen. Ein Auftrag um 12:04:50 in `5m` ist ab 12:05:00 fällig. Die Relays liefern Gruppen von bis zu 128 Jobs, fassen identische Aufträge pro Gruppe zusammen und bestätigen nach Antwort. Ausgefallene Verbindungen erlauben erneute Zustellung. Einzelfehler gehen in `celestia.fleet.rejected`. Der Publisher meldet ausstehende Änderungen erneut und stößt regelmäßige Abgleiche an.
+Die sechs dauerhaften Zeitqueues sind `immediate`, `1m`, `5m`, `10m`, `30m` und `1h`. Die Zeitfenster schließen an festen UTC-Grenzen. Ein Auftrag um 12:04:50 in `5m` ist ab 12:05:00 fällig. Die Relays liefern Gruppen von bis zu 128 Jobs, fassen identische Aufträge pro Gruppe zusammen und bestätigen nach Antwort. Ausgefallene Verbindungen erlauben erneute Zustellung. Einzelfehler gehen in `celestia.fleet.rejected`. Der Publisher verwendet dieselben Fenster vor dem Versand der gemeinsamen Liste. Seine SQLite-Bestätigungen überstehen Neustarts. Für Feature- und Major-Versionen ist `update_window` je Rolle konfigurierbar, standardmäßig eine Stunde. Die Erstveröffentlichung und Patches gehen sofort hinaus.
 
 `celest batch` unterstützt `new`, `add`, `show` und `run`. Eine Clientliste kann `assign`, `reconcile` und `status` verketten. Sie endet beim ersten Fehler. Eine Zuweisung ist nur für zugelassene direkte Clients möglich. Der interne Stoppauftrag heißt `retire` und adressiert immer die historische Instanz.
 
@@ -53,9 +61,15 @@ Die sechs dauerhaften Zeitqueues sind `immediate`, `1m`, `5m`, `10m`, `30m` und 
 
 Die Fristen sind absolute Zeitpunkte in der Host-Akte und der SQLite-Datenbank des Paketservers. Der Publisher prüft alle zwei Sekunden. Brokerlaufzeit, Drain und Ausfälle können die tatsächliche Beendigung verzögern. Das 300-Sekunden-Ziel löst keinen blinden Zwangsstopp aus. Vor dem Stopp prüft der Daemon die aktuelle Freigabe, die Wahl und die Gesundheit des Ersatzes erneut. Im Basiscontainer wird der alte Kindprozess beendet, im Docker-Einzelbetrieb der Container anhand seiner ID und im nativen Betrieb die zugehörige systemd-Instanz mit passender Invocation-ID. Andere Rollen und der Host bleiben erhalten.
 
+## Geplante Lastverteilung beim Versionswechsel
+
+Der Celestia-Primary übernimmt pro Host und Rolle die freigegebene Zielversion, Updateart und Frist aus der Fleet Registry. Er ergänzt die vom Host gemeldeten Instanz-IDs, Versionen, Startphase und Bereitschaft und verteilt diesen Stand über MeshCore mit der [Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova). Bei Feature-Updates steht die absolute Frist erst nach erfolgreicher Aktivierung fest. Die Zeitqueues steuern die Auftragsbündelung und sind unabhängig von der Laufzeit alter Versionen.
+
+Der Load Balancer kann während des Starts die Route mit Gewicht null vorbereiten. Erst nach bestandener Bereitschaftsprüfung darf die passende neue Instanz Anfragen übernehmen. Danach schrittweise Last verlagern und bestehende Verbindungen der alten Instanz auslaufen lassen. Bei einem Fehler die Verlagerung abbrechen und die letzte gesunde Instanz erhalten. Die obigen Fristen gelten je Rolle. Der Ablaufauftrag betrifft ausschließlich die alte Version, der Server bleibt registriert.
+
 ## Laborpakete
 
-[Gesamtdownload](../../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip) · [Prüfsumme](../../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip.sha256) · [Signieren und installieren](../../Tools/DeploymentKit/fleet/README.md)
+[Gesamtdownload](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) · [Signieren und installieren](../../Tools/DeploymentKit/fleet/README.md)
 
 Das Archiv enthält das leere Ubuntu-Image und die Rollen für Laravel, CoreDNS und Stalwart als unsignierte Release-Paare, die Fleet-Werkzeuge und die Beispiele. Eine Prüfsumme schützt vor Übertragungsfehlern. Erst die vorgesehene OpenPGP-Signatur ermöglicht die Freigabe.
 

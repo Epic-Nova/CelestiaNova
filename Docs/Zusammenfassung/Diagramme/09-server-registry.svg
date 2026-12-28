@@ -1,0 +1,73 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1336" viewBox="0 0 1000 1336" font-family="Liberation Sans,Arial,sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Wer kennt welchen Server?</title>
+  <desc id="desc">Nur der Primary aktualisiert das Inventar. Aktuelle Kopien bedienen die Anfragen.</desc>
+  <rect x="0" y="0" width="1000" height="1336" fill="#F1F6FA" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <rect x="0" y="0" width="1000" height="168" fill="#10293F" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <text x="43" y="45" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
+  <text x="955" y="45" fill="#CEDEEA" font-size="22" font-weight="700" text-anchor="end">01   /   02</text>
+  <text x="41" y="104" fill="#FFFFFF" font-size="48" font-weight="700" text-anchor="start">Wer kennt welchen Server?</text>
+  <text x="43" y="145" fill="#DBEBFA" font-size="25" font-weight="400" text-anchor="start">Nur der Primary aktualisiert das Inventar. Aktuelle Kopien bedienen die Anfragen.</text>
+  <rect x="40" y="196" width="920" height="91" fill="#FFFFFF" stroke="#C6D9E5" rx="16" stroke-width="2" stroke-dasharray="none" />
+  <text x="61" y="231" fill="#10293F" font-size="28" font-weight="700" text-anchor="start">Geplanter Start ohne Auth-API</text>
+  <text x="61" y="265" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Lokale Identität und bekannte Peers ermöglichen die Wahl des Primary.</text>
+  <rect x="40" y="319" width="441" height="178" fill="#FFFFFF" stroke="#C6D9E5" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <text x="65" y="358" fill="#006659" font-size="21" font-weight="700" text-anchor="start">HOST-DAEMONS</text>
+  <text x="65" y="399" fill="#153249" font-size="34" font-weight="700" text-anchor="start">Verwaltete Server</text>
+  <text x="65" y="441" fill="#405F75" font-size="27" font-weight="400" text-anchor="start">Stabile ID, aktuelle IP,</text>
+  <text x="65" y="474" fill="#405F75" font-size="27" font-weight="400" text-anchor="start">Dienste und Updatephase</text>
+  <path d="M260 499 V544" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M260 554 l-10 -15 h20 Z" fill="#006659" />
+  <rect x="519" y="319" width="441" height="178" fill="#FFFFFF" stroke="#C6D9E5" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <text x="544" y="358" fill="#204D95" font-size="21" font-weight="700" text-anchor="start">PRIVATER GATEWAY</text>
+  <text x="544" y="399" fill="#153249" font-size="34" font-weight="700" text-anchor="start">Fleet Registry</text>
+  <text x="544" y="441" fill="#405F75" font-size="27" font-weight="400" text-anchor="start">Rollen, Zielversion,</text>
+  <text x="544" y="474" fill="#405F75" font-size="27" font-weight="400" text-anchor="start">Updateart und Frist</text>
+  <path d="M739 499 V544" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M739 554 l-10 -15 h20 Z" fill="#204D95" />
+  <rect x="40" y="557" width="920" height="159" fill="#006659" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <path d="M73 610 v9 a21 7 0 0 0 42 0 v-9" fill="none" stroke="#96F1D4" stroke-width="3" />
+  <path d="M73 600 v9 a21 7 0 0 0 42 0 v-9" fill="none" stroke="#96F1D4" stroke-width="3" />
+  <path d="M73 590 v9 a21 7 0 0 0 42 0 v-9" fill="none" stroke="#96F1D4" stroke-width="3" />
+  <ellipse cx="94" cy="590" rx="21" ry="7" fill="none" stroke="#96F1D4" stroke-width="3" />
+  <text x="140" y="615" fill="#FFFFFF" font-size="38" font-weight="700" text-anchor="start">Celestia Primary</text>
+  <rect x="670" y="579" width="261" height="53" fill="#034D46" stroke="none" rx="26" stroke-width="2" stroke-dasharray="none" />
+  <text x="800" y="614" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="middle">SERVER REGISTRY</text>
+  <text x="70" y="659" fill="#FFFFFF" font-size="28" font-weight="400" text-anchor="start">Prüft die Daten und schreibt den neuen Stand.</text>
+  <text x="70" y="694" fill="#C6F5E9" font-size="25" font-weight="400" text-anchor="start">Beispiel    Server A behält seine ID und erhält eine neue IP.</text>
+  <path d="M500 718 V755" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 765 l-10 -15 h20 Z" fill="#006659" />
+  <rect x="150" y="769" width="700" height="70" fill="#10293F" stroke="none" rx="15" stroke-width="2" stroke-dasharray="none" />
+  <text x="500" y="814" fill="#FFFFFF" font-size="27" font-weight="700" text-anchor="middle">MeshCore  ·  Revision 42 nur an Celestia-Instanzen</text>
+  <path d="M500 840 V872 H182 M500 872 H818" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M182 872 V894" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M182 904 l-10 -15 h20 Z" fill="#006659" />
+  <rect x="40" y="908" width="284" height="141" fill="#FFFFFF" stroke="#A2D8CA" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="182" y="949" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Celestia A</text>
+  <text x="182" y="985" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">Lesekopie 42</text>
+  <text x="182" y="1024" fill="#006659" font-size="24" font-weight="700" text-anchor="middle">Aktuell</text>
+  <path d="M182 1100 V1063" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M182 1053 l-10 15 h20 Z" fill="#204D95" />
+  <path d="M500 872 V894" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 904 l-10 -15 h20 Z" fill="#006659" />
+  <rect x="358" y="908" width="284" height="141" fill="#FFFFFF" stroke="#A2D8CA" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="500" y="949" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Celestia B</text>
+  <text x="500" y="985" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">Lesekopie 42</text>
+  <text x="500" y="1024" fill="#006659" font-size="24" font-weight="700" text-anchor="middle">Aktuell</text>
+  <path d="M500 1100 V1063" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 1053 l-10 15 h20 Z" fill="#204D95" />
+  <path d="M818 872 V894" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M818 904 l-10 -15 h20 Z" fill="#006659" />
+  <rect x="676" y="908" width="284" height="141" fill="#FFEED9" stroke="#DFB481" rx="18" stroke-width="2" stroke-dasharray="8 6" />
+  <text x="818" y="949" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Celestia C</text>
+  <text x="818" y="985" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">Lesekopie 41</text>
+  <text x="818" y="1024" fill="#93450F" font-size="24" font-weight="700" text-anchor="middle">Holt Stand nach</text>
+  <text x="818" y="1086" fill="#93450F" font-size="23" font-weight="700" text-anchor="middle">Pausiert</text>
+  <rect x="40" y="1102" width="920" height="94" fill="#E0EDFF" stroke="#A5C3EF" rx="16" stroke-width="2" stroke-dasharray="none" />
+  <text x="500" y="1140" fill="#204D95" font-size="31" font-weight="700" text-anchor="middle">Load Balancer für Inventarabfragen</text>
+  <text x="500" y="1176" fill="#153249" font-size="25" font-weight="400" text-anchor="middle">Leitet Anfragen nur an bestätigte, aktuelle Kopien weiter.</text>
+  <path d="M500 1241 V1209" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 1199 l-10 15 h20 Z" fill="#204D95" />
+  <text x="500" y="1274" fill="#10293F" font-size="30" font-weight="700" text-anchor="middle">Dashboard über die Auth-API</text>
+  <text x="500" y="1310" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">First Party   ·   Second Party   ·   Third Party   /   je nach Leserecht</text>
+</svg>

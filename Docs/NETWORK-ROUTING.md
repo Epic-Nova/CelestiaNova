@@ -12,7 +12,7 @@ Für einzelne Deployments gilt `SER_ID.ENVIRONMENT.HOST_ID.DEPLOYMENT.epicnova.n
 | Deployment | `beta` | `satoshis-venture` |
 | Deployment | `release` | `hikarukuns-path` |
 
-Die Bezeichnungen stammen aus dem bestehenden Katalog und dem Topologieprüfer. C++-Katalog, Gateway, die mitgelieferte Infrastructure-Boot-Vorlage und der Inventarexport der Auth-API verwenden diese Zuordnung. Gemeinsame Einstiegspunkte wie `auth.api.epicnova.net` sowie MX-Ziele wie `mlsrv1.epicnova.net` bleiben eigenständige Namen.
+Die Bezeichnungen stammen aus dem bestehenden Katalog und dem Topologieprüfer. C++-Katalog, Gateway, die mitgelieferte Infrastructure-Boot-Vorlage und der frühere Inventarexport der Auth-API verwenden diese Zuordnung. Gemeinsame Einstiegspunkte wie `auth.api.epicnova.net` sowie MX-Ziele wie `mlsrv1.epicnova.net` bleiben eigenständige Namen.
 
 ## Öffentliche Kundendomains
 
@@ -40,9 +40,9 @@ Eine Entwicklungsmaschine meldet sich mit ihrer regulären Serveridentität an. 
 4. Der [private DNS-Dienst](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) beantwortet den Command-Namen aus `commands`. VPN-Route, geöffnetes privates HTTPS und ein passendes internes Zertifikat für den vollständigen Zielnamen vorsehen. Der Endpunkt muss von dem Rechner erreichbar sein, auf dem der Client läuft. Ein Prozess, der ausschließlich auf localhost lauscht, benötigt dafür einen privaten Proxy.
 5. Als negativer Test müssen fehlende oder unzureichende Rechte, nicht registrierte Namen, Schreibzugriffe und URLs mit Queryparametern scheitern. Bei Entzug zuerst die lokale Freigabe und das private Ziel sperren und anschließend DNS bereinigen.
 
-## Vom Auth-Inventar zur DNS-Vorschau
+## Vom Inventarexport zur DNS-Vorschau
 
-Die Auth-API stellt die versionierten Bestände unter `/api/v1/network-admin/inventory` bereit. Das zugehörige Repository beschreibt die Migration und den POST-Vertrag in `docs/NETWORK-INVENTORY.md`. Inventar und Zonen haben getrennte Versionszähler. Der Primary ist der einzige Schreiber der DNS-Zonen. Die Übernahme der geprüften Inventarantwort geschieht derzeit ausdrücklich durch den Betreiber.
+Der [Gegencommit](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) entfernt den Inventar-Endpunkt. Bis zur [Server Registry](Zusammenfassung/15-Serververwaltung.md) dient ein vorhandener geprüfter Export als Testeingabe. Die DNS-Zonen bleiben separat versioniert und werden allein am DNS-Primary geschrieben.
 
 Voraussetzungen sind ein [eingerichteter Primary](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md), eine bereits aktive Zone `epicnova.net` und ein unabhängig konfiguriertes Gateway-Ziel. Den Export als vertrauliche Datei behandeln. Der CLI-Befehl liest maximal 256 KiB. Zum isolierten Test kann die [Beispieldatei](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Examples/inventory.json) direkt als `export.json` verwendet werden.
 
@@ -50,7 +50,7 @@ Voraussetzungen sind ein [eingerichteter Primary](../Extensions/Orchestrators/Ne
 set -euo pipefail
 umask 077
 work=$(mktemp -d)
-jq -e '.export | select(.schema_version == 1)' "$ADMIN_RESPONSE" >"$work/export.json"
+cp Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Examples/inventory.json "$work/export.json"
 dns_action() {
   ./bin/CelestiaNova --run-once --load-extension corednsorchestrator "$@"
 }

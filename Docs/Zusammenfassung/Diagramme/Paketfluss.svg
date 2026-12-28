@@ -29,7 +29,7 @@
 <text x="932" y="228" font-size="20" fill="#11695f" font-weight="700">KeyForge gibt Zugriff</text>
 <text x="932" y="268" font-size="18" fill="#1e3347" font-weight="400">Die Base fragt mit ihrem Token</text>
 <text x="932" y="298" font-size="18" fill="#1e3347" font-weight="400">die eigenen Zugangsdaten ab.</text>
-<text x="932" y="328" font-size="18" fill="#1e3347" font-weight="400">AMQPS liest nur ihre Queue.</text>
+<text x="932" y="328" font-size="18" fill="#1e3347" font-weight="400">AMQPS über WireGuard.</text>
 <rect x="50" y="380" width="44" height="31" rx="7" fill="#2155a0" stroke="none" />
 <text x="59" y="402" font-size="18" fill="white" font-weight="700">02</text>
 <text x="110" y="403" font-size="23" fill="#2155a0" font-weight="700">Die Rolle kommt vom gewählten Primary</text>
@@ -82,14 +82,14 @@
 <rect x="50" y="889" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="51" y="890" width="394" height="47" rx="12" fill="#fff0d9" stroke="none" />
 <text x="68" y="921" font-size="20" fill="#80430c" font-weight="700">Paketserver → RabbitMQ</text>
-<text x="68" y="961" font-size="18" fill="#1e3347" font-weight="400">Update an die Host-Queue oder</text>
-<text x="68" y="991" font-size="18" fill="#1e3347" font-weight="400">Fristablauf direkt an Updates.</text>
-<text x="68" y="1021" font-size="18" fill="#1e3347" font-weight="400">Nur der Hinweis geht ins Netz.</text>
+<text x="68" y="961" font-size="18" fill="#1e3347" font-weight="400">Zeitfenster → gemeinsamer Kanal</text>
+<text x="68" y="991" font-size="18" fill="#1e3347" font-weight="400">Jeder Host filtert lokal.</text>
+<text x="68" y="1021" font-size="18" fill="#1e3347" font-weight="400">Fristablauf separat an Updates.</text>
 <path d="M452,968 L475,968" stroke="#60728c" stroke-width="2.6" marker-end="url(#arrow)"/>
 <rect x="482" y="889" width="396" height="158" rx="14" fill="white" stroke="#ccdae7" />
 <rect x="483" y="890" width="394" height="47" rx="12" fill="#fff0d9" stroke="none" />
 <text x="500" y="921" font-size="20" fill="#80430c" font-weight="700">Relay → Primary → Host</text>
-<text x="500" y="961" font-size="18" fill="#1e3347" font-weight="400">Sofort oder alle 1, 5, 10, 30, 60 min.</text>
+<text x="500" y="961" font-size="18" fill="#1e3347" font-weight="400">Treffer gehen sofort zum Primary.</text>
 <text x="500" y="991" font-size="18" fill="#1e3347" font-weight="400">Der Primary prüft die Wahl und</text>
 <text x="500" y="1021" font-size="18" fill="#1e3347" font-weight="400">erteilt jeden Auftrag im Batch.</text>
 <path d="M884,968 L907,968" stroke="#60728c" stroke-width="2.6" marker-end="url(#arrow)"/>

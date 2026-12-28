@@ -4,11 +4,18 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Privater RabbitMQ-Update-Kanal
+
+- [x] [Zeitfenster und lokale Filterung](Zusammenfassung/15-Serververwaltung.md#3-vom-zeitfenster-zum-broadcast) implementiert. Die gleiche Liste ergab im [Dreihosttest](../Tools/DeploymentKit/tests/test_update_channel.py) zwei, einen und keinen Auftrag. Ein Neustart vor der Publisher-Bestätigung verlor keine Nachricht. Der Primary holt je Auftrag die freigegebene Zielrevision ab. Nach einem zwischenzeitlichen Versionswechsel bricht der Worker den alten Auftrag vor dem Download ab. Vor Fälligkeit blieb die bisherige Version abrufbar.
+- [x] 32 Deployment-Kit-Tests mit RabbitMQ 4 und C++-ContentForge bestanden. Die AMQPS-Tests verwendeten Loopback im Testadapter. Geprüft wurden auch das eingeschränkte Lesekonto, Fremdqueues, Publikationsverbote, der falsche DNS-Name, ein fehlendes bzw. falsch verwendetes Zertifikat, TLS 1.2 und AES-128-GCM. Das [Profil](../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) lässt nur TLS 1.3 mit AES-256-GCM zu.
+- [x] C++-KeyForge neu gebaut. Der [Zertifikatstest](../Extensions/Core/KeyForge/Tests/PivSmoke.py) prüfte die Trennung von Client und Server, P-256, Erneuerung und Widerruf. Die CA stellte die Laborzertifikate aus. Die Hardwarekarte und die HTTPS-Dienste für KVS und Wahl waren Testadapter.
+- [x] In einer separaten Linux-6.8-VM zwei echte WireGuard-Peers und die nftables-Regeln gestartet. Der Client erreichte den Testbroker über den Tunnel und einen TCP-Weiterleiter am VPN-Endpunkt. Beide Queues erhielten die Nachricht. Bei abgeschaltetem VPN brach der Client vor dem Abruf der Login-Daten ab.
+- [x] Neues leeres Ubuntu-Image und unsignierte Rollenpakete 1.0.1 gebaut. CoreDNS lud 13, Laravel 17 und Stalwart 15 Extensions. Alle drei Celestia-Prozesse wurden kontrolliert gestoppt. Im neuen Ubuntu-Image lief zusätzlich der vollständige Patchtest mit zwei echten Celestia-Prozessen, der CoreDNS-Rolle, ContentForge und dem Testbroker. Ein Versuch unter dem allgemein beschreibbaren Verzeichnis `/tmp` wurde von der Extension-Prüfung abgewiesen. Mit dem geschützten Basispfad `/var/lib/celestia-fleet` bestand der Test. Öffentliche Dienste, Produktionsidentitäten und ein echter Standortwechsel waren kein Teil dieses Tests.
+
 ## Projektübergabe und Codex-Skill
 
 - [x] [Chat Handoff](../Tools/Skills/README.md) unter `d0d26b2` versioniert. Die Codex-Skillliste führt den Skill im Cloud-Profil und nach dem Entpacken der ZIP in einem leeren Testprofil als aktiv. Die Formatprüfung und vier [Archivtests](../Tools/Skills/tests/test_handoff.py) bestanden.
 - [x] [Übergabeindex](Zusammenfassung/UEBERGABE.md) mit Starttext, Projektentscheidungen, Aufgaben, Diagrammen und Dokumentation für den nächsten Chat erstellt. Der [interaktive Mailaufbau](Zusammenfassung/Diagramme/stalwart-aufbau.html) zeigt die Varianten des Docker-Labors.
-- [x] Bei der erneuten lokalen Prüfung des Deployment Kits bestanden 19 von 22 Tests. Drei Tests benötigten einen isolierten RabbitMQ-Broker oder dessen eingeschränkte Identität und wurden übersprungen. Der frühere Lauf mit Broker ist im Abschnitt über Ubuntu und RabbitMQ dokumentiert.
 
 ## Netzbereiche und Webhosting
 
@@ -24,7 +31,7 @@ Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanlei
 - [x] KeyForge stellt unter Linux mit OpenSSL interne Server- und PIV-Zertifikate aus. Import, Export öffentlicher Bestandteile, externer DNS-01-Helfer, Widerruf und signierte CRL sind vorhanden. Keine Übernahme der privaten Beispielschlüssel oder des alten CA-Index.
 - [x] [PIV-Adapter](../Extensions/Core/KeyForge/Source/PivDevice.cpp) mit libykpiv, Gerätezuordnung und Schutz vor dem Überschreiben belegter Slots. [Test mit simulierten Geräten](../Extensions/Core/KeyForge/Tests/PivSmoke.py) umfasst alle vier Slots, CSR-Prüfung, Erneuerung, unabhängige Reserve, Rotation, Abbruch, Wiederaufnahme und zwei identische Kopien aus verschlüsseltem Import mit Gruppensperre. Der echte Treiber meldete erwartungsgemäß ein fehlendes Lesegerät. Ein physischer Token war nicht verfügbar.
 - [x] Optionale private Bibliotheken und zugehörige Lizenzen in den Linux-Paketbau aufgenommen. `libykpiv.so.2` liegt in `Binaries/deps/keyforge`, OpenSSL kommt vom System. Drei Tests zur Extension-Auswahl bestanden.
-- [x] Netzwerk-Inventar, autorisierte Gateway-Weiterleitung und private Auflösung für Entwicklungsmaschinen vorbereitet. Die Berechtigungen der Auth-API wurden mit SQLite geprüft. Die produktive Verbindung der Komponenten ist eine eigene Abnahme.
+- [x] Historischer Inventarversuch in der Auth-API mit `1e66a51` zurückgenommen. Autorisierte Gateway-Weiterleitung und private Auflösung für Entwicklungsmaschinen vorbereitet. Die Berechtigungen der Auth-API wurden mit SQLite geprüft. Die produktive Verbindung der Komponenten ist eine eigene Abnahme.
 - [x] [Ablaufdiagramme](Zusammenfassung/Diagramme/Celestia-Netzwerk.drawio) als bearbeitbare Seiten und SVG, Entscheidung zu FTXUI und Ratatui sowie [Ideensammlung](Zusammenfassung/06-Ideensammlung.md) strukturiert.
 
 ## Staging und Konfiguration

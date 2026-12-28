@@ -12,7 +12,7 @@
 
 [Installationsanleitung](../../Tools/DeploymentKit/fleet/README.md) · [Anmeldung und Updatefluss](Diagramme/Paketfluss.svg) · [Testbericht](../Done.md)
 
-Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Laborpakete vor. Zur Freigabe müssen die vorgesehenen Signaturen und standortspezifischen Identitäten bereitgestellt werden.
+Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Laborpakete vor. Zur Freigabe die vorgesehenen Signaturen und standortspezifischen Identitäten bereitstellen. Den [gesicherten Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) an zwei Standorten abnehmen. Dabei die Zertifikate im Betrieb wechseln, die Firewall von außen prüfen und die Übernahme auf dem nativen Host testen.
 
 ## Jetzt mit dem Linux-Paket
 
@@ -20,7 +20,7 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 2. [KeyForge](../KEYFORGE.md) auf einer isolierten Maschine initialisieren und geschützte Zugangspakete erzeugen. Native Datenbankknoten und Redis auf privaten Adressen bereitstellen. SQL einmal auf dem jeweiligen Writer ausführen und Login über das Standort-VPN prüfen.
 3. [DNS](01-DNS.md) mit der Testzone auf dem Primary starten. Über die Auth-API an MariaDB binden. Zweiten Standort als Replica anbinden, Aktualisierung und Redis-Ausfall prüfen. Keine öffentliche Delegation mit Loopback- oder Beispieladressen.
 4. [Mail](09-Installation-und-Netzwerk.md) mit `STALWART_REGISTRY=native` einrichten. Eine gemeinsame Registry einmalig initialisieren. CLI und Terminaleditor mit beschränktem Dienstkonto verwenden. Zweiten Knoten vor MX-Freigabe prüfen.
-5. [Inventar und Gateway](03-Netzwerk.md) in Auth hinterlegen, Berechtigungen und DNS-Vorschau vergleichen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
+5. [Inventar und Gateway](03-Netzwerk.md) mit einem geprüften Offline-Export testen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
 6. [PIV](10-KeyForge-und-Hardware.md) mit zwei echten Testgeräten und eigener Test-CA abnehmen. Zugriff auf Altbestände vor jeder Rotation nachweisen.
 
 ## Als Nächstes in Staging
@@ -31,7 +31,12 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 
 ## Noch zu entwickeln
 
-- [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit der produktiven Auth-Registry und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
+[Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md)
+
+- [Server Registry in Celestia Nova](03-Netzwerk.md#server-registry-in-celestia-nova) mit unabhängigem Start, exklusiver Aktualisierung durch den Primary, MeshCore-Verteilung und Lastverteilung für Lesezugriffe umsetzen. IP-Wiederverwendung, Offline-Rückkehr, Kill Instance, verpasste Revisionen und Primary-Wechsel testen.
+- [Paketserver und Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) als Celestia-Services trennen und die Fleet Registry am Gateway mit eigenem CanvasCore-Menü verwalten.
+
+- [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit der geplanten Fleet Registry und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
 
 - Nativen Verbund mit Failover, WAL-Sicherung, Restore und Umschaltung mehrerer DB-Knoten automatisieren. PostgreSQL für Routing erst mit einer eigenen Integration anbinden. Authentisierte Übernahme von freigegebenen Setupwerten aus einem Live-Deployment ergänzen.
 - Mail-Aliase, Kontosperren und delegierte Rechte für die Verwaltung prüfen.

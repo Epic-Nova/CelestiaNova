@@ -539,7 +539,7 @@
         <mxCell id="edge0-1" edge="1" parent="1" source="node0-0" target="node0-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="node0-2" parent="1" vertex="1" value="&lt;b&gt;KeyForge gibt Zugriff&lt;/b&gt;&lt;br&gt;&lt;br&gt;Die Base fragt mit ihrem Token&lt;br&gt;die eigenen Zugangsdaten ab.&lt;br&gt;AMQPS liest nur ihre Queue." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+        <mxCell id="node0-2" parent="1" vertex="1" value="&lt;b&gt;KeyForge gibt Zugriff&lt;/b&gt;&lt;br&gt;&lt;br&gt;Die Base fragt mit ihrem Token&lt;br&gt;die eigenen Zugangsdaten ab.&lt;br&gt;AMQPS über WireGuard." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
           <mxGeometry x="914" y="196" width="396" height="158" as="geometry" />
         </mxCell>
         <mxCell id="edge0-2" edge="1" parent="1" source="node0-1" target="node0-2" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
@@ -584,10 +584,10 @@
         <mxCell id="row3" parent="1" vertex="1" value="04  ·  Ein Update oder eine fällige Ablösung folgt demselben Befehlsweg" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#80430c;">
           <mxGeometry x="50" y="842" width="1260" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="node3-0" parent="1" vertex="1" value="&lt;b&gt;Paketserver → RabbitMQ&lt;/b&gt;&lt;br&gt;&lt;br&gt;Update an die Host-Queue oder&lt;br&gt;Fristablauf direkt an Updates.&lt;br&gt;Nur der Hinweis geht ins Netz." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+        <mxCell id="node3-0" parent="1" vertex="1" value="&lt;b&gt;Paketserver → RabbitMQ&lt;/b&gt;&lt;br&gt;&lt;br&gt;Zeitfenster → gemeinsamer Kanal&lt;br&gt;Jeder Host filtert lokal.&lt;br&gt;Fristablauf separat an Updates." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
           <mxGeometry x="50" y="889" width="396" height="158" as="geometry" />
         </mxCell>
-        <mxCell id="node3-1" parent="1" vertex="1" value="&lt;b&gt;Relay → Primary → Host&lt;/b&gt;&lt;br&gt;&lt;br&gt;Sofort oder alle 1, 5, 10, 30, 60 min.&lt;br&gt;Der Primary prüft die Wahl und&lt;br&gt;erteilt jeden Auftrag im Batch." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+        <mxCell id="node3-1" parent="1" vertex="1" value="&lt;b&gt;Relay → Primary → Host&lt;/b&gt;&lt;br&gt;&lt;br&gt;Treffer gehen sofort zum Primary.&lt;br&gt;Der Primary prüft die Wahl und&lt;br&gt;erteilt jeden Auftrag im Batch." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
           <mxGeometry x="482" y="889" width="396" height="158" as="geometry" />
         </mxCell>
         <mxCell id="edge3-1" edge="1" parent="1" source="node3-0" target="node3-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
