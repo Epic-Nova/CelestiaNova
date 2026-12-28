@@ -18,7 +18,7 @@ Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Test mit ein
 
 Die [bisherigen Testnachweise](Done.md) stehen getrennt von dieser Abnahme. Für das aktuelle Ziel zuerst den [nativen Aufbau unter Debian 12](Zusammenfassung/12-Setup-und-Staging.md) lesen. Schritt 4 oben beschreibt zusätzlich das lokale Docker-Labor. Für den PIV-Test die libykpiv-Header bereitstellen. Für den nativen Test als normaler Benutzer `initdb`, `pg_ctl`, `psql`, `mariadb-install-db`, `mariadbd`, `mariadb` und `redis-server` im Suchpfad vorhalten.
 
-Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect` und `cryptography`, Node.js, Docker-Zugang, `dig` und OpenSSL. Für die optionalen Laravel-Prüfungen bei den beiden KeyForge-Tests als zweites Argument `../Auth-API` mit vorhandenen Composer-Abhängigkeiten angeben. Sie benötigen ein lokal verfügbares `laravelsail/php84-composer:latest`. Der kombinierte Profiltest verwendet eine eigene MariaDB ohne Netzwerkzugriff. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
+Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect` und `cryptography`, Node.js, Docker-Zugang, `dig` und OpenSSL. Für die optionalen Laravel-Prüfungen bei den beiden KeyForge-Tests als zweites Argument `../Auth-API` mit vorhandenen Composer-Abhängigkeiten angeben. Sie benötigen ein lokal verfügbares `laravelsail/php84-composer:latest` oder `CELESTIA_TEST_PHP` mit dem Pfad zu einem lokalen PHP 8.4 mit mbstring. Der kombinierte Profiltest verwendet eine eigene MariaDB ohne Netzwerkzugriff. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
 
 ```bash
 dns=Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests
@@ -33,11 +33,18 @@ python3 "$dns/PostgresSmoke.py" "$package"
 python3 Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py "$package"
 python3 Extensions/Core/KeyForge/Tests/AuthKeySmoke.py "$package"
 python3 Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py "$package"
+# Erweiterter Test mit zwei persönlichen TOTP-Faktoren und den Laravel-Abhängigkeiten
+python3 Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py "$package" ../Auth-API --totp
 python3 "$dns/ReplicationSmoke.py" "$package"
 python3 "$mail/HostingTests.py" "$package" --docker-dns
+python3 "$mail/MailAdminSmoke.py" "$package" --canvas
 python3 "$mail/ClusterSmoke.py" "$package"
 python3 "$mail/ManagedRegistrySmoke.py" "$package" --canvas
 ```
+
+### Datenbank, VPN und privates Portal zusammen prüfen
+
+Das [isolierte Netzlabor](../Tools/NetworkLab/README.md) startet mit `docker build --tag celestia-netlab:test Tools/NetworkLab` und `python3 -B Tools/NetworkLab/run.py "$package"`. Zuvor den Binärpfad von PostgreSQL 15 voranstellen und das CoreDNS-Image laden. Vier Dienst-Peers verbinden sich über WireGuard und TLS mit PostgreSQL. Gegen den privaten HTTPS-Proxy prüfen zwei weitere Peers getrennte Gerätezugänge und den Entzug eines Zugangs. Für den Maildatenbanktest wird `psql` verwendet, für das Portal eine statische Testseite. Die JMAP-Anmeldung prüft `MailAdminSmoke.py` gegen einen eigenen Stalwart-Prozess.
 
 ## Vor Freigabe offen
 

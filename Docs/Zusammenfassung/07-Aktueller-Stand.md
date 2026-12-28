@@ -4,7 +4,7 @@
 
 ## Was jetzt belastbar ist
 
-[PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der nächste Nachweis ist ein gemeinsamer Lauf der echten Datenbank mit den Diensttunneln an zwei Standorten. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.
+[PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der [gemeinsame Lauf von PostgreSQL und WireGuard](../../Tools/NetworkLab/README.md) war in einer VM erfolgreich. Es fehlen zwei echte Standorte mit laufenden Mailservern und der Nachweis der Wiederherstellung. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.
 
 ## Zwei externe Websites vorbereiten
 
@@ -30,7 +30,7 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 ## Als Nächstes in Staging
 
 1. **Zustellung und Wiederherstellung nachweisen.** Eine Testmail mit Anhang über Knoten 1 zustellen, über Knoten 2 vollständig abrufen und nach einer Wiederherstellung aus einem Backup erneut vergleichen. Der bisherige JMAP-Test verwendet einen lokal gespeicherten Entwurf und einen Datenbankneustart.
-2. **Privaten Zugriff nachweisen.** Mit einem zweiten Gerät das Panel im VPN öffnen und [JMAP](02-Mail-und-Vertrauen.md#jmap-für-mailclients) mit einem normalen Postfach testen. Ohne Tunnel und nach Widerruf muss der Zugriff scheitern. Parallel von außen die gewünschten Mailprotokolle und ihre Zertifikate prüfen. In der bisherigen Cloud fehlte die WireGuard-Kernelunterstützung.
+2. **Privaten Zugriff nachweisen.** Mit einem zweiten Gerät das Panel im VPN öffnen und [JMAP](02-Mail-und-Vertrauen.md#jmap-für-mailclients) mit einem normalen Postfach testen. Ohne Tunnel und nach Widerruf muss der Zugriff scheitern. Parallel von außen die gewünschten Mailprotokolle und ihre Zertifikate prüfen. In der isolierten Linux-VM erreichten zwei Geräte denselben HTTPS-Proxy mit einer Testseite. Das Entfernen eines aktiven Peers ließ den zweiten Zugang intakt.
 3. **Ausfallziele vereinbaren.** Für Mail und API getrennt festlegen, wie lange ein Ausfall dauern darf und wie viel Datenverlust tolerierbar ist. Danach die [HA-Variante](08-Datenbanken-und-HA.md) im getrennten Testnetz prüfen.
 
 ## Noch zu entwickeln

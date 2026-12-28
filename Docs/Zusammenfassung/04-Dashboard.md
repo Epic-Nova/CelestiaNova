@@ -184,7 +184,9 @@ Das Dashboard benötigt zusätzlich zu Formularen und Tabellen einen Katalog zug
 
 ### Rollen und zwei Verschlüsselungsschichten
 
-**In Celestia umgesetzt.** [KeyForge prüft den Download](../KEYFORGE-DOWNLOADS.md) mit einem eigenen Schutzschlüssel pro VPN-Zugang und verschlüsselten Geräteprofilen. Der Rollenkatalog kommt im Labor aus einer lokalen Richtlinie. Die Bestätigung stammt von einem Testaussteller.
+**In Celestia umgesetzt.** [KeyForge prüft den Download](../KEYFORGE-DOWNLOADS.md) mit einem eigenen Schutzschlüssel pro VPN-Zugang und verschlüsselten Geräteprofilen. Der Rollenkatalog kommt im Labor aus einer lokalen Richtlinie. Der Testaussteller prüft im Integrationstest persönliche TOTP-Codes für zwei Konten. Die reale Login-Oberfläche und die Anbindung des Auth-Providers stehen aus.
+
+**Gerätestatus im Explorer.** [Der Portalhost unterstützt mehrere Peers](../KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers). Die Oberfläche soll die aktuelle Download-Erlaubnis, den letzten Handshake des konkreten Geräts sowie den aktiven und gespeicherten Peerstatus einzeln anzeigen. Beim Sperren den Entzug erst nach Bestätigung durch KeyForge und den zuständigen Host als dauerhaft melden. Ein Sammelstatus des Tunnels reicht dafür nicht.
 
 **Gemeinsamer Zugang.** Alle berechtigten `mail-admin` des jeweiligen Netzes wählen dasselbe Mailportal und erhalten jeweils die Verbindung für ihr eigenes Gerät. Geschützte Serverzertifikate dürfen ausschließlich Personen mit `network-admin` im betreffenden Netz nach frischer persönlicher 2FA herunterladen. Zwei solche Personen dürfen dasselbe freigegebene Blattzertifikat abrufen. Jede bestätigt die eigene Sitzung mit dem eigenen zweiten Faktor. Das Hinzufügen einer Person verlangt keine Neuverschlüsselung aller Dateien. Für das Mailportal dürfen beide das gleiche Ziel erreichen, erhalten aber je Gerät eine eigene WireGuard-Identität. Auf einem Gerät können mehrere Zugänge liegen, jeder mit eigenem Schlüsselpaar, eigener Route und einzeln widerrufbarer Profil-ID.
 

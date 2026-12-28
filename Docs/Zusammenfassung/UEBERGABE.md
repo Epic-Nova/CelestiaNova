@@ -10,9 +10,15 @@
 
 - **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die frühere Dark-Mode-Fassung ist in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
 
-- **CelestiaNova** auf `feature/mail-dns-keyforge`. [`0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324) enthält PostgreSQL für DNS, die Diensttunnel und die rollenbasierte KeyForge-Freigabe. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
+- **CelestiaNova** auf `feature/mail-dns-keyforge`. [`5055771`](https://github.com/Epic-Nova/CelestiaNova/commit/5055771bebdd2f2f96695a488607669cac02b6b4) ergänzt mehrere Geräte am Portal, Aliasverwaltung, Anmeldesperren, mehrzeilige Zoneneinträge und das [isolierte Netzlabor](../../Tools/NetworkLab/README.md). [`0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324) enthält PostgreSQL für DNS, die Diensttunnel und die rollenbasierte KeyForge-Freigabe. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
 - **Auth-API** auf `feature/network-inventory` bei `1e66a51`. Der Inventar-Commit `7e438d8` wurde zurückgenommen. Die neue Server Registry ist noch in Planung.
 - **Abnahme** im lokalen Labor siehe [Done](../Done.md). 32 Deployment-Kit-Tests mit RabbitMQ, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
+
+## Zuletzt nachgewiesen
+
+In einer Linux-VM erreichten vier Dienst-Peers denselben PostgreSQL-Server über getrennte WireGuard-Tunnel und TLS. Zwei CoreDNS-Prozesse prüften den Ausfall von Redis und PostgreSQL. Die Mail-Peers waren SQL-Clients. Zwei weitere Geräte nutzten denselben privaten HTTPS-Proxy mit einer Testseite. Nach dem Entfernen eines aktiven Peers funktionierte nur der zweite Zugang. Aliase und Anmeldesperren liefen separat gegen Stalwart 1.4.0 mit JMAP, CLI und CanvasCore.
+
+Der [persönliche Freigabetest](../KEYFORGE-DOWNLOADS.md#4-auth-api-und-abnahme) hat gültige TOTP-Codes für zwei Konten geprüft. Ein fremder, abgelaufener oder wiederverwendeter Code und eine erneut vorgelegte signierte Freigabe wurden abgelehnt. Die Anbindung des echten Auth-Providers, die Anmeldung im Browser und die dauerhafte Synchronisierung der Peer-Liste sind weiter offen.
 
 ## Nächster gemeinsamer Test
 

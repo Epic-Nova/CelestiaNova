@@ -6,11 +6,15 @@
 
 Im [nativen Aufbau](12-Setup-und-Staging.md) teilen sich Mail und CoreDNS den PostgreSQL-Cluster. Der Maildienst erreicht über `wg-db-mail` nur die Maildatenbank. CoreDNS erreicht über `wg-db-dns` die Datenbank `nova_dns_staging`. Beide Verbindungen verwenden TLS. Für KeyForge gibt es mit `wg-keyforge` einen eigenen Dienstzugang. Das Benutzer-VPN für Panel und JMAP ist davon getrennt.
 
-Die [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die Datenbankrechte wurden im Labor getrennt geprüft. Die Abnahme mit beiden Mailknoten über die echten Datenbanktunnel steht aus.
+Im [Netzlabor](../../Tools/NetworkLab/README.md) haben zwei DNS-Peers und zwei Mail-Peers PostgreSQL über die [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) erreicht. Die Mail-Peers nutzten `psql`. Die Abnahme mit zwei Stalwart-Knoten an getrennten Standorten steht aus.
+
+[Mehrere Geräte am selben Mailportal](../KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers) erhalten jeweils einen eigenen Schlüssel und eine eigene Adresse. Für weitere Geräte unterstützt der Portalhost `WIREGUARD_ADDITIONAL_PEERS`. Entzug am aktiven Tunnel, dauerhafte Konfiguration und Download-Berechtigung müssen gemeinsam gepflegt werden.
 
 Die folgenden Beispiele mit `managed` und `west` beschreiben das separate Docker-Labor. Dort heißt die Datenbank `celestia`.
 
 [Installation und Netzwerkregistrierung](09-Installation-und-Netzwerk.md) · [Speicherorte und HA](08-Datenbanken-und-HA.md) · [Öffentliches JMAP als Option](11-JMAP-oeffentlich.md) · [Grafiken bearbeiten](Diagramme/Celestia-Netzwerk.drawio)
+
+[Aliase und Anmeldesperren](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#aliases-and-account-login) ergänzen die Domain- und Postfachverwaltung. Die Grundfunktionen beschränken Aliase auf die eigene Domain. Eine Sperre gilt für neue Anmeldungen. Aktive Sitzungen separat widerrufen.
 
 ## 1. Erster Mailserver
 

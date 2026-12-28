@@ -58,6 +58,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 [Die lokale KeyForge-Freigabe](KEYFORGE-DOWNLOADS.md) ist implementiert. Die folgenden Aufgaben betreffen das Webprojekt und die Auth-API.
 
+- [ ] Pro Gerät den [Zugriff am Portalhost](KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers) und die Download-Erlaubnis getrennt anzeigen. Beim Widerruf das Ergebnis der laufenden und der gespeicherten WireGuard-Konfiguration prüfen. Ausstehende Bestätigung nach einem Hostausfall sichtbar lassen.
 - [ ] Für `mail-admin` denselben Portalzugang mit einzelnen Geräteprofilen anbieten. Pro Download TOTP des aktuellen Kontos prüfen und eine signierte, kurzlebige Freigabe mit Gerätebindung ausstellen. Für geschützte Serverzertifikate ausschließlich `network-admin` des jeweiligen Netzes mit frischer 2FA zulassen.
 - [ ] Das versiegelte Profil in der Auth-API zusätzlich mit dem umgebungsspezifischen APP_KEY verschlüsseln. Rollenwechsel und Peer-Sperren an alle zuständigen Instanzen übertragen. Vor parallelem Betrieb eine gemeinsame Einmalprüfung bereitstellen.
 

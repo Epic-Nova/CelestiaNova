@@ -22,7 +22,7 @@
 
 ## Arbeitsstand
 
-[Geschützte KeyForge-Downloads](../KEYFORGE-DOWNLOADS.md) erlauben pro Dienst mehrere Berechtigte mit eigenen Geräteprofilen. Der Test umfasst einen separaten Aussteller, zwei Laravel-Prozesse und eine temporäre MariaDB. Der Browserweg gehört zum [Dashboard](04-Dashboard.md).
+[Geschützte KeyForge-Downloads](../KEYFORGE-DOWNLOADS.md) erlauben pro Dienst mehrere Berechtigte mit eigenen Geräteprofilen. Der Test umfasst zwei persönliche TOTP-Faktoren, einen Testaussteller, Laravel und eine temporäre MariaDB. Das [Netzlabor](../../Tools/NetworkLab/README.md) prüft den privaten HTTPS-Proxy sowie PostgreSQL über WireGuard. Der Browserweg gehört zum [Dashboard](04-Dashboard.md).
 
 Die Commits `4ebcf23` und `945fadb` enthalten die Erweiterungen und den Rollenbetrieb auf `feature/mail-dns-keyforge`. Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) enthalten. Zur Auth-API gehört der Gegencommit `1e66a51` auf `feature/network-inventory`. Der [Übergabeindex](UEBERGABE.md) enthält den Starttext für einen neuen Chat. Den aktuellen Stand jedes Checkouts mit `git status -sb` und `git log -1 --oneline` prüfen. Die [lokale Abnahme](../Done.md) und die [offenen Arbeiten](07-Aktueller-Stand.md) werden getrennt geführt.
 

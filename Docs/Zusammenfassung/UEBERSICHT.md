@@ -8,15 +8,15 @@
 
 ## Stand der Umsetzung
 
-🟢 **Im Labor bestanden** · DNS mit Redis und PostgreSQL, drei WireGuard-Tunnel und doppelt verschlüsselte Geräteprofile mit rollenbasierter Freigabe.
+🟢 **Im Labor bestanden** · CoreDNS und PostgreSQL über WireGuard, zwei Geräte am privaten HTTPS-Proxy, doppelt verschlüsselte VPN-Profile mit persönlicher 2FA sowie Stalwart-Aliase und Anmeldesperren.
 
-🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Der gemeinsame Test von Datenbank und VPN an zwei Standorten sowie die echte 2FA-Anbindung im Dashboard stehen aus.
+🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Die VM nutzte SQL-Testclients für Mail und eine Testseite am Proxy. Zwei echte Standorte, die Login-UI und der automatische Rollenabgleich stehen aus.
 
-[🔐 KeyForge-Freigabe und Testgrenzen](../KEYFORGE-DOWNLOADS.md) · [📋 Staging-Checkliste](../MAIL-DNS-STAGING.md)
+[🔐 KeyForge-Freigabe und Testgrenzen](../KEYFORGE-DOWNLOADS.md) · [🧪 Netzlabor](../../Tools/NetworkLab/README.md) · [📋 Staging-Checkliste](../MAIL-DNS-STAGING.md)
 
 [🗄️ PostgreSQL und Dienst-VPN](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [🔑 KeyForge und APP_KEY](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) · [🔐 VPN-Explorer, Zertifikate und 2FA](04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
 
-Die aktuelle Linux-Laborversion enthält den PostgreSQL-Treiber und die KeyForge-Freigabe. Die älteren Ubuntu-Rollenpakete 1.0.1 enthalten den früheren DNS-Stand. Sämtliche Laborpakete sind unsigniert.
+Die aktuelle Linux-Laborversion enthält den erweiterten QuickStart-Import, den PostgreSQL-Treiber, die KeyForge-Freigabe und die Verwaltung mehrerer Geräte am Mailportal. Die älteren Ubuntu-Rollenpakete 1.0.1 enthalten den früheren DNS-Stand. Sämtliche Laborpakete sind unsigniert.
 
 - 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
 - 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und den Datenbankzugriff bei Redis-Ausfall prüfen.
@@ -28,9 +28,9 @@ Die aktuelle Linux-Laborversion enthält den PostgreSQL-Treiber und die KeyForge
 | --- | --- | --- |
 | [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
 | [Labor](../Done.md) | 32 Deployment-Kit-Tests, KeyForge-Zertifikate, WireGuard mit zwei Peers und ein Patchwechsel mit zwei Celestia-Prozessen wurden geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
-| [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel wurden als Rollenpakete im Ubuntu-Labor gestartet und gestoppt. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
-| [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) | Mail und DNS nutzen getrennte Datenbanken, Rollen und WireGuard-Zugänge im selben PostgreSQL-Cluster. Der dritte Tunnel führt zu KeyForge. Die Tunnel wurden separat mit Porttests geprüft. | PostgreSQL, TLS und Tunnel zusammen über zwei Standorte prüfen. |
-| [Zertifikate und VPN](../KEYFORGE-DOWNLOADS.md) | Die Rolle gibt den Dienst frei. Jeder erhält nach eigener Bestätigung sein Geräteprofil. Geschützte Serverzertifikate erfordern `network-admin`. Zwei Laravel-Prozesse und eine temporäre MariaDB bestätigten die zusätzliche Verschlüsselung des KeyForge-Umschlags. | Den Testaussteller durch die Login-UI mit separatem Aussteller ersetzen. Rollen und Widerrufe synchronisieren, Auth-Profiltyp seeden und die Dateien im Dashboard ausgeben. |
+| [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel liefen als Ubuntu-Rollenpakete. Die aktuelle CLI und der Terminaleditor verwalten Aliase und sperren neue Anmeldungen. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
+| [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) | Mail und DNS nutzen getrennte Datenbanken, Rollen und WireGuard-Zugänge im selben PostgreSQL-Cluster. Der dritte Tunnel führt zu KeyForge. Die VM bestätigte vier Datenbankzugänge über TLS und WireGuard. Der KeyForge-Port wurde separat geprüft. | PostgreSQL, TLS und Tunnel zusammen über zwei Standorte prüfen. |
+| [Zertifikate und VPN](../KEYFORGE-DOWNLOADS.md) | Zwei Testkonten erhielten nach eigener TOTP-Bestätigung getrennte Geräteprofile. Ein Peer ließ sich einzeln am aktiven Tunnel entfernen. Geschützte Serverzertifikate erfordern `network-admin`. Zwei Laravel-Prozesse und eine temporäre MariaDB bestätigten die zusätzliche Verschlüsselung des KeyForge-Umschlags. | Den Testaussteller durch die Login-UI mit separatem Aussteller ersetzen. Rollen und Widerrufe synchronisieren, Auth-Profiltyp seeden und die Dateien im Dashboard ausgeben. |
 | [Serververwaltung](15-Serververwaltung.md) | Rollen, Zuständigkeiten und Ablauf des Versionswechsels sind beschrieben. Der Inventar-Commit der Auth-API wurde zurückgenommen. | Server Registry in Celestia Nova, Umzug der Fleet Registry zum Gateway und dynamische Lastverteilung umsetzen. |
 | [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
 | [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
@@ -105,6 +105,8 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## Code und Tests
 
+- **Netzlabor** · [Aufbau und Grenzen](../../Tools/NetworkLab/README.md) · [VM-Ablauf](../../Tools/NetworkLab/guest.sh) · [Mehrere Geräte](../KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers)
+- **Mailverwaltung** · [Alias und Anmeldesperre](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#aliases-and-account-login) · [JMAP-Test](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests/MailAdminSmoke.py)
 - **DNS und Dienstzugänge** · [PostgreSQL-Plugin](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Plugins/postgres.go) · [Integrationstest](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests/PostgresSmoke.py) · [KeyForge-Seeds](../../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) · [Firewall-Prüfer](../../Extensions/Core/KeyForge/Content/check-service-vpn-firewall)
 - **KeyForge** · [Download-Prüfung](../../Extensions/Core/KeyForge/Source/ProtectedDownload.cpp) · [Rollen und Verschlüsselung](../../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py) · [Laravel-Schlüssel](../../Extensions/Core/KeyForge/Tests/AuthKeySmoke.py) · [CA-Übernahme](../../Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py)
 
@@ -119,6 +121,7 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## GitHub
 
+- [Geräteprofile, Mailverwaltung, DNS-Import und Netzlabor · `5055771`](https://github.com/Epic-Nova/CelestiaNova/commit/5055771bebdd2f2f96695a488607669cac02b6b4)
 - [PostgreSQL, WireGuard und KeyForge · `0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324)
 
 - [Erste Dark-Mode-Fassung und Mailansicht](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) · [Dashboard-Konzept](https://github.com/Epic-Nova/CelestiaNova/commit/ff35cc295c4a2de1a927b87eb27b802ed4644b5e) · [Gesicherter Update-Kanal](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a)

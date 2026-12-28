@@ -56,7 +56,7 @@ Im Beispiel nutzt das Panel intern `10.72.30.1` und HTTPS über WireGuard. Die F
 
 ![Zweiter Mailserver mit eigener Netzwerkidentität und gemeinsamem Speicher](Diagramme/02-cluster.svg)
 
-`second` erhält eine eigene Bind-IP, eigene Schlüssel, einen eigenen Peer und ein eigenes Subnetz. Bei einer eindeutigen nativen Gruppe im gemeinsamen Inventar übernimmt Celestia diese automatisch. Im Docker-Labor gilt das für die verwaltete Gruppe `west`. Bei mehreren Gruppen ist eine Auswahl erforderlich. `--stalwart-plan second` und `--stalwart-up second` führen die Vorbereitung für `mlsrv2.epicnova.net` aus. Der Knoten registriert sich separat. Eine bereits initialisierte Gruppe behält ihre Administration, Domains und Postfächer.
+`second` erhält eine eigene Bind-IP, eigene Schlüssel, eine eigene Liste [berechtigter Geräte](../KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers) und ein eigenes Subnetz. Bei einer eindeutigen nativen Gruppe im gemeinsamen Inventar übernimmt Celestia diese automatisch. Im Docker-Labor gilt das für die verwaltete Gruppe `west`. Bei mehreren Gruppen ist eine Auswahl erforderlich. `--stalwart-plan second` und `--stalwart-up second` führen die Vorbereitung für `mlsrv2.epicnova.net` aus. Der Knoten registriert sich separat. Eine bereits initialisierte Gruppe behält ihre Administration, Domains und Postfächer.
 
 Beide Knoten lesen dieselben [Nachrichten und Anhänge in PostgreSQL](08-Datenbanken-und-HA.md). Redis koordiniert sie. Die gemeinsame Datenbank ist weiterhin ein einzelner Ausfallpunkt. Vor dem zweiten MX die Schritte zur Netzwerkaufnahme wiederholen und die wechselseitige Lesbarkeit prüfen. Über Hostgrenzen hinweg `native` oder `external` mit gemeinsamem gesperrtem Inventar und privaten verschlüsselten Verbindungen einsetzen.
 
@@ -66,7 +66,7 @@ Beide Knoten lesen dieselben [Nachrichten und Anhänge in PostgreSQL](08-Datenba
 
 | Bereich | CLI und FTXUI | Erweiterte Bedienung |
 | --- | --- | --- |
-| Mail | Domains auflisten, anlegen, deaktivieren, aktivieren und entfernen. Normale Konten auflisten, anlegen, umbenennen, quotieren und entfernen. | Privates Panel für Aliase, Sperren, Rollen, Listener, DKIM, Zustellregeln, Spamfilter, Warteschlangen und Speicher. |
+| Mail | Domains auflisten, anlegen, deaktivieren, aktivieren und entfernen. Normale Konten auflisten, anlegen, umbenennen, quotieren und entfernen. [Aliase derselben Domain und Anmeldesperren](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#aliases-and-account-login) verwalten. | Privates Panel für fremde Alias-Domains, individuelle Berechtigungen, Rollen, Listener, DKIM, Zustellregeln, Spamfilter, Warteschlangen und Speicher. |
 | DNS | [CoreDNSOrchestrator](01-DNS.md) mit CLI, schemabasiertem FTXUI-Editor, SOA, NS, TTL und Records. Änderungen immer am Primary. | Späteres Portal für verbundene Domains, Freigaben, Versionsvergleich, Verteilung, Cache, RRL und Diagnose. |
 
 Vor der Dashboard-Anbindung Akteur, Berechtigungen je Domain, Anzeige von Revisionskonflikten und den Ablauf zur Wiederherstellung ergänzen. Das [öffentliche JMAP](11-JMAP-oeffentlich.md) bleibt ein eigener Freigabeschritt.
