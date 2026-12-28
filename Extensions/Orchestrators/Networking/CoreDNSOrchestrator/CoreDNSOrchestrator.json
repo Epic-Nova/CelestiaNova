@@ -7,7 +7,7 @@
   "startupDelayMs": 0,
   "description": "Validate and activate authoritative CoreDNS configurations.",
   "longDescription": "Renders and validates bounded zone input and atomically activates or restores authoritative configuration revisions in a private runtime directory.",
-  "dependencies": ["coreorchestrator"],
+  "dependencies": ["coreorchestrator", "keyforge", "novahttptransportservice", "canvascore"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -18,7 +18,7 @@
   "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
     "contentRoots": ["Content"],
-    "serviceCapabilities": ["coredns.plan", "coredns.validate", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service"]
+    "serviceCapabilities": ["coredns.plan", "coredns.validate", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit"]
   },
   "parameterSchema": {
     "schema_version": 1,
@@ -26,7 +26,12 @@
     "optional": [
       {"key": "CELESTIA_COREDNS_RUNTIME_ROOT", "label": "Managed DNS runtime directory", "type": "string", "secret": false,
        "description": "Absolute private POSIX directory shared with the dedicated CoreDNS daemon for apply and rollback.",
-       "injection": {"kind": "env-file", "target": "CELESTIA_COREDNS_RUNTIME_ROOT"}}
+       "injection": {"kind": "env-file", "target": "CELESTIA_COREDNS_RUNTIME_ROOT"}},
+      {"key":"CELESTIA_RUNTIME_ROOT","label":"Private runtime","type":"string","secret":false,"description":"Existing mode-0700 directory for private plugin mounts.","injection":{"kind":"env-file","target":"CELESTIA_RUNTIME_ROOT"}},
+      {"key":"CELESTIA_DNS_BINDING","label":"DNS domain binding","type":"string","secret":false,"description":"Private binding file specifying approved zones and the registered Auth server.","injection":{"kind":"env-file","target":"CELESTIA_DNS_BINDING"}},
+      {"key":"CELESTIA_DNS_REDIS_PASSWORD","label":"Redis password reference","type":"string","secret":true,"description":"KeyForge reference for the DNS response cache password.","injection":{"kind":"env-file","target":"CELESTIA_DNS_REDIS_PASSWORD"}},
+      {"key":"CELESTIA_DNS_SYNC_PASSWORD","label":"Redis snapshot credential","type":"string","secret":true,"description":"KeyForge reference for a dedicated Redis snapshot writer or reader.","injection":{"kind":"env-file","target":"CELESTIA_DNS_SYNC_PASSWORD"}},
+      {"key":"CELESTIA_DNS_REDIS_CA","label":"Redis CA","type":"string","secret":false,"description":"Private local path to a Redis TLS root certificate.","injection":{"kind":"env-file","target":"CELESTIA_DNS_REDIS_CA"}}
     ]
   }
 }

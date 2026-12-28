@@ -52,6 +52,99 @@
         "authoritative"
       ],
       "default": "loopback"
+    },
+    "redisCache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "port"
+      ],
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,48}$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,48}$"
+        },
+        "success": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "denial": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "usePrivateCA": {
+          "type": "boolean"
+        }
+      },
+      "dependentRequired": {
+        "username": [
+          "host"
+        ],
+        "usePrivateCA": [
+          "host"
+        ]
+      }
+    },
+    "rrl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "observe",
+            "enforce"
+          ]
+        },
+        "responses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "nxdomains": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "window": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "slip": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
     }
   },
   "$defs": {

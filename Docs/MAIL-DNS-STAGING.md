@@ -1,0 +1,47 @@
+# Celestia Nova in Staging prüfen
+
+## Aufbau
+
+Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitungen. Das CoreDNS-Image wird separat ausgeliefert. Weitere Images und Zugangsdaten müssen auf den Zielhosts bereitstehen. Für Staging eine eigene Testdomain, Testpostfächer und ein isoliertes Netz einplanen.
+
+1. Prüfsummen mit `sha256sum -c SHA256SUMS` prüfen. Laufzeitpaket in ein neues Verzeichnis entpacken. CoreDNS mit `docker image load -i celestia-dns-image.tar.gz` laden. WireGuard nach der [Mail-Anleitung](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) bauen. Linux auf WireGuard, nftables, Docker Compose v2 und die benötigten Ports prüfen.
+2. [KeyForge](KEYFORGE.md#server-certificates-on-linux) konfigurieren, internen Aussteller sichern und Vertrauensanker getrennt verteilen. `GATEWAY_TLS_SCOPE` explizit auf `internal` oder `public` setzen. Hinter NAT kann der Listener seine Außenwirkung nicht zuverlässig erkennen. Für öffentliche Mailprotokolle eine öffentlich vertrauenswürdige Kette hinterlegen. Das private Panel erhält ein internes Zertifikat.
+3. [DNS](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) mit einem Primary, eigenen ACLs für Cache, Writer und Reader sowie mindestens einer Replica starten. Für MariaDB die Auth-Bindung nur auf dem Primary einrichten. Die Timer nach erfolgreichem manuellen Refresh aktivieren. Vor Freigabe den Zeitpunkt der letzten Aktualisierung auf beiden Knoten prüfen.
+4. Vor der ersten Reservierung [verwaltete Mailgruppe](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) oder externen Cluster wählen. `STALWART_REGISTRY=managed` und `STALWART_CLUSTER=west` aktivieren die Verwaltung auf einem Docker-Host. Bestehende Standalone-Datenbanken werden nicht automatisch migriert. Jeder Knoten braucht eine eigene Bind-Adresse, eigene WireGuard-Schlüssel und ein eigenes Tunnelnetz.
+5. Die Beispielnamen `mlsrv1.epicnova.net` und `mlsrv2.epicnova.net` werden im lokalen Inventar reserviert. Daraus entstehen keine öffentlichen DNS-Einträge. Den öffentlichen Maildienst und die interne Auflösung zum VPN-Panel getrennt prüfen.
+
+## In der Cloud geprüft
+
+| Prüffall | Ergebnis |
+| --- | --- |
+| DNS-Renderer mit AddressSanitizer und UndefinedBehaviorSanitizer | Gültige Pläne, Fehlereingaben, Serial, Rollback und Reload mit CoreDNS bestanden |
+| Schema-Editor im Pseudoterminal | Zone und A-Record angelegt, Löschen verworfen und bestätigt |
+| Zwei DNS-Prozesse und TLS-Redis | Primary schreibt, Replica verweigert direkte Änderungen, lokale Antworten bei Ausfall und Wiederanlauf bestanden |
+| MariaDB 11.4 und HTTP-Testadapter | Publizieren, aktualisieren, Konflikte, Domainbindung und Verteilung bis zur Replica bestanden. Die echten Laravel-Berechtigungen sind gesondert zu prüfen |
+| Redis-Antwortcache und RRL | Treffer, Versionswechsel, UDP-Grenzwerte, TCP-Fallback und Beobachtungsmodus bestanden |
+| Stalwart 1.4 und PostgreSQL 17 | Zwei Profile, getrennte Leases, Admin-Anmeldung, zwei aktive Redis-Abonnements und Neustart bestanden |
+| Gateway und KeyForge | Protokoll-, HTTPS-, Zertifikats- und Pakettests bestanden. Für öffentliche Ausstellung kam ein lokaler Testanbieter zum Einsatz |
+| WireGuard | Image gebaut, nftables-Regeln in eigenem Netzwerk-Namensraum geladen. Der Kernel meldet für WireGuard `Unknown device type`. Kein `/dev/net/tun` im Testcontainer |
+| Zeitgeber | Syntax und Kalender geprüft. Auf keinem Zielhost aktiviert |
+
+Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect`, Docker-Zugang, `dig` und OpenSSL. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
+
+```bash
+dns=Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests
+mail=Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests
+python3 "$dns/CanvasSmoke.py" "$package"
+python3 "$dns/PluginSmoke.py"
+python3 "$dns/AttachmentSmoke.py" "$package"
+python3 "$dns/ReplicationSmoke.py" "$package" --with-auth
+python3 "$mail/HostingTests.py" "$package" --docker-dns
+python3 "$mail/ClusterSmoke.py" "$package"
+python3 "$mail/ManagedRegistrySmoke.py" "$package"
+```
+
+## Vor Freigabe offen
+
+- [ ] Mit echter Auth-API am freigegebenen Server anmelden. Domainrechte, Entzug, konkurrierende Updates, abgelaufene Sitzung und Wiederaufnahme prüfen. Ohne Freigabe den lokalen Primary verwenden.
+- [ ] WireGuard-Handshake vom zweiten Gerät herstellen. Von dort `https://mlsrv1.epicnova.net/admin/` mit gültiger interner Kette öffnen. Von außen und nach Entzug des Peers darf kein Zugriff auf Management und API möglich sein.
+- [ ] Eingehende und ausgehende Testmail, STARTTLS und implizites TLS prüfen. Listener in Stalwart passend aktivieren. SPF, DKIM, DMARC, MX, NS und PTR vor einer Delegation kontrollieren. Für ACME zuerst den Staging-Aussteller nutzen.
+- [ ] Den Austausch eines Knotens, Wiederherstellung aus Sicherungen sowie Ausfall der Datenbank und des Koordinators testen. Ein lokaler verwalteter Cluster bietet keine automatische Übernahme beim Verlust des Hosts.
+- [ ] Profile und Timer in Infrastructure Boot verdrahten und den ersten echten Staging-Lauf mit Rücknahmeprotokoll durchführen. Das Dashboard bleibt ein eigener Arbeitsschritt.

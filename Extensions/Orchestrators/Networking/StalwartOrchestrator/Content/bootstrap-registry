@@ -1,0 +1,44 @@
+#!/bin/sh
+# One-shot Stalwart 1.4 setup on a private network. The permanent service
+# receives no recovery account and the responses never enter Docker logs.
+set -eu
+umask 077
+IFS= read -r line < /run/keyforge/registry
+case "$line" in REGISTRY=*) ;; *) exit 1 ;; esac
+case "$1" in
+    bootstrap)
+        IFS= read -r token < /run/keyforge/coordinator
+        printf '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Bootstrap/set",{"update":{"singleton":{"dataStore":%s,"inMemoryStore":{"@type":"Redis","url":"redis://:%s@coordinator:6379/"},"requestTlsCertificate":false,"generateDkimKeys":false,"publishMx":false,"tracer":{"@type":"Stdout","enable":true}}}},"setup"]]}\n' "${line#REGISTRY=}" "$token" > /tmp/request
+        unset token
+        password=$(/usr/bin/od -An -N32 -tx1 /dev/urandom | /usr/bin/tr -d ' \n')
+        [ "${#password}" = 64 ]
+        printf 'user = "admin:%s"\n' "$password" > /tmp/auth
+        export STALWART_RECOVERY_ADMIN="admin:$password"
+        unset password
+        ;;
+    coordinate)
+        printf '%s\n' "${line#REGISTRY=}" > /etc/stalwart/config.json
+        /usr/bin/chown 2000:2000 /etc/stalwart/config.json
+        /usr/bin/cp /run/keyforge/auth /tmp/auth
+        printf '%s\n' '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Coordinator/set",{"update":{"singleton":{"@type":"Default"}}},"coordination"]]}' > /tmp/request
+        ;;
+    *) exit 1 ;;
+esac
+unset line
+/usr/bin/setpriv --reuid=2000 --regid=2000 --clear-groups \
+    /usr/local/bin/stalwart --config /etc/stalwart/config.json >/dev/null 2>&1 &
+server=$!
+unset STALWART_RECOVERY_ADMIN
+trap 'kill "$server" 2>/dev/null || true' EXIT
+attempt=0
+until /usr/bin/curl --noproxy '*' -fs --max-time 2 -o /dev/null http://127.0.0.1:8080/healthz/live; do
+    kill -0 "$server"
+    attempt=$((attempt + 1))
+    [ "$attempt" -le 60 ]
+    /usr/bin/sleep 1
+done
+/usr/bin/curl --noproxy '*' -fs --max-time 90 --config /tmp/auth \
+    -H 'Content-Type: application/json' --data-binary @/tmp/request \
+    -o /output/response.tmp http://127.0.0.1:8080/jmap/
+/usr/bin/chown --reference=/output /output/response.tmp
+/usr/bin/mv /output/response.tmp /output/response

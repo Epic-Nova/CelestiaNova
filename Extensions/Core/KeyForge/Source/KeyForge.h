@@ -8,6 +8,7 @@
 #include "ExtensionSpecific/IOperatorCredentialVault.h"
 #include "KeyForgeDeploymentContracts.h"
 #include "CertificateProvider.h"
+#include "AttachmentClient.h"
 #include "OAuthAccessTokenCache.h"
 
 #include <map>
@@ -27,6 +28,7 @@ class KEYFORGE_API KeyForgeModule : public IExtensionInterface,
                                    public Core::IExtensionCliProvider,
                                    public KeyForge::IDeploymentSecretBroker,
                                    public KeyForge::ICertificateProvider,
+                                   public KeyForge::IAttachmentClient,
                                    public Core::INovaCapabilityProvider,
                                    public Core::IPkceChallengeProvider,
                                    public Core::IOperatorCredentialVault {
@@ -47,6 +49,8 @@ public:
     void ClearOperatorSession() override;
 
 
+    std::string DnsAttachment(const std::string& action, const std::string& type,
+                              const std::string& body) const override;
     KeyForge::CertificateFiles EnsureCertificate(const std::string& scope, const std::string& hostname) override;
     KeyForge::OAuthApplicationLease EnsureOAuthApplication(
         const KeyForge::OAuthApplicationRequest& request) override;
@@ -68,7 +72,3 @@ private:
     std::shared_ptr<KeyForge::OAuthAccessTokenCache> OAuthTokens_;
     std::shared_ptr<KeyForge::WorkloadService> WorkloadService_;
 };
-
-#ifdef KeyForge_EXPORTS
-NOVA_DECLARE_MODULE_FACTORY(KEYFORGE_API, KeyForgeModule)
-#endif

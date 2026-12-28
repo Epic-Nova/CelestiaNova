@@ -6,6 +6,10 @@ line alongside its logs. Check the exit status and read the line starting with
 [input schema](Schemas/coredns-zone-management.schema.json) describe the
 interface for future automation. The C++ validator also checks record semantics.
 
+See [CanvasCore, Redis and Auth synchronization](SYNC.md) for the schema-driven
+terminal editor, plugin image, optional response limits and the primary/replica
+setup. Only the primary accepts zone changes in that setup.
+
 ## Run the loopback example
 
 Linux hosting needs a local Docker Engine with Compose v2, host networking,
@@ -108,7 +112,7 @@ managed directory, including `Corefile`, at its original absolute path.
   SSHFP and DS. Supply unquoted TXT and CAA values. TXT accepts up to 4,096
   printable ASCII bytes and splits long DKIM strings into chunks. CAA accepts
   `issue`, `issuewild` and `iodef`. DS and TLSA data do not enable zone signing.
-  Delegation, secondary synchronization, signing and domain ownership remain
+  Delegation, public secondary transfers, signing and domain ownership remain
   separate operator tasks.
 
 The native renderer uses the [CoreDNS file plugin](https://coredns.io/plugins/file/)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Celestia DNS for %i at 30-minute intervals
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

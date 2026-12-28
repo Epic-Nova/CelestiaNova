@@ -11,6 +11,7 @@
 #include "Core/ModuleAPI.h"
 #include "Core/IExtensionInterface.h"
 #include "CanvasMenuService.h"
+#include "SchemaEditor.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 
 namespace CanvasCore {
@@ -25,6 +26,7 @@ class CanvasMenuRuntime;
 
 class CANVASCORE_API CanvasCoreModule : public IExtensionInterface,
                                         public CanvasCore::ICanvasMenuService,
+                                        public CanvasCore::ISchemaEditor,
                                         public Core::ICanvasRuntimeSurfaceProvider {
 public:
     CanvasCoreModule();
@@ -33,6 +35,7 @@ public:
     void StartupModule() override;
     void ShutdownModule() override;
 
+    std::optional<std::string> EditCollection(const CanvasCore::CollectionRequest& request) override;
     bool ReloadMenuDefinitions(std::vector<Core::FJsonParseIssue>& outIssues) override;
     std::vector<std::string> ListMenuIds() const override;
     bool GetMenuDefinition(const std::string& menuId,
@@ -95,8 +98,3 @@ private:
     mutable std::vector<std::string> MenuHistory_;
     mutable std::function<void()> RedrawCallback_;
 };
-
-#ifdef CanvasCore_EXPORTS
-NOVA_DECLARE_MODULE_FACTORY(CANVASCORE_API, CanvasCoreModule)
-#endif
-

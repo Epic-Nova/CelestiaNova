@@ -5,6 +5,10 @@ Docker network namespace. The native Stalwart UI and its HTTP APIs stay
 private. Use the UI to configure domains, accounts, listeners, storage, spam
 policy, DKIM and delivery. The CLI manages deployment and identity.
 
+Choose the [managed PostgreSQL and Redis registry](MANAGED-REGISTRY.md)
+before the first reservation if later nodes should automatically join one
+local cluster. The standalone steps below preserve independent deployments.
+
 ## Before the first deployment
 
 Use a Linux host with local Docker Compose v2, kernel WireGuard and nftables
@@ -141,7 +145,7 @@ profiles receive `mlsrv1.epicnova.net` and `mlsrv2.epicnova.net`. Stopping a
 profile keeps its number. Use distinct host IPs, peer subnets and keys per
 deployment. Choose UDP ports that do not conflict.
 
-For nodes in the same Stalwart cluster, set `STALWART_CLUSTER=team` on every
+For an external registry shared by nodes in a Stalwart cluster, set `STALWART_CLUSTER=team` on every
 node from the beginning. Provision `keyforge_stalwart-registry-team` with the
 same protected single-line Stalwart 1.4 data-store JSON used as its
 `config.json`. Supported `@type` values are `PostgreSql`, `MySql` and

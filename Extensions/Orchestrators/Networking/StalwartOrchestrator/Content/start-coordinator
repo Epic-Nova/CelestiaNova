@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+umask 077
+IFS= read -r password < /run/keyforge/coordinator
+if [ "${1:-}" = probe ]; then
+    [ "$(REDISCLI_AUTH="$password" /usr/local/bin/redis-cli --raw ping)" = PONG ]
+    exit
+fi
+printf 'requirepass %s\nsave ""\nappendonly no\n' "$password" > /run/private/redis.conf
+unset password
+/bin/chown -R redis:redis /run/private
+exec /usr/local/bin/docker-entrypoint.sh redis-server /run/private/redis.conf

@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Database orchestrator for PostgreSQL installation, configuration, and secure integration workflows.",
-  "longDescription": "PostgreSQLOrchestrator handles PostgreSQL provisioning and lifecycle automation, including package/runtime setup, config hardening hooks, schema execution support, environment policy mapping, and health validation routines.",
+  "description": "Provision a persistent PostgreSQL instance and application role on a private Docker network.",
+  "longDescription": "Prepare a KeyForge-backed PostgreSQL database for local workloads, check connectivity and preserve the data volume across restarts.",
   "dependencies": [
     "coreorchestrator",
     "keyforge",
@@ -24,28 +24,28 @@
     "contentRoots": [
       "Content"
     ],
-    "contentPacks": [
-      "PostgreSQLBootstrapPack",
-      "PostgreSQLPolicyPack"
-    ],
-    "grafanaDashboards": [
-      "grafana://celestianova/postgresql-orchestrator"
-    ],
-    "healthEndpoints": [
-      "/api/v1/health/postgresqlorchestrator"
-    ],
-    "contentEndpoints": [
-      "/api/v1/content/postgresqlorchestrator",
-      "/api/v1/content/postgresqlorchestrator/packs"
-    ],
-    "telemetryStreams": [
-      "postgresql.orchestrator.jobs"
-    ],
     "serviceCapabilities": [
-      "postgresql.setup",
-      "postgresql.env.rules",
-      "postgresql.credentials.inject",
-      "postgresql.health"
+      "postgresql.prepare",
+      "postgresql.up",
+      "postgresql.down",
+      "postgresql.status"
     ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "required": [
+      {
+        "key": "CELESTIA_RUNTIME_ROOT",
+        "label": "Private runtime",
+        "type": "string",
+        "secret": false,
+        "description": "Existing owned mode-0700 directory for PostgreSQL deployment state.",
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_RUNTIME_ROOT"
+        }
+      }
+    ],
+    "optional": []
   }
 }

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+umask 077
+
+# The readiness probe authenticates with the workload role, including on an
+# existing volume. Neither password appears in the Compose environment.
+if [ "${1:-}" = probe ]; then
+    export PGPASSWORD="$(/bin/cat /run/private/application)"
+    result="$(/usr/local/bin/psql -X -w -h 127.0.0.1 -U celestia -d celestia -Atqc 'SELECT current_user' 2>/dev/null)"
+    [ "$result" = celestia ]
+    exit
+fi
+{
+    IFS= read -r admin
+    IFS= read -r application
+} < /run/keyforge/credentials
+printf '%s' "${admin#ADMIN=}" > /run/private/admin
+printf '%s' "${application#APPLICATION=}" > /run/private/application
+unset admin application
+/bin/chown -R postgres:postgres /run/private
+exec /usr/local/bin/docker-entrypoint.sh postgres

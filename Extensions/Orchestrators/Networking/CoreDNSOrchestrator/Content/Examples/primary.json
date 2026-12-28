@@ -1,0 +1,7 @@
+{
+  "role": "primary",
+  "namespace": "west",
+  "host": "redis.internal.example.test",
+  "port": 6380,
+  "username": "writer"
+}

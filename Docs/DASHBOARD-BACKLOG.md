@@ -1,0 +1,31 @@
+# Was im Dashboard noch fehlt
+
+Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [übrigen Portal-Ideen](Ideen/DASHBOARD-IDEEN.md) und die [kategorisierten Notizen](Ideen/README.md) ergänzen diese Liste. Die lokale Terminaloberfläche läuft schon in Celestia Nova.
+
+## Zonen und verbundene Domains
+
+- [ ] **Berechtigungen** aus der angemeldeten Organisation und nachgewiesenen Domain-Zuordnung ableiten. Dem Primary nur die freigegebenen Namen übergeben. Domainwechsel, Entzug, Subdomains und zwei Mandanten mit ähnlichen Namen testen. Die lokale `domains`-Liste ersetzt keine Eigentumsprüfung.
+- [ ] **Zoneneditor** aus [Schema und Aktionen](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) aufbauen. SOA, NS, TTL und Records bearbeiten, validieren, Änderungen vor dem Speichern anzeigen. Gelöschte Zonen und Rücknahmen ausdrücklich bestätigen. Pro Auftrag Benutzer, Zeit, Ziel und Revision protokollieren.
+- [ ] **Jeden Schreibauftrag auf den Primary leiten.** Der Browser erhält keine Auth-Verwaltungssitzung, Redis-Passwörter oder direkten Dateizugriff. Replikate zeigen ihre lokale Revision und einen Link zum Primary. Bei Konflikten den neuen Stand laden und Unterschiede zeigen.
+- [ ] **Synchronisierung** mit getrennter Anzeige für Auth-Generation, lokal aktive SOA-Revision, in Redis veröffentlichte Revision und zuletzt bestätigte Revision je Replica. Zeitpunkt und Fehler anzeigen. „Jetzt synchronisieren“ zuerst auf dem Primary, danach auf allen Replikaten ausführen. Bei fehlgeschlagener Verteilung `retry` auslösen. Ein bereits gespeicherter Edit darf dabei keine weitere Generation erzeugen.
+- [ ] **Betriebsansicht** mit getrennten internen und öffentlichen Endpunkten, DNS-Proben über TCP und UDP, Alter des letzten gültigen Stands sowie Cache- und RRL-Metriken. Diagnose nur im privaten Netz. Vor `enforce` Grenzwerte gegen normalen Spitzenverkehr prüfen.
+- [ ] [Plugin-Fragebogen](COREDNS-AUSWAHL.html) bei Bedarf mit den freigegebenen Profilen verbinden. `alias` bei CDN-Einsatz und `wgsd` im VPN erneut bewerten. AWS bleibt aus.
+
+## Stalwart, WireGuard und KeyForge
+
+- [ ] **Mailserver** mit stabilem Profil, reserviertem Hostnamen, IP, Ports, Registry, Koordinator und Zustand anzeigen. Clusterbeitritt, Neustart und Entfernen mit Rollen und Bestätigung anbieten. Eine Änderung der gemeinsamen Datenbank braucht Sicherung und einen eigenen Migrationsablauf.
+- [ ] **Zugang zum Management** nur aus dem VPN verlinken. Vorher Tunnel, internes DNS, TLS-Vertrauenskette und Erreichbarkeit prüfen. `mlsrv1.epicnova.net` soll im VPN auf die private Panel-Adresse auflösen. Öffentliche MX- und Adress-Records bleiben auf den Maildienst gerichtet.
+- [ ] **VPN-Bereich** für Geräte, Peer-Freigaben, erlaubte Netze, letzten Handshake und Widerruf. WireGuard verwendet Schlüsselpaare. Den privaten Geräteschlüssel möglichst auf dem Endgerät erzeugen, nur den öffentlichen Schlüssel registrieren. Profile und QR-Codes als sensible Daten behandeln. Kein Download von Server- oder CA-Geheimnissen.
+- [ ] **Zertifikate** mit Aussteller, DNS-Namen, Ablaufdatum, Status und Fingerabdruck anzeigen. Getrennte Downloads für öffentlichen Schlüssel (SPKI), Zertifikatskette und öffentliches CA-Zertifikat anbieten. Zum Einrichten des Vertrauens wird das CA-Zertifikat benötigt. Den Fingerabdruck über einen unabhängigen Kanal bestätigen.
+- [ ] **Installation auf ausgewählten Servern** mit Zielvorschau, Autorisierung, erneuter Anmeldung, Ergebnis und Rollback. Interne CA für das private Panel, öffentliche Zertifikate für öffentlich erreichbare TLS-Dienste. Erneuerung, Import externer Ketten, Widerruf und CRL-Verteilung nachverfolgen. ACME-DNS-01 nur mit eng begrenzten DNS-Rechten.
+- [ ] **Neue Anmeldung** mit Zeitpunkt, Gerät, grober Region und optional gekürzter IP melden. Bekannte Geräte verwalten, Sitzungen beenden, MFA aktivieren und Konto wiederherstellen. Keine Anmeldedaten oder persönlichen Bildinhalte in Testdaten übernehmen.
+
+## Abhängigkeiten vor Staging
+
+1. **Auth-API** benötigt die Server-Attachments aus [feature/server-login, geprüfter Stand 1744453](https://github.com/Epic-Nova/Auth-API/tree/1744453) oder einen kompatiblen Stand. Einen eng begrenzten, erneuerbaren Dienstzugang für genau einen Scope schaffen. Bisher sind privilegierte Benutzersitzungen nötig. Eine atomare Versionsprüfung beim Schreiben und eine zielgenaue Abfrage ergänzen. Das gemeinsame Schreiben direkt durch mehrere Clients ist damit noch offen.
+2. **Infrastructure Boot** soll die Profile, privaten Credentials, Redis-ACLs, Zeitgeber, Netzregeln und Startreihenfolge aus einer Infraboot-Datei anlegen. Getrennte Docker-Hosts benötigen externe gemeinsame Daten- und Koordinationsdienste. Automatische Provisionierung über Hostgrenzen, ausfallsichere Primärwahl, Backup und Wiederherstellung in Staging testen.
+3. **Abnahme** mit einer freigegebenen Testdomain durchführen. DNS-Verteilung und Ausfall, externes Mail-TLS, Empfang und Versand, DKIM/SPF/DMARC, private Panel-Anmeldung, gesperrten Zugang ohne VPN und Zertifikatswechsel prüfen. DNSSEC-Signierung und Delegation beim Registrar separat planen.
+
+## Hinweise aus den Bildvorlagen
+
+Das Einstellungsfoto liefert eine Anregung für gruppierte Eingabefelder, direkt sichtbare Auslastung und ein Zurücksetzen je Gruppe. Kritische Zustände zusätzlich in Text ausgeben. Die Anmeldemail liefert die Idee für den Sicherheitshinweis. Die Übersicht zu Mechanismen für Anweisungen und Arbeitsabläufe ist eine separate Arbeitsnotiz. Sie ändert keine Berechtigungen oder persönlichen Einstellungen.

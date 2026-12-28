@@ -25,9 +25,11 @@ struct Plan {
 };
 
 #ifndef _WIN32
+std::uint32_t ApplyReplica(const std::filesystem::path& root, const Plan& plan, std::uint32_t incoming);
 nlohmann::json Show(const std::filesystem::path& root, const std::string& revision, bool render = false);
 std::uint32_t Change(const std::filesystem::path& root, const std::filesystem::path& file, std::uint32_t expected);
 #endif
+Plan ParsePlan(const std::string& contents);
 Plan ReadPlan(const std::filesystem::path& file);
 std::uint32_t ParseRevision(const std::string& value);
 nlohmann::json RenderPlan(const Plan& plan);

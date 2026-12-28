@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CoreDNS auswählen · Celestia Nova</title>
+<style>
+:root {
+  --ink:#142e48; --surface:#f7fbff; --line:#bfccda; --muted:#465e75;
+  --case:#183651; --slot:#0e263e; --on:#82efe3; --wait:#ffd088;
+  --blue:#0954a4; --font:"Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color:var(--ink); background:#e2ecf4; font:17px/1.48 var(--font);
+}
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+body { padding:clamp(16px,4vw,70px) 18px }
+button,select,textarea { font:inherit; color:inherit; background:none }
+button,select { cursor:pointer; padding:.56rem .9rem; font-weight:600; border:1px solid var(--line); border-radius:6px; min-height:44px }
+button[disabled] { cursor:default; opacity:.65 }
+#clear:disabled { opacity:1; color:#60768a; text-decoration:none }
+button:hover:not(:disabled), select:hover { border-color:currentColor }
+button:focus-visible,select:focus-visible,textarea:focus-visible { outline:3px solid #096fbf; outline-offset:3px }
+button:active:not(:disabled) { transform:translateY(1px) }
+button.primary { background:var(--blue); border-color:var(--blue); color:white; box-shadow:inset 0 -2px 0 #00346a }
+button.primary:hover { background:#003d84 }
+main { margin:auto; max-width:1200px }
+header,footer,.row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem }
+header { margin:0 0 1.1rem; align-items:baseline }
+header span { font-size:.94rem; font-weight:650; color:var(--muted) }
+h1 { font-size:clamp(1.6rem,3vw,2.1rem); line-height:1.15; letter-spacing:-.04em }
+header p { color:var(--muted) }
+.layout { display:grid; grid-template-columns: minmax(430px, .92fr) minmax(485px,1.18fr); overflow:hidden; background:var(--surface);
+  border-radius:14px; box-shadow:0 2px 0 #9fb3c5,0 12px 24px #102e4812 }
+aside { padding:clamp(20px,2.4vw,32px); background:var(--case); color:var(--surface); display:flex; flex-direction:column; gap:1.15rem }
+aside select { width:100%; min-width:0; border-color:#7690a6; font-size:.96rem; background:var(--case); margin-top:5px }
+aside span,aside label { color:#d5e0eb; font-size:.93rem }
+aside strong { font-size:1.18rem; font-variant-numeric:tabular-nums }
+aside button:focus-visible,aside select:focus-visible { outline-color:var(--wait) }
+#panel { display:grid; grid-template-columns:repeat(11,1fr); gap:5px 2px; padding:6px;
+  background:var(--slot); border:1px solid #071c2d; border-bottom-color:#44627f; border-radius:8px }
+#panel button { padding:0; position:relative; border:1px solid transparent; border-radius:4px;
+  line-height:1; font-variant-numeric:tabular-nums; background:#1b3d5c; font-size:.85rem; min-height:52px; color:#d5e5f6 }
+#panel button[aria-current] { color:white; border-color:var(--on); background:#08485a }
+#panel button:hover { border-color:white }
+#panel button:focus-visible { z-index:1; outline-offset:0 }
+#panel button::before,.legend i { content:""; display:block; height:10px; width:10px;
+  background:#243e55; border:1px solid #92a7bd; margin:0 auto 6px; border-radius:50% }
+#panel [data-choice="yes"]::before,.legend .yes { background:var(--on); border-color:var(--on); box-shadow:0 0 7px #82efe35c }
+#panel [data-choice="later"]::before,.legend .later { background:var(--wait); border-radius:2px; border-color:var(--wait) }
+#panel [data-choice="no"]::before,.legend .no { background:linear-gradient(transparent 35%,#d1deeb 35%,#d1deeb 65%,transparent 65%); border:none; width:12px }
+.legend { display:flex; flex-wrap:wrap; gap:.4rem 1rem; margin-top:.65rem }
+.legend span { display:flex; align-items:center; gap:6px; font-size:.85rem }
+.legend i { margin:0 }
+#openNext { width:100%; border-color:#6e8aa3 }
+#openNext:hover { background:#274863 }
+aside p { font-size:.93rem; color:#d1dfed }
+aside .info { margin-top:auto; padding-top:.9rem; border-top:1px solid #56718c }
+article { padding:clamp(24px,3vw,46px); display:flex; flex-direction:column; gap:1.1rem; min-width:0 }
+#group,#position, .muted,footer,small { font-size:.92rem; color:var(--muted) }
+#position { font-variant-numeric:tabular-nums; font-weight:700 }
+h2 { line-height:1.16; font-size:clamp(1.6rem,2.35vw,2rem); letter-spacing:-.028em; text-wrap:balance }
+#plugin { display:block; font-size:1.05rem; font-weight:700; color:var(--blue); margin-bottom:.35rem }
+#example,#limit { line-height:1.55 }
+#limit { margin-top:.68rem; color:#304c67 }
+summary { cursor:pointer; padding:.35rem 0; color:var(--blue); font-size:.94rem; font-weight:600 }
+summary:focus-visible { outline:3px solid #096fbf }
+dl { margin:.25rem 0; padding:.25rem 0 .4rem; font-size:.92rem }
+dt { font-weight:700 }
+dd { margin:0 0 .4rem }
+#suggestion { color:#064e56; font-weight:600; padding-left:.8rem; border-left:4px solid #19968c }
+fieldset { padding:0; margin:.25rem 0 0; border:none; min-width:0 }
+legend { font-weight:600; padding:0; margin-bottom:.4rem }
+.answers { display:flex; gap:6px }
+.answers label { flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center;
+  text-align:center; font-weight:600; font-size:.95rem; line-height:1.24; padding:.78rem .45rem;
+  background:white; border:1px solid #aebed0; border-radius:6px; cursor:pointer }
+.answers label:hover { border-color:var(--blue) }
+.answers label:has(input:checked) { background:#daedef; border-color:#087674; box-shadow:inset 0 0 0 1px #087674; color:#074d4c }
+.answers input { accent-color:#096966; margin:0 .4rem 0 0; width:17px;height:17px; flex:none }
+.answers label:focus-within { outline:3px solid #1964a8; outline-offset:2px }
+fieldset:disabled label { cursor:default }
+fieldset:disabled label:has(input:not(:checked)) { color:#687786; background:none }
+#fixed { display:block; margin-top:.4rem }
+.end { margin-top:auto }
+.controls { padding-top:1rem; border-top:1px solid var(--line) }
+.small { font-size:.9rem; min-height:36px; border:none; padding:.45rem; color:var(--blue); text-decoration:underline }
+footer { margin-top:1rem }
+footer p { max-width:65ch }
+dialog { width:min(660px,94vw); color:var(--ink); padding:clamp(18px,3vw,36px); border:1px solid var(--line); border-radius:12px; background:var(--surface) }
+dialog::backdrop { background:#0b263fb8 }
+dialog textarea { width:100%; height:40vh; margin:.8rem 0; padding:.8rem; line-height:1.55; font-size:.95rem; background:white; border:1px solid var(--line) }
+dialog p { color:var(--muted); margin-top:.7rem; font-size:.94rem }
+dialog a { color:var(--blue); font-weight:600 }
+#result { min-height:1.5em }
+#toggle { display:none }
+[hidden] { display:none!important }
+@media (max-width:980px) {
+  body { padding:16px }
+  main { max-width:720px }
+  .layout { grid-template-columns:1fr }
+  aside { padding:14px 21px; gap:.72rem }
+  aside .info { display:none }
+  #toggle { display:block; min-height:38px; font-size:.88rem; padding:.35rem .7rem }
+  aside:not(.expanded) #catalog, aside:not(.expanded) #openNext { display:none }
+  article { padding:20px; gap:.8rem }
+  #panel { margin-top:.45rem }
+  aside label { display:block; margin-bottom:.6rem }
+  header p { font-size:.92rem }
+  #summary { width:100% }
+}
+@media (max-width:540px) {
+  body { padding:12px 9px }
+  header { gap:.4rem; margin-bottom:.7rem; padding:0 5px }
+  header span { font-size:.82rem }
+  header p { font-size:.87rem }
+  aside { padding:10px 14px }
+  aside strong { font-size:1rem }
+  article { padding:16px; font-size:.96rem }
+  #group, #position { font-size:.8rem }
+  h2 { font-size:1.4rem }
+  .answers { flex-direction:column }
+  .answers label { justify-content:flex-start; padding:.65rem; min-height:45px }
+  .controls { gap:3px; padding-top:.6rem }
+  .controls button { font-size:.85rem; padding:.48rem .6rem }
+  .controls .small { order:3; width:100% }
+  #panel { grid-template-columns:repeat(6,1fr) }
+  #panel button { min-height:45px }
+  dialog .primary { width:100% }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><span>Celestia Nova</span><h1>CoreDNS-Plugins auswählen</h1></div>
+  <p>Hier planst du den Einbau. Der Server bleibt unverändert.</p>
+</header>
+<div class="layout">
+<aside aria-label="Plugin-Auswahl">
+  <div class="row"><strong id="counter"></strong><button id="toggle" aria-expanded="false" aria-controls="catalog">Alle anzeigen</button></div>
+  <div id="catalog">
+    <label>Direkt zum Plugin<select id="jump"></select></label>
+    <div id="panel" role="group" aria-label="Plugins nach Nummer"></div>
+    <div class="legend"><span><i class="yes"></i>Einbauen</span><span><i class="later"></i>Später prüfen</span><span><i class="no"></i>Auslassen</span><span><i></i>Offen</span></div>
+  </div>
+  <button id="openNext">Nächste offene Frage</button>
+  <div class="info"><p>Du hast fünf Antworten vorgegeben. 01 und 18 sind fest. Du kannst 02, 03 und 05 noch ändern.</p></div>
+</aside>
+<article>
+  <div class="row"><span id="group"></span><span id="position"></span></div>
+  <div aria-live="polite"><span id="plugin"></span><h2 id="question"></h2></div>
+  <div><p id="example"></p><p id="limit"></p>
+    <details id="glossary"><summary>Begriffe kurz erklärt</summary><dl id="terms"></dl></details>
+  </div>
+  <p id="suggestion"></p>
+  <div class="end">
+    <fieldset id="choices">
+      <legend>Deine Entscheidung</legend>
+      <div class="answers">
+        <label><input type="radio" name="choice" value="yes">Einbauen</label>
+        <label><input type="radio" name="choice" value="later">Später prüfen</label>
+        <label><input type="radio" name="choice" value="no">Auslassen</label>
+      </div>
+    </fieldset>
+    <small id="fixed"></small>
+  </div>
+  <div class="row controls">
+    <button id="previous">Zurück</button><button id="clear" class="small">Antwort löschen</button><button id="next" class="primary">Weiter</button>
+  </div>
+</article>
+</div>
+<footer>
+  <p id="storage" role="status"></p><button id="summary" class="primary">Antworten für den Chat</button>
+</footer>
+<dialog id="dialog" aria-labelledby="heading">
+  <div class="row"><h2 id="heading">Deine Auswahl</h2><button id="close">Schließen</button></div>
+  <p id="count"></p>
+  <p>Du kannst auch einen Zwischenstand schicken. Offene Fragen bleiben als solche markiert.</p>
+  <textarea readonly id="text" aria-label="Antworten mit Nummern und Plugin-Namen"></textarea>
+  <div class="row"><button id="copy" class="primary">Antworten kopieren</button><a id="download" download="CoreDNS-Antworten.txt">Als Text speichern</a></div>
+  <p id="result" aria-live="polite"></p>
+</dialog>
+<noscript>Bitte öffne die Datei in einem Browser mit JavaScript. Die Fragen funktionieren vollständig offline.</noscript>
+</main>
+<script>
+"use strict";
+// External plugin catalog at coredns/coredns.io ac92d6b. Keep IDs aligned with COREDNS-PLUGINS.md.
+const groups = ["Betrieb und Schutz","Quellen und Schreibwege","Auflösung und Cluster","Diagnose und Spezialnetze"];
+const plugins = [
+  ["redis_cache","yes","Sollen unsere DNS-Server fertige Antworten untereinander teilen?","Fragt ein Nutzer nach der Adresse von mlsrv1.epicnova.net, kann ein anderer Nameserver dieselbe Antwort aus Redis holen. Damit spart er eine erneute Auflösung.","Bei Ausfall von Redis greift CoreDNS auf die nächste Quelle zurück. Nach Änderungen können gespeicherte Antworten bis zum Ablauf ihrer Gültigkeit bestehen bleiben.","Der gemeinsame Antwortcache ist gesetzt. Die Verteilung der Zonendaten bleibt ein eigener Vorgang."],
+  ["rrl","yes","Sollen unsere öffentlichen Nameserver bei zu vielen gleichen Anfragen bremsen?","Wenn ein Netz dieselbe Adresse ständig abfragt, kann CoreDNS die Zahl der Antworten begrenzen. Das erschwert es, unsere Server zur Verstärkung von Angriffen zu missbrauchen.","Viele legitime Nutzer können sich einen DNS-Server teilen. Eine enge Grenze würde dann auch normale Anfragen treffen.","Zuerst nur messen, welche Antworten das Limit treffen würde. Danach passende Grenzen für öffentliche Zonen setzen."],
+  ["alias","later","Soll epicnova.net direkt auf einen Dienst mit wechselnder Adresse zeigen?","Ein CDN liefert die Website über mehrere Standorte aus. Dafür bekommen wir oft nur einen Hostnamen. Dieses Plugin ermittelt dessen IP-Adressen und gibt sie für die Hauptdomain zurück, auch wenn dort bereits E-Mail-Einträge liegen.","Die Hauptdomain hängt damit von der Auflösung des fremden Namens ab. Unser aktueller Zoneneditor erlaubt dort keinen Alias über CNAME.","Erst einplanen, wenn der konkrete CDN-Anbieter diese Art der Anbindung verlangt."],
+  ["gslb","later","Soll DNS bei einem Ausfall ein anderes Gateway auswählen?","Ein Gateway nimmt Anfragen an unsere Website an. CoreDNS kann zwei solcher Eingänge prüfen. Fällt einer aus, gibt DNS die Adresse des anderen zurück.","Geräte können die alte Adresse noch im Cache haben. Auch eine laufende Verbindung wechselt so nicht automatisch den Standort.","Mit dem zweiten Gateway lässt sich messen, wie schnell Besucher wieder auf die Website kommen."],
+  ["wgsd","later","Sollen Geräte im VPN andere WireGuard-Gegenstellen selbst finden?","Ein Gerät könnte per DNS den aktuellen Netzwerkanschluss eines anderen VPN-Teilnehmers erfragen. Das hilft bei wechselnden IP-Adressen oder Ports.","Das Plugin braucht Zugriff auf die WireGuard-Schnittstelle. Eine öffentlich sichtbare Zone würde Informationen über das private Netz preisgeben.","Erst bei mehreren beweglichen Teilnehmern in einer eigenen privaten Zone testen. Für ein festes Admin-Gerät reicht das bestehende Profil."],
+  ["warnlist","later","Sollen wir im internen Netz Warnungen zu auffälligen Domainanfragen erhalten?","Wenn ein Gerät im Büro einen Namen von einer Warnliste nachschlägt, protokolliert CoreDNS den Treffer und kann einen Messwert für Prometheus liefern.","Die Anfrage bleibt erlaubt. Listen können veraltet sein und Protokolle können Rückschlüsse auf Nutzer zulassen.","Nur für einen internen DNS-Dienst mit festgelegten Speicherfristen prüfen."],
+  ["docker","later","Sollen interne Dienste ihre Namen automatisch aus Docker bekommen?","Startet Celestia einen Container, liest das Plugin Namen und Aliase aus Docker. Eine Testanwendung könnte dadurch sofort eine interne Datenbank finden.","Der Zugang zum Docker-Dienst hat weitreichende Rechte. Außerdem dürfen interne Containernamen keine öffentlichen Antworten werden.","Zuerst die vorhandene Docker-Namensauflösung nutzen. Bei mehreren getrennten Netzen einen beschränkten Lesezugang prüfen."],
+  ["netbox","later","Sollen Serveradressen direkt aus unserem Geräteinventar kommen?","Würden wir Maschinen und IP-Adressen in NetBox führen, könnte CoreDNS die dort gepflegten Namen für das interne Netz nachschlagen.","Ein weiterer Dienst mit Zugangsschlüssel kommt hinzu. Für jede Zone muss klar sein, ob NetBox oder das Entwicklerportal sie pflegt.","Nach der Entscheidung für ein zentrales Geräteinventar prüfen."],
+  ["mdns","later","Sollen Programme im Heimlabor auch lokale Gerätenamen auflösen können?","Ein Drucker oder NAS kündigt seinen Namen im lokalen Netz an. CoreDNS kann diese Meldungen in gewöhnliche DNS-Antworten übersetzen.","Lokale Geräte melden sich selbst an. Ihre Namen sind kein Identitätsnachweis und sollten im betreffenden Netz bleiben.","Nur in einem eigenen Heimlabor-Netz mit nachvollziehbaren Geräten erproben."],
+  ["gathersrv","later","Soll eine Frage alle Standorte eines Dienstes liefern?","Ein Programm könnte mit einer einzigen Anfrage nach einem Dienst die passenden Server und Ports aus mehreren Gruppen erhalten. DNS nennt solche Einträge SRV.","Das Programm muss SRV nutzen können. Fällt eine Quelle aus, ist die gemeinsame Liste gegebenenfalls unvollständig.","Erst prüfen, wenn mehrere Standorte denselben Dienst unter verschiedenen Namen veröffentlichen."],
+  ["finalize","no","Sollen interne Clients gleich eine IP statt einer Kette von Aliasnamen bekommen?","Ein interner Name könnte auf einen zweiten und dieser auf einen dritten Namen zeigen. Das Plugin verfolgt die Kette und versucht, direkt die IPv4- oder IPv6-Adresse zurückzugeben.","Das kostet zusätzliche Abfragen im DNS-Dienst und verdeckt den ursprünglichen Verweis. Bei fehlender Adresse kommt die ursprüngliche Antwort zurück.","Die üblichen DNS-Clients verarbeiten solche Verweise bereits. Einbau lohnt sich erst bei einem konkreten Problem mit einem Altgerät."],
+  ["dynapi","no","Sollen Anwendungen IP-Einträge über eine zweite Schnittstelle ändern dürfen?","Ein Testserver könnte seine neue IPv4- oder IPv6-Adresse direkt per HTTP melden. Das Plugin leitet die Änderung an einen zusätzlichen Dienst für dynamische DNS-Updates weiter.","Dieser Weg könnte mit den Änderungen in der Auth-API kollidieren. Weitere Schlüssel, Rechte und eine zweite Änderungshistorie wären nötig.","Die Änderung über Celestia und den zentralen Datenbestand führen, damit die nächste Synchronisierung sie erhält."],
+  ["redis","no","Sollen DNS-Zonen direkt aus Redis gelesen werden?","CoreDNS könnte Redis selbst als Verzeichnis der vollständigen DNS-Einträge verwenden. Das ist eine andere Aufgabe als das Speichern fertiger Antworten in Plugin 01.","Wir müssten jedes Feld in das spezielle Redis-Format übersetzen. Wenn Redis ausfällt, fehlt diese direkte Quelle.","Die zuletzt geprüften Zonendateien lokal behalten. Redis kann trotzdem die Verteilung und den Antwortcache übernehmen."],
+  ["mysql","no","Soll jeder DNS-Server direkt auf eine SQL-Datenbank zugreifen?","Das Plugin sucht DNS-Einträge in einer eigenen MySQL-Tabelle. Die bei uns angehängten Zonendokumente in MariaDB müsste ein Übersetzer erst in dieses Format bringen.","Jeder DNS-Host bräuchte Datenbankzugang. Ein Datenbankausfall könnte dann unmittelbar die Auflösung beeinträchtigen.","Die Datenbank hinter der Auth-API lassen und nur geprüfte Zonen verteilen."],
+  ["pdsql","no","Müssen wir vorhandene PowerDNS-Tabellen weiterverwenden?","Ein Betreiber könnte beim Wechsel von PowerDNS zu CoreDNS sein bisheriges Tabellenformat behalten. So ließen sich bestehende Daten während der Umstellung weiter abfragen.","Ohne diesen Altbestand müssten wir ein zusätzliches Datenmodell und Datenbankzugriffe einrichten.","Für eine neue, von Celestia verwaltete Zone gibt es hier keinen Vorteil."],
+  ["records","no","Sollen einzelne DNS-Einträge direkt in der Serverkonfiguration stehen?","Für eine kleine Testumgebung könnte ein Entwickler eine feste Adresse direkt in das Corefile schreiben. Das ist die Datei, die festlegt, wie CoreDNS arbeitet.","Diese Einträge lägen neben den zentral verwalteten Zonen. Die nächste automatisch erzeugte Konfiguration könnte sie ersetzen.","Auch für kleine Tests dieselbe Zonendatei und Versionsprüfung nutzen."],
+  ["git","no","Soll der DNS-Server Konfigurationen selbst aus Git holen?","Ein separater Testserver könnte ein Repository regelmäßig abrufen und daraus seine Zonendateien aktualisieren.","Damit entstünde neben dem Portal eine zweite Quelle. Private Repositories verlangen zusätzlich Zugangsdaten auf dem DNS-Host.","Die Veröffentlichung zentral über Celestia steuern und nur freigegebene Stände verteilen."],
+  ["amazondns","no","Soll Amazon DNS die Quelle für private Namen in einem AWS-Netz sein?","In einem privaten AWS-Netz könnte CoreDNS Adressen interner Dienste über den von Amazon bereitgestellten DNS-Server nachschlagen.","Der Dienst hängt vom AWS-Netz ab. Eine Verwaltung von Route-53-Zonen über die AWS-Schnittstelle ist eine getrennte Funktion.","Amazon DNS bleibt gemäß deiner Auswahl aus."],
+  ["json","no","Sollen DNS-Anfragen an einen Webdienst mit JSON-Antworten gehen?","Eine interne Anwendung könnte einen Webdienst nach einem Namen fragen lassen. Das Plugin übersetzt dessen DNS-Antwort aus dem JSON-Format für den anfragenden Client.","Die Auth-API liefert bei uns vollständige Zonendokumente. Dafür wäre ein zusätzlicher Webdienst nötig, der einzelne DNS-Anfragen beantwortet.","Die Daten beim Aktualisieren der Zone übersetzen. So hängt eine Abfrage nicht von einem HTTP-Aufruf ab."],
+  ["alternate","later","Soll bei einem bestimmten DNS-Fehler ein Ersatzserver gefragt werden?","Wenn der interne DNS-Dienst für einen Namen einen technischen Fehler meldet, könnte ein zweiter vertrauenswürdiger Server die Anfrage übernehmen.","Ein falsch gewählter Ersatzserver erfährt private Namen. Ein bewusst als unbekannt gemeldeter Name darf nicht versehentlich doch aufgelöst werden.","Für einen internen Ausweichdienst nur eindeutige technische Fehler und erlaubte Ziele festlegen."],
+  ["fanout","no","Sollen mehrere DNS-Dienste dieselbe Anfrage gleichzeitig erhalten?","Ein interner Resolver könnte zwei zugelassene DNS-Dienste parallel fragen und die erste brauchbare Antwort übernehmen. Das kann Wartezeiten verkürzen.","Jede Anfrage erzeugt mehr Verkehr und verrät den Namen an mehrere Empfänger. Widersprechen sich die Antworten, kann das Ergebnis wechseln.","Zunächst die tatsächlichen Wartezeiten messen. Für unsere eigenen Zonen genügt die lokale Antwort."],
+  ["recursor","later","Müssen wir Namen nach eigenen Regeln verschiedenen DNS-Servern zuordnen?","Eine private Testdomain könnte über eine Zuordnung auf einen anderen Namen oder einen bestimmten internen DNS-Dienst führen.","Die zusätzliche Regeldatei muss mit den normalen Zonen und Weiterleitungen übereinstimmen. Sonst wird die Fehlersuche schwierig.","Erst konkrete Sonderfälle sammeln, die die vorhandenen Weiterleitungen nicht abdecken."],
+  ["unbound","later","Sollen Geräte im VPN das gesamte Internet über unseren DNS-Dienst auflösen?","Mit Unbound kann ein getrennter Server die zuständigen Nameserver im Internet selbst befragen und digitale DNSSEC-Signaturen prüfen.","Der Dienst braucht ausgehende Netzverbindungen und laufende Pflege. Er darf keine beliebigen öffentlichen Anfragen zur Weiterleitung annehmen.","Für einen privaten Resolver separat bewerten. Der öffentliche Nameserver bleibt für die eigenen Zonen zuständig."],
+  ["idetcd","no","Sollen neue Server ihre eigenen Namen über etcd reservieren?","Beim Start kann jeder Rechner einen noch freien Namen in einem gemeinsamen etcd-Verzeichnis reservieren. So lassen sich doppelte Namen in einem neuen Cluster vermeiden.","Wir müssten einen zusätzlichen Verzeichnisdienst betreiben und seine Vergabe mit dem Celestia-Inventar abstimmen.","Die feste Zuordnung zwischen Mailprofil und mlsrv-Nummer im gemeinsamen Inventar behalten."],
+  ["k8s_cache","later","Soll ein Teil unserer Kubernetes-Anwendungen neue DNS-Antworten früher sehen?","Ausgewählte laufende Anwendungen, in Kubernetes Pods genannt, könnten neue Adressen zuerst erhalten. So ließe sich beobachten, was ein Wechsel des Zielservers bewirkt.","Während des Tests sehen verschiedene Anwendungen unterschiedliche Antworten. Dafür müssen die Pods passend gekennzeichnet sein.","Erst für einen konkreten Kubernetes-Test mit klarer Vergleichsgruppe prüfen."],
+  ["k8s_dns_chaos","later","Wollen wir DNS-Störungen in einem Kubernetes-Testsystem nachstellen?","Damit könnten wir in einer getrennten Testumgebung prüfen, wie Anwendungen reagieren, wenn DNS zeitweise keine verlässlichen Ergebnisse liefert.","Die absichtlichen Störungen würden in einem gemeinsam genutzten Netz auch andere Anwendungen treffen.","Nur in einem entbehrlichen Testcluster mit klarer Abgrenzung einplanen."],
+  ["k8s_event","later","Sollen DNS-Meldungen in der Ereignisliste von Kubernetes erscheinen?","Wer einen fehlgeschlagenen Start untersucht, könnte passende CoreDNS-Meldungen neben den übrigen Ereignissen im Cluster sehen.","Der DNS-Dienst braucht dafür zusätzliche Rechte an der Kubernetes-Schnittstelle. Häufige Meldungen erhöhen die Last.","Bei Einführung einer zentralen Kubernetes-Überwachung erneut ansehen."],
+  ["k8s_gateway","later","Sollen neue Kubernetes-Dienste automatisch einen erreichbaren Namen bekommen?","Wird eine Anwendung über einen Ingress oder Load Balancer veröffentlicht, kann das Plugin die zugehörige Adresse aus Kubernetes lesen und DNS-Anfragen beantworten.","Veröffentlichungen im Cluster können damit sichtbare DNS-Namen verändern. Die erlaubten Domains und Zuständigkeiten müssen vorab klar sein.","Für eine eigene, ausdrücklich an Kubernetes übergebene Subdomain prüfen."],
+  ["kubeforward","later","Soll CoreDNS wechselnde DNS-Ziele in Kubernetes selbst erkennen?","Wenn ein interner DNS-Dienst auf andere Pods umzieht, kann CoreDNS dessen aktuelle Zieladressen über Kubernetes verfolgen und neue Anfragen dorthin schicken.","Das erfordert Lesezugriff auf die Kubernetes-Daten zu den Endpunkten und eine Regel für den Fall, dass kein Ziel verfügbar ist.","Erst bei einem dynamischen Pool interner DNS-Dienste einsetzen."],
+  ["kubenodes","later","Sollen sich Kubernetes-Rechner im privaten DNS nachschlagen lassen?","Beim Betrieb eines Clusters könnten wir aus einem Rechnernamen die IP finden und umgekehrt. CoreDNS liest die Adressen aus dem Verzeichnis der Kubernetes-Rechner.","Der DNS-Dienst erhält Zugriff auf die Knotenliste. Interne Adressen müssten strikt vom öffentlichen DNS getrennt bleiben.","Für einen künftigen internen Betriebsbereich vormerken."],
+  ["kubernetai","later","Soll ein einzelner DNS-Server mehrere Kubernetes-Cluster abfragen?","Ein zentraler Dienst könnte Namen aus Staging und Produktion kennen, auch wenn beide in getrennten Kubernetes-Clustern laufen.","Ein Server bräuchte Zugang zu mehreren Clustern. Gleichlautende Dienstnamen und unterschiedliche Zugriffsrechte verlangen eine klare Trennung.","Erst prüfen, wenn mehrere Cluster vorhanden sind und gemeinsam genutzt werden sollen."],
+  ["lighthouse","no","Sind unsere Kubernetes-Cluster bereits mit Submariner verbunden?","In einem solchen Netzwerk könnte CoreDNS einen Dienst in einem anderen Cluster finden, wenn er vor Ort fehlt. Das wäre etwa für einen gemeinsamen Testdienst nützlich.","Für die standortübergreifende Suche wird die passende Submariner-Umgebung benötigt. Der DNS-Eintrag allein stellt keine Verbindung her.","Für die geplanten Docker-Hosts fehlt dieser Anwendungsfall."],
+  ["multicluster","later","Sollen freigegebene Kubernetes-Dienste über Clustergrenzen auffindbar sein?","Ein Team könnte einen Dienst gezielt für andere Cluster freigeben. Dieses Plugin löst die dafür vorgesehenen gemeinsamen Namen nach dem Kubernetes-Standard auf.","Die beteiligten Cluster müssen die Daten zum Dienstexport bereitstellen und der Netzwerkweg zum Ziel muss bestehen.","Mit der Entscheidung für einen gemeinsamen Kubernetes-Dienstkatalog prüfen."],
+  ["dump","no","Brauchen wir für einen Test eine vollständige Liste aller DNS-Anfragen?","Bei der Fehlersuche könnte ein Entwickler im Testsystem direkt sehen, welche Namen und Eintragstypen ein Client tatsächlich abfragt.","Bei dauerhaftem Betrieb sammeln sich schnell private Namen und Client-Adressen in Protokollen. Das erzeugt Datenmengen und zusätzliche Schutzpflichten.","Für den normalen Betrieb auslassen. Im Test zuerst die vorhandene Protokollierung gezielt einschalten."],
+  ["gravwell","no","Sollen DNS-Anfragen und Antworten an Gravwell gehen?","Mit einem bestehenden Gravwell-System könnte das Betriebsteam die DNS-Ereignisse gemeinsam mit anderen Serverereignissen auswerten.","Vollständige DNS-Daten verlassen den Server. Zugriff, Aufbewahrung und Speicherbedarf müssen vorab geklärt sein.","Nur bei einer fest eingeplanten Gravwell-Installation erneut betrachten."],
+  ["ebpf","no","Müssen wir DNS-Verkehr schon vor CoreDNS im Linux-Kernel filtern?","Das experimentelle Plugin kann auf einem Testhost ein Filterprogramm direkt an die Netzwerkschnittstelle hängen und einfache Messwerte liefern.","Es benötigt erweiterte Rechte. Ein Fehler im Filter kann legitimen Verkehr unterbrechen, bevor CoreDNS eine Anfrage sieht.","Für das aktuelle System zuerst die Antwortbegrenzung aus Frage 02 testen."],
+  ["on","no","Soll der DNS-Dienst beim Start oder Stopp eigene Programme ausführen?","Ein Hilfsprogramm könnte vor dem Start Konfigurationen bereitstellen. Ausgelöst würde es von CoreDNS selbst.","Die zusätzlichen Programme laufen im Kontext des DNS-Dienstes. Ein hängendes Programm kann den Start verzögern oder blockieren.","Vorbereitung und Aktualisierung bei Celestia belassen, damit der DNS-Prozess wenige Rechte braucht."],
+  ["ipecho","no","Brauchen wir Testnamen, aus denen sich die Zieladresse direkt ergibt?","Bei einer Anfrage nach 192.0.2.10.lab.example.test könnte der Server die im Namen enthaltene Adresse 192.0.2.10 zurückgeben. Dazu braucht er keinen einzelnen Zoneneintrag.","Damit wären in dieser Zone auch Adressen erreichbar, die niemand vorher im Portal freigegeben hat.","Für kontrollierte Tests lieber einzelne Namen ausdrücklich eintragen."],
+  ["ipin","no","Sollen Testnamen außer einer IPv4-Adresse auch den Port enthalten?","Aus einem Namen wie 192-0-2-10-8080.lab.example.test könnte CoreDNS die Adresse lesen und zusätzlich den Port 8080 als Dienstinformation liefern.","Nur Clients, die diesen zusätzlichen SRV-Eintrag auswerten, verwenden den Port. Das Verfahren ist auf IPv4 ausgelegt.","Für Celestia die Adresse und alle Ports direkt im Dienststatus ausweisen."],
+  ["meship","no","Nutzen wir bereits Adressen mit der Endung .meship?","In diesem dezentralen Netz ist die gesuchte Adresse im Namen selbst codiert. Ein passender Teilnehmer kann sie aus dem Namen ermitteln.","Das Verfahren benötigt kompatible Namen und Clients. Vorhandene Mail- und Gateway-Namen verwenden reguläre DNS-Zonen.","Für die normale WireGuard-Verbindung und die eigenen Domains auslassen."],
+  ["meshname","no","Soll der Name eines privaten Dienstes seinen eigenen Nameserver festlegen?","Bei .meshname kann der Name die IPv6-Adresse des zuständigen Nameservers enthalten. Ein Teilnehmer wüsste so, wo er weitere Einträge suchen muss.","Die Clients müssen diesen Nameserver erreichen können. Das Verfahren bringt neben unseren eigenen Zonen weitere Namensregeln mit.","Nur bei einem konkreten Meshname-Netz erneut bewerten."],
+  ["ens","no","Sollen wir Einträge aus dem Ethereum Name Service lesen?","Für eine Anwendung mit eigenen ENS-Namen könnte CoreDNS die dort hinterlegten DNS-Daten abfragen und an Clients weitergeben.","Diese Quelle muss erreichbar und aktuell sein. Für unsere gewöhnlichen Internetdomains entsteht dadurch kein neuer Eintrag.","Für epicnova.net und die geplanten Mailserver auslassen."],
+  ["demo","no","Brauchen wir ein Lehrbeispiel für verschiedene Antworten je nach Herkunft?","Bei einer Schulung ließe sich zeigen, wie ein Plugin anhand der anfragenden IP-Adresse unterschiedliche, fest vorgegebene Antworten gibt.","Das Beispiel enthält keine vollständige Rechteprüfung. Die Herkunft einer DNS-Anfrage belegt auch keine VPN-Mitgliedschaft.","Als Lernmaterial für Entwickler behalten und aus dem Serverpaket heraushalten."],
+  ["example","no","Wollen wir ein eigenes CoreDNS-Plugin entwickeln lernen?","Das Beispiel schreibt bei jeder Anfrage eine kurze Meldung. Entwickler können daran nachvollziehen, wie ein Plugin in die Bearbeitung einer DNS-Anfrage eingebunden wird.","Jede Anfrage erzeugt zusätzliche Ausgabe. Die Namen der Mail- und DNS-Server werden dadurch nicht besser aufgelöst.","Beim Entwickeln als Vorlage lesen. Im laufenden Dienst auslassen."]
+];
+const byId=id=>document.getElementById(id);
+const labels={yes:"Einbauen", later:"Später prüfen", no:"Auslassen", open:"Offen"};
+const radio=[...document.querySelectorAll('input[name="choice"]')];
+const answers=plugins.map(()=> "open");
+const fixed=new Set([0,17]);
+const pad=index=>String(index+1).padStart(2,"0");
+const group=index=>index<11?0:index<19?1:index<33?2:3;
+const key="celestia.coredns.ac92d6b.2";
+let cursor=3;
+answers[0]="yes"; answers[1]="yes"; answers[2]="later"; answers[4]="later"; answers[17]="no";
+try {
+  const saved=JSON.parse(localStorage.getItem(key));
+  if (Array.isArray(saved?.answers) && saved.answers.length===plugins.length) {
+    saved.answers.forEach((value,i)=>{
+      if (!fixed.has(i) && Object.hasOwn(labels,value)) answers[i]=value;
+    });
+    if (plugins[saved.cursor]) cursor=saved.cursor;
+  }
+} catch {/* File URLs in some browsers do not support local storage. */}
+function persist(){
+  try {
+    localStorage.setItem(key,JSON.stringify({answers,cursor}));
+    byId("storage").textContent="Im Browser gespeichert. Für ein anderes Gerät kannst du die Antworten als Text sichern.";
+  } catch {
+    byId("storage").textContent="Dieser Browser speichert lokal keine Antworten. Bitte vor dem Schließen als Text sichern.";
+  }
+}
+const terms=[
+  ["DNS","Das Verzeichnis, das zu einem Namen wie epicnova.net beispielsweise die IP-Adresse der Website liefert."],
+  ["Nameserver","Ein Rechner, der DNS-Fragen beantwortet. Unsere eigenen Nameserver verwalten die freigegebenen Domains."],
+  ["Zone","Die DNS-Einträge für einen bestimmten Namensbereich, etwa example.test mit mail.example.test."],
+  ["Cache","Eine Kopie der Antwort, die ein Gerät für eine begrenzte Zeit wiederverwenden darf."],
+  ["Redis","Ein schneller Datenspeicher, den mehrere Server gemeinsam nutzen können."],
+  ["Gateway","Der Eingang, der Webanfragen annimmt und an die richtige Anwendung weiterleitet."],
+  ["IPv4","Die klassische Schreibweise einer Netzwerkadresse, beispielsweise 192.0.2.10."],
+  ["IPv6","Das neuere Adressformat mit größerem Adressraum, beispielsweise 2001:db8::10."],
+  ["Port","Die Nummer eines Dienstes auf einem Rechner. HTTPS nutzt üblicherweise Port 443."],
+  ["Client","Ein Gerät oder Programm, das eine Anfrage stellt, etwa dein Browser."],
+  ["Resolver","Ein DNS-Dienst, der für dich die nötigen Server befragt und dir die Antwort liefert."],
+  ["VPN","Eine verschlüsselte Verbindung von deinem Gerät in das private Netz. Wir nutzen dafür WireGuard."],
+  ["CNAME","Ein DNS-Eintrag, der einen Namen auf einen anderen Namen verweist."],
+  ["API","Eine festgelegte Schnittstelle, über die Programme Daten lesen oder ändern können."],
+  ["Container","Ein getrennter Bereich, in dem eine Anwendung mit ihren Abhängigkeiten läuft."],
+  ["Kubernetes","Eine Plattform, die Anwendungen in Containern auf mehrere Rechner verteilt."],
+  ["Cluster","Mehrere Rechner oder Dienste, die gemeinsam eine Aufgabe übernehmen."],
+  ["CDN","Ein Netz von Servern an verschiedenen Standorten, die Inhalte einer Website ausliefern."],
+  ["AWS","Amazon Web Services stellt unter anderem virtuelle Rechner und private Netzwerke bereit."]
+];
+function select(index){
+  if (!Number.isInteger(index)||!plugins[index]) return;
+  cursor=index;
+  const [name,recommend,question,example,limit,reason]=plugins[index];
+  byId("group").textContent=groups[group(index)];
+  byId("position").textContent=pad(index)+" / "+plugins.length;
+  byId("plugin").textContent=name;
+  byId("question").textContent=question;
+  byId("example").textContent=example;
+  byId("limit").textContent=limit;
+  byId("glossary").open=false;
+  const list=byId("terms");
+  list.replaceChildren();
+  const content=[question,example,limit,reason].join(" ");
+  terms.filter(([term])=>term==="DNS" || content.includes(term)).forEach(([term,explanation])=>{
+    const termName=document.createElement("dt"),meaning=document.createElement("dd");
+    termName.textContent=term;
+    meaning.textContent=explanation;
+    list.append(termName,meaning);
+  });
+  byId("suggestion").textContent=(fixed.has(index)?"Festgelegt":"Empfehlung · "+labels[recommend])+" · "+reason;
+  byId("choices").disabled=fixed.has(index);
+  radio.forEach(input=>input.checked=input.value===answers[index]);
+  byId("jump").selectedIndex=index;
+  byId("previous").disabled=index===0;
+  byId("next").textContent=index===plugins.length-1?"Zur Übersicht":"Weiter";
+  const remaining=answers.filter(v=>v==="open").length;
+  byId("counter").textContent=remaining?remaining+" von "+plugins.length+" offen":"Alle "+plugins.length+" beantwortet";
+  byId("openNext").disabled=remaining===0;
+  byId("clear").disabled=fixed.has(index)||answers[index]==="open";
+  byId("fixed").textContent=fixed.has(index)?"Diese Vorgabe ist fest.":index===1&&answers[index]==="yes"
+    ?"Für rrl bedeutet Einbauen zunächst vorbereiten und testen.":"";
+  [...byId("panel").children].forEach((btn,i)=>{
+    const text=pad(i)+" "+plugins[i][0]+" · "+labels[answers[i]];
+    btn.dataset.choice=answers[i];
+    btn.title=text;
+    btn.setAttribute("aria-label",text);
+    if(cursor===i) btn.setAttribute("aria-current","step");
+    else btn.removeAttribute("aria-current");
+  });
+  persist();
+}
+function choose(choice){
+  if (fixed.has(cursor)) return;
+  answers[cursor]=choice;
+  select(cursor);
+}
+function toggle(open){
+  document.querySelector("aside").classList.toggle("expanded",open);
+  byId("toggle").setAttribute("aria-expanded",String(open));
+  byId("toggle").textContent=open?"Ausblenden":"Alle anzeigen";
+}
+function go(index) {
+  toggle(false);
+  select(index);
+  if(matchMedia("(max-width:980px)").matches) {
+    byId("toggle").focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+}
+const sections=groups.map(label=>{
+  const section=document.createElement("optgroup");
+  section.label=label;
+  byId("jump").append(section);
+  return section;
+});
+plugins.forEach(([name],index)=>{
+  const button=document.createElement("button");
+  button.textContent=pad(index);
+  button.onclick=()=>go(index);
+  byId("panel").append(button);
+  sections[group(index)].append(new Option(pad(index)+"  "+name,index));
+});
+byId("toggle").onclick=()=>toggle(byId("toggle").getAttribute("aria-expanded")!=="true");
+byId("jump").onchange=event=>go(Number(event.target.value));
+byId("previous").onclick=()=>go(cursor-1);
+byId("next").onclick=()=>cursor===plugins.length-1?summary():go(cursor+1);
+byId("openNext").onclick=()=>{
+  const next=answers.indexOf("open",cursor+1);
+  go(next===-1?answers.indexOf("open"):next);
+};
+radio.forEach(input=>input.onchange=()=>choose(input.value));
+byId("clear").onclick=()=>choose("open");
+let file;
+function summary() {
+  const count=[],lines=["Meine CoreDNS-Auswahl für Celestia Nova"];
+  Object.entries(labels).forEach(([choice,label])=>{
+    const names=plugins.flatMap(([name],i)=>answers[i]===choice?
+      [pad(i)+" "+name+(i===1 && choice==="yes"?" (zunächst vorbereiten und testen)":"")]:[]);
+    count.push(label+" "+names.length);
+    if(names.length) lines.push(label+" ("+names.length+")\n"+names.join(", "));
+  });
+  byId("text").value=lines.join("\n\n");
+  byId("count").textContent=count.join(" · ");
+  if(file) URL.revokeObjectURL(file);
+  file=URL.createObjectURL(new Blob([byId("text").value],{type:"text/plain;charset=utf-8"}));
+  byId("download").href=file;
+  byId("result").textContent="";
+  byId("dialog").showModal();
+}
+byId("close").onclick=()=>byId("dialog").close();
+byId("summary").onclick=summary;
+byId("copy").onclick=async()=>{
+  const text=byId("text");
+  try{
+    await navigator.clipboard.writeText(text.value);
+    byId("result").textContent="Kopiert. Jetzt im Chat einfügen.";
+  }catch{
+    text.focus(); text.select();
+    byId("result").textContent="Text markiert. Wähle Kopieren oder nutze Strg+C bzw. ⌘C.";
+  }
+};
+select(cursor);
+</script>
+</body>
+</html>

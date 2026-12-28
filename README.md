@@ -83,10 +83,19 @@ NOVA_SHIPPING_EXTENSIONS='corednsorchestrator;stalwartorchestrator;novagatewayse
 
 * [CoreDNS CLI and example zone](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md)
   covers revisioned record changes, hosting, rollback and live probes.
+* [Staging checklist and test coverage](Docs/MAIL-DNS-STAGING.md)
+  lists the prerequisites, verified paths and remaining checks.
+* [DNS management and replication](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md)
+  covers the FTXUI zone editor, optional Auth attachments, Redis and rate limits.
+  See the [interactive plugin selection](Docs/COREDNS-AUSWAHL.html),
+  [terminal framework evaluation](Docs/FTXUI-RATATUI.md) and
+  [dashboard backlog](Docs/DASHBOARD-BACKLOG.md).
 * [KeyForge server certificates](Docs/KEYFORGE.md#server-certificates-on-linux)
   covers CA initialization, public issuance, import, export and gateway TLS.
 * [Stalwart deployment](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md)
   covers private administration, mail TLS, hostname allocation and shared registries.
+  Start a new [managed mail cluster](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md)
+  with PostgreSQL and a dedicated Redis coordinator on one Docker host.
 * [WireGuard profiles](Extensions/Orchestrators/Networking/WireGuardOrchestrator/README.md)
   describes peer credentials and health checks.
 

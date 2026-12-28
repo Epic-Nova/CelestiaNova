@@ -8,7 +8,8 @@
   "description": "Host Stalwart with public mail and WireGuard-only administration.",
   "dependencies": [
     "keyforge",
-    "wireguardorchestrator"
+    "wireguardorchestrator",
+    "postgresqlorchestrator"
   ],
   "publicIncludePaths": [
     "Source"
@@ -27,7 +28,8 @@
       "stalwart.up",
       "stalwart.down",
       "stalwart.status",
-      "stalwart.list"
+      "stalwart.list",
+      "stalwart.registry"
     ]
   },
   "parameterSchema": {
@@ -83,11 +85,22 @@
         }
       },
       {
+        "key": "STALWART_REGISTRY",
+        "label": "Registry mode",
+        "type": "string",
+        "secret": false,
+        "description": "Use managed for local PostgreSQL with automatic membership, external for a supplied shared registry, or standalone for independent mail. Existing assignments are immutable.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_REGISTRY"
+        }
+      },
+      {
         "key": "STALWART_CLUSTER",
         "label": "Shared registry",
         "type": "string",
         "secret": false,
-        "description": "Cluster ID for an existing shared Stalwart configuration from keyforge://stalwart/registry/<cluster>.",
+        "description": "Managed PostgreSQL group name (default mail) or external registry ID from keyforge://stalwart/registry/<cluster>.",
         "injection": {
           "kind": "env-file",
           "target": "STALWART_CLUSTER"

@@ -37,10 +37,15 @@ with tempfile.TemporaryDirectory(prefix="celestia-hosting-") as tmp:
                WIREGUARD_ADDRESS="10.77.51.1/30", WIREGUARD_PEER_ADDRESS="10.77.51.2", WIREGUARD_LISTEN_PORT="51820",
                WIREGUARD_PRIVATE_KEY="keyforge://wireguard/test", STALWART_MAIL_ADDRESS="127.0.0.1",
                WIREGUARD_PEER_PUBLIC_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+    if args.docker_dns and "CELESTIA_DIG_BINARY" in os.environ:
+        env["CELESTIA_DIG_BINARY"] = os.environ["CELESTIA_DIG_BINARY"]
     credentials = {
         "pki-ca-password": secrets.token_hex(32),
         "wireguard-test": base64.b64encode(secrets.token_bytes(32)).decode(),
         "stalwart-bootstrap-first": secrets.token_hex(24),
+        "postgresql-mail-west-admin": secrets.token_hex(32),
+        "postgresql-mail-west-application": secrets.token_hex(32),
+        "stalwart-coordinator-west": secrets.token_hex(32),
         "stalwart-registry-team": '{"@type":"PostgreSql","host":"db.example.test","database":"test"}',
     }
     for name, value in credentials.items():
@@ -161,7 +166,15 @@ with tempfile.TemporaryDirectory(prefix="celestia-hosting-") as tmp:
     cli("stalwart-plan", "first", fail=True, WIREGUARD_ADDRESS="0.0.0.0/0")
     cli("stalwart-plan", "first", fail=True, STALWART_MAIL_ADDRESS="127.0.0.1:80")
     cli("stalwart-plan", "../outside", fail=True)
-    assert cli("stalwart-plan", "first")["hostname"] == host
+    local = cli("stalwart-plan", "first")
+    assert local["hostname"] == host and not local["endpoints"]["public"]
+    assert local["endpoints"]["internal"][0]["requiresVpn"]
+    assert local["endpoints"]["internal"][0]["ports"] == [80, 443]
+    public = cli("stalwart-plan", "first", STALWART_MAIL_ADDRESS="192.0.2.25")["endpoints"]["public"]
+    assert {port for item in public for port in item["ports"]}.isdisjoint({80, 443, 8080, 8443})
+    cli("stalwart-plan", "first", fail=True, STALWART_REGISTRY="unknown")
+    cli("stalwart-plan", "first", fail=True, STALWART_REGISTRY="managed", STALWART_INVENTORY=str(root))
+    cli("postgresql-prepare", "../escape", fail=True)
     assert cli("stalwart-list")["nodes"] == {}
     for _ in range(2):
         assert cli("stalwart-prepare", "first", STALWART_MAIL_TLS="public", **provider)["hostname"] == host
@@ -174,6 +187,20 @@ with tempfile.TemporaryDirectory(prefix="celestia-hosting-") as tmp:
         assert plan["hostname"] == f"mlsrv{number}.epicnova.net"
         assert plan["cluster"] == "team"
     assert len(cli("stalwart-list")["nodes"]) == 3
+    # Prepare a managed group without Docker. Later profiles join automatically.
+    managed = cli("stalwart-prepare", "fourth", STALWART_REGISTRY="managed", STALWART_CLUSTER="west")
+    assert managed["registry"] == "managed" and managed["cluster"] == "west"
+    assert cli("stalwart-plan", "fifth")["cluster"] == "west"
+    assert cli("stalwart-plan", "first")["registry"] == "standalone"
+    assert cli("stalwart-plan", "second")["registry"] == "external"
+    cli("stalwart-prepare", "first", fail=True, STALWART_REGISTRY="managed")
+    cli("stalwart-prepare", "fourth", fail=True, STALWART_REGISTRY="external")
+    pg = runtime / "postgresql/mail-west"
+    assert (pg / "credentials").stat().st_mode & 0o777 == 0o600
+    db = json.loads((pg / "compose.json").read_text())
+    assert db["networks"]["private"]["internal"] and not db["services"]["database"].get("ports")
+    for folder in (pg, runtime / "stalwart/fourth", runtime / "stalwart-registry/west"):
+        assert all(value not in (folder / "compose.json").read_text() for value in credentials.values())
     directory = runtime / "stalwart/first"
     manifest = directory / "compose.json"
     assert all(value not in manifest.read_text() for value in credentials.values())

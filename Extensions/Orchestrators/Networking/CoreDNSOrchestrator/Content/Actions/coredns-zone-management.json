@@ -15,7 +15,25 @@
     "export": "--coredns-export",
     "show": "--coredns-show",
     "change": "--coredns-change",
-    "service": "--coredns-service"
+    "service": "--coredns-service",
+    "edit": "--coredns-edit",
+    "join": "--coredns-join",
+    "sync": "--coredns-sync",
+    "publish": "--coredns-publish",
+    "syncActions": [
+      "init",
+      "show",
+      "refresh",
+      "retry"
+    ],
+    "serviceActions": [
+      "install",
+      "up",
+      "status",
+      "probe",
+      "down"
+    ],
+    "defaultRefreshSeconds": 1800
   },
   "effects": {
     "plannedArtifacts": [

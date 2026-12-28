@@ -202,29 +202,81 @@ std::string ZoneText(const Zone& zone, std::uint32_t revision) {
     return text;
 }
 
+void ValidateCache(const Json& cache) {
+    RequireKeys(cache, {"namespace", "port", "host", "username", "success", "denial", "usePrivateCA"});
+    const auto token = [](const std::string& text) {
+        return !text.empty() && text.size() <= 48 && std::all_of(text.begin(), text.end(),
+            [](char c) { return IsAlphaNumeric(c) || c == '-' || c == '_'; });
+    };
+    if (!token(cache.at("namespace").get<std::string>()) || JsonNumber(cache.at("port"), 65535) < 1024) Invalid();
+    if (cache.contains("host")) {
+        const auto host = cache.at("host").get<std::string>();
+        if (host != Domain(host)) Invalid();
+    }
+    if (cache.contains("usePrivateCA") && (!cache.at("usePrivateCA").is_boolean() ||
+        !cache.contains("host"))) Invalid();
+    if (cache.contains("username") && (!cache.contains("host") || !token(cache.at("username").get<std::string>()))) Invalid();
+    for (const auto* key : {"success", "denial"})
+        if (cache.contains(key) && !JsonNumber(cache.at(key), 3600)) Invalid();
+}
+
+std::string Limits(const Json& limits) {
+    RequireKeys(limits, {"mode", "responses", "nxdomains", "errors", "requests", "window", "slip"});
+    const auto mode = limits.at("mode").get<std::string>();
+    if (mode != "observe" && mode != "enforce") Invalid();
+    const auto rate = [&](const char* name, unsigned fallback, unsigned maximum) {
+        const auto count = limits.contains(name) ? JsonNumber(limits.at(name), maximum) : fallback;
+        if (count == 0) Invalid();
+        return std::to_string(count);
+    };
+    return "    rrl {\n        responses-per-second " + rate("responses", 20, 100000) +
+        "\n        nxdomains-per-second " + rate("nxdomains", 10, 100000) +
+        "\n        errors-per-second " + rate("errors", 5, 100000) +
+        "\n        requests-per-second " + rate("requests", 200, 1000000) +
+        "\n        window " + rate("window", 15, 60) +
+        "\n        slip-ratio " + rate("slip", 2, 10) +
+        "\n        max-table-size 100000\n" + (mode == "observe" ? "        report-only\n" : "") + "    }\n";
+}
+
+std::string Cache(const Plan& plan, const std::string& zone, std::uint32_t revision) {
+    if (!plan.specification.contains("redisCache")) return {};
+    const auto& cache = plan.specification.at("redisCache");
+    const auto host = cache.value("host", "127.0.0.1");
+    return "    redis_cache {\n        endpoint " + host + ":" + cache.at("port").dump() +
+        "\n        key_prefix nova-" + cache.at("namespace").get<std::string>() + ":" + zone + "-r" + std::to_string(revision) +
+        "\n        success " + std::to_string(cache.value("success", 60)) + "s\n        denial " +
+        std::to_string(cache.value("denial", 15)) + "s\n" +
+        (cache.contains("username") ? "        username " + cache.at("username").get<std::string>() + "\n" : "") +
+        (host == "127.0.0.1" && !cache.value("usePrivateCA", false) ? "" : "        tls\n") +
+        (cache.value("usePrivateCA", false) ? "        tls_ca /run/secrets/redis-ca.pem\n" : "") +
+        "        password {$CELESTIA_DNS_REDIS_PASSWORD}\n        timeout {\n            read 50ms\n        }\n    }\n";
+}
+
 std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t revision) {
     std::string result = ManagedHeader + std::to_string(revision) + '\n';
+    const auto limits = plan.specification.contains("rrl") ? Limits(plan.specification.at("rrl")) : "";
     // Keep the reload loop alive when the last zone is removed.
     if (plan.zones.empty()) {
         return result + ".:" + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
-            "\n    errors\n    reload 2s 0s\n    template ANY ANY {\n        rcode REFUSED\n    }\n}\n";
+            "\n    errors\n    reload 2s 0s\n" + limits + "    template ANY ANY {\n        rcode REFUSED\n    }\n}\n";
     }
     for (const auto& zone : plan.zones) {
         result += zone.name + ':' + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
-            "\n    errors\n    reload 2s 0s\n    file " + base + "/" + zone.name + ".zone " + zone.name + " {\n        reload 0\n    }\n}\n";
+            "\n    errors\n    reload 2s 0s\n" + limits + Cache(plan, zone.name, revision) + "    file " + base + "/" + zone.name + ".zone " + zone.name + " {\n        reload 0\n    }\n}\n";
     }
     return result;
 }
 
 } // namespace
 
-static Plan ParsePlan(const std::string& contents) {
+Plan ParsePlan(const std::string& contents) {
+    if (contents.size() > MaximumPlanBytes) Invalid();
     try {
         auto spec = Json::parse(contents, [](int depth, Json::parse_event_t, Json&) {
             if (depth > 6) Invalid();
             return true;
         });
-        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones", "exposure"});
+        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones", "exposure", "redisCache", "rrl"});
         if (!spec.at("schema_version").is_number_integer() || spec.at("schema_version") != 1) Invalid();
         const auto bind = spec.at("bindAddress").get<std::string>();
         const auto exposure = spec.value("exposure", "loopback");
@@ -237,6 +289,13 @@ static Plan ParsePlan(const std::string& contents) {
         if (!zones.is_array() || zones.size() > 32) Invalid();
         std::size_t count = 0;
         std::set<std::string> names;
+        if (spec.contains("rrl")) Limits(spec.at("rrl"));
+        if (spec.contains("redisCache")) {
+            const auto& cache = spec.at("redisCache");
+            ValidateCache(cache);
+            if ((bind == "127.0.0.1" || bind == "0.0.0.0" || bind == "::") &&
+                cache.value("host", "127.0.0.1") == "127.0.0.1" && cache.at("port") == port) Invalid();
+        }
         std::vector<Zone> parsed;
         for (const auto& item : zones) {
             auto zone = ParseZone(item, count);
@@ -315,8 +374,13 @@ public:
         CheckDirectory(revisions_);
     }
 
-    std::uint32_t Activate(const Plan& plan, std::uint32_t expected) const {
+    std::uint32_t Activate(const Plan& plan, std::uint32_t expected, std::uint32_t replicaRevision = 0) const {
         const auto active = Current();
+        if (std::filesystem::exists(root_ / "cluster.json")) {
+            const auto cluster = Json::parse(ReadFile(root_ / "cluster.json", 16384));
+            if ((cluster.at("role") == "replica") != (replicaRevision != 0))
+                throw std::runtime_error("Replica is read-only. Send DNS writes to the primary.");
+        } else if (replicaRevision) throw std::runtime_error("Unregistered DNS replica.");
         if (active != expected) throw std::runtime_error("The active CoreDNS revision has changed.");
         if (active != 0) {
             const auto previous = ReadRevision(active);
@@ -334,7 +398,9 @@ public:
             sequence = std::max(sequence, ParseRevision(name.substr(1)));
         }
         if (sequence >= 2147483646) throw std::runtime_error("CoreDNS revision limit reached.");
-        const auto revision = sequence + 1;
+        const auto revision = replicaRevision ? replicaRevision : sequence + 1;
+        if (revision <= sequence || revision >= 2147483647)
+            throw std::runtime_error("Stale DNS snapshot or conflicting revision directory.");
         const auto folder = RevisionPath(revision);
         if (mkdir(folder.c_str(), 0700) != 0) throw std::runtime_error("Could not create CoreDNS revision.");
         for (const auto& zone : plan.zones) WriteFile(folder / (zone.name + ".zone"), ZoneText(zone, revision));
@@ -392,6 +458,15 @@ private:
 };
 
 } // namespace
+
+std::uint32_t ApplyReplica(const std::filesystem::path& root, const Plan& plan, std::uint32_t incoming) {
+    const Runtime runtime(root);
+    const auto current = runtime.Current();
+    if (current && current == incoming && runtime.ReadRevision(current).specification == plan.specification)
+        return current;
+    if (incoming <= current) throw std::runtime_error("Stale or conflicting DNS snapshot.");
+    return runtime.Activate(plan, current, incoming);
+}
 
 Json Show(const std::filesystem::path& root, const std::string& revision, bool render) {
     const Runtime runtime(root);

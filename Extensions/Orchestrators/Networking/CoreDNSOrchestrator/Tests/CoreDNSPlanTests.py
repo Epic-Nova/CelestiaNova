@@ -50,6 +50,18 @@ with tempfile.TemporaryDirectory(prefix="celestia-coredns-") as directory:
     assert not (root / "Corefile").exists()
 
     malformed = root / "invalid.json"
+    cache = {"namespace": "west", "port": 6380 if port != 6380 else 6381}
+    features = dict(fixture(port, "192.0.2.1"), redisCache=cache, rrl={"mode": "observe"})
+    malformed.write_text(json.dumps(features))
+    corefile = json.loads(run("plan", malformed))["corefile"]
+    assert "report-only" in corefile and "key_prefix nova-west:nova.test-r" in corefile
+    assert "password {$CELESTIA_DNS_REDIS_PASSWORD}" in corefile
+    for extra in ({"rrl": {"mode": "enforce", "slip": 11}}, {"rrl": {"mode": "off"}},
+                  {"redisCache": dict(cache, port=port)}, {"redisCache": dict(cache, namespace="../")},
+                  {"redisCache": dict(cache, username="bad")}, {"redisCache": dict(cache, host="a\nb")},
+                  {"redisCache": dict(cache, success=0)}, {"redisCache": dict(cache, password="plaintext")}):
+        malformed.write_text(json.dumps({**features, **extra}))
+        run("plan", malformed, expected=1)
     for field in ({"value": "192.0.2.1\n@ IN TXT injected"}, {"name": "@", "type": "CNAME", "value": "elsewhere.test"},
                   {"name": "../../../outside"}):
         bad = fixture(port, "192.0.2.10")

@@ -103,7 +103,7 @@ References for owners
 | AegisCore | Provider and device-flow entry points | Complete the non-bypass Auth API login and verify scoped credentials and expiry across client and daemon. |
 | AstraLogCore | Bounded local metadata ingestion and redacted atomic snapshots verified in Shipping | Define a Core log subscriber or an authenticated remote intake before central collection. |
 | AstraScaleCore | Shard policy and read-only recommendations verified against a labelled Docker workload with measured CPU and memory | Deliver the authenticated profile to Celestia and link owner-controlled resource actuation, rollback and durable cooldown history. |
-| CanvasCore | Terminal, Git and Python actions, Apply and Back verified in a Shipping terminal | Cover the remaining menu actions, plan topology and replay under declarative composition. |
+| CanvasCore | Schema-driven FTXUI collection editing for DNS, terminal, Git and Python actions, Apply and Back verified in a Shipping terminal | Cover the remaining menu actions, plan topology and replay under declarative composition. |
 | ContentForge | Content inspection, pack validation and local release materialization | Verify signed packs and release rollback with secrets resolved by reference. |
 | EtherCore | Observed local handshakes through the WireGuard status provider | Deliver an authenticated Mesh membership contract for creating and revoking peer configurations. |
 | KeyForge | Native workload custody, per-instance enrollment, JWE, PS512 and Shard-scoped KVS verified with the Auth API | [Server CA and public certificate providers](Docs/KEYFORGE.md#server-certificates-on-linux) available locally. Automate distribution and verify production rotation. |
@@ -138,8 +138,8 @@ cleanup or rollback path.
 | --- | --- | --- |
 | ApacheOrchestrator | Extension registration with no startup side effects | Declare a vhost plan, validate using Apache, then verify runtime ownership and apply/reload/rollback on an isolated instance. |
 | AstroJSOrchestrator | Lifecycle registration and descriptor | Add a bounded synchronous NodeAgent build action, verify static and standalone artifacts, then test readiness and rollback for a hosted release. |
-| CoreDNSOrchestrator | [Authoritative CLI](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) with versioned changes, export, Docker hosting, rollback and TCP/UDP checks on CoreDNS 1.15.0. | Integrate domain ownership, secondary synchronization and DNSSEC signing. |
-| StalwartOrchestrator | [Mail profiles](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) with stable names, a WireGuard-only TLS panel and two node leases verified against PostgreSQL. | Exercise shared storage, coordination and failover with a staging mail domain. |
+| CoreDNSOrchestrator | [Authoritative CLI and FTXUI](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md), Auth attachment adapter, Redis snapshots and answer cache, RRL, last-good fallback and TCP/UDP probes. | Integrate verified domain ownership, Auth concurrency controls, staging and DNSSEC signing. |
+| StalwartOrchestrator | [Mail profiles](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) with stable names, WireGuard-only TLS panel, managed PostgreSQL and Redis coordination across two local nodes. | Exercise cross-host deployment, mail delivery and failover in staging. |
 | CoreFrameworkOrchestrator | Environment and entry-point policy | Verify concrete Laravel/Astro handoffs and reject invalid runtime targets. |
 | CoreOrchestrator | Typed setup surfaces and interaction lifecycle | Verify composed plan order, preview, approval, and resume using real orchestrator results. |
 | CoreWebServerOrchestrator | Virtual-host and proxy directive generation | Verify host/path validation and provider-specific config output against running test servers. |
@@ -147,7 +147,7 @@ cleanup or rollback path.
 | LaravelOrchestrator | Local release, environment handoff and deploy logic | Run a scoped production PHP-FPM deployment with readiness, verified image and rollback. |
 | MariaDBOrchestrator | Typed local lifecycle verified with KeyForge credentials, scoped grants, measured readiness and persistence in Docker | Attach the Auth workload to the managed network and verify credential rotation, backup and restore. |
 | NginxOrchestrator | Explicit `--nginx-plan` validates names and ports before rendering a plain HTTP reverse proxy | Validate with the target Nginx version, then stage configuration, reload, observe the route and roll back on failure. |
-| PostgreSQLOrchestrator | Lifecycle registration only | Verify declared users and databases, least-privilege grants, readiness, and restore on a scoped instance. |
+| PostgreSQLOrchestrator | Private database, role and readiness for managed Stalwart. | Test restore and rotation on a staging instance. |
 | ProxmoxVEOrchestrator | Lifecycle registration only | Verify a declared VM plan against a consenting host and a scoped API token, starting with read-only validation. |
 | RabbitMQOrchestrator | Typed local lifecycle verified with the declared internal exchange and optional Shard-private queue and permissions in a broker | Reconcile a broker from a composed plan and verify controlled credential rotation. |
 | RedisOrchestrator | Typed local lifecycle verified with KeyForge credentials, authenticated readiness and AOF persistence in Docker | Reconcile a Redis instance from a composed plan and verify credential rotation and recovery. |

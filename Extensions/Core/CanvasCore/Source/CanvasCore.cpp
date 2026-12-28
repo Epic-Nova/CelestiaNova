@@ -2837,3 +2837,7 @@ void CanvasCoreModule::ClearPersistentInfosForMenu(const std::string& menuId) co
 }
 
 #undef CANVASCORE_CABI_EXPORT
+
+#ifdef CanvasCore_EXPORTS
+NOVA_DECLARE_MODULE_FACTORY(CANVASCORE_API, CanvasCoreModule)
+#endif

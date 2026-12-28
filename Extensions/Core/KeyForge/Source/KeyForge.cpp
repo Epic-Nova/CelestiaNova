@@ -912,3 +912,7 @@ KeyForge::RuntimeEnvironmentReceipt KeyForgeModule::MaterializeRemoteRuntimeEnvi
     NOVA_LOG("[KeyForge] Runtime environment writer failed closed.", LogType::Warning);
     return receipt;
 }
+
+#ifdef KeyForge_EXPORTS
+NOVA_DECLARE_MODULE_FACTORY(KEYFORGE_API, KeyForgeModule)
+#endif

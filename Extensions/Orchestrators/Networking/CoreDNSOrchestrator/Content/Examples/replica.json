@@ -1,0 +1,23 @@
+{
+  "role": "replica",
+  "namespace": "west",
+  "host": "redis.internal.example.test",
+  "port": 6380,
+  "username": "reader",
+  "listener": {
+    "schema_version": 1,
+    "bindAddress": "127.0.0.1",
+    "listenPort": 10554,
+    "redisCache": {
+      "host": "redis.internal.example.test",
+      "port": 6380,
+      "username": "cache",
+      "namespace": "west",
+      "usePrivateCA": true
+    },
+    "rrl": {
+      "mode": "observe"
+    },
+    "zones": []
+  }
+}
