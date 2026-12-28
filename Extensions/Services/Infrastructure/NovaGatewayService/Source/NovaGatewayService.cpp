@@ -13,6 +13,7 @@
 
 #include "NovaGatewayService.h"
 #include "WorkloadGatewayRuntime.h"
+#include "CertificateProvider.h"
 #include "Core/ExtensionRegistry.h"
 #include "Core/NovaLog.h"
 #include "ExtensionSpecific/ILocalIngressPolicy.h"
@@ -303,7 +304,8 @@ void NovaGatewayServiceModule::StartupModule() {
     const auto* stateDirectory = std::getenv("GATEWAY_STATE_DIRECTORY");
     if (stateDirectory && *stateDirectory && !WorkloadRuntime_) {
         WorkloadRuntime_ = Gateway::StartWorkloadGateway(
-            Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath("novagatewayservice"));
+            Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath("novagatewayservice"),
+            dynamic_cast<KeyForge::ICertificateProvider*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("keyforge")));
         NOVA_LOG("[NovaGatewayService] Versioned workload gateway is listening.", LogType::Log);
     }
     const char* enabled = std::getenv("CELESTIA_LOCAL_INTEGRATION"); Runtime_->enabled.store(enabled && std::string(enabled) == "1");

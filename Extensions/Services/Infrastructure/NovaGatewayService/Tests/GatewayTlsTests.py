@@ -34,6 +34,17 @@ with tempfile.TemporaryDirectory(prefix="gateway-tls-") as directory:
         "GATEWAY_TLS_KEY_FILE": str(key),
     }
 
+    # A missing managed provider or ambiguous certificate source must never
+    # downgrade to HTTP or silently use an unrelated file.
+    for scope in ("internal", "public", "unknown"):
+        for files in (True, False):
+            managed = {**environment, "GATEWAY_TLS_SCOPE": scope}
+            if not files:
+                managed.pop("GATEWAY_TLS_CERT_FILE")
+                managed.pop("GATEWAY_TLS_KEY_FILE")
+            result = subprocess.run([sys.argv[1]], env=managed, input="", capture_output=True, text=True, timeout=5)
+            assert result.returncode == 1 and "TLS" in result.stderr, result.stderr
+
     for invalid_key in ("", str(root / "missing.key")):
         result = subprocess.run([sys.argv[1]], env={**environment, "GATEWAY_TLS_KEY_FILE": invalid_key},
                                 input="", capture_output=True, text=True, timeout=5)

@@ -578,6 +578,7 @@ def test_hostable_catalog(port):
         'primary': ['celestia'], 'keys': ['keyforge'], 'database': ['mariadb'],
     }
     assert rings[1]['label'] == 'Identity, networking and control' and by_id['registry']['label'] == 'Package Registry'
+    assert by_id['coredns']['ring'] == 1 and by_id['stalwart']['requires'] == ['wireguard', 'keyforge']
     assert by_id['storage-api']['requires'] == ['auth-api', 'cdn'] and by_id['celestia-cluster']['availability'] == 'planning'
     assert exchange(port, path + '?environment=development')[0] == 404
     assert exchange(port, path, method='POST')[0] == 405

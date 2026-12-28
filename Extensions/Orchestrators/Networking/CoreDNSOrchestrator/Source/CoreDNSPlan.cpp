@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -25,7 +26,7 @@ namespace NovaCoreDNS {
 namespace {
 
 using Json = nlohmann::json;
-constexpr std::size_t MaximumPlanBytes = 64 * 1024;
+constexpr std::size_t MaximumPlanBytes = 1024 * 1024;
 constexpr auto ManagedHeader = "# Celestia CoreDNS revision ";
 
 [[noreturn]] void Invalid() { throw std::invalid_argument("Invalid CoreDNS configuration or record."); }
@@ -51,15 +52,18 @@ std::string ReadFile(const std::filesystem::path& path, std::size_t limit) {
     return data;
 }
 
-std::string Domain(std::string name) {
+std::string Domain(std::string name, bool owner = false) {
     if (!name.empty() && name.back() == '.') name.pop_back();
     if (name.empty() || name.size() > 253) Invalid();
     auto remaining = std::string_view(name);
     while (!remaining.empty()) {
         const auto separator = remaining.find('.');
         const auto label = remaining.substr(0, separator);
-        if (label.empty() || label.size() > 63 || !IsAlphaNumeric(label.front()) || !IsAlphaNumeric(label.back()) ||
-            !std::all_of(label.begin(), label.end(), [](char ch) { return IsAlphaNumeric(ch) || ch == '-'; })) Invalid();
+        const bool wildcard = owner && remaining.size() == name.size() && label == "*";
+        if (!wildcard && (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-' ||
+            !std::all_of(label.begin(), label.end(), [owner](char ch) {
+                return IsAlphaNumeric(ch) || ch == '-' || (owner && ch == '_');
+            }))) Invalid();
         if (separator == std::string_view::npos) break;
         remaining.remove_prefix(separator + 1);
         if (remaining.empty()) Invalid();
@@ -103,8 +107,36 @@ std::string RecordValue(const std::string& type, const std::string& value) {
         if (!Address(value, type == "A" ? AF_INET : AF_INET6)) Invalid();
         return value;
     }
-    if (type == "CNAME" || type == "NS") return Domain(value) + '.';
-    if (type == "TXT") return Quoted(value);
+    if (type == "CNAME" || type == "NS" || type == "PTR" || type == "DNAME") return Domain(value) + '.';
+    if (type == "TXT") {
+        if (value.empty() || value.size() > 4096) Invalid();
+        std::string result;
+        for (std::size_t offset = 0; offset < value.size(); offset += 255) {
+            if (offset) result += ' ';
+            result += Quoted(value.substr(offset, 255));
+        }
+        return result;
+    }
+    if (type == "MX" && value == "0 .") return value;
+    if (type == "SRV" || type == "TLSA" || type == "DS" || type == "SSHFP") {
+        if (value.find_first_of("\t\r\n\v\f") != std::string::npos) Invalid();
+        std::istringstream input(value);
+        std::string a, b, c, data, extra;
+        if (!(input >> a >> b) || (type != "SSHFP" && !(input >> c)) || !(input >> data) || input >> extra) Invalid();
+        if (type == "SRV") {
+            return std::to_string(Number(a, 65535)) + ' ' + std::to_string(Number(b, 65535)) + ' ' +
+                std::to_string(Number(c, 65535)) + ' ' + (data == "." ? "." : Domain(data) + '.');
+        }
+        if (data.size() > 8192 || data.size() % 2 || data.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) Invalid();
+        const auto first = Number(a, type == "DS" ? 65535 : type == "TLSA" ? 3 : 255);
+        const auto second = Number(b, type == "TLSA" ? 1 : 255);
+        const auto digest = type == "SSHFP" ? second : Number(c, type == "TLSA" ? 2 : 255);
+        if (type == "TLSA" && ((digest == 1 && data.size() != 64) || (digest == 2 && data.size() != 128))) Invalid();
+        if (type != "TLSA" && ((digest == 1 && data.size() != 40) || (digest == 2 && data.size() != 64) ||
+            (type == "DS" && digest == 4 && data.size() != 96))) Invalid();
+        return std::to_string(first) + ' ' + std::to_string(second) + ' ' +
+            (type == "SSHFP" ? "" : std::to_string(digest) + ' ') + data;
+    }
     const auto first = value.find(' ');
     if (first == std::string::npos) Invalid();
     if (type == "MX") return std::to_string(Number(std::string_view(value).substr(0, first), 65535)) + ' ' +
@@ -120,27 +152,38 @@ std::string RecordValue(const std::string& type, const std::string& value) {
 }
 
 Zone ParseZone(const Json& item, std::size_t& total) {
-    RequireKeys(item, {"name", "primaryNameServer", "responsibleMailbox", "records"});
+    RequireKeys(item, {"name", "primaryNameServer", "responsibleMailbox", "records", "ttl", "refresh", "retry", "expire", "minimum"});
     Zone zone;
     zone.name = Domain(item.at("name").get<std::string>());
     zone.primaryNameServer = Domain(item.value("primaryNameServer", "ns." + zone.name));
     zone.responsibleMailbox = Domain(item.value("responsibleMailbox", "hostmaster." + zone.name));
+    const auto setting = [&](const char* key, std::uint32_t fallback) {
+        return item.contains(key) ? JsonNumber(item.at(key), 2147483647) : fallback;
+    };
+    zone.ttl = setting("ttl", 3600);
+    zone.refresh = setting("refresh", 3600);
+    zone.retry = setting("retry", 600);
+    zone.expire = setting("expire", 604800);
+    zone.minimum = setting("minimum", 300);
+    if (!zone.refresh || !zone.retry || zone.expire <= zone.refresh) Invalid();
     const auto& records = item.at("records");
-    if (!records.is_array() || records.size() > 512 - total) Invalid();
+    if (!records.is_array() || records.size() > 4096 - total) Invalid();
     total += records.size();
     std::map<std::string, bool> ownerAliases;
-    std::set<std::string> uniqueRecords;
+    std::set<std::string> uniqueRecords{"@ NS " + zone.primaryNameServer + "."};
+    std::map<std::string, std::uint32_t> rrsetTtl{{"@ NS", zone.ttl}};
     for (const auto& record : records) {
         RequireKeys(record, {"name", "type", "value", "ttl"});
         auto owner = record.at("name").get<std::string>();
         if (owner != "@") {
             if (!owner.empty() && owner.back() == '.') Invalid();
-            owner = Domain(owner);
-            Domain(owner + '.' + zone.name);
+            owner = Domain(owner, true);
+            Domain(owner + '.' + zone.name, true);
         }
         const auto type = record.at("type").get<std::string>();
         const auto value = RecordValue(type, record.at("value").get<std::string>());
-        const auto ttl = record.contains("ttl") ? JsonNumber(record.at("ttl"), 604800) : 3600;
+        const auto ttl = record.contains("ttl") ? JsonNumber(record.at("ttl"), 2147483647) : zone.ttl;
+        if (rrsetTtl.emplace(owner + ' ' + type, ttl).first->second != ttl) Invalid();
         const bool alias = type == "CNAME";
         const auto existing = ownerAliases.emplace(owner, alias);
         if ((alias && (owner == "@" || value == owner + '.' + zone.name + '.')) ||
@@ -152,14 +195,20 @@ Zone ParseZone(const Json& item, std::size_t& total) {
 }
 
 std::string ZoneText(const Zone& zone, std::uint32_t revision) {
-    auto text = "$ORIGIN " + zone.name + ".\n$TTL 3600\n@ IN SOA " + zone.primaryNameServer + ". " +
-        zone.responsibleMailbox + ". " + std::to_string(revision) + " 3600 600 604800 300\n@ IN NS " + zone.primaryNameServer + ".\n";
+    auto text = "$ORIGIN " + zone.name + ".\n$TTL " + std::to_string(zone.ttl) + "\n@ IN SOA " + zone.primaryNameServer + ". " +
+        zone.responsibleMailbox + ". " + std::to_string(revision) + " " + std::to_string(zone.refresh) + " " +
+        std::to_string(zone.retry) + " " + std::to_string(zone.expire) + " " + std::to_string(zone.minimum) + "\n@ IN NS " + zone.primaryNameServer + ".\n";
     for (const auto& line : zone.records) text += line;
     return text;
 }
 
 std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t revision) {
     std::string result = ManagedHeader + std::to_string(revision) + '\n';
+    // Keep the reload loop alive when the last zone is removed.
+    if (plan.zones.empty()) {
+        return result + ".:" + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
+            "\n    errors\n    reload 2s 0s\n    template ANY ANY {\n        rcode REFUSED\n    }\n}\n";
+    }
     for (const auto& zone : plan.zones) {
         result += zone.name + ':' + std::to_string(plan.port) + " {\n    bind " + plan.bindAddress +
             "\n    errors\n    reload 2s 0s\n    file " + base + "/" + zone.name + ".zone " + zone.name + " {\n        reload 0\n    }\n}\n";
@@ -169,20 +218,23 @@ std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t re
 
 } // namespace
 
-Plan ReadPlan(const std::filesystem::path& file) {
+static Plan ParsePlan(const std::string& contents) {
     try {
-        auto spec = Json::parse(ReadFile(file, MaximumPlanBytes), [](int depth, Json::parse_event_t, Json&) {
+        auto spec = Json::parse(contents, [](int depth, Json::parse_event_t, Json&) {
             if (depth > 6) Invalid();
             return true;
         });
-        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones"});
+        RequireKeys(spec, {"schema_version", "bindAddress", "listenPort", "zones", "exposure"});
         if (!spec.at("schema_version").is_number_integer() || spec.at("schema_version") != 1) Invalid();
         const auto bind = spec.at("bindAddress").get<std::string>();
-        if (bind != "127.0.0.1" && bind != "::1") Invalid();
+        const auto exposure = spec.value("exposure", "loopback");
+        if (exposure == "loopback") {
+            if (bind != "127.0.0.1" && bind != "::1") Invalid();
+        } else if (exposure != "authoritative" || (!Address(bind, AF_INET) && !Address(bind, AF_INET6))) Invalid();
         const auto port = JsonNumber(spec.at("listenPort"), 65535);
-        if (port < 1024) Invalid();
+        if (port < 1024 && !(port == 53 && exposure == "authoritative")) Invalid();
         const auto& zones = spec.at("zones");
-        if (!zones.is_array() || zones.empty() || zones.size() > 32) Invalid();
+        if (!zones.is_array() || zones.size() > 32) Invalid();
         std::size_t count = 0;
         std::set<std::string> names;
         std::vector<Zone> parsed;
@@ -195,6 +247,10 @@ Plan ReadPlan(const std::filesystem::path& file) {
     } catch (const Json::exception&) {
         Invalid();
     }
+}
+
+Plan ReadPlan(const std::filesystem::path& file) {
+    return ParsePlan(ReadFile(file, MaximumPlanBytes));
 }
 
 std::uint32_t ParseRevision(const std::string& value) { return Number(value, 2147483647); }
@@ -315,6 +371,7 @@ private:
 
     std::filesystem::path RevisionPath(std::uint32_t revision) const { return revisions_ / ("r" + std::to_string(revision)); }
 
+public:
     std::uint32_t Current() const {
         const auto path = root_ / "Corefile";
         const int descriptor = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
@@ -328,12 +385,51 @@ private:
         return ParseRevision(content.substr(header.size(), newline - header.size()));
     }
 
+private:
     const std::filesystem::path root_;
     const File lock_;
     std::filesystem::path revisions_;
 };
 
 } // namespace
+
+Json Show(const std::filesystem::path& root, const std::string& revision, bool render) {
+    const Runtime runtime(root);
+    const auto active = runtime.Current();
+    const auto selected = revision == "active" ? active : ParseRevision(revision);
+    const auto plan = runtime.ReadRevision(selected);
+    if (render) {
+        auto zones = Json::object();
+        for (const auto& zone : plan.zones) zones[zone.name + ".zone"] = ZoneText(zone, selected);
+        return {{"revision", selected}, {"corefile", Corefile(plan, "./zones", selected)}, {"zones", std::move(zones)}};
+    }
+    return {{"revision", selected}, {"active", active}, {"specification", plan.specification}};
+}
+
+std::uint32_t Change(const std::filesystem::path& root, const std::filesystem::path& file, std::uint32_t expected) {
+    try {
+        const auto patch = Json::parse(ReadFile(file, MaximumPlanBytes), [](int depth, Json::parse_event_t, Json&) {
+            if (depth > 8) Invalid();
+            return true;
+        });
+        if (!patch.is_array() || patch.empty() || patch.size() > 512) Invalid();
+        for (const auto& operation : patch) {
+            RequireKeys(operation, {"op", "path", "value"});
+            const auto path = operation.at("path").get<std::string>();
+            const auto op = operation.at("op").get<std::string>();
+            if (path.rfind("/zones/", 0) != 0 || path.size() > 128 ||
+                (op != "add" && op != "remove" && op != "replace" && op != "test") ||
+                (op == "remove") == operation.contains("value")) Invalid();
+        }
+        const Runtime runtime(root);
+        if (runtime.Current() != expected) throw std::runtime_error("The active CoreDNS revision has changed.");
+        const auto changed = runtime.ReadRevision(expected).specification.patch(patch).dump();
+        if (changed.size() > MaximumPlanBytes) Invalid();
+        return runtime.Activate(ParsePlan(changed), expected);
+    } catch (const Json::exception&) {
+        throw std::invalid_argument("Invalid DNS change or failed precondition.");
+    }
+}
 #endif
 
 std::uint32_t Apply(const std::filesystem::path& root, const Plan& plan, std::uint32_t expected) {

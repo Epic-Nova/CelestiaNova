@@ -55,3 +55,19 @@ locally tagged `infrastructureboot/wireguard:local` image with two isolated
 test peers. Run it as the UID that maps to root inside the tunnel container so
 the peers can read their private bind mounts. Set `WIREGUARD_TEST_IMAGE` to
 use another local build of the same asset.
+
+## Private Stalwart administration
+
+[StalwartOrchestrator](../StalwartOrchestrator/Content/README.md) calls the
+same profile provider with `mail-<profile>`. Build the image from the
+packaged `Content/InfrastructureBoot` directory. The `mail` entry point
+installs nftables rules in the shared network namespace before creating
+`wg0`. It permits HTTPS through WireGuard on 443, redirects it to the
+private proxy and blocks direct ingress to 8080 and 8443. Port 80 on
+WireGuard redirects to the HTTPS hostname. The deployment requires a
+healthy interface and ruleset before it starts dependent containers. A
+fresh handshake is checked separately when the operator connects.
+
+WireGuard authentication uses peer keys. Trust in the private panel's
+HTTPS certificate comes from the KeyForge CA. Distribute the server's
+WireGuard public key and verified CA certificate through a trusted channel.

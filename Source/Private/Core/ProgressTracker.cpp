@@ -31,12 +31,14 @@ void ProgressTracker::Publish(NovaProgressSnapshot snapshot) {
     Current = snapshot;
     try {
         const auto path = StatusPath();
-        std::filesystem::create_directories(path.parent_path());
+        const bool createdStatusDirectory = std::filesystem::create_directories(path.parent_path());
         // Progress is intentionally redacted and is the cross-surface status
         // contract. Keep only this status directory/file readable for a local
         // operator; releases and KeyForge credentials remain private.
         std::error_code permissionError;
-        std::filesystem::permissions(path.parent_path(),
+        // A caller may place snapshots inside an existing private runtime.
+        // Set public status permissions only on directories we created.
+        if (createdStatusDirectory) std::filesystem::permissions(path.parent_path(),
             std::filesystem::perms::owner_all |
             std::filesystem::perms::group_read | std::filesystem::perms::group_exec |
             std::filesystem::perms::others_read | std::filesystem::perms::others_exec,

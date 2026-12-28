@@ -71,6 +71,25 @@ and link them privately. A Core extension declaring service ownership uses
 `"extensionKind": "service"` in its descriptor. OpenSSL-dependent roles require
 the OpenSSL 3 runtime libraries on the target host.
 
+## Mail, authoritative DNS and server certificates
+
+Create a combined Linux package with the gateway, KeyForge, WireGuard and
+both orchestrators.
+
+```bash
+NOVA_SHIPPING_EXTENSIONS='corednsorchestrator;stalwartorchestrator;novagatewayservice' \
+  bash Utilities/linux/build_and_package_linux.sh
+```
+
+* [CoreDNS CLI and example zone](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md)
+  covers revisioned record changes, hosting, rollback and live probes.
+* [KeyForge server certificates](Docs/KEYFORGE.md#server-certificates-on-linux)
+  covers CA initialization, public issuance, import, export and gateway TLS.
+* [Stalwart deployment](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md)
+  covers private administration, mail TLS, hostname allocation and shared registries.
+* [WireGuard profiles](Extensions/Orchestrators/Networking/WireGuardOrchestrator/README.md)
+  describes peer credentials and health checks.
+
 ## Deployment parameters
 
 Use the packaged binary to inspect the deployment inputs an extension declares:

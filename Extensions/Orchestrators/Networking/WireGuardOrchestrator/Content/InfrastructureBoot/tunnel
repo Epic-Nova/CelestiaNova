@@ -39,6 +39,27 @@ if grep -Eiq '^[[:space:]]*(PreUp|PostUp|PreDown|PostDown|SaveConfig|DNS)[[:spac
     exit 1
 fi
 
+# The mail namespace is shared with Stalwart and its HTTPS terminator.
+# Only a decrypted wg0 packet can reach the proxy. The native HTTP, HTTPS
+# and bootstrap sockets are unreachable from the Docker bridge and peers.
+if [ "${1:-}" = mail ]; then
+    nft -f - <<'RULES'
+table inet celestia_mail {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname "wg0" tcp dport 443 redirect to :8443
+    }
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "lo" accept
+        iifname "wg0" tcp dport 80 accept
+        iifname "wg0" tcp dport 8443 ct original proto-dst 443 accept
+        tcp dport { 80, 443, 8080, 8443 } drop
+    }
+}
+RULES
+fi
+
 # wg-quick normally suppresses key material. Keep all its output internal anyway.
 if ! wg-quick up "$config" >/dev/null 2>&1; then
     printf '%s\n' 'WireGuard interface setup failed. Check the container kernel support and private config.' >&2

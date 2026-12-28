@@ -1,5 +1,5 @@
 $ORIGIN {{zoneName}}.
-$TTL 3600
-@ IN SOA {{primaryNameServer}}. {{responsibleMailbox}}. {{soaSerial}} 3600 600 604800 300
+$TTL {{ttl}}
+@ IN SOA {{primaryNameServer}}. {{responsibleMailbox}}. {{soaSerial}} {{refresh}} {{retry}} {{expire}} {{minimum}}
 @ IN NS {{primaryNameServer}}.
 {{recordSet}}

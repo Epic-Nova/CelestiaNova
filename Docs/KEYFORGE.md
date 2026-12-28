@@ -103,3 +103,113 @@ KeyForge writes a remote runtime environment only to
 secret bytes out of command lines and output, and fails closed until an
 authenticated stdin-only remote writer is available. Remote staging may occur
 without that writer; remote Compose activation must not.
+
+## Server certificates on Linux
+
+The [Internal-CA-Authority](https://github.com/Epic-Nova/Internal-CA-Authority)
+workflow is implemented in KeyForge with OpenSSL 3. This software CA signs
+server leaves. It uses a P-256 root encrypted with a credential supplied by
+the service manager. Keep the signing host and its backups restricted. A
+service with both the CA files and that credential has signing authority.
+Hardware custody, multiple-operator approval and automatic network-wide
+trust distribution are separate deployment concerns.
+
+Use a new private directory owned by the Celestia account. Inject a unique
+random passphrase of 24–512 bytes as `keyforge_pki-ca-password` in
+`CREDENTIALS_DIRECTORY`, corresponding to `keyforge://pki/ca-password`.
+Supply secrets through systemd credentials or protected files. Keep them out
+of command arguments, Compose documents and logs.
+
+From the Linux package root with `jq` installed, run the following in Bash.
+`init` is a one-time ceremony and refuses to replace an existing CA.
+
+```bash
+set -eo pipefail
+export KEYFORGE_PKI_ROOT=/var/lib/celestianova/pki
+install -d -m 0700 "$KEYFORGE_PKI_ROOT"
+pki_action() {
+  ./bin/CelestiaNova --load-extension keyforge --run-once "$@" | sed -n '/^{/p'
+}
+pki_action --keyforge-ca init
+pki_action --keyforge-ca certificate | jq -er .certificate > celestia-ca.pem
+openssl x509 -in celestia-ca.pem -noout -fingerprint -sha256
+pki_action --keyforge-internal mlsrv1.epicnova.net
+pki_action --keyforge-export internal/mlsrv1.epicnova.net | jq -er .publicKey > mail-spki.pem
+pki_action --keyforge-export internal/mlsrv1.epicnova.net | jq -er .certificate > mail-chain.pem
+pki_action --keyforge-ca list
+```
+
+Verify the root fingerprint out of band before installing `celestia-ca.pem`
+in an operator trust store. The SPKI public key is useful for pinning.
+The CLI export contains public data only. Private TLS leaf keys are stored
+unencrypted with mode 0600 for the local TLS consumers. Bind-mount only the
+specific certificate and key pair that a service needs. Never mount the PKI
+root into a workload.
+
+The root is valid for 3,650 days, internal leaves for 90 days. Ensure requests
+reuse a verified leaf with more than 14 days remaining. A request within the
+renewal window issues a replacement. Run checks regularly and restart the
+gateway or recreate the mail profile to load updated files. Keep a protected
+backup of the complete CA, index and issued files. Schedule trust migration
+before the root expires.
+
+To revoke an internal certificate, pass its issuance `id` from the inventory
+to `--keyforge-revoke`. The signed CRL is regenerated. A revoked active
+certificate requires explicit renewal. A typical incident sequence follows.
+
+```bash
+pki_action --keyforge-revoke "$COMPROMISED_ID"
+pki_action --keyforge-ca crl | jq -er .crl > celestia.crl
+pki_action --keyforge-renew internal/mlsrv1.epicnova.net
+```
+
+Distribute the CRL to relying parties that check revocation and regenerate it
+before its seven-day validity ends. Restart affected consumers promptly.
+Revoking public certificates is the external issuer's responsibility.
+
+### Public certificates and external imports
+
+Set `KEYFORGE_PUBLIC_ISSUER` to the absolute path of a protected executable
+owned by the service user or root. The program and its parent directories
+must be under administrative control. KeyForge invokes it with two arguments,
+the lowercase DNS hostname and a fresh private destination directory. It has
+ten minutes to place `fullchain.pem` (leaf first) and an unencrypted
+`privkey.pem` there as private, single-link regular files. It must exit zero.
+KeyForge verifies the key, DNS SAN, server usage, dates and trust chain with
+OpenSSL's default trust store. Protect the runtime trust-store configuration.
+
+The packaged [Certbot helper](../Extensions/Core/KeyForge/Content/request-public-certificate)
+uses DNS-01. Install Certbot and the appropriate DNS plugin, configure a
+non-interactive account and authenticator in `/etc/letsencrypt/cli.ini`, and
+provide restricted DNS credentials and access to the Certbot state for the
+issuer account. Ensure the zone's CAA policy permits the selected issuer.
+The helper preserves a still-valid Certbot lineage when renewal is not due.
+Use these commands only for domains you control.
+
+```bash
+export KEYFORGE_PUBLIC_ISSUER="$PWD/share/celestianova/bin/request-public-certificate"
+pki_action --keyforge-public "$PUBLIC_HOST"
+pki_action --keyforge-export "public/$PUBLIC_HOST" | jq -er .certificate
+```
+
+To use an existing provider instead, place the two files in a mode-0700
+directory owned by the service account, both mode 0600. Set
+`KEYFORGE_IMPORT_DIRECTORY` and run `pki_action --keyforge-import "$PUBLIC_HOST"`.
+Import activates the verified pair. Arrange another import or configure the
+issuer for renewal. The internal and public inventories are independent for
+the same hostname. An unavailable public issuer causes an error.
+
+### Gateway listener
+
+Set `GATEWAY_DEFAULT_HOST` to the canonical DNS hostname and choose
+`GATEWAY_TLS_SCOPE=internal` for private listeners or `GATEWAY_TLS_SCOPE=public`
+for public listeners. Set `KEYFORGE_PKI_ROOT` and supply the matching
+credentials or issuer. Leave `GATEWAY_TLS_CERT_FILE` and `GATEWAY_TLS_KEY_FILE`
+unset in managed mode. The service asks KeyForge for the selected pair at
+startup and stops if it cannot be verified. Leaving the scope unset retains
+the existing manually configured listener behavior.
+
+Address selection alone cannot identify public exposure through NAT or a
+reverse proxy. Set the scope explicitly and restrict private listeners with
+the appropriate bind address, routing and firewall rules. A private CA by
+itself does not enforce network access.

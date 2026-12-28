@@ -65,7 +65,8 @@ only operating and architecture contracts; completed work is recorded in Git.
 - [ ] Astro deployment profile and declarative scheduler capability.
 - [ ] Typed remote deployment action, immutable releases and remote activation policy.
 - [ ] MariaDB mirroring policies with backups, PII safeguards and destructive confirmation.
-- [ ] CoreDNS plan/validate/apply and certificate distribution workflow.
+- [x] CoreDNS plan, validate, apply, edit, rollback and service health.
+- [ ] Distribute verified trust anchors and renewed certificates to managed remote nodes.
 - [ ] Privileged host bootstrap actions for Docker/CoreDNS and other runtime prerequisites.
 - [ ] Certificate-store/PIV design: public distribution first; private CA issuance only with KMS/HSM, audit and dual-control design.
 
@@ -105,7 +106,7 @@ References for owners
 | CanvasCore | Terminal, Git and Python actions, Apply and Back verified in a Shipping terminal | Cover the remaining menu actions, plan topology and replay under declarative composition. |
 | ContentForge | Content inspection, pack validation and local release materialization | Verify signed packs and release rollback with secrets resolved by reference. |
 | EtherCore | Observed local handshakes through the WireGuard status provider | Deliver an authenticated Mesh membership contract for creating and revoking peer configurations. |
-| KeyForge | Native workload custody, per-instance enrollment, JWE, PS512 and Shard-scoped KVS verified with the Auth API | Complete schema-driven credential rotation and certificate lifecycle against declared providers. |
+| KeyForge | Native workload custody, per-instance enrollment, JWE, PS512 and Shard-scoped KVS verified with the Auth API | [Server CA and public certificate providers](Docs/KEYFORGE.md#server-certificates-on-linux) available locally. Automate distribution and verify production rotation. |
 | MeshCore | Client discovery and typed connection requests | Verify Windows plus daemon operation with mutual trust, bounded receipts and read-only actions before remote mutation. |
 | NexusCore | Bounded redacted status verified through NovaAPIService in a Shipping daemon | Implement the authenticated Mesh receiver before publishing reports to trusted peers. |
 | PulseCore | Seven native streams, bounded typed ingestion and durable snapshots verified on Windows and Ubuntu | Connect the authenticated dashboard adapter and its retention policy. |
@@ -137,7 +138,8 @@ cleanup or rollback path.
 | --- | --- | --- |
 | ApacheOrchestrator | Extension registration with no startup side effects | Declare a vhost plan, validate using Apache, then verify runtime ownership and apply/reload/rollback on an isolated instance. |
 | AstroJSOrchestrator | Lifecycle registration and descriptor | Add a bounded synchronous NodeAgent build action, verify static and standalone artifacts, then test readiness and rollback for a hosted release. |
-| CoreDNSOrchestrator | Typed authoritative zone plans, revision checks and atomic activation/rollback verified with two zones on an isolated CoreDNS 1.15.0 instance. [Runtime contract](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) | Integrate managed-domain ownership, production service startup, observed health and TLS/DNSSEC credentials in a composed deployment. |
+| CoreDNSOrchestrator | [Authoritative CLI](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) with versioned changes, export, Docker hosting, rollback and TCP/UDP checks on CoreDNS 1.15.0. | Integrate domain ownership, secondary synchronization and DNSSEC signing. |
+| StalwartOrchestrator | [Mail profiles](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) with stable names, a WireGuard-only TLS panel and two node leases verified against PostgreSQL. | Exercise shared storage, coordination and failover with a staging mail domain. |
 | CoreFrameworkOrchestrator | Environment and entry-point policy | Verify concrete Laravel/Astro handoffs and reject invalid runtime targets. |
 | CoreOrchestrator | Typed setup surfaces and interaction lifecycle | Verify composed plan order, preview, approval, and resume using real orchestrator results. |
 | CoreWebServerOrchestrator | Virtual-host and proxy directive generation | Verify host/path validation and provider-specific config output against running test servers. |

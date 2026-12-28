@@ -9,6 +9,7 @@
 #include <iostream>
 #include <optional>
 #include <string_view>
+#include <stdexcept>
 
 #ifndef _WIN32
 #include "Core/ExtensionRegistry.h"
@@ -283,6 +284,18 @@ std::string UtcNow() {
 }
 #endif
 } // namespace
+
+WireGuard::Tunnel WireGuardOrchestratorModule::TunnelFor(const std::string& profile, bool prepare) {
+#ifndef _WIN32
+    const auto plan = ReadPlan();
+    if (!IsName(profile, 40, false) || !plan) throw std::invalid_argument("Invalid WireGuard profile or peer configuration.");
+    if (prepare && !Prepare(*plan, profile)) throw std::runtime_error("Conflicting WireGuard profile or missing private key.");
+    return {plan->localCidr.substr(0, plan->localCidr.find('/')), plan->peerAddress, plan->listenPort,
+        prepare ? ProjectPath(profile).string() : std::string{}};
+#else
+    throw std::runtime_error("WireGuard hosting requires Linux.");
+#endif
+}
 
 WireGuardOrchestratorModule::WireGuardOrchestratorModule() = default;
 WireGuardOrchestratorModule::~WireGuardOrchestratorModule() = default;

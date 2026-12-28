@@ -62,6 +62,30 @@
         ],
         "optional": [
             {
+                "key": "KEYFORGE_PKI_ROOT",
+                "label": "Server certificate store",
+                "type": "string",
+                "description": "Existing private mode-0700 directory for the certificate inventory, protected CA and TLS material.",
+                "secret": false,
+                "injection": { "kind": "env-file", "target": "KEYFORGE_PKI_ROOT" }
+            },
+            {
+                "key": "KEYFORGE_PUBLIC_ISSUER",
+                "label": "Public certificate helper",
+                "type": "string",
+                "description": "Absolute executable that obtains a TLS chain and private key for a validated hostname.",
+                "secret": false,
+                "injection": { "kind": "env-file", "target": "KEYFORGE_PUBLIC_ISSUER" }
+            },
+            {
+                "key": "KEYFORGE_IMPORT_DIRECTORY",
+                "label": "External certificate import",
+                "type": "string",
+                "description": "Private directory containing fullchain.pem and privkey.pem for verified public import.",
+                "secret": false,
+                "injection": { "kind": "env-file", "target": "KEYFORGE_IMPORT_DIRECTORY" }
+            },
+            {
                 "key": "KEYFORGE_PORT",
                 "default": 8070,
                 "label": "KeyForge port",

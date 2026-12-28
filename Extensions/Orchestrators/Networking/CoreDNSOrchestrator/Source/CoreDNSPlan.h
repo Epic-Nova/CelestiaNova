@@ -13,6 +13,7 @@ struct Zone {
     std::string name;
     std::string primaryNameServer;
     std::string responsibleMailbox;
+    std::uint32_t ttl, refresh, retry, expire, minimum;
     std::vector<std::string> records;
 };
 
@@ -23,6 +24,10 @@ struct Plan {
     std::vector<Zone> zones;
 };
 
+#ifndef _WIN32
+nlohmann::json Show(const std::filesystem::path& root, const std::string& revision, bool render = false);
+std::uint32_t Change(const std::filesystem::path& root, const std::filesystem::path& file, std::uint32_t expected);
+#endif
 Plan ReadPlan(const std::filesystem::path& file);
 std::uint32_t ParseRevision(const std::string& value);
 nlohmann::json RenderPlan(const Plan& plan);

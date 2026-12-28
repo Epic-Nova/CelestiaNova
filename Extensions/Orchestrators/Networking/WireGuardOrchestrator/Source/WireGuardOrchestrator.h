@@ -5,15 +5,18 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 
+#include "TunnelProvider.h"
 #include <mutex>
 
 class WireGuardOrchestratorModule : public IExtensionInterface,
                                     public Core::IExtensionCliProvider,
+                                    public WireGuard::ITunnelProvider,
                                     public Core::INovaCapabilityProvider {
 public:
     WireGuardOrchestratorModule();
     ~WireGuardOrchestratorModule() override;
 
+    WireGuard::Tunnel TunnelFor(const std::string& profile, bool prepare) override;
     void StartupModule() override;
     void ShutdownModule() override;
 

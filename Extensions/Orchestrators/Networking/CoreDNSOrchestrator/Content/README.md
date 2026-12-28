@@ -1,30 +1,116 @@
-# CoreDNSOrchestrator
+# CoreDNS authoritative zones
 
-The orchestrator renders, validates, activates and restores authoritative configurations for a dedicated CoreDNS daemon. The JSON input accepts up to 32 zones and 512 records across all zones. The daemon binds an explicit loopback address and an unprivileged port. The renderer supports A, AAAA, CNAME, MX, NS, TXT and CAA records. Each zone starts with SOA and NS records.
+Use the packaged CLI from the package root. The host writes one JSON response
+line alongside its logs. Check the exit status and read the line starting with
+`{`. The [action descriptor](Actions/coredns-zone-management.json) and
+[input schema](Schemas/coredns-zone-management.schema.json) describe the
+interface for future automation. The C++ validator also checks record semantics.
 
-```json
-{
-  "schema_version": 1,
-  "bindAddress": "127.0.0.1",
-  "listenPort": 10553,
-  "zones": [{
-    "name": "nova.test",
-    "records": [{ "name": "api", "type": "A", "value": "192.0.2.10", "ttl": 300 }]
-  }]
-}
-```
+## Run the loopback example
 
-Use relative record names or `@` for the zone apex. MX accepts a numeric preference and a DNS target separated by one space. CAA accepts a numeric flag, a supported tag and a value. The renderer quotes TXT and CAA values. Set `primaryNameServer` and `responsibleMailbox` when the defaults `ns.<zone>` and `hostmaster.<zone>` differ from the intended zone configuration.
+Linux hosting needs a local Docker Engine with Compose v2, host networking,
+a free socket on both transports, and `dig` on the host. The private directory
+belongs to the account running Celestia. Keep other files outside this directory.
+Use a fresh directory for this example and run it once.
 
 ```bash
-CelestiaNova --load-extension corednsorchestrator --run-once --coredns-plan zone.json
-CelestiaNova --load-extension corednsorchestrator --run-once --coredns-validate zone.json
-install -d -m 0700 /var/lib/celestia-dns
-export CELESTIA_COREDNS_RUNTIME_ROOT=/var/lib/celestia-dns
-CelestiaNova --load-extension corednsorchestrator --run-once --coredns-apply zone.json --coredns-expect 0
-coredns -conf "$CELESTIA_COREDNS_RUNTIME_ROOT/Corefile"
+set -eo pipefail
+export CELESTIA_COREDNS_RUNTIME_ROOT="$HOME/.celestia-dns"
+install -d -m 0700 "$CELESTIA_COREDNS_RUNTIME_ROOT"
+dns_action() {
+  ./bin/CelestiaNova --load-extension corednsorchestrator --run-once "$@" | sed -n '/^{/p'
+}
+spec=Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Examples/mail.json
+dns_action --coredns-validate "$spec"
+dns_action --coredns-plan "$spec"
+dns_action --coredns-apply "$spec" --coredns-expect 0
+dns_action --coredns-service up
+dns_action --coredns-service status
+dns_action --coredns-service probe
+dig @127.0.0.1 -p 10553 example.test MX +norecurse
+dns_action --coredns-show active
+dns_action --coredns-export 1
 ```
 
-Apply and rollback use a private POSIX directory owned by the caller. The expected revision protects concurrent callers from overwriting newer changes. After the first apply, provide the returned revision as the next expectation. To restore revision 1 while revision 2 is active, run `--coredns-rollback 1 --coredns-expect 2`. Restoring creates a new configuration revision and increments the SOA serial. The daemon reloads the atomically replaced Corefile. Starting the dedicated process and observing DNS responses are explicit operational steps. [CoreDNS reload](https://coredns.io/plugins/reload/)
+`up` starts or recreates `coredns/coredns:1.15.0`. Alternatively launch
+`coredns -conf "$CELESTIA_COREDNS_RUNTIME_ROOT/Corefile"` under a supervisor
+that can read the deployment directory. Use one supervisor per listener.
+`status` reports Compose state. `probe` queries each SOA over TCP and UDP and
+compares its serial with the active revision. Activation is atomic on disk.
+Allow a few seconds for the [reload plugin](https://coredns.io/plugins/reload/)
+and retry the probe before declaring a rollout successful.
 
-The test suite uses temporary loopback-only zones. Pass `COREDNS_BINARY` to its CMake configuration to run the reload test against an installed CoreDNS binary and `dig`.
+## Manage zones and records
+
+`show active` returns `revision` and `specification`. Pass a revision number
+to inspect history. Save `.specification` with `jq` for editing and reapply
+the complete JSON document with `--coredns-expect <current revision>`.
+`export` returns portable Corefile text and a map of RFC 1035 master files
+for a sibling `zones/` directory. Keep the JSON specification for re-import.
+
+For a partial edit supply an RFC 6902 array of `test`, `add`, `remove` and
+`replace` operations below `/zones/`. The following change builds on revision 1
+of the example. It adds a zone, updates an address, appends an alias, then
+removes both the alias and the new zone in a second transaction.
+
+```bash
+changes=$(mktemp)
+cat > "$changes" <<'JSON'
+[
+  {"op":"test","path":"/zones/0/name","value":"example.test"},
+  {"op":"add","path":"/zones/-","value":{"name":"second.test","records":[]}},
+  {"op":"replace","path":"/zones/0/records/3/value","value":"192.0.2.26"},
+  {"op":"add","path":"/zones/0/records/-","value":{"name":"mail","type":"CNAME","value":"mlsrv1.example.test"}}
+]
+JSON
+dns_action --coredns-change "$changes" --coredns-expect 1
+cat > "$changes" <<'JSON'
+[
+  {"op":"test","path":"/zones/0/records/8/name","value":"mail"},
+  {"op":"remove","path":"/zones/0/records/8"},
+  {"op":"remove","path":"/zones/1"}
+]
+JSON
+dns_action --coredns-change "$changes" --coredns-expect 2
+dns_action --coredns-rollback 1 --coredns-expect 3
+sleep 3
+dns_action --coredns-service probe
+dns_action --coredns-service down
+```
+
+All writes validate the entire result under an exclusive revision check.
+A stale revision fails. Read again before retrying. Restoring a snapshot also
+advances the SOA serial. Removing the last zone keeps the listener running
+and returning `REFUSED` until a zone is added. `down` retains all revisions.
+Plan archival before reaching the 1,024-revision limit. Back up the entire
+managed directory, including `Corefile`, at its original absolute path.
+
+## Publishing and record rules
+
+* The [example](Examples/mail.json) uses documentation addresses. Replace them
+  and check the real SPF, DKIM and DMARC policy, MX targets, NS delegation,
+  glue and provider-managed reverse DNS before publishing. The private panel
+  needs a separate answer on the operator's VPN.
+* Default exposure accepts `127.0.0.1` or `::1` and ports 1024–65535.
+  For an authoritative interface set `"exposure":"authoritative"`, an explicit
+  IPv4 or IPv6 `bindAddress` and `"listenPort":53`. Choose a new runtime
+  directory for changes to address or port. Check host port permissions and
+  firewall rules for UDP and TCP. No recursive resolver is configured.
+* Use up to 32 zones, 4,096 records in total, 512 patch operations and 1 MiB
+  per document. Owner names are relative. `@` means apex and a leading `*`
+  label permits wildcards. DNS targets are fully qualified, with an optional
+  trailing dot. Use ASCII or Punycode. Keep TTLs equal within a record set.
+* Each zone gets an SOA and a primary NS. Override `primaryNameServer`,
+  `responsibleMailbox` (DNS form), `ttl`, `refresh`, `retry`, `expire` and
+  `minimum` as needed. Supply additional apex NS records with the zone TTL.
+* Supported types are A, AAAA, CNAME, MX, NS, TXT, CAA, SRV, PTR, DNAME,
+  TLSA, SSHFP and DS. Use presentation-format fields for MX, SRV, TLSA,
+  SSHFP and DS. Supply unquoted TXT and CAA values. TXT accepts up to 4,096
+  printable ASCII bytes and splits long DKIM strings into chunks. CAA accepts
+  `issue`, `issuewild` and `iodef`. DS and TLSA data do not enable zone signing.
+  Delegation, secondary synchronization, signing and domain ownership remain
+  separate operator tasks.
+
+The native renderer uses the [CoreDNS file plugin](https://coredns.io/plugins/file/)
+and the zone layout from [CoreDNS-QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart).
+The revision writer and reload plugin replace the separate watcher.

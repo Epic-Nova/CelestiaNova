@@ -379,7 +379,7 @@ ServiceModeOptions ParseServiceModeOptions(int argc, const char* argv[]) {
 
 bool WriteServiceStatusSnapshot(const std::filesystem::path& statusFile) {
     try {
-        std::filesystem::create_directories(statusFile.parent_path());
+        const bool createdStatusDirectory = std::filesystem::create_directories(statusFile.parent_path());
         const auto temporaryFile = statusFile.string() + ".tmp";
         std::ofstream output(temporaryFile, std::ios::out | std::ios::trunc);
         if (!output) {
@@ -400,7 +400,9 @@ bool WriteServiceStatusSnapshot(const std::filesystem::path& statusFile) {
         std::filesystem::rename(temporaryFile, statusFile);
 #endif
         std::error_code permissionError;
-        std::filesystem::permissions(statusFile.parent_path(),
+        // A caller may place snapshots inside an existing private runtime.
+        // Set public status permissions only on directories we created.
+        if (createdStatusDirectory) std::filesystem::permissions(statusFile.parent_path(),
             std::filesystem::perms::owner_all |
             std::filesystem::perms::group_read | std::filesystem::perms::group_exec |
             std::filesystem::perms::others_read | std::filesystem::perms::others_exec,

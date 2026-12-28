@@ -15,23 +15,43 @@
       "const": 1
     },
     "bindAddress": {
-      "enum": [
-        "127.0.0.1",
-        "::1"
+      "type": "string",
+      "anyOf": [
+        {
+          "format": "ipv4"
+        },
+        {
+          "format": "ipv6"
+        }
       ]
     },
     "listenPort": {
       "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535
+      "minimum": 53,
+      "maximum": 65535,
+      "anyOf": [
+        {
+          "const": 53
+        },
+        {
+          "minimum": 1024
+        }
+      ]
     },
     "zones": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/zone"
       },
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 32
+    },
+    "exposure": {
+      "enum": [
+        "loopback",
+        "authoritative"
+      ],
+      "default": "loopback"
     }
   },
   "$defs": {
@@ -63,7 +83,37 @@
           "items": {
             "$ref": "#/$defs/record"
           },
-          "maxItems": 512
+          "maxItems": 4096
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "default": 3600
+        },
+        "refresh": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 3600
+        },
+        "retry": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 600
+        },
+        "expire": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 604800
+        },
+        "minimum": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "default": 300
         }
       }
     },
@@ -89,20 +139,45 @@
             "MX",
             "NS",
             "TXT",
-            "CAA"
+            "CAA",
+            "SRV",
+            "PTR",
+            "DNAME",
+            "TLSA",
+            "SSHFP",
+            "DS"
           ]
         },
         "value": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 512
+          "maxLength": 8192
         },
         "ttl": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 604800,
-          "default": 3600
+          "maximum": 2147483647
         }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "exposure": {
+        "const": "loopback"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "bindAddress": {
+        "enum": [
+          "127.0.0.1",
+          "::1"
+        ]
+      },
+      "listenPort": {
+        "minimum": 1024
       }
     }
   }

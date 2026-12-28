@@ -1,0 +1,317 @@
+#include "StalwartOrchestrator.h"
+
+#include "Core/ExtensionRegistry.h"
+#include "Core/ProgressTracker.h"
+#include "json.hpp"
+
+#include <iostream>
+#include <stdexcept>
+
+#ifndef _WIN32
+#include "../../Compose.h"
+#include "CertificateProvider.h"
+#include "KeyForgeDeploymentContracts.h"
+#include "TunnelProvider.h"
+
+#include <arpa/inet.h>
+#include <charconv>
+#include <fstream>
+#include <set>
+#endif
+
+namespace {
+constexpr auto ExtensionId = "stalwartorchestrator";
+using Json = nlohmann::json;
+
+#ifndef _WIN32
+namespace fs = std::filesystem;
+namespace Private = Core::PrivateDirectory;
+constexpr int MailPorts[] = {25, 465, 587, 143, 993, 110, 995, 4190};
+
+std::string Setting(const char* key) {
+    const auto* value = std::getenv(key);
+    return value ? value : "";
+}
+
+void Identifier(const std::string& value) {
+    if (value.empty() || value.size() > 32 || value.front() == '-' ||
+        value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos)
+        throw std::invalid_argument("Expected a lowercase profile, role or cluster identifier.");
+}
+
+template<class T>
+T& Provider(const std::string& id) {
+    auto* provider = dynamic_cast<T*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id));
+    if (!provider) throw std::runtime_error(id + " provider unavailable.");
+    return *provider;
+}
+
+std::string Asset(const char* extension, const fs::path& relative) {
+    const auto descriptor = Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(extension);
+    if (descriptor.empty()) throw std::runtime_error("Missing deployment assets.");
+    const auto file = fs::path(descriptor).parent_path() / "Content" / relative;
+    std::ifstream input(file, std::ios::binary);
+    if (!input) throw std::runtime_error("Missing deployment asset.");
+    return {std::istreambuf_iterator<char>(input), {}};
+}
+
+struct Node {
+    explicit Node(std::string name) : profile(std::move(name)) {}
+    std::string profile;
+    std::string host;
+    std::string bind = Setting("STALWART_MAIL_ADDRESS");
+    std::string cluster = Setting("STALWART_CLUSTER");
+    std::string role = Setting("STALWART_ROLE");
+    std::string shard = Setting("STALWART_PUSH_SHARD");
+    std::string mailTls = Setting("STALWART_MAIL_TLS");
+    WireGuard::Tunnel tunnel;
+
+    void Validate() const {
+        in_addr address{};
+        if (inet_pton(AF_INET, bind.c_str(), &address) != 1 || (ntohl(address.s_addr) >> 28) >= 14)
+            throw std::invalid_argument("STALWART_MAIL_ADDRESS must explicitly identify an IPv4 listener.");
+        if (!mailTls.empty() && mailTls != "public" && mailTls != "native")
+            throw std::invalid_argument("STALWART_MAIL_TLS must be native or public.");
+        if (cluster.empty() && (!role.empty() || !shard.empty()))
+            throw std::invalid_argument("Cluster settings require a shared registry.");
+        if (!cluster.empty()) Identifier(cluster);
+        if (!role.empty()) Identifier(role);
+        if (!shard.empty()) {
+            std::uint32_t number = 0;
+            const auto parsed = std::from_chars(shard.data(), shard.data() + shard.size(), number);
+            if (parsed.ec != std::errc{} || parsed.ptr != shard.data() + shard.size() || !number)
+                throw std::invalid_argument("Invalid push shard.");
+        }
+    }
+
+    Json Describe() const {
+        return {{"profile", profile}, {"hostname", host}, {"cluster", cluster}, {"role", role}, {"pushShard", shard},
+            {"mailTls", mailTls.empty() ? "native" : mailTls}, {"mailAddress", bind}, {"mailPorts", MailPorts}, {"panel", "https://" + host + "/admin/"},
+            {"wireguard", {{"address", tunnel.address}, {"peer", tunnel.peer}, {"udpPort", tunnel.port}}}};
+    }
+};
+
+// A single inventory is shared by the hosts of one mail domain. Never reuse
+// a number on stop, and never let a redeploy silently switch registry.
+std::string Allocate(const fs::path& inventory, const std::string& profile, const std::string& cluster, bool commit) {
+    const Private::Lock lock(inventory);
+    const auto path = inventory / "nodes.json";
+    auto nodes = fs::exists(path) ? Json::parse(Private::Read(path)) : Json::object();
+    if (!nodes.is_object() || nodes.size() > 4096) throw std::runtime_error("Invalid mail inventory.");
+    std::set<unsigned> allocated;
+    for (const auto& entry : nodes.items()) {
+        Identifier(entry.key());
+        const auto& id = entry.value().at("id");
+        if (!id.is_number_unsigned() || id < 1 || id > 4096 || !allocated.insert(id.get<unsigned>()).second)
+            throw std::runtime_error("Conflicting mail inventory.");
+    }
+    if (!nodes.contains(profile)) {
+        const auto next = allocated.empty() ? 1 : *allocated.rbegin() + 1;
+        if (next > 4096) throw std::runtime_error("Mail server inventory full.");
+        nodes[profile] = {{"id", next}, {"cluster", cluster}};
+        if (commit) Private::Write(path, nodes.dump());
+    }
+    if (nodes.at(profile).at("cluster") != cluster) throw std::runtime_error("Cannot switch a deployed mail registry.");
+    return "mlsrv" + std::to_string(nodes.at(profile).at("id").get<unsigned>()) + ".epicnova.net";
+}
+
+void Deliver(const Node& node, const fs::path& directory) {
+    const auto input = Private::Require(directory / "input", true);
+    const bool shared = !node.cluster.empty();
+    KeyForge::RuntimeEnvironmentRequest request;
+    request.requestorExtensionId = ExtensionId;
+    request.targetId = "local-service";
+    request.remoteReleasePath = input.string();
+    request.secretReferences[shared ? "REGISTRY" : "BOOTSTRAP"] = shared
+        ? "keyforge://stalwart/registry/" + node.cluster : "keyforge://stalwart/bootstrap/" + node.profile;
+    if (!Provider<KeyForge::IDeploymentSecretBroker>("keyforge").MaterializeRemoteRuntimeEnvironment(request).accepted)
+        throw std::runtime_error("Missing KeyForge mail bootstrap or registry credential.");
+    const auto source = input / ".env";
+    std::string content;
+    try {
+        content = Private::Read(source, 65536);
+    } catch (...) {
+        fs::remove(source);
+        throw;
+    }
+    fs::remove(source);
+    if (shared) {
+        const auto registry = Json::parse(content.substr(9), nullptr, false);
+        if (!registry.is_object() || !registry.contains("@type") ||
+            (registry["@type"] != "PostgreSql" && registry["@type"] != "MySql" && registry["@type"] != "FoundationDb"))
+            throw std::invalid_argument("Expected a shared Stalwart 1.4 data store configuration.");
+    } else if (content.size() < 10 + 24 + 1 || content.size() > 10 + 512 + 1 ||
+               content.find_first_of(" \t\r") != std::string::npos) {
+        throw std::invalid_argument("Use a 24 to 512 character bootstrap password without whitespace.");
+    }
+    Private::Write(directory / "credential", content);
+}
+
+std::string Proxy(const Node& node) {
+    const auto& ip = node.tunnel.address;
+    return "worker_processes 1;\npid /tmp/nginx.pid;\nevents {}\nhttp {\n"
+        "  access_log off;\n  port_in_redirect off;\n  client_max_body_size 100m;\n"
+        "  server { listen " + ip + ":80; return 308 https://" + node.host + "$request_uri; }\n"
+        "  server {\n    listen " + ip + ":8443 ssl;\n    server_name " + node.host + ";\n"
+        "    ssl_certificate /tls/chain.pem;\n    ssl_certificate_key /tls/key.pem;\n"
+        "    ssl_protocols TLSv1.2 TLSv1.3;\n    allow " + node.tunnel.peer + ";\n    deny all;\n"
+        "    location / {\n      proxy_pass http://127.0.0.1:8080;\n      proxy_http_version 1.1;\n"
+        "      proxy_set_header Host " + node.host + ";\n      proxy_set_header X-Forwarded-Proto https;\n"
+        "      proxy_set_header Forwarded \"\";\n      proxy_set_header X-Forwarded-For $remote_addr;\n"
+        "      proxy_set_header X-Real-IP $remote_addr;\n      proxy_buffering off;\n    }\n  }\n}\n";
+}
+
+Json Manifest(const Node& node, const fs::path& dir, const KeyForge::CertificateFiles& tls) {
+    const auto udp = std::to_string(node.tunnel.port);
+    Json ports = Json::array({node.bind + ":" + udp + ":" + udp + "/udp"});
+    for (const auto port : MailPorts) {
+        const auto number = std::to_string(port);
+        ports.push_back(node.bind + ":" + number + ":" + number + "/tcp");
+    }
+    Json tunnel{
+        {"image", "infrastructureboot/wireguard:local"}, {"pull_policy", "never"},
+        {"entrypoint", {"/bin/sh", "/run/tunnel", "mail"}}, {"restart", "unless-stopped"},
+        {"cap_drop", {"ALL"}}, {"cap_add", {"NET_ADMIN", "DAC_READ_SEARCH"}}, {"read_only", true},
+        {"security_opt", {"no-new-privileges:true"}}, {"tmpfs", {"/run/wg:mode=0700"}},
+        {"sysctls", {{"net.ipv4.ip_forward", "0"}, {"net.ipv6.conf.all.forwarding", "0"}}},
+        {"ports", ports}, {"volumes", {node.tunnel.directory + ":/etc/wireguard:ro", (dir / "tunnel").string() + ":/run/tunnel:ro"}},
+        {"healthcheck", {{"test", {"CMD-SHELL", "wg show wg0 >/dev/null && nft list table inet celestia_mail >/dev/null"}},
+                         {"interval", "3s"}, {"timeout", "2s"}, {"retries", 5}}}
+    };
+    const Json guarded{
+        {"network_mode", "service:wireguard"}, {"restart", "unless-stopped"},
+        {"depends_on", {{"wireguard", {{"condition", "service_healthy"}, {"restart", true}}}}}
+    };
+    Json mail = guarded;
+    mail["image"] = "stalwartlabs/stalwart:v1.4.0";
+    mail["user"] = "0:0";
+    mail["entrypoint"] = {"/bin/sh", "/run/start-mail"};
+    mail["volumes"] = {"config:/etc/stalwart", "data:/var/lib/stalwart",
+        (dir / "start-mail").string() + ":/run/start-mail:ro", (dir / "credential").string() + ":/run/keyforge/.env:ro"};
+    mail["healthcheck"] = {{"test", {"CMD-SHELL", "curl --noproxy '*' -fsS -o /dev/null http://127.0.0.1:8080/healthz/live && curl --noproxy '*' -fsS -o /dev/null http://127.0.0.1:8080/admin/"}},
+        {"interval", "10s"}, {"timeout", "5s"}, {"start_period", "90s"}, {"retries", 3}};
+    if (node.mailTls == "public") {
+        const auto files = Provider<KeyForge::ICertificateProvider>("keyforge").EnsureCertificate("public", node.host);
+        mail["volumes"].push_back(files.chain + ":/run/keyforge/public-chain.pem:ro");
+        mail["volumes"].push_back(files.key + ":/run/keyforge/public-key.pem:ro");
+        mail["tmpfs"] = {"/run/mail-tls:mode=0755,noexec,nosuid,nodev"};
+    }
+    mail["environment"] = {{"STALWART_HOSTNAME", node.host}, {"STALWART_PUBLIC_URL", "https://" + node.host},
+        {"STALWART_RECOVERY_MODE_BIND", "127.0.0.1"}, {"STALWART_RECOVERY_MODE_PORT", "8080"}};
+    if (!node.role.empty()) mail["environment"]["STALWART_ROLE"] = node.role;
+    if (!node.shard.empty()) mail["environment"]["STALWART_PUSH_SHARD"] = node.shard;
+    Json proxy = guarded;
+    proxy["depends_on"]["mail"] = {{"condition", "service_healthy"}, {"restart", true}};
+    proxy["image"] = "nginx:1.30-alpine";
+    proxy["entrypoint"] = {"nginx", "-g", "daemon off;"};
+    proxy["read_only"] = true;
+    proxy["tmpfs"] = {"/tmp", "/var/cache/nginx"};
+    proxy["volumes"] = {(dir / "nginx.conf").string() + ":/etc/nginx/nginx.conf:ro",
+        tls.chain + ":/tls/chain.pem:ro", tls.key + ":/tls/key.pem:ro"};
+    return {{"services", {{"wireguard", tunnel}, {"mail", mail}, {"panel", proxy}}},
+            {"volumes", {{"config", Json::object()}, {"data", Json::object()}}}};
+}
+
+// The tunnel has its own network namespace. A running container alone
+// cannot establish whether the configured operator peer is connected.
+std::string PeerStatus(const fs::path& directory, const std::string& project) {
+    auto args = Networking::ComposeArguments(directory, project);
+    args.insert(args.end(), {"exec", "-T", "wireguard", "/bin/sh", "/run/tunnel", "status"});
+    Core::LocalProcess::Options options;
+    options.timeout = std::chrono::seconds(10);
+    options.workingDirectory = directory.string();
+    const auto result = Core::LocalProcess::Run("docker", args, options);
+    if (!result.exitCode && result.output == "healthy\n") return "healthy";
+    if (result.exitCode == 1 && result.output == "degraded\n") return "degraded";
+    return "unavailable";
+}
+
+Json Command(const std::string& flag, const std::string& profile) {
+    const auto root = Private::Root("CELESTIA_RUNTIME_ROOT");
+    const auto mail = Private::Require(root / "stalwart", true);
+    const auto inventory = Setting("STALWART_INVENTORY").empty() ? mail : Private::Root("STALWART_INVENTORY");
+    if (flag == "stalwart-list") {
+        const auto path = inventory / "nodes.json";
+        return {{"nodes", fs::exists(path) ? Json::parse(Private::Read(path)) : Json::object()}};
+    }
+    Identifier(profile);
+    const auto project = "celestia-mail-" + profile;
+    if (flag == "stalwart-down" || flag == "stalwart-status") {
+        const auto directory = Private::Require(mail / profile);
+        const Private::Lock lock(directory);
+        if (flag == "stalwart-down") return Networking::Compose(directory, project, "down");
+        auto result = Networking::Compose(directory, project, "status");
+        result["node"] = Json::parse(Private::Read(directory / "node.json"));
+        result["handshake"] = PeerStatus(directory, project);
+        return result;
+    }
+    const bool commit = flag != "stalwart-plan";
+    Node node(profile);
+    node.Validate();
+    auto& vpn = Provider<WireGuard::ITunnelProvider>("wireguardorchestrator");
+    node.tunnel = vpn.TunnelFor("mail-" + profile, false);
+    node.host = Allocate(inventory, profile, node.cluster, commit);
+    if (!commit) return node.Describe();
+
+    const auto directory = Private::Require(mail / profile, true);
+    const Private::Lock lock(directory);
+    const auto state = directory / "node.json";
+    if (fs::exists(state)) {
+        const auto saved = Json::parse(Private::Read(state));
+        if (saved.at("hostname") != node.host || saved.at("cluster") != node.cluster)
+            throw std::runtime_error("Saved node identity does not match the inventory.");
+    }
+    node.tunnel = vpn.TunnelFor("mail-" + profile, true);
+    const auto tls = Provider<KeyForge::ICertificateProvider>("keyforge").EnsureCertificate("internal", node.host);
+    Deliver(node, directory);
+    Private::Write(directory / "nginx.conf", Proxy(node));
+    Private::Write(directory / "tunnel", Asset("wireguardorchestrator", "InfrastructureBoot/tunnel"));
+    Private::Write(directory / "start-mail", Asset(ExtensionId, "start-mail"));
+    Private::Write(directory / "compose.json", Manifest(node, directory, tls).dump(2));
+    Private::Write(state, node.Describe().dump(2));
+    auto receipt = node.Describe();
+    receipt["status"] = "prepared";
+    if (flag == "stalwart-up") receipt["deployment"] = Networking::Compose(directory, project, "up");
+    return receipt;
+}
+#endif
+} // namespace
+
+std::vector<Core::FExtensionCliArgDescriptor> StalwartOrchestratorModule::GetCliArgDescriptors() const {
+    return {{"stalwart-plan", "Preview a mail profile and its VPN-only panel.", true},
+            {"stalwart-prepare", "Reserve a hostname and prepare a managed mail deployment.", true},
+            {"stalwart-up", "Prepare and start a Stalwart profile.", true},
+            {"stalwart-down", "Stop a profile, retaining data and identity.", true},
+            {"stalwart-status", "Read profile, service health and WireGuard handshake state.", true},
+            {"stalwart-list", "Read the assigned mail server inventory.", false}};
+}
+
+void StalwartOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
+    try {
+        if (args.size() != 1) throw std::invalid_argument("Supply one mail action.");
+#ifndef _WIN32
+        std::cout << Command(args.front().Flag, args.front().Value).dump() << '\n';
+#else
+        throw std::runtime_error("Stalwart hosting requires Linux.");
+#endif
+        Core::ProgressTracker::Publish({"stalwart", ExtensionId, "Stalwart action completed.", 100, false, false});
+    } catch (const std::exception& error) {
+        std::cout << Json{{"status", "failed"}, {"error", error.what()}}.dump() << '\n';
+        Core::ProgressTracker::Publish({"stalwart", ExtensionId, "Stalwart action failed.", 100, false, true});
+    }
+}
+
+Core::NovaCapabilityDescriptor StalwartOrchestratorModule::GetCapabilityDescriptor() const {
+    Core::NovaCapabilityDescriptor descriptor;
+    descriptor.providerId = ExtensionId;
+    descriptor.displayName = "Stalwart";
+    descriptor.description = "Mail hosting with WireGuard-only administration.";
+    descriptor.serviceCapabilities = {"stalwart.plan", "stalwart.prepare", "stalwart.up", "stalwart.down", "stalwart.status", "stalwart.list"};
+    return descriptor;
+}
+
+Core::NovaHealthSnapshot StalwartOrchestratorModule::GetHealthSnapshot() const {
+    return {"unknown", "Use --stalwart-status with the deployed profile.", {}};
+}
+
+NOVA_DECLARE_MODULE_FACTORY(NOVA_EXPORT, StalwartOrchestratorModule)

@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+umask 077
+
+# Never source the broker's file. Docker inspect and the Compose document
+# contain no passwords. The server runs as the image's unprivileged user.
+IFS= read -r line < /run/keyforge/.env
+config=/etc/stalwart/config.json
+case "$line" in
+    BOOTSTRAP=*)
+        if [ ! -e "$config" ]; then
+            export STALWART_RECOVERY_ADMIN="admin:${line#BOOTSTRAP=}"
+        fi
+        ;;
+    REGISTRY=*)
+        printf '%s\n' "${line#REGISTRY=}" > "$config.new"
+        if [ -e "$config" ] && ! cmp -s "$config" "$config.new"; then
+            echo "Refusing to replace an existing mail registry." >&2
+            exit 1
+        fi
+        chown 2000:2000 "$config.new"
+        mv "$config.new" "$config"
+        ;;
+    *) exit 1 ;;
+esac
+unset line
+if [ -f /run/keyforge/public-chain.pem ]; then
+    install -o 2000 -g 2000 -m 0400 /run/keyforge/public-chain.pem /run/mail-tls/chain.pem
+    install -o 2000 -g 2000 -m 0400 /run/keyforge/public-key.pem /run/mail-tls/key.pem
+fi
+exec setpriv --reuid=2000 --regid=2000 --clear-groups /usr/local/bin/stalwart --config "$config"

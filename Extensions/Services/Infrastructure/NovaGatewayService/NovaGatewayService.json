@@ -7,7 +7,7 @@
   "startupDelayMs": 0,
   "description": "Service extension for gateway routing, API edge policy, and ingress management.",
   "longDescription": "NovaGatewayService provides gateway-level routing control, policy-aware ingress management, and status reporting for multi-service edge exposure.",
-  "dependencies": [],
+  "dependencies": ["keyforge"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -33,6 +33,8 @@
         {"id": "celestia", "label": "Celestia Primary", "description": "Coordinates the local installation and reports service status.", "ring": 1, "availability": "local", "requires": ["auth-api"]},
         {"id": "celestia-cluster", "label": "Celestia Cluster", "description": "Plans a shared Primary election across separate hosts.", "ring": 1, "availability": "planning", "requires": ["celestia"]},
         {"id": "wireguard", "label": "WireGuard", "description": "Private networking for internal services. Requires a prepared interface configuration and WireGuard support on the host.", "ring": 1, "availability": "local", "requires": []},
+        {"id": "coredns", "label": "CoreDNS", "description": "Serve authoritative DNS zones with revisioned configuration.", "ring": 1, "availability": "local", "requires": []},
+        {"id": "stalwart", "label": "Stalwart", "description": "Serve mail with a private administration panel and internal HTTPS certificate.", "ring": 2, "availability": "local", "requires": ["wireguard", "keyforge"]},
         {"id": "rabbitmq", "label": "RabbitMQ", "description": "Message broker with a topic exchange for internal services.", "ring": 2, "availability": "local", "requires": []},
         {"id": "registry", "label": "Package Registry", "description": "Private registry for versioned packages and runtime artifacts.", "ring": 2, "availability": "local", "requires": []},
         {"id": "storage-api", "label": "Storage API", "description": "Persistent application data. Requires a native release and published item definitions.", "ring": 2, "availability": "local", "requires": ["auth-api", "cdn"]},
@@ -240,6 +242,14 @@
         "description": "Exact DNS hostname for Gateway's default routes. Configure a name distinct from all shared and instance routes.",
         "secret": false,
         "injection": { "kind": "env-file", "target": "GATEWAY_DEFAULT_HOST" }
+      },
+      {
+        "key": "GATEWAY_TLS_SCOPE",
+        "label": "KeyForge TLS scope",
+        "type": "string",
+        "description": "Set internal or public to resolve GATEWAY_DEFAULT_HOST through KeyForge. Exclusive with explicit TLS files.",
+        "secret": false,
+        "injection": { "kind": "env-file", "target": "GATEWAY_TLS_SCOPE" }
       },
       {
         "key": "GATEWAY_TLS_CERT_FILE",

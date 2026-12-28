@@ -11,7 +11,11 @@
     "rollback": "--coredns-rollback",
     "expectedRevision": "--coredns-expect",
     "runtimeEnvironment": "CELESTIA_COREDNS_RUNTIME_ROOT",
-    "requiresConfirmation": true
+    "requiresConfirmation": true,
+    "export": "--coredns-export",
+    "show": "--coredns-show",
+    "change": "--coredns-change",
+    "service": "--coredns-service"
   },
   "effects": {
     "plannedArtifacts": [

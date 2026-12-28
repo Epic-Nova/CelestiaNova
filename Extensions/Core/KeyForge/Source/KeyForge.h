@@ -7,6 +7,7 @@
 #include "ExtensionSpecific/IPkceChallengeProvider.h"
 #include "ExtensionSpecific/IOperatorCredentialVault.h"
 #include "KeyForgeDeploymentContracts.h"
+#include "CertificateProvider.h"
 #include "OAuthAccessTokenCache.h"
 
 #include <map>
@@ -25,6 +26,7 @@ namespace KeyForge { class WorkloadService; }
 class KEYFORGE_API KeyForgeModule : public IExtensionInterface,
                                    public Core::IExtensionCliProvider,
                                    public KeyForge::IDeploymentSecretBroker,
+                                   public KeyForge::ICertificateProvider,
                                    public Core::INovaCapabilityProvider,
                                    public Core::IPkceChallengeProvider,
                                    public Core::IOperatorCredentialVault {
@@ -45,6 +47,7 @@ public:
     void ClearOperatorSession() override;
 
 
+    KeyForge::CertificateFiles EnsureCertificate(const std::string& scope, const std::string& hostname) override;
     KeyForge::OAuthApplicationLease EnsureOAuthApplication(
         const KeyForge::OAuthApplicationRequest& request) override;
     KeyForge::DeviceAuthorizationResponse BeginDeviceAuthorization(
@@ -69,4 +72,3 @@ private:
 #ifdef KeyForge_EXPORTS
 NOVA_DECLARE_MODULE_FACTORY(KEYFORGE_API, KeyForgeModule)
 #endif
-

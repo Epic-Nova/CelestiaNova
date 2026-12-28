@@ -1,5 +1,6 @@
 #include "DeploymentRouting.h"
 #include "GatewayListener.h"
+#include "CertificateProvider.h"
 #include "GatewayProtocol.h"
 #include "HostableInfrastructure.h"
 #include "ProviderRouting.h"
@@ -746,7 +747,7 @@ HandlerResponse CheckRequest(const httplib::Request& request, httplib::Response&
 
 class Runtime final : public Gateway::WorkloadGatewayRuntime {
 public:
-    explicit Runtime(const std::string& descriptorPath)
+    Runtime(const std::string& descriptorPath, KeyForge::ICertificateProvider* certificates)
         : state_(Environment("GATEWAY_STATE_DIRECTORY")),
           authority_(Environment("GATEWAY_AUTHORITY_URL"),
                      ReadCredential(Environment("INFRA_AUTHORITY_TOKEN_FILE")),
@@ -757,7 +758,8 @@ public:
           hostableCatalog_(Infrastructure::Load(descriptorPath)), authCatalog_(authority_.Origin()),
           deploymentRoutes_(Deployments::Load(Environment("GATEWAY_INSTANCE_ROUTES_FILE"), catalogSelection_.environment,
               catalogSelection_.deployment, Environment("GATEWAY_ALLOW_INTERNAL_HTTP") == "true")),
-          deploymentPool_(deploymentRoutes_, primaryCatalogOrigin_, catalogSelection_) {
+          deploymentPool_(deploymentRoutes_, primaryCatalogOrigin_, catalogSelection_),
+          listener_(CreateConfiguredListener(certificates)), server_(*listener_) {
         if (!defaultHost_.empty() && (!Deployments::IsCanonicalHostname(defaultHost_) ||
             Deployments::IsBranchAuthority(defaultHost_) || deploymentRoutes_.sharedRoutes.count(defaultHost_) != 0)) {
             throw std::runtime_error("Invalid Gateway default hostname.");
@@ -1077,16 +1079,29 @@ private:
     const std::string defaultHost_ = Environment("GATEWAY_DEFAULT_HOST");
     const std::string defaultHostHttps_ = defaultHost_ + ":443";
     const bool publishedAuthRouting_ = Environment("GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED") == "1";
-    std::unique_ptr<httplib::Server> listener_ =
-        Gateway::CreateListener(Environment("GATEWAY_TLS_CERT_FILE"), Environment("GATEWAY_TLS_KEY_FILE"));
-    httplib::Server& server_ = *listener_;
+    std::unique_ptr<httplib::Server> CreateConfiguredListener(KeyForge::ICertificateProvider* certificates) const {
+        const auto scope = Environment("GATEWAY_TLS_SCOPE");
+        const auto cert = Environment("GATEWAY_TLS_CERT_FILE");
+        const auto key = Environment("GATEWAY_TLS_KEY_FILE");
+        if (scope.empty()) return Gateway::CreateListener(cert, key);
+        if (!certificates || (scope != "internal" && scope != "public") || !cert.empty() || !key.empty() ||
+            !Deployments::IsCanonicalHostname(defaultHost_) || Deployments::IsBranchAuthority(defaultHost_) ||
+            deploymentRoutes_.sharedRoutes.count(defaultHost_))
+            throw std::runtime_error("Gateway managed TLS requires KeyForge, a valid scope and an exclusive default hostname.");
+        const auto files = certificates->EnsureCertificate(scope, defaultHost_);
+        if (files.chain.empty() || files.key.empty()) throw std::runtime_error("Missing KeyForge TLS material.");
+        return Gateway::CreateListener(files.chain, files.key);
+    }
+    std::unique_ptr<httplib::Server> listener_;
+    httplib::Server& server_;
     std::thread worker_;
 };
 
 } // namespace
 
-std::unique_ptr<Gateway::WorkloadGatewayRuntime> Gateway::StartWorkloadGateway(const std::string& descriptorPath) {
-    auto runtime = std::make_unique<Runtime>(descriptorPath);
+std::unique_ptr<Gateway::WorkloadGatewayRuntime> Gateway::StartWorkloadGateway(const std::string& descriptorPath,
+    KeyForge::ICertificateProvider* certificates) {
+    auto runtime = std::make_unique<Runtime>(descriptorPath, certificates);
     if (!runtime->IsReady()) throw std::runtime_error("Gateway listener could not start.");
     return runtime;
 }

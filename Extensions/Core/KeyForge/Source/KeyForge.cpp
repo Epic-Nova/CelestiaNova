@@ -1,4 +1,6 @@
 #include "KeyForge.h"
+#include "CertificateStore.h"
+#include <iostream>
 #include "SigningMaterial.h"
 #include "WorkloadCrypto.h"
 #include "WorkloadService.h"
@@ -8,6 +10,7 @@
 #include "Core/ExtensionRegistry.h"
 #include "IHTTPAgent.h"
 #include "Utils/LocalAgentEndpointPolicy.h"
+#include "Utils/PrivateDirectory.h"
 
 #include <algorithm>
 #include <atomic>
@@ -338,10 +341,48 @@ void KeyForgeModule::ShutdownModule() {
 }
 
 std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescriptors() const {
-    return {{"keyforge-provision-signing", "Provision protected Auth API signing material in the supplied runtime directory.", true}};
+    return {
+#ifndef _WIN32
+        {"keyforge-ca", "Manage the internal server CA with init, certificate, list or crl.", true},
+        {"keyforge-internal", "Ensure an internal server certificate for a DNS hostname.", true},
+        {"keyforge-public", "Request a trusted public certificate using the configured issuer.", true},
+        {"keyforge-import", "Import a verified external certificate for a DNS hostname.", true},
+        {"keyforge-export", "Return certificate and public key for scope/hostname.", true},
+        {"keyforge-renew", "Rotate the server certificate for scope/hostname.", true},
+        {"keyforge-revoke", "Revoke an internal issuance ID and update the CRL.", true},
+#endif
+        {"keyforge-provision-signing", "Provision protected Auth API signing material in the supplied runtime directory.", true}};
+}
+
+KeyForge::CertificateFiles KeyForgeModule::EnsureCertificate(const std::string& scope, const std::string& hostname) {
+#ifndef _WIN32
+    return KeyForge::ResolveCertificate(scope, hostname, [this] {
+        return ReadSecret("keyforge://pki/ca-password").value_or("");
+    });
+#else
+    throw std::runtime_error("Managed server certificates require a POSIX host.");
+#endif
 }
 
 void KeyForgeModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
+    if (args.size() != 1) {
+        Core::ProgressTracker::Publish({"keyforge", "keyforge", "Supply one KeyForge command.", 100, false, true});
+        return;
+    }
+#ifndef _WIN32
+    if (args.front().Flag != "keyforge-provision-signing") {
+        try {
+            std::cout << KeyForge::CertificateCommand(args.front().Flag, args.front().Value, [this] {
+                return ReadSecret("keyforge://pki/ca-password").value_or("");
+            }) << '\n';
+            Core::ProgressTracker::Publish({"keyforge-tls", "keyforge", "Certificate operation completed.", 100, false, false});
+        } catch (const std::exception& error) {
+            std::cout << nlohmann::json{{"status", "failed"}, {"error", error.what()}}.dump() << '\n';
+            Core::ProgressTracker::Publish({"keyforge-tls", "keyforge", "Certificate operation failed.", 100, false, true});
+        }
+        return;
+    }
+#endif
     for (const auto& arg : args) {
         if (arg.Flag != "keyforge-provision-signing") continue;
         try {
@@ -360,7 +401,7 @@ Core::NovaCapabilityDescriptor KeyForgeModule::GetCapabilityDescriptor() const {
     descriptor.displayName = "KeyForge";
     descriptor.description = "Protected credential vault, OAuth request broker, and Shard workload authority.";
     descriptor.serviceCapabilities = {"identity.credentials.protected", "identity.oauth.broker", "identity.device.authorize",
-        "identity.workload.authority", "identity.workload.kvs"};
+        "identity.workload.authority", "identity.workload.kvs", "tls.internal", "tls.public", "tls.export", "tls.revoke"};
     return descriptor;
 }
 
@@ -847,14 +888,13 @@ KeyForge::RuntimeEnvironmentReceipt KeyForgeModule::MaterializeRemoteRuntimeEnvi
         std::error_code error;
         std::filesystem::create_directories(destination.parent_path(), error);
         if (!error) {
-            std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-            if (output) {
-                output.write(content.data(), static_cast<std::streamsize>(content.size()));
-                output.close();
-                chmod(destination.c_str(), S_IRUSR | S_IWUSR);
-                receipt.accepted = static_cast<bool>(output);
-                receipt.receipt = receipt.accepted ? "accepted: protected local runtime environment written" : "rejected: local runtime environment write failed";
+            try {
+                Core::PrivateDirectory::Write(destination, content);
+                receipt.accepted = true;
+                receipt.receipt = "accepted: protected local runtime environment written";
                 return receipt;
+            } catch (const std::exception&) {
+                // A failed private write must never expose the payload in diagnostics.
             }
         }
         receipt.receipt = "rejected: protected local runtime environment write failed";

@@ -90,3 +90,42 @@ with tempfile.TemporaryDirectory(prefix="celestia-coredns-") as directory:
                 output, _ = daemon.communicate(timeout=5)
                 if daemon.returncode not in (0, -15):
                     raise AssertionError(output.decode(errors="replace"))
+
+    if os.name != "nt":
+        def change(operations, expected, code=0):
+            patch = root / "ops.json"
+            patch.write_text(json.dumps(operations))
+            return run("change", root, patch, expected, expected=code)
+
+        assert json.loads(run("show", root, "active"))["revision"] == 3
+        assert json.loads(run("show", root, "2"))["specification"] == json.loads(second.read_text())
+        mail_zone = {"name": "mail.test", "ttl": 600, "refresh": 7200, "records": [
+            {"name": "_dmarc", "type": "TXT", "value": "v=DMARC1; p=reject"},
+            {"name": "dk._domainkey", "type": "TXT", "value": "a" * 412},
+            {"name": "@", "type": "MX", "value": "10 mlsrv1.mail.test."},
+            {"name": "_submission._tcp", "type": "SRV", "value": "0 1 587 mlsrv1.mail.test"},
+            {"name": "*", "type": "CNAME", "value": "mlsrv1.mail.test."},
+            {"name": "_25._tcp.mlsrv1", "type": "TLSA", "value": "3 1 1 " + "ab"*32},
+        ]}
+        assert change([{"op": "add", "path": "/zones/-", "value": mail_zone}], 3) == "4"
+        text = (root / "revisions/r4/mail.test.zone").read_text()
+        assert "4 7200 600" in text and 'a" "a' in text and "IN SRV 0 1 587 mlsrv1.mail.test." in text
+        for path, value in [("/zones/2/records/3/value", "0 1 587 evil\n$INCLUDE file"),
+                            ("/zones/2/records/0/name", "a.._txt"), ("/zones/2/records/5/value", "3 1 1 f0"),
+                            ("/zones/2/records/1/type", "SOA"), ("/listenPort", 53)]:
+            change([{"op": "replace", "path": path, "value": value}], 4, 1)
+        change([{"op": "remove", "path": "/zones/1"}], 3, 1)
+        assert change([{"op": "test", "path": "/zones/2/name", "value": "mail.test"},
+                       {"op": "replace", "path": "/zones/2/records/2/value", "value": "0 ."},
+                       {"op": "remove", "path": "/zones/2/records/1"},
+                       {"op": "remove", "path": "/zones/1"}], 4) == "5"
+        assert len(json.loads(run("show", root, "active"))["specification"]["zones"]) == 2
+        public = {**fixture(53, "192.0.2.1"), "bindAddress": "0.0.0.0"}
+        malformed.write_text(json.dumps(public))
+        run("plan", malformed, expected=1)
+        malformed.write_text(json.dumps({**public, "exposure": "authoritative"}))
+        assert "bind 0.0.0.0" in json.loads(run("plan", malformed))["corefile"]
+
+        assert change([{"op": "remove", "path": "/zones/1"}, {"op": "remove", "path": "/zones/0"}], 5) == "6"
+        assert "rcode REFUSED" in (root / "Corefile").read_text()
+        assert run("rollback", root, 5, 6) == "7"

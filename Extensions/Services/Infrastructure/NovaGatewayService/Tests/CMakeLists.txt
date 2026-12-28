@@ -33,7 +33,7 @@ if(UNIX)
         target_compile_features(WorkloadGatewayHttpTestHost PRIVATE cxx_std_17)
         target_compile_definitions(WorkloadGatewayHttpTestHost PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
         target_include_directories(WorkloadGatewayHttpTestHost PRIVATE
-            ../Source ../../../../../Source/Public ../../../../../Source/ThirdParty ../../../../../Source/ServiceThirdParty
+            ../../../../Core/KeyForge/Source ../Source ../../../../../Source/Public ../../../../../Source/ThirdParty ../../../../../Source/ServiceThirdParty
         )
         target_link_libraries(WorkloadGatewayHttpTestHost PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
         add_test(NAME WorkloadGatewayHttpTests

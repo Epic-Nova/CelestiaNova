@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -40,8 +41,12 @@ def check_inheritance(executable):
         root = Path(directory)
         extensions = root / "Extensions"
         extensions.mkdir()
-        launcher = root / "CelestiaNova"
-        launcher.symlink_to(executable)
+        # The host resolves the executable before locating its descriptors.
+        # Preserve its packaged library path while isolating the test schemas.
+        (root / "bin").mkdir()
+        launcher = root / "bin/CelestiaNova"
+        shutil.copy2(executable, launcher)
+        (root / "Binaries").symlink_to(executable.parent.parent / "Binaries", target_is_directory=True)
 
         inherited = {
             "key": "EXAMPLE",
@@ -129,6 +134,11 @@ if __name__ == "__main__":
         assert report["extension_id"] == identifier
         assert isinstance(report["required"], list) and isinstance(report["optional"], list)
 
+    mail = describe(executable_path, "stalwartorchestrator")
+    assert {"WIREGUARD_PRIVATE_KEY", "STALWART_MAIL_ADDRESS", "KEYFORGE_PKI_ROOT"} <= {
+        field["key"] for field in mail["required"]}
+    assert "CELESTIA_COREDNS_RUNTIME_ROOT" in {
+        field["key"] for field in describe(executable_path, "corednsorchestrator")["optional"]}
     require_rejection(executable_path, "unknown-extension", "Unknown extension")
     if os.name != "nt":
         check_inheritance(executable_path)

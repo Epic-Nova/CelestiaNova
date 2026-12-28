@@ -1,0 +1,132 @@
+{
+  "id": "stalwartorchestrator",
+  "name": "StalwartOrchestrator",
+  "file": "libStalwartOrchestrator.so",
+  "version": "0.1.0",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "description": "Host Stalwart with public mail and WireGuard-only administration.",
+  "dependencies": [
+    "keyforge",
+    "wireguardorchestrator"
+  ],
+  "publicIncludePaths": [
+    "Source"
+  ],
+  "targetName": "StalwartOrchestrator",
+  "projectName": "StalwartOrchestrator",
+  "outputName": "StalwartOrchestrator",
+  "linkNovaCore": true,
+  "optional": {
+    "contentRoots": [
+      "Content"
+    ],
+    "serviceCapabilities": [
+      "stalwart.plan",
+      "stalwart.prepare",
+      "stalwart.up",
+      "stalwart.down",
+      "stalwart.status",
+      "stalwart.list"
+    ]
+  },
+  "parameterSchema": {
+    "schema_version": 1,
+    "parents": [
+      "wireguardorchestrator"
+    ],
+    "required": [
+      {
+        "key": "CELESTIA_RUNTIME_ROOT",
+        "label": "Private runtime",
+        "type": "string",
+        "secret": false,
+        "description": "Existing owned mode-0700 directory for WireGuard and mail deployments.",
+        "injection": {
+          "kind": "env-file",
+          "target": "CELESTIA_RUNTIME_ROOT"
+        }
+      },
+      {
+        "key": "KEYFORGE_PKI_ROOT",
+        "label": "Private certificate store",
+        "type": "string",
+        "secret": false,
+        "description": "KeyForge PKI directory containing the initialized internal CA.",
+        "injection": {
+          "kind": "env-file",
+          "target": "KEYFORGE_PKI_ROOT"
+        }
+      },
+      {
+        "key": "STALWART_MAIL_ADDRESS",
+        "label": "Mail bind address",
+        "type": "string",
+        "secret": false,
+        "description": "IPv4 address for published mail ports. Use 0.0.0.0 explicitly for all interfaces.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_MAIL_ADDRESS"
+        }
+      }
+    ],
+    "optional": [
+      {
+        "key": "STALWART_INVENTORY",
+        "label": "Shared host inventory",
+        "type": "string",
+        "secret": false,
+        "description": "Private inventory directory shared across deployments. Defaults to the local mail runtime.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_INVENTORY"
+        }
+      },
+      {
+        "key": "STALWART_CLUSTER",
+        "label": "Shared registry",
+        "type": "string",
+        "secret": false,
+        "description": "Cluster ID for an existing shared Stalwart configuration from keyforge://stalwart/registry/<cluster>.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_CLUSTER"
+        }
+      },
+      {
+        "key": "STALWART_ROLE",
+        "label": "Cluster role",
+        "type": "string",
+        "secret": false,
+        "description": "Named role already defined in the shared Stalwart registry.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_ROLE"
+        }
+      },
+      {
+        "key": "STALWART_PUSH_SHARD",
+        "label": "Push notification shard",
+        "type": "string",
+        "secret": false,
+        "description": "Positive one-based shard number for clustered nodes.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_PUSH_SHARD"
+        }
+      },
+      {
+        "key": "STALWART_MAIL_TLS",
+        "label": "Mail TLS issuer",
+        "type": "string",
+        "secret": false,
+        "default": "native",
+        "description": "Use native Stalwart certificates or public for a KeyForge public certificate mounted in /run/mail-tls.",
+        "injection": {
+          "kind": "env-file",
+          "target": "STALWART_MAIL_TLS"
+        }
+      }
+    ]
+  }
+}
