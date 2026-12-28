@@ -115,6 +115,32 @@ function(nova_require_service_dependencies folder descriptor)
 	message(FATAL_ERROR "Only services can declare third-party CMake dependencies. Invalid declaration in Extensions/${folder}/Source/Dependencies.cmake.")
 endfunction()
 
+# Optional native dependencies travel with the owning module. System and
+# NovaCore libraries keep their existing search paths.
+function(nova_private_library target owner source soname license)
+	if(NOT owner MATCHES "^[a-z0-9_-]+$" OR NOT soname MATCHES "^[a-zA-Z0-9_+-][a-zA-Z0-9.+_-]*$"
+	   OR NOT EXISTS "${source}" OR NOT EXISTS "${license}")
+		message(FATAL_ERROR "Invalid private library or missing license for ${owner}")
+	endif()
+	if(UNIX AND NOT APPLE)
+		set(origin "$ORIGIN")
+	elseif(APPLE)
+		set(origin "@loader_path")
+	else()
+		message(FATAL_ERROR "Private module libraries require a supported loader")
+	endif()
+	set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "${origin}/deps/${owner}")
+	set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "${origin}/deps/${owner}")
+	get_filename_component(library "${source}" REALPATH)
+	add_custom_target(stage_${owner}_${soname} ALL
+		DEPENDS ${target}
+		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/deps/${owner}"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "${library}" "$<TARGET_FILE_DIR:${target}>/deps/${owner}/${soname}"
+		VERBATIM)
+	install(FILES "${library}" DESTINATION "Binaries/deps/${owner}" RENAME "${soname}" COMPONENT CelestiaRuntime)
+	install(FILES "${license}" DESTINATION "share/licenses/celestianova/${owner}" RENAME "${soname}.LICENSE" COMPONENT CelestiaRuntime)
+endfunction()
+
 function(nova_install_selected_extension folder descriptor target)
 	if(UNIX AND NOT APPLE)
 		set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "$ORIGIN")

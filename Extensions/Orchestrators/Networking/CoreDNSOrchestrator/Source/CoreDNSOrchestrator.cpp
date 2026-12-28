@@ -6,6 +6,7 @@
 #include <fstream>
 #include "Core/ExtensionRegistry.h"
 #include "../../Compose.h"
+#include "../../Setup.h"
 #include "Core/ProgressTracker.h"
 
 #include <cstdlib>
@@ -32,6 +33,10 @@ constexpr auto EditFlag = "coredns-edit";
 constexpr auto SyncFlag = "coredns-sync";
 constexpr auto PublishFlag = "coredns-publish";
 constexpr auto ExpectFlag = "coredns-expect";
+constexpr auto ImportFlag = "coredns-import";
+constexpr auto OriginFlag = "coredns-origin";
+constexpr auto SetupFlag = "coredns-setup";
+constexpr auto DepthFlag = "configuration-depth";
 
 std::filesystem::path RuntimeRoot() {
     const auto* value = std::getenv("CELESTIA_COREDNS_RUNTIME_ROOT");
@@ -47,6 +52,56 @@ std::filesystem::path RuntimeRoot() {
 }
 
 #ifndef _WIN32
+nlohmann::json SetupDns(const std::string& profile, const std::string& depth) {
+    using Json = nlohmann::json;
+    using Setup = Networking::Setup;
+    Setup::Label(profile);
+    Setup setup(ExtensionId, profile, depth);
+    const bool primary = profile == "mirai";
+    const auto host = profile + ".epicnova.net";
+    const auto bind = setup.Value("CELESTIA_DNS_ADDRESS", "Local DNS IPv4", "127.0.0.1", 1);
+    in_addr address{};
+    if (inet_pton(AF_INET, bind.c_str(), &address) != 1 || !address.s_addr || (ntohl(address.s_addr) >> 28) >= 14)
+        throw std::invalid_argument("Provide a specific DNS listener IPv4.");
+    const bool local = bind.rfind("127.", 0) == 0;
+    const auto cluster = setup.Value("CELESTIA_DNS_NAMESPACE", "Redis namespace", "staging", 2, true);
+    Setup::Label(cluster);
+    const auto redis = setup.Value("CELESTIA_DNS_REDIS_HOST", "Private Redis host",
+                                   "dns-redis." + cluster + ".epicnova.net", 2, true);
+    Setup::Host(redis);
+    const auto port = setup.Port("CELESTIA_DNS_REDIS_PORT", "Redis TLS port", 6380, 3, true);
+    const auto listener = setup.Port("CELESTIA_DNS_PORT", "DNS port", local ? 10553 : 53, 3);
+    const auto rrl = setup.Value("CELESTIA_DNS_RRL", "Response limits (observe/enforce)", "observe", 3);
+    const auto published = setup.Value("CELESTIA_DNS_RECORD_IP", "Advertised A record IPv4", bind, 2);
+    if (inet_pton(AF_INET, published.c_str(), &address) != 1 || !address.s_addr || (ntohl(address.s_addr) >> 28) >= 14)
+        throw std::invalid_argument("Invalid DNS A record.");
+    Json spec{{"schema_version", 1}, {"bindAddress", bind}, {"listenPort", listener},
+              {"exposure", local ? "loopback" : "authoritative"}, {"rrl", {{"mode", rrl}}},
+              {"redisCache", {{"namespace", cluster}, {"host", redis}, {"port", port},
+                  {"username", "cache"}, {"usePrivateCA", true}}}, {"zones", Json::array()}};
+    Json records = Json::array({{{"name", profile}, {"type", "A"}, {"value", published}}});
+    if (primary) {
+        spec["zones"].push_back({{"name", "epicnova.net"}, {"primaryNameServer", host},
+            {"responsibleMailbox", "hostmaster.epicnova.net"}, {"ttl", 3600}, {"records", records}});
+    } else {
+        records.push_back({{"name", "@"}, {"type", "NS"}, {"value", host}});
+    }
+    NovaCoreDNS::ParsePlan(spec.dump());
+    Json membership{{"role", primary ? "primary" : "replica"}, {"namespace", cluster},
+                    {"host", redis}, {"port", port}, {"username", primary ? "writer" : "reader"}};
+    if (!primary) membership["listener"] = spec;
+    auto& out = setup.context["derived"];
+    out = {{"hostname", host}, {"primary", "mirai.epicnova.net"}, {"membership", membership},
+           {"loopback", local}, {"recordsForPrimary", records}};
+    if (primary) {
+        out["initialSpecification"] = spec;
+        out["seed"] = {{"service", "dns"}, {"cluster", cluster}};
+    }
+    setup.context["secretRefs"] = {{"CELESTIA_DNS_REDIS_PASSWORD", "keyforge://dns/cache"},
+        {"CELESTIA_DNS_SYNC_PASSWORD", primary ? "keyforge://dns/writer" : "keyforge://dns/reader"}};
+    return setup.context;
+}
+
 nlohmann::json Edit() {
     using namespace NovaCoreDNS;
     using namespace Core::PrivateDirectory;
@@ -177,8 +232,12 @@ void CoreDNSOrchestratorModule::ShutdownModule() {}
 std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliArgDescriptors() const {
     return {{PlanFlag, "Render a validated authoritative CoreDNS plan from a JSON file.", true},
             {ValidateFlag, "Validate an authoritative CoreDNS JSON specification.", true},
+            {ImportFlag, "Preview a QuickStart master file with --coredns-origin.", true},
+            {OriginFlag, "Supply the expected DNS origin for --coredns-import.", true},
 #ifndef _WIN32
             {ExportFlag, "Export a revision as portable RFC 1035 master files and Corefile.", true},
+            {SetupFlag, "Prepare a setup context for mirai or a secondary DNS server.", true},
+            {DepthFlag, "Setup depth (auto, minimal, normal, advanced).", true},
             {ShowFlag, "Read active or numbered DNS revision.", true},
             {ChangeFlag, "Apply a JSON Patch to the active zones.", true},
             {ServiceFlag, "Manage CoreDNS with install, up, down, status or probe.", true},
@@ -201,9 +260,14 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
     try {
         const Core::FExtensionCliArg* command = nullptr;
         std::optional<std::uint32_t> expected;
+        std::optional<std::string> origin;
+        std::optional<std::string> depth;
+        if (args.size() == 1 && args.front().Flag == DepthFlag) return;
         for (const auto& argument : args) {
-            if (argument.Flag == ExpectFlag && !expected) expected = NovaCoreDNS::ParseRevision(argument.Value);
-            else if (!command && (argument.Flag == PlanFlag || argument.Flag == ValidateFlag ||
+            if (argument.Flag == DepthFlag && !depth) depth = argument.Value;
+            else if (argument.Flag == ExpectFlag && !expected) expected = NovaCoreDNS::ParseRevision(argument.Value);
+            else if (argument.Flag == OriginFlag && !origin) origin = argument.Value;
+            else if (!command && (argument.Flag == SetupFlag || argument.Flag == PlanFlag || argument.Flag == ValidateFlag || argument.Flag == ImportFlag ||
                      argument.Flag == ApplyFlag || argument.Flag == RollbackFlag || argument.Flag == ShowFlag || argument.Flag == ExportFlag ||
                      argument.Flag == JoinFlag || argument.Flag == SyncFlag || argument.Flag == PublishFlag ||
                      argument.Flag == InventoryFlag || argument.Flag == ResolverFlag || argument.Flag == PrivateFlag ||
@@ -215,6 +279,9 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             throw std::invalid_argument("Supply one CoreDNS command and the expected revision for changes.");
         }
 
+        if (origin.has_value() != (command->Flag == ImportFlag))
+            throw std::invalid_argument("Use --coredns-import with --coredns-origin.");
+        if (depth && command->Flag != SetupFlag) throw std::invalid_argument("Configuration depth applies to setup.");
         json result;
 #ifndef _WIN32
         const auto& flag = command->Flag;
@@ -224,7 +291,8 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             writer.emplace(Core::PrivateDirectory::Require(RuntimeRoot()));
             if (edit && flag != ApplyFlag) NovaCoreDNS::RequireLocalWriter(RuntimeRoot());
         }
-        if (flag == InventoryFlag) result = NovaCoreDNS::InventoryPlan(Core::PrivateDirectory::Require(RuntimeRoot()), command->Value);
+        if (flag == SetupFlag) result = SetupDns(command->Value, depth.value_or("auto"));
+        else if (flag == InventoryFlag) result = NovaCoreDNS::InventoryPlan(Core::PrivateDirectory::Require(RuntimeRoot()), command->Value);
         else if (flag == PrivateFlag) result = NovaCoreDNS::Resolver("prepare", command->Value);
         else if (flag == ResolverFlag) {
             if (command->Value == "prepare") throw std::invalid_argument("Use --coredns-private with a profile.");
@@ -243,7 +311,9 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             result = {{"status", "active"}, {"revision", NovaCoreDNS::Change(RuntimeRoot(), command->Value, *expected)}};
         } else
 #endif
-        if (command->Flag == RollbackFlag) {
+        if (command->Flag == ImportFlag) {
+            result = NovaCoreDNS::ImportQuickStart(std::filesystem::u8path(command->Value), *origin);
+        } else if (command->Flag == RollbackFlag) {
             const auto source = NovaCoreDNS::ParseRevision(command->Value);
             result = {{"status", "active"}, {"revision", NovaCoreDNS::Rollback(RuntimeRoot(), source, *expected)}, {"restored_from", source}};
         } else {
@@ -271,8 +341,9 @@ Core::NovaCapabilityDescriptor CoreDNSOrchestratorModule::GetCapabilityDescripto
     descriptor.providerId = ExtensionId;
     descriptor.displayName = "CoreDNSOrchestrator";
     descriptor.description = "Validates and manages versioned authoritative CoreDNS configurations.";
-    descriptor.serviceCapabilities = {"coredns.plan", "coredns.validate"};
+    descriptor.serviceCapabilities = {"coredns.plan", "coredns.validate", "coredns.import"};
 #ifndef _WIN32
+    descriptor.serviceCapabilities.push_back("coredns.setup");
     descriptor.serviceCapabilities.insert(descriptor.serviceCapabilities.end(), {"coredns.apply", "coredns.rollback", "coredns.show", "coredns.export", "coredns.change", "coredns.service", "coredns.join", "coredns.sync", "coredns.publish", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"});
 #endif
     return descriptor;

@@ -145,6 +145,19 @@ CelestInvocation ParseCelestInvocation(int argc, const char* argv[]) {
     if (command == "status") { invocation.command = CelestCommand::Status; return invocation; }
     if (command == "progress") { invocation.command = CelestCommand::Progress; return invocation; }
     if (command == "complete") { invocation.command = CelestCommand::Complete; if (!invocation.translatedArguments.empty()) invocation.completionPrefix = invocation.translatedArguments.front(); return invocation; }
+    if (command == "setup") {
+        const auto& args = invocation.translatedArguments;
+        if (args.size() < 2 || args.size() > 3 || (args[0] != "coredns" && args[0] != "stalwart") ||
+            args[1].empty() || args[1].front() == '-' ||
+            (args.size() == 3 && args[2] != "auto" && args[2] != "minimal" && args[2] != "normal" && args[2] != "advanced")) {
+            invocation.command = CelestCommand::Help;
+            return invocation;
+        }
+        invocation.translatedArguments = {"--run-once", "--load-extension", args[0] + "orchestrator",
+                                           "--" + args[0] + "-setup", args[1], "--configuration-depth",
+                                           args.size() == 3 ? args[2] : "auto"};
+        return invocation;
+    }
     if (command == "deploy" || command == "start") {
         if (!invocation.translatedArguments.empty()) {
             const auto content = invocation.translatedArguments.front();
@@ -211,12 +224,13 @@ void RenderCelestProgress() {
 void PrintCelestHelp() {
     std::cout << "celest help | status | progress | complete <prefix>\n"
               << "celest deploy <content-id> [auto|minimal|normal|advanced]\n"
+              << "celest setup <coredns|stalwart> <profile> [auto|minimal|normal|advanced]\n"
               << "celest start|stop|logs <content-id>\n"
               << "celest run --<extension-command> [value]\n";
 }
 
 std::vector<std::string> CelestSuggestions(const std::string& prefix) {
-    const std::vector<std::string> builtins{"help", "status", "progress", "complete", "deploy", "start", "stop", "logs", "run", "exit"};
+    const std::vector<std::string> builtins{"help", "status", "progress", "complete", "setup", "deploy", "start", "stop", "logs", "run", "exit"};
     std::vector<std::string> suggestions;
     for (const auto& item : builtins) {
         if (item.rfind(prefix, 0) == 0) suggestions.push_back(item);

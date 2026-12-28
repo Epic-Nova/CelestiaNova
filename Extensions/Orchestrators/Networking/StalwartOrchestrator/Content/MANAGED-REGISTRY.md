@@ -1,4 +1,6 @@
-# Automatic Stalwart membership
+# Automatic Stalwart membership in the Docker lab
+
+For staging with databases installed on Debian use the [native profile](README.md).
 
 Choose `STALWART_REGISTRY=managed` for the first profile in a new local
 mail cluster. Celestia starts a dedicated PostgreSQL 17 project and a separate
@@ -127,10 +129,21 @@ multi-engine transport remain separate deployment tasks.
 
 ## Verification
 
-Run `python3 Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests/ManagedRegistrySmoke.py <package>`
+Run `python3 Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests/ManagedRegistrySmoke.py <package> --canvas`
 from the repository with local Docker access. The disposable test verifies
 authenticated startup, both node leases, membership and administrator logins,
 the two live Redis subscriptions and preserved state after a database restart.
+The disposable administrator uses the Celestia CLI to create a test domain
+and mailbox, toggle domain state, change quotas, rename and delete temporary
+objects. With `--canvas` and Python pexpect it also creates a domain in the
+terminal form and verifies it via the CLI.
+The test checks that the mailbox cannot read the coordinator configuration.
+It verifies discovery on both members and checks that an alternate Host
+header leaves the configured session origin unchanged. The mailbox user
+saves a draft and attachment on the first member, reads the draft and compares
+the downloaded bytes on the second, then repeats the read in a fresh container
+after restarting the database. The test uses the private HTTP backend and
+sends no mail. Test the actual VPN and HTTPS proxy separately.
 The test publishes no ports. It runs the mail process on the private network
 without requiring a WireGuard kernel module.
 

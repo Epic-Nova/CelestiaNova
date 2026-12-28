@@ -1,4 +1,5 @@
 #include "CertificateStore.h"
+#include "PivDevice.h"
 
 #ifndef _WIN32
 #include "Utils/LocalProcess.h"
@@ -7,6 +8,7 @@
 
 #include <openssl/err.h>
 #include <openssl/pem.h>
+#include <openssl/pkcs12.h>
 #include <openssl/rand.h>
 #include <openssl/x509v3.h>
 
@@ -196,6 +198,134 @@ private:
     bool pending_ = true;
 };
 
+#ifdef NOVA_YKPIV
+using Request = std::unique_ptr<X509_REQ, Release<X509_REQ_free>>;
+
+std::string Fingerprint(EVP_PKEY* key) {
+    std::array<unsigned char, 32> digest{};
+    const auto len = i2d_PUBKEY(key, nullptr);
+    Check(len > 0);
+    std::vector<unsigned char> encoded(len);
+    auto* out = encoded.data();
+    unsigned size = 0;
+    Check(i2d_PUBKEY(key, &out) == len && EVP_Digest(encoded.data(), encoded.size(),
+          digest.data(), &size, EVP_sha256(), nullptr) == 1 && size == digest.size());
+    std::string hex;
+    for (auto byte : digest) {
+        hex += "0123456789abcdef"[byte >> 4];
+        hex += "0123456789abcdef"[byte & 15];
+    }
+    return hex;
+}
+
+std::string Der(X509* cert) {
+    const auto len = i2d_X509(cert, nullptr);
+    Check(len > 0);
+    std::string data(len, '\0');
+    auto* out = reinterpret_cast<unsigned char*>(data.data());
+    Check(i2d_X509(cert, &out) == len);
+    return data;
+}
+
+Request PivRequest(PivDevice& device, EVP_PKEY* key, const Json& identity) {
+    Request csr(X509_REQ_new());
+    Check(csr && X509_REQ_set_version(csr.get(), 0) && X509_REQ_set_pubkey(csr.get(), key));
+    auto* subject = X509_REQ_get_subject_name(csr.get());
+    for (const auto& pair : {std::pair{"account", "UID"}, {"name", "CN"}, {"email", "emailAddress"},
+                             {"department", "OU"}, {"givenName", "GN"}, {"surname", "SN"}}) {
+        if (!identity.contains(pair.first)) continue;
+        const auto text = identity.at(pair.first).get<std::string>();
+        Check(X509_NAME_add_entry_by_txt(subject, pair.second, MBSTRING_UTF8,
+            reinterpret_cast<const unsigned char*>(text.data()), static_cast<int>(text.size()), -1, 0) == 1);
+    }
+    const auto nonce = RandomId();
+    Check(X509_REQ_add1_attr_by_NID(csr.get(), NID_pkcs9_challengePassword, MBSTRING_ASC,
+          reinterpret_cast<const unsigned char*>(nonce.data()), static_cast<int>(nonce.size())) == 1);
+    const int n = i2d_re_X509_REQ_tbs(csr.get(), nullptr);
+    Check(n > 0);
+    std::string tbs(n, '\0');
+    auto* ptr = reinterpret_cast<unsigned char*>(tbs.data());
+    Check(i2d_re_X509_REQ_tbs(csr.get(), &ptr) == n);
+    const auto signedBytes = device.Sign(tbs);
+    std::unique_ptr<X509_ALGOR, Release<X509_ALGOR_free>> alg(X509_ALGOR_new());
+    std::unique_ptr<ASN1_BIT_STRING, Release<ASN1_BIT_STRING_free>> sig(ASN1_BIT_STRING_new());
+    Check(alg && sig && X509_ALGOR_set0(alg.get(), OBJ_nid2obj(NID_ecdsa_with_SHA256), V_ASN1_UNDEF, nullptr) &&
+          X509_REQ_set1_signature_algo(csr.get(), alg.get()) && ASN1_STRING_set(sig.get(), signedBytes.data(), signedBytes.size()));
+    sig->flags = (sig->flags & ~7L) | ASN1_STRING_FLAG_BITS_LEFT;
+    X509_REQ_set0_signature(csr.get(), sig.release());
+    Check(X509_REQ_verify(csr.get(), key) == 1);
+    return csr;
+}
+
+Cert PivCertificate(X509_REQ* request, const std::string& slot, X509* ca, EVP_PKEY* signer, const std::string& id) {
+    Cert cert(X509_new());
+    Check(cert && X509_set_version(cert.get(), 2) && X509_set_pubkey(cert.get(), X509_REQ_get0_pubkey(request)) &&
+          X509_set_subject_name(cert.get(), X509_REQ_get_subject_name(request)) &&
+          X509_set_issuer_name(cert.get(), X509_get_subject_name(ca)));
+    SetSerial(X509_get_serialNumber(cert.get()), id);
+    Check(X509_gmtime_adj(X509_getm_notBefore(cert.get()), -60) &&
+          X509_gmtime_adj(X509_getm_notAfter(cert.get()), 365L * 86400));
+    X509V3_CTX context{};
+    X509V3_set_ctx(&context, ca, cert.get(), nullptr, nullptr, 0);
+    const auto add = [&](int nid, const char* text) {
+        std::unique_ptr<X509_EXTENSION, Release<X509_EXTENSION_free>> extension(
+            X509V3_EXT_conf_nid(nullptr, &context, nid, text));
+        Check(extension && X509_add_ext(cert.get(), extension.get(), -1));
+    };
+    add(NID_basic_constraints, "critical,CA:FALSE");
+    add(NID_key_usage, slot == "9d" ? "critical,keyAgreement" : "critical,digitalSignature");
+    add(NID_ext_key_usage, slot == "9d" || slot == "9c" ? "emailProtection" : "clientAuth");
+    add(NID_subject_alt_name, "email:copy");
+    add(NID_subject_key_identifier, "hash");
+    add(NID_authority_key_identifier, "keyid:always");
+    Check(X509_sign(cert.get(), signer, EVP_sha256()) > 0 && X509_verify(cert.get(), X509_get0_pubkey(ca)) == 1);
+    return cert;
+}
+
+Key ImportPivKey() {
+    const auto path = Private::Root("KEYFORGE_PIV_IMPORT_DIRECTORY") / "key.pem";
+    const auto* credentials = std::getenv("CREDENTIALS_DIRECTORY");
+    Check(credentials && *credentials == '/');
+    auto password = Private::Read(fs::path(credentials) / "keyforge_piv-import-password", 512);
+    struct Clear { std::string& s; ~Clear(){ OPENSSL_cleanse(s.data(), s.size()); } } clear{password};
+    while (!password.empty() && (password.back() == '\n' || password.back() == '\r')) password.pop_back();
+    Check(password.size() >= 24);
+    const auto pem = Private::Read(path, 16384);
+    Bio bio(BIO_new_mem_buf(pem.data(), pem.size()));
+    Check(bio && pem.rfind("-----BEGIN ENCRYPTED PRIVATE KEY-----", 0) == 0);
+    std::unique_ptr<X509_SIG, Release<X509_SIG_free>> encrypted(PEM_read_bio_PKCS8(bio.get(), nullptr, nullptr, nullptr));
+    Check(encrypted != nullptr);
+    std::unique_ptr<PKCS8_PRIV_KEY_INFO, Release<PKCS8_PRIV_KEY_INFO_free>> info(
+        PKCS8_decrypt(encrypted.get(), password.data(), password.size()));
+    Check(info != nullptr);
+    Key key(EVP_PKCS82PKEY(info.get()));
+    char group[64]{};
+    Check(key && EVP_PKEY_is_a(key.get(), "EC") && EVP_PKEY_get_group_name(key.get(), group, sizeof(group), nullptr) &&
+          OBJ_txt2nid(group) == NID_X9_62_prime256v1);
+    std::unique_ptr<EVP_PKEY_CTX, Release<EVP_PKEY_CTX_free>> ctx(EVP_PKEY_CTX_new(key.get(), nullptr));
+    Check(ctx && EVP_PKEY_pairwise_check(ctx.get()) == 1);
+    return key;
+}
+
+void ValidateIdentity(const Json& identity) {
+    Check(identity.is_object() && identity.contains("account") && identity.contains("name") && identity.contains("email"));
+    for (const auto& item : identity.items()) {
+        const auto& key = item.key();
+        Check(key == "account" || key == "name" || key == "email" || key == "givenName" ||
+              key == "surname" || key == "department");
+        const auto s = item.value().get<std::string>();
+        Check(!s.empty() && s.size() <= 64 && s.find_first_of("\r\n\0", 0, 3) == std::string::npos);
+        if (key == "account") Check(s.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos);
+        if (key == "email") {
+            const auto at = s.find('@');
+            Check(at && at != std::string::npos && at == s.rfind('@') &&
+                  std::all_of(s.begin(), s.end(), [](unsigned char ch) { return ch > 32 && ch < 127; }));
+            Validate("internal", s.substr(at + 1));
+        }
+    }
+}
+#endif
+
 class Store {
     fs::path root_ = Private::Root("KEYFORGE_PKI_ROOT");
     Private::Lock lock_{root_};
@@ -330,7 +460,147 @@ public:
         return {certPath.string(), keyPath.string()};
     }
 
+#ifdef NOVA_YKPIV
+    Json Piv(const fs::path& path) {
+        const auto request = Json::parse(Private::Read(path, 8192), nullptr, false);
+        Check(request.is_object());
+        for (const auto& member : request.items()) {
+            const auto& k = member.key();
+            Check(k == "action" || k == "serial" || k == "slot" || k == "role" || k == "identity" ||
+                  k == "sourceId" || k == "confirm" || k == "expectedSpki");
+        }
+        const auto action = request.value("action", "");
+        const auto slot = request.value("slot", "");
+        Check(slot == "9a" || slot == "9c" || slot == "9d" || slot == "9e");
+        Check(request.at("serial").is_number_unsigned() && request.at("serial") > 0 && request.at("serial") <= UINT32_MAX);
+        const auto serial = request.at("serial").get<uint32_t>();
+        const auto target = std::to_string(serial) + "/" + slot;
+        PivDevice device(serial, static_cast<unsigned char>(std::stoul(slot, nullptr, 16)));
+        auto key = device.ReadPublic();
+        const auto existing = device.Certificate();
+        if (action == "inspect")
+            return {{"status", "inspected"}, {"target", target}, {"certificatePresent", !existing.empty()},
+                    {"spkiSha256", key ? Fingerprint(key.get()) : ""}};
+
+        const bool imported = action == "import" || action == "mirror";
+        const bool rotating = action == "rotate";
+        const bool resume = action == "resume";
+        const bool create = action == "generate" || rotating || imported;
+        Check((create || resume || action == "enroll" || action == "renew") &&
+              request.value("confirm", "") == action + "/" + target);
+        const auto identity = request.at("identity");
+        ValidateIdentity(identity);
+        const auto role = request.value("role", "");
+        Check(role == "main" || role == "backup");
+        const auto account = identity.at("account").get<std::string>();
+        const auto name = "piv/" + account + "/" + target;
+        if (!index.contains("piv")) index["piv"] = Json::object();
+        auto& devices = index.at("piv");
+        auto& active = index.at("active");
+        const auto blocked = [&](const std::string& id) { return index.at("revoked").contains(id); };
+        const auto source = request.value("sourceId", "");
+        if (resume) {
+            Check(devices.contains(target) && devices.at(target).at("status") == "pending");
+        } else if (index.dump().size() + 4096 > 1024 * 1024) {
+            throw std::runtime_error("Insufficient inventory space for a new PIV issuance.");
+        }
+        if (!rotating && action != "mirror" && action != "renew") Check(source.empty());
+        if (create && (key || !existing.empty() || devices.contains(target)))
+            throw std::runtime_error("Use an empty unassigned slot. Existing PIV keys cannot be overwritten.");
+        if (action == "enroll") {
+            Check(key && !devices.contains(target) && request.value("expectedSpki", "") == Fingerprint(key.get()));
+            if (!existing.empty()) {
+                const auto* cursor = reinterpret_cast<const unsigned char*>(existing.data());
+                Cert previous(d2i_X509(nullptr, &cursor, existing.size()));
+                Check(previous && EVP_PKEY_eq(X509_get0_pubkey(previous.get()), key.get()) == 1);
+            }
+        }
+        if (action == "renew" || resume) {
+            const auto& previous = devices.at(target);
+            Check(key && previous.at("identity") == identity && previous.at("role") == role &&
+                  previous.at("spkiSha256") == Fingerprint(key.get()) && !blocked(previous.at("id")));
+            if (!resume) {
+                Check(previous.at("status") == "active" && previous.at("id") == source &&
+                      existing == Der(Chain(Directory(source) / "fullchain.pem").front().get()));
+                for (const auto& other : devices.items())
+                    if (other.key() != target && other.value().at("id") == source)
+                        throw std::runtime_error("Rotate a mirrored credential as a group.");
+            }
+        }
+        if (rotating || action == "mirror") {
+            Check(!source.empty() && !blocked(source) && std::any_of(devices.begin(), devices.end(), [&](const Json& d) {
+                return d.at("id") == source && d.at("status") == "active" && d.at("slot") == slot &&
+                       d.at("identity") == identity && d.at("serial") != serial;
+            }));
+        }
+        auto ca = Root();
+        auto signer = Signer(ca.get());
+        auto cutoff = std::time(nullptr) + 365L * 86400;
+        Check(X509_cmp_current_time(X509_get0_notBefore(ca.get())) < 0 && X509_cmp_time(X509_get0_notAfter(ca.get()), &cutoff) > 0);
+        auto external = imported ? ImportPivKey() : Key{};
+        const auto unique = [&](const std::string& fingerprint) {
+            for (const auto& issuance : index.at("issued")) {
+                if (issuance.value("spkiSha256", "") != fingerprint) continue;
+                if (blocked(issuance.at("id")) || (issuance.at("name") != name &&
+                    !(action == "mirror" && issuance.at("id") == source) &&
+                    !(resume && issuance.at("id") == devices.at(target).at("id"))))
+                    throw std::runtime_error("PIV key is revoked or registered to another device.");
+            }
+        };
+        if (external) unique(Fingerprint(external.get()));
+        if (action == "mirror") {
+            auto chain = Chain(Directory(source) / "fullchain.pem");
+            Check(X509_check_private_key(chain.front().get(), external.get()) == 1 &&
+                  X509_cmp_current_time(X509_get0_notAfter(chain.front().get())) > 0);
+        }
+        device.Authorize();
+        if (create) device.Create(external.get());
+        auto current = device.ReadPublic();
+        Check(current && (!key || EVP_PKEY_eq(key.get(), current.get()) == 1) &&
+              (!external || EVP_PKEY_eq(current.get(), external.get()) == 1));
+        const auto fp = Fingerprint(current.get());
+        unique(fp);
+        const auto csr = PivRequest(device, current.get(), identity);
+        const auto id = resume ? devices.at(target).at("id").get<std::string>() :
+                        action == "mirror" ? source : RandomId();
+        auto dir = root_ / id;
+        if (!resume && action != "mirror") {
+            PendingCertificate pending(dir);
+            auto cert = PivCertificate(csr.get(), slot, ca.get(), signer.get(), id);
+            Private::Write(dir / "fullchain.pem", PublicCertificate(cert.get()));
+            Private::Write(dir / "request.pem", Pem([&](BIO* bio) { return PEM_write_bio_X509_REQ(bio, csr.get()); }));
+            index.at("issued").push_back({{"name", name}, {"id", id}, {"issuedAt", std::time(nullptr)}, {"spkiSha256", fp}});
+            pending.Keep();
+        }
+        auto chain = Chain(Directory(id) / "fullchain.pem");
+        const auto* leaf = chain.front().get();
+        Check(X509_verify(chain.front().get(), X509_get0_pubkey(ca.get())) == 1 &&
+              EVP_PKEY_eq(X509_get0_pubkey(leaf), current.get()) == 1 &&
+              X509_cmp_current_time(X509_get0_notAfter(leaf)) > 0);
+        if (!resume) {
+            devices[target] = {{"identity", identity}, {"slot", slot}, {"serial", serial}, {"role", role}, {"id", id},
+                {"spkiSha256", fp}, {"action", action}, {"sourceId", source}, {"status", "pending"}};
+            // Preserve a recoverable, revocable issuance before writing hardware.
+            Save();
+        }
+        Check(EVP_PKEY_eq(device.ReadPublic().get(), current.get()) == 1);
+        device.Install(Der(chain.front().get()));
+        devices[target]["status"] = "active";
+        active[name] = id;
+        Save();
+        return {{"status", "active"}, {"id", id}, {"target", target}, {"role", role}, {"spkiSha256", fp},
+                {"certificate", PublicCertificate(chain.front().get())}, {"sourceId", devices[target].at("sourceId")}};
+    }
+#endif
+
     Json Command(const std::string& flag, const std::string& value) {
+        if (flag == "keyforge-piv") {
+#ifdef NOVA_YKPIV
+            return Piv(value);
+#else
+            throw std::runtime_error("Build KeyForge with libykpiv-dev to enable PIV.");
+#endif
+        }
         if (flag == "keyforge-ca") {
             if (value == "init") {
                 if (fs::exists(authority_)) throw std::runtime_error("Existing CA preserved.");
@@ -365,12 +635,25 @@ public:
         }
         if (flag == "keyforge-revoke") {
             const auto& issued = index.at("issued");
-            Check(std::any_of(issued.begin(), issued.end(), [&](const Json& item) {
-                return item.at("id") == value && item.at("name").get<std::string>().rfind("internal/", 0) == 0;
-            }));
+            const auto match = std::find_if(issued.begin(), issued.end(), [&](const Json& item) {
+                const auto name = item.at("name").get<std::string>();
+                return item.at("id") == value && (name.rfind("internal/", 0) == 0 || name.rfind("piv/", 0) == 0);
+            });
+            Check(match != issued.end());
             const auto ca = Root();
             Signer(ca.get());
-            if (!index.at("revoked").contains(value)) index.at("revoked")[value] = std::time(nullptr);
+            // A lost PIV key invalidates every renewal and mirror using that
+            // key. Independent credentials on other devices remain usable.
+            const auto fingerprint = match->value("spkiSha256", "");
+            auto& revoked = index.at("revoked");
+            for (const auto& issue : issued) {
+                const auto id = issue.at("id").get<std::string>();
+                if ((id == value || (!fingerprint.empty() && issue.value("spkiSha256", "") == fingerprint)) &&
+                    !revoked.contains(id)) revoked[id] = std::time(nullptr);
+            }
+            if (index.contains("piv"))
+                for (auto& device : index.at("piv"))
+                    if (revoked.contains(device.at("id").get<std::string>())) device["status"] = "revoked";
             Save();
             Crl();
             return {{"status", "revoked"}, {"id", value}};

@@ -47,6 +47,16 @@ else
     exit 1
 fi
 
+native_args=()
+for option in NOVA_YKPIV_INCLUDE_DIR NOVA_YKPIV_LIBRARY NOVA_YKPIV_LICENSE; do
+    if [[ -v "$option" ]]; then
+        native_args+=("-D${option}=${!option}")
+    else
+        # Do not silently package stale PIV dependencies on a reused build.
+        native_args+=("-U${option}")
+    fi
+done
+
 cmake \
     -S "${REPO_ROOT}" \
     -B "${BUILD_DIR}" \
@@ -54,6 +64,7 @@ cmake \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
     -DBUILD_CONFIGURATION="${BUILD_CONFIGURATION}" \
     -DBUILD_OUTPUT_DIR="${BUILD_OUTPUT_DIR}" \
+    "${native_args[@]}" \
     -DNOVA_SHIPPING_EXTENSIONS="${NOVA_SHIPPING_EXTENSIONS}"
 
 cmake --build "${BUILD_DIR}" --parallel "${BUILD_JOBS}"
@@ -63,6 +74,9 @@ if [[ -n "${NOVA_SHIPPING_EXTENSIONS}" ]]; then
     install_options+=(--component CelestiaRuntime)
 fi
 cmake --install "${BUILD_DIR}" --prefix "${PACKAGE_ROOT}" "${install_options[@]}"
+if [[ -n "${NOVA_SHIPPING_EXTENSIONS}" ]]; then
+    install -m 0644 "${BUILD_DIR}/shipping-extensions.json" "${PACKAGE_ROOT}/shipping-extensions.json"
+fi
 
 # Extension descriptors deliberately use stable library names such as
 # `libCanvasCore.so`. Production builds add a configuration suffix so both

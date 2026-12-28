@@ -7,6 +7,7 @@
   "startupDelayMs": 0,
   "description": "Host Stalwart with public mail and WireGuard-only administration.",
   "dependencies": [
+    "canvascore",
     "keyforge",
     "wireguardorchestrator",
     "postgresqlorchestrator"
@@ -23,12 +24,16 @@
       "Content"
     ],
     "serviceCapabilities": [
+      "stalwart.setup",
+      "stalwart.native",
       "stalwart.plan",
       "stalwart.prepare",
       "stalwart.up",
       "stalwart.down",
       "stalwart.status",
       "stalwart.list",
+      "stalwart.admin",
+      "stalwart.edit",
       "stalwart.registry"
     ]
   },
@@ -73,6 +78,9 @@
       }
     ],
     "optional": [
+      {"key": "STALWART_DATABASE_HOST", "label": "Native PostgreSQL writer", "type": "string", "secret": false, "description": "Native PostgreSQL writer for stalwart setup.", "injection": {"kind": "env-file", "target": "STALWART_DATABASE_HOST"}},
+      {"key": "STALWART_REDIS_HOST", "label": "Native Redis coordinator", "type": "string", "secret": false, "description": "Native Redis coordinator for stalwart setup.", "injection": {"kind": "env-file", "target": "STALWART_REDIS_HOST"}},
+      {"key": "CELESTIA_SETUP_SOURCE", "label": "Reviewed private setup context", "type": "string", "secret": false, "description": "Reviewed private setup context for stalwart setup.", "injection": {"kind": "env-file", "target": "CELESTIA_SETUP_SOURCE"}},
       {
         "key": "STALWART_INVENTORY",
         "label": "Shared host inventory",
@@ -89,7 +97,7 @@
         "label": "Registry mode",
         "type": "string",
         "secret": false,
-        "description": "Use managed for local PostgreSQL with automatic membership, external for a supplied shared registry, or standalone for independent mail. Existing assignments are immutable.",
+        "description": "Use native for Debian PostgreSQL and Redis over a private network, managed for Docker PostgreSQL with automatic membership, external for a supplied shared registry, or standalone for independent mail. Existing assignments are immutable.",
         "injection": {
           "kind": "env-file",
           "target": "STALWART_REGISTRY"
@@ -100,7 +108,7 @@
         "label": "Shared registry",
         "type": "string",
         "secret": false,
-        "description": "Managed PostgreSQL group name (default mail) or external registry ID from keyforge://stalwart/registry/<cluster>.",
+        "description": "Native group (default staging), managed group (default mail) or external registry ID from keyforge://stalwart/registry/<cluster>.",
         "injection": {
           "kind": "env-file",
           "target": "STALWART_CLUSTER"

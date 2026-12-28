@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Installed command surface for the Celestia Nova daemon.
 set -euo pipefail
+if [[ "${1:-}" == batch ]]; then
+  shift
+  exec /usr/bin/python3 -B /opt/celestia-fleet/celest_batch.py "$@"
+fi
 export CELESTIA_LOG_DIRECTORY="${CELESTIA_LOG_DIRECTORY:-${XDG_STATE_HOME:-$HOME/.local/state}/celestianova/logs}"
 # Read the daemon-owned progress/state snapshots by default.  This is only a
 # location hint; credentials remain private to the systemd service.

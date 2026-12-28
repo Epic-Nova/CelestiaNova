@@ -2,12 +2,58 @@
 
 The extension runs Stalwart v1.4.0, WireGuard and an nginx TLS proxy in one
 Docker network namespace. The native Stalwart UI and its HTTP APIs stay
-private. Use the UI to configure domains, accounts, listeners, storage, spam
-policy, DKIM and delivery. The CLI manages deployment and identity.
+private. Use the panel for listeners, storage, spam policy, DKIM and delivery.
+Use the CLI and CanvasCore for [domains and accounts](#domain-and-mailbox-management).
+
+For staging use `--stalwart-setup first --configuration-depth auto` with an
+owned runtime root. The `native` profile connects to a PostgreSQL writer and
+Redis coordinator on private Debian hosts. It never starts database containers.
+Use `--stalwart-registry-up first` exactly once for an empty native registry.
+Then use `--stalwart-up first` and `--stalwart-up second` with their own listeners
+and WireGuard credentials. Use the same inventory and registry on all nodes.
+Trust the Redis certificate chain in the mail image. Require PostgreSQL
+`hostssl` with SCRAM and block other login paths. The optional local lab follows.
 
 Choose the [managed PostgreSQL and Redis registry](MANAGED-REGISTRY.md)
 before the first reservation if later nodes should automatically join one
 local cluster. The standalone steps below preserve independent deployments.
+
+## Domain and mailbox management
+
+Use a running profile and a restricted Stalwart registry account. Set
+`keyforge_stalwart-management-first` to `username:password` in the protected
+credential directory. The profile's management identity is distinct from
+the PostgreSQL application role. Never place passwords in request JSON.
+Celestia sends the request through the local Compose service over stdin,
+using the loopback HTTP endpoint inside the mail namespace.
+
+```bash
+umask 077
+request=$(mktemp)
+printf '%s\n' '{"profile":"first","actions":[{"operation":"domain-list"}]}' > "$request"
+./bin/CelestiaNova --run-once --load-extension stalwartorchestrator --stalwart-admin "$request"
+./bin/CelestiaNova --run-once --load-extension stalwartorchestrator --stalwart-edit first
+```
+
+Supply exactly one object in `actions`. Each list page holds up to 50 entries.
+Use `a` to add an action in [CanvasCore](Schemas/mail-management.schema.json).
+Enter the operation name, fill only its fields, press `s` to review and confirm.
+The same service validates the JSON request and the form.
+
+| Operation | Fields in the action in addition to `operation` |
+| --- | --- |
+| `domain-list`, `user-list` | Optional zero-based `position` |
+| `domain-create` | `name` such as `example.test`. DNS, DKIM and TLS remain manual. |
+| `domain-enable` | `id` from the list |
+| `domain-disable`, `domain-delete` | `id` and `confirm` equal to the current domain name |
+| `user-create` | `name` (local part), `domainId` and `credential`. For `reader` provide `keyforge_stalwart-mailbox-first-reader` containing a unique 24–512 byte password. |
+| `user-rename` | `id`, new `name` and `confirm` equal to the current name |
+| `user-quota` | `id` and `quotaMiB` from 1 through 16,777,216 |
+| `user-delete` | `id` and `confirm` equal to the current name |
+
+Protect the request as an owned 0600 file. Deletion affects shared cluster
+data. Check dependencies and backups first. Changes to users are restricted
+to ordinary user accounts. Review current state after any timeout.
 
 ## Before the first deployment
 
@@ -133,6 +179,34 @@ settings select the file sources `/run/mail-tls/chain.pem` and
 `/run/mail-tls/key.pem` for the mail host. Only the mail container receives
 these files. Repeat `up` after certificate rotation and check the served
 certificate on each enabled protocol. The CA signing key stays with KeyForge.
+
+### JMAP mail clients
+
+JMAP Mail shares the private HTTPS listener with the administration panel.
+Use WireGuard and the private DNS view, install the verified internal CA
+certificate on the client and sign in with a mailbox account. The tunnel
+does not grant mailbox or administrative rights.
+
+1. Request `https://mlsrv1.epicnova.net/.well-known/jmap` on the VPN.
+   Stalwart 1.4 redirects to `/jmap/session`. Use the corresponding host for
+   each profile.
+2. Read the authenticated session's `primaryAccounts`, `apiUrl`, `uploadUrl`
+   and `downloadUrl`. Check the expected HTTPS origin before sending credentials.
+3. Use `Mailbox/get` and `Email/get` to synchronize mail. Test a draft and
+   its attachment across members before testing `EmailSubmission/set` with
+   an authorized recipient in staging.
+
+Keep this listener private. Stalwart's administration calls and mailbox
+requests use the same JMAP API path. Blocking only `/admin/` would leave
+administrative methods reachable. Test access from a non-VPN client and
+after revoking a peer. Public SMTP and IMAP can remain available.
+An independent public JMAP endpoint would need method-level authorization,
+separate authentication for mailbox users and consistent public session URLs.
+Changing only the proxy Host header leaves the advertised API URL unchanged
+in the tested deployment. The packaged profile has no public HTTP listener.
+
+See [JMAP Core](https://www.rfc-editor.org/rfc/rfc8620) and
+[JMAP Mail](https://www.rfc-editor.org/rfc/rfc8621).
 
 ## Multiple nodes
 

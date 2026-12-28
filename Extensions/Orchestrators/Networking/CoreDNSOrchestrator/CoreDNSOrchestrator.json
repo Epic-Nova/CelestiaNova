@@ -18,12 +18,20 @@
   "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
     "contentRoots": ["Content"],
-    "serviceCapabilities": ["coredns.plan", "coredns.validate", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"]
+    "serviceCapabilities": ["coredns.setup", "coredns.plan", "coredns.validate", "coredns.import", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"]
   },
   "parameterSchema": {
     "schema_version": 1,
     "required": [],
     "optional": [
+      {"key": "CELESTIA_DNS_NAMESPACE", "label": "DNS Redis namespace", "type": "string", "secret": false, "description": "DNS Redis namespace for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_NAMESPACE"}},
+      {"key": "CELESTIA_DNS_ADDRESS", "label": "IPv4 bind address", "type": "string", "secret": false, "description": "IPv4 bind address for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_ADDRESS"}},
+      {"key": "CELESTIA_DNS_PORT", "label": "DNS listener port", "type": "string", "secret": false, "description": "DNS listener port for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_PORT"}},
+      {"key": "CELESTIA_DNS_RECORD_IP", "label": "Advertised IPv4 address", "type": "string", "secret": false, "description": "Advertised IPv4 address for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_RECORD_IP"}},
+      {"key": "CELESTIA_DNS_REDIS_HOST", "label": "Redis hostname", "type": "string", "secret": false, "description": "Redis hostname for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_REDIS_HOST"}},
+      {"key": "CELESTIA_DNS_REDIS_PORT", "label": "Redis TLS port", "type": "string", "secret": false, "description": "Redis TLS port for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_REDIS_PORT"}},
+      {"key": "CELESTIA_DNS_RRL", "label": "RRL mode", "type": "string", "secret": false, "description": "RRL mode for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_DNS_RRL"}},
+      {"key": "CELESTIA_SETUP_SOURCE", "label": "Reviewed private setup context", "type": "string", "secret": false, "description": "Reviewed private setup context for coredns setup.", "injection": {"kind": "env-file", "target": "CELESTIA_SETUP_SOURCE"}},
       {"key":"CELESTIA_DNS_PRIVATE_ROOT","label":"Private resolver runtime","type":"string","secret":false,"description":"Separate absolute mode-0700 directory for private DNS.","injection":{"kind":"env-file","target":"CELESTIA_DNS_PRIVATE_ROOT"}},
       {"key": "CELESTIA_COREDNS_RUNTIME_ROOT", "label": "Managed DNS runtime directory", "type": "string", "secret": false,
        "description": "Absolute private POSIX directory shared with the dedicated CoreDNS daemon for apply and rollback.",

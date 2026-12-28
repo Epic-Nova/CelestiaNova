@@ -30,6 +30,13 @@ NOVA_CORE_API Result Run(const std::string& executable,
                          const std::vector<std::string>& arguments,
                          const Options& options = {});
 
+#ifdef __linux__
+// Feed bounded input from an anonymous file descriptor, never through argv.
+NOVA_CORE_API Result RunWithInput(const std::string& executable,
+                                  const std::vector<std::string>& arguments,
+                                  std::string_view input, const Options& options = {});
+#endif
+
 // For a local terminal command that intentionally uses the operating system shell.
 NOVA_CORE_API Result RunShell(const std::string& command, const Options& options = {});
 

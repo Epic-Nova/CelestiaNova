@@ -19,6 +19,9 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #else
@@ -209,7 +212,8 @@ struct Descriptor {
     void Close() { if (value >= 0) close(value); value = -1; }
 };
 
-Result RunNative(const std::string& executable, const std::vector<std::string>& arguments, const Options& options) {
+Result RunNative(const std::string& executable, const std::vector<std::string>& arguments, const Options& options,
+                 int input = -1) {
     int pipeEnds[2];
 #if defined(__linux__)
     if (pipe2(pipeEnds, O_CLOEXEC) != 0) return Failed();
@@ -245,7 +249,8 @@ Result RunNative(const std::string& executable, const std::vector<std::string>& 
     if (!actions.ready || !attributes.ready ||
         (!options.workingDirectory.empty() &&
          posix_spawn_file_actions_addchdir_np(&actions.value, options.workingDirectory.c_str()) != 0) ||
-        posix_spawn_file_actions_addopen(&actions.value, STDIN_FILENO, "/dev/null", O_RDONLY, 0) != 0 ||
+        (input < 0 ? posix_spawn_file_actions_addopen(&actions.value, STDIN_FILENO, "/dev/null", O_RDONLY, 0)
+                   : posix_spawn_file_actions_adddup2(&actions.value, input, STDIN_FILENO)) != 0 ||
         posix_spawn_file_actions_adddup2(&actions.value, writer.value, STDOUT_FILENO) != 0 ||
         posix_spawn_file_actions_adddup2(&actions.value, writer.value, STDERR_FILENO) != 0 ||
         posix_spawn_file_actions_addclose(&actions.value, reader.value) != 0 ||
@@ -305,9 +310,8 @@ Result RunNative(const std::string& executable, const std::vector<std::string>& 
 }
 #endif
 
-} // namespace
-
-Result Run(const std::string& executable, const std::vector<std::string>& arguments, const Options& options) {
+Result Execute(const std::string& executable, const std::vector<std::string>& arguments, const Options& options,
+               int input = -1) {
     if (arguments.size() > 66 || executable.empty() || executable.size() > 4096 ||
         executable.find('\0') != std::string::npos || options.workingDirectory.size() > 4096 ||
         options.workingDirectory.find('\0') != std::string::npos || Cancelled(options)) return Failed();
@@ -320,9 +324,32 @@ Result Run(const std::string& executable, const std::vector<std::string>& argume
 #if defined(_WIN32)
     return RunNative(executable, arguments, options, nullptr);
 #else
-    return RunNative(executable, arguments, options);
+    return RunNative(executable, arguments, options, input);
 #endif
 }
+} // namespace
+
+Result Run(const std::string& executable, const std::vector<std::string>& arguments, const Options& options) {
+    return Execute(executable, arguments, options);
+}
+
+#ifdef __linux__
+Result RunWithInput(const std::string& executable, const std::vector<std::string>& arguments,
+                    std::string_view input, const Options& options) {
+    if (input.size() > 1024 * 1024) return Failed();
+    Descriptor fd{memfd_create("nova-stdin", MFD_CLOEXEC | MFD_ALLOW_SEALING)};
+    if (fd.value <= STDERR_FILENO) return Failed();
+    while (!input.empty()) {
+        const auto size = write(fd.value, input.data(), input.size());
+        if (size < 0 && errno == EINTR) continue;
+        if (size <= 0) return Failed();
+        input.remove_prefix(static_cast<std::size_t>(size));
+    }
+    if (lseek(fd.value, 0, SEEK_SET) < 0 ||
+        fcntl(fd.value, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) return Failed();
+    return Execute(executable, arguments, options, fd.value);
+}
+#endif
 
 Result RunShell(const std::string& command, const Options& options) {
     if (command.empty() || command.size() > 16384 || command.find('\0') != std::string::npos ||

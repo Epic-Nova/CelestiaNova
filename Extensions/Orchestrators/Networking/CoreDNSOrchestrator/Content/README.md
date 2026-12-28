@@ -10,6 +10,17 @@ See [CanvasCore, Redis and Auth synchronization](SYNC.md) for the schema-driven
 terminal editor, plugin image, optional response limits and the primary/replica
 setup. Only the primary accepts zone changes in that setup.
 
+## Staging setup
+
+Run `./bin/CelestiaNova --celest setup coredns mirai auto`. The primary
+context includes `derived.initialSpecification` and `derived.membership`.
+Any other node label receives a read-only membership and an empty listener.
+Use the private, reviewed output of a previous setup as `CELESTIA_SETUP_SOURCE`
+to copy only the Redis endpoint, port and namespace. Profiles use loopback
+by default. Set the listener and advertised address independently. Review
+`derived.recordsForPrimary` on the primary before delegating a secondary.
+The setup command prints a plan and makes no live DNS changes.
+
 ## Run the loopback example
 
 Linux hosting needs a local Docker Engine with Compose v2, host networking,
@@ -43,6 +54,26 @@ that can read the deployment directory. Use one supervisor per listener.
 compares its serial with the active revision. Activation is atomic on disk.
 Allow a few seconds for the [reload plugin](https://coredns.io/plugins/reload/)
 and retry the probe before declaring a rollout successful.
+
+## Preview a CoreDNS-QuickStart zone
+
+```bash
+umask 077
+dns_action --coredns-import "$PWD/example.zone" --coredns-origin example.net > preview.json
+jq '{sourceSerial, normalizedTTL}' preview.json
+jq '.specification' preview.json > candidate.json
+dns_action --coredns-validate "$PWD/candidate.json"
+```
+
+The native reader accepts the QuickStart single-line format with explicit
+owners, numeric TTLs or `$TTL`, uppercase `IN`, one apex SOA followed by its
+primary NS, absolute domain targets and matching `$ORIGIN`. File size is bounded
+at 1 MiB. Includes, multiline groups, unrecognized types and unrelated names
+are rejected. Mixed record-set TTLs use the lowest value and are reported.
+The SOA serial is informational. Celestia manages new revisions. Preserve the
+active listener, other zones and plugins when merging the zone on the primary.
+Use [the publishing workflow](SYNC.md) for a database-backed primary. The
+preview alone never replaces state or starts a service.
 
 ## Manage zones and records
 

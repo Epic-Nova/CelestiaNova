@@ -1,4 +1,5 @@
 #include "StalwartOrchestrator.h"
+#include "MailAdmin.h"
 
 #include "Core/ExtensionRegistry.h"
 #include "Core/ProgressTracker.h"
@@ -9,6 +10,7 @@
 
 #ifndef _WIN32
 #include "../../Compose.h"
+#include "../../Setup.h"
 #include "CertificateProvider.h"
 #include "KeyForgeDeploymentContracts.h"
 #include "TunnelProvider.h"
@@ -75,8 +77,8 @@ struct Node {
             throw std::invalid_argument("STALWART_MAIL_ADDRESS must explicitly identify an IPv4 listener.");
         if (!mailTls.empty() && mailTls != "public" && mailTls != "native")
             throw std::invalid_argument("STALWART_MAIL_TLS must be native or public.");
-        if (registry != "managed" && registry != "standalone" && registry != "external")
-            throw std::invalid_argument("STALWART_REGISTRY must be managed, standalone or external.");
+        if (registry != "native" && registry != "managed" && registry != "standalone" && registry != "external")
+            throw std::invalid_argument("STALWART_REGISTRY must be native, managed, standalone or external.");
         if ((registry == "standalone") != cluster.empty())
             throw std::invalid_argument("Only shared registries require a cluster ID.");
         if (cluster.empty() && (!role.empty() || !shard.empty()))
@@ -120,6 +122,7 @@ void Allocate(const fs::path& inventory, const fs::path& mail, Node& node, bool 
     if (!nodes.is_object() || nodes.size() > 4096) throw std::runtime_error("Invalid mail inventory.");
     std::set<unsigned> allocated;
     std::set<std::string> managed;
+    std::set<std::string> native;
     for (const auto& entry : nodes.items()) {
         Identifier(entry.key());
         const auto& id = entry.value().at("id");
@@ -127,6 +130,8 @@ void Allocate(const fs::path& inventory, const fs::path& mail, Node& node, bool 
             throw std::runtime_error("Conflicting mail inventory.");
         if (entry.value().value("registry", "") == "managed")
             managed.insert(entry.value().at("cluster").get<std::string>());
+        if (entry.value().value("registry", "") == "native")
+            native.insert(entry.value().at("cluster").get<std::string>());
     }
     const bool saved = nodes.contains(profile);
     if (saved) {
@@ -138,6 +143,14 @@ void Allocate(const fs::path& inventory, const fs::path& mail, Node& node, bool 
         if (node.registry != mode || node.cluster != group)
             throw std::runtime_error("Cannot switch a deployed mail registry.");
     } else {
+        if (node.registry.empty() && !native.empty() && (node.cluster.empty() || native.count(node.cluster))) {
+            if (node.cluster.empty() && !managed.empty()) throw std::invalid_argument("Select STALWART_REGISTRY.");
+            node.registry = "native";
+        }
+        if (node.registry == "native" && node.cluster.empty()) {
+            if (native.size() > 1) throw std::invalid_argument("Select STALWART_CLUSTER.");
+            node.cluster = native.empty() ? "staging" : *native.begin();
+        }
         if (node.registry.empty()) {
             if (!node.cluster.empty()) node.registry = managed.count(node.cluster) ? "managed" : "external";
             else node.registry = managed.empty() ? "standalone" : "managed";
@@ -150,8 +163,8 @@ void Allocate(const fs::path& inventory, const fs::path& mail, Node& node, bool 
     node.Validate();
     if (node.registry == "managed" && inventory != mail)
         throw std::invalid_argument("Managed PostgreSQL requires a local inventory. Use an external registry across Docker hosts.");
-    if (registryOnly && node.registry != "managed")
-        throw std::invalid_argument("Registry startup requires a managed Stalwart profile.");
+    if (registryOnly && node.registry != "managed" && node.registry != "native")
+        throw std::invalid_argument("Registry startup requires a managed or native Stalwart profile.");
     if (!saved) {
         const auto next = allocated.empty() ? 1 : *allocated.rbegin() + 1;
         if (next > 4096) throw std::runtime_error("Mail server inventory full.");
@@ -159,6 +172,50 @@ void Allocate(const fs::path& inventory, const fs::path& mail, Node& node, bool 
         if (commit) Private::Write(path, nodes.dump());
     }
     node.host = "mlsrv" + std::to_string(nodes.at(profile).at("id").get<unsigned>()) + ".epicnova.net";
+}
+
+Json SetupMail(const std::string& profile, const std::string& depth) {
+    using Setup = Networking::Setup;
+    Identifier(profile);
+    Setup setup(ExtensionId, profile, depth);
+    const auto mail = Private::Require(Private::Root("CELESTIA_RUNTIME_ROOT") / "stalwart", true);
+    const auto inventory = Setting("STALWART_INVENTORY").empty() ? mail : Private::Root("STALWART_INVENTORY");
+    Node node(profile);
+    node.registry = "native";
+    if (!Setting("STALWART_REGISTRY").empty() && Setting("STALWART_REGISTRY") != "native")
+        throw std::invalid_argument("The staging wizard uses the native registry. Use --stalwart-plan for other modes.");
+    node.bind = "127.0.0.1";
+    Allocate(inventory, mail, node, false, false);
+    const auto label = node.host.substr(0, node.host.find('.'));
+    const auto offset = std::stoul(label.substr(5)) - 1;
+    const auto subnet = "10." + std::to_string(72 + (30 + offset) / 256) + "." +
+        std::to_string((30 + offset) % 256) + ".";
+    node.bind = setup.Value("STALWART_MAIL_ADDRESS", "Mail listener IPv4", "127.0.0.1", 1);
+    const auto peer = setup.Value("WIREGUARD_PEER_PUBLIC_KEY", "Operator WireGuard public key", "", 1);
+    if (!peer.empty() && (peer.size() != 44 || peer.back() != '=' ||
+        peer.substr(0, 43).find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/") != std::string::npos))
+        throw std::invalid_argument("Invalid WireGuard public key.");
+    node.cluster = setup.Value("STALWART_CLUSTER", "Mail cluster", node.cluster, 2, true);
+    Setup::Label(node.cluster);
+    node.mailTls = setup.Value("STALWART_MAIL_TLS", "Mail certificates (public/native)", "public", 2, true);
+    const auto db = setup.Value("STALWART_DATABASE_HOST", "PostgreSQL writer", "pg." + node.cluster + ".epicnova.net", 2, true);
+    const auto redis = setup.Value("STALWART_REDIS_HOST", "Private coordinator", "mail-redis." + node.cluster + ".epicnova.net", 2, true);
+    Setup::Host(db);
+    Setup::Host(redis);
+    setup.Value("WIREGUARD_ADDRESS", "Local VPN address", subnet + "1/30", 3);
+    setup.Value("WIREGUARD_PEER_ADDRESS", "Operator VPN address", subnet + "2", 3);
+    setup.Port("WIREGUARD_LISTEN_PORT", "WireGuard UDP port", 51820 + offset, 3);
+    node.Validate();
+    const auto preview = node.host;
+    Allocate(inventory, mail, node, false, false);
+    if (node.host != preview) throw std::runtime_error("Mail inventory changed. Repeat setup.");
+    setup.context["derived"] = {{"hostname", node.host}, {"STALWART_REGISTRY", "native"},
+        {"needsPeerKey", peer.empty()}, {"reservation", false},
+        {"seed", {{"service", "mail"}, {"cluster", node.cluster}, {"host", db}, {"redisHost", redis}}},
+        {"tunnelSeed", {{"service", "wireguard"}, {"cluster", label}}}};
+    setup.context["secretRefs"] = {{"WIREGUARD_PRIVATE_KEY", "keyforge://wireguard/" + label},
+        {"registry", "keyforge://stalwart/registry/" + node.cluster}};
+    return setup.context;
 }
 
 std::string Materialize(const fs::path& directory, const std::string& key, const std::string& reference) {
@@ -256,7 +313,7 @@ Json BootstrapRequest(const Node& node, const fs::path& directory, bool coordina
         options.timeout = std::chrono::minutes(4);
         options.workingDirectory = directory.string();
         const auto result = Core::LocalProcess::Run(Networking::Tool("docker"), {
-            "run", "--rm", "--log-driver", "none", "--network", node.databaseNetwork,
+            "run", "--rm", "--log-driver", "none", "--network", node.registry == "native" ? "bridge" : node.databaseNetwork,
             "--read-only", "--tmpfs", "/tmp:mode=1777,noexec,nosuid,nodev", "--user", "0:0",
             "-v", (directory / "credential").string() + ":/run/keyforge/registry:ro",
             "-v", coordinate ? auth.string() + ":/run/keyforge/auth:ro"
@@ -307,6 +364,48 @@ void Bootstrap(const Node& node, const fs::path& directory) {
     fs::remove(directory / "coordinate" / "response");
 }
 
+
+void NativeRegistry(const Node& node, const fs::path& directory, const fs::path& root, bool initialize) {
+    // A native writer lives on the private network. No database or Redis
+    // service is provisioned in Compose. Only the first operator initializes.
+    const auto groups = Private::Require(root / "stalwart-native", true);
+    const auto group = Private::Require(groups / node.cluster, true);
+    const Private::Lock lock(group);
+    const auto line = Materialize(group, "REGISTRY", "keyforge://stalwart/registry/" + node.cluster);
+    const auto config = Json::parse(line.substr(9), nullptr, false);
+    if (!config.is_object() || config.value("@type", "") != "PostgreSql" ||
+        !config.value("useTls", false) || config.value("allowInvalidCerts", true) ||
+        !config.at("tlsSettings").value("verifyHostname", false) ||
+        config.value("database", "") != "nova_mail_" + node.cluster ||
+        config.value("authUsername", "") != "nova_mail_" + node.cluster ||
+        (!Setting("STALWART_DATABASE_HOST").empty() && config.at("host") != Setting("STALWART_DATABASE_HOST")))
+        throw std::runtime_error("Expected a matching native PostgreSQL seed with verified TLS.");
+    Networking::Setup::Host(config.at("host"));
+    const auto stable = [&](const fs::path& path, const std::string& value) {
+        if (!fs::exists(path)) Private::Write(path, value);
+        else if (Private::Read(path) != value) throw std::runtime_error("Refusing to replace an existing native registry.");
+    };
+    stable(group / "credential", line);
+    if (initialize) {
+        const auto token = Materialize(group, "URL", "keyforge://stalwart/coordinator-url/" + node.cluster);
+        const auto url = token.substr(4, token.size()-5);
+        constexpr std::string_view prefix = "rediss://:";
+        const auto at = url.find('@');
+        if (url.rfind(prefix, 0) || at != prefix.size() + 64 || url.size() <= at + 7 ||
+            url.substr(url.size()-6) != ":6380/" ||
+            url.substr(prefix.size(), 64).find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error("Invalid private coordinator URL.");
+        const auto redis = url.substr(at+1, url.size()-at-7);
+        Networking::Setup::Host(redis);
+        if (!Setting("STALWART_REDIS_HOST").empty() && redis != Setting("STALWART_REDIS_HOST"))
+            throw std::runtime_error("Unexpected coordinator endpoint.");
+        stable(group / "coordinator", url + "\n");
+        auto bootstrap = node;
+        bootstrap.databaseNetwork = "native-" + node.cluster;
+        Bootstrap(bootstrap, group);
+    }
+    stable(directory / "credential", line);
+}
 
 void ManagedRegistry(Node& node, const fs::path& directory, const fs::path& root, bool start) {
     const auto clusters = Private::Require(root / "stalwart-registry", true);
@@ -419,6 +518,17 @@ std::string PeerStatus(const fs::path& directory, const std::string& project) {
 Json Command(const std::string& flag, const std::string& profile) {
     const auto root = Private::Root("CELESTIA_RUNTIME_ROOT");
     const auto mail = Private::Require(root / "stalwart", true);
+#ifdef __linux__
+    if (flag == "stalwart-admin" || flag == "stalwart-edit") {
+        return Stalwart::Manage(flag, profile, Asset(ExtensionId, "Schemas/mail-management.schema.json"),
+            [&](const std::string& reference) {
+                const auto folder = Private::Require(mail / ".management", true);
+                const Private::Lock lock(folder);
+                const auto line = Materialize(folder, "VALUE", "keyforge://stalwart/" + reference);
+                return line.substr(6, line.size() - 7);
+            });
+    }
+#endif
     const auto inventory = Setting("STALWART_INVENTORY").empty() ? mail : Private::Root("STALWART_INVENTORY");
     if (flag == "stalwart-list") {
         const auto path = inventory / "nodes.json";
@@ -475,6 +585,7 @@ Json Command(const std::string& flag, const std::string& profile) {
     node.tunnel = vpn.TunnelFor("mail-" + profile, true);
     const auto tls = Provider<KeyForge::ICertificateProvider>("keyforge").EnsureCertificate("internal", node.host);
     if (node.registry == "managed") ManagedRegistry(node, directory, root, flag != "stalwart-prepare");
+    else if (node.registry == "native") NativeRegistry(node, directory, root, flag == "stalwart-registry-up");
     else Deliver(node, directory);
     Private::Write(directory / "nginx.conf", Proxy(node));
     Private::Write(directory / "tunnel", Asset("wireguardorchestrator", "InfrastructureBoot/tunnel"));
@@ -491,21 +602,41 @@ Json Command(const std::string& flag, const std::string& profile) {
 } // namespace
 
 std::vector<Core::FExtensionCliArgDescriptor> StalwartOrchestratorModule::GetCliArgDescriptors() const {
-    return {{"stalwart-plan", "Preview a mail profile and its VPN-only panel.", true},
+    return {
+#ifndef _WIN32
+            {"stalwart-setup", "Prepare a native mail cluster setup context.", true},
+            {"configuration-depth", "Setup depth (auto, minimal, normal, advanced).", true},
+#endif
+            {"stalwart-plan", "Preview a mail profile and its VPN-only panel.", true},
             {"stalwart-prepare", "Reserve a hostname and prepare a managed mail deployment.", true},
             {"stalwart-registry-down", "Stop a detached cluster by ID and retain its PostgreSQL volume.", true},
-            {"stalwart-registry-up", "Start a managed registry and prepare a member without starting the mail profile.", true},
+            {"stalwart-registry-up", "Initialize the native registry once or start the managed database group and prepare a member.", true},
             {"stalwart-up", "Prepare and start a Stalwart profile.", true},
             {"stalwart-down", "Stop a profile, retaining data and identity.", true},
             {"stalwart-status", "Read profile, service health and WireGuard handshake state.", true},
+#ifdef __linux__
+            {"stalwart-admin", "Manage a domain or mailbox via a protected JSON request.", true},
+            {"stalwart-edit", "Open the schema-driven private administration form for a mail profile.", true},
+#endif
             {"stalwart-list", "Read the assigned mail server inventory.", false}};
 }
 
 void StalwartOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) {
     try {
-        if (args.size() != 1) throw std::invalid_argument("Supply one mail action.");
 #ifndef _WIN32
-        std::cout << Command(args.front().Flag, args.front().Value).dump() + '\n' << std::flush;
+        const Core::FExtensionCliArg* action = nullptr;
+        const Core::FExtensionCliArg* depth = nullptr;
+        for (const auto& arg : args) {
+            auto& target = arg.Flag == "configuration-depth" ? depth : action;
+            if (target) throw std::invalid_argument("Supply one mail action and at most one configuration depth.");
+            target = &arg;
+        }
+        if (!action) return;
+        const bool setup = action->Flag == "stalwart-setup";
+        if (depth && !setup) throw std::invalid_argument("Configuration depth applies to setup.");
+        const auto result = setup ? SetupMail(action->Value, depth ? depth->Value : "auto") :
+                                    Command(action->Flag, action->Value);
+        std::cout << result.dump() + '\n' << std::flush;
 #else
         throw std::runtime_error("Stalwart hosting requires Linux.");
 #endif
@@ -522,6 +653,9 @@ Core::NovaCapabilityDescriptor StalwartOrchestratorModule::GetCapabilityDescript
     descriptor.displayName = "Stalwart";
     descriptor.description = "Mail hosting with WireGuard-only administration.";
     descriptor.serviceCapabilities = {"stalwart.plan", "stalwart.prepare", "stalwart.up", "stalwart.down", "stalwart.status", "stalwart.list", "stalwart.registry"};
+#ifdef __linux__
+    descriptor.serviceCapabilities.insert(descriptor.serviceCapabilities.end(), {"stalwart.admin", "stalwart.edit", "stalwart.setup", "stalwart.native"});
+#endif
     return descriptor;
 }
 

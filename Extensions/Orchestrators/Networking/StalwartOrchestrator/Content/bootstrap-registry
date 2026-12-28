@@ -8,8 +8,12 @@ case "$line" in REGISTRY=*) ;; *) exit 1 ;; esac
 case "$1" in
     bootstrap)
         IFS= read -r token < /run/keyforge/coordinator
-        printf '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Bootstrap/set",{"update":{"singleton":{"dataStore":%s,"inMemoryStore":{"@type":"Redis","url":"redis://:%s@coordinator:6379/"},"requestTlsCertificate":false,"generateDkimKeys":false,"publishMx":false,"tracer":{"@type":"Stdout","enable":true}}}},"setup"]]}\n' "${line#REGISTRY=}" "$token" > /tmp/request
-        unset token
+        case "$token" in
+            rediss://*) coordinator=$token ;;
+            *) coordinator="redis://:$token@coordinator:6379/" ;;
+        esac
+        printf '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Bootstrap/set",{"update":{"singleton":{"dataStore":%s,"inMemoryStore":{"@type":"Redis","url":"%s"},"requestTlsCertificate":false,"generateDkimKeys":false,"publishMx":false,"tracer":{"@type":"Stdout","enable":true}}}},"setup"]]}\n' "${line#REGISTRY=}" "$coordinator" > /tmp/request
+        unset token coordinator
         password=$(/usr/bin/od -An -N32 -tx1 /dev/urandom | /usr/bin/tr -d ' \n')
         [ "${#password}" = 64 ]
         printf 'user = "admin:%s"\n' "$password" > /tmp/auth

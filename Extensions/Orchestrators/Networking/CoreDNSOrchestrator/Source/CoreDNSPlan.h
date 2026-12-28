@@ -31,6 +31,7 @@ std::uint32_t Change(const std::filesystem::path& root, const std::filesystem::p
 #endif
 Plan ParsePlan(const std::string& contents);
 Plan ReadPlan(const std::filesystem::path& file);
+nlohmann::json ImportQuickStart(const std::filesystem::path& file, std::string origin);
 std::uint32_t ParseRevision(const std::string& value);
 nlohmann::json RenderPlan(const Plan& plan);
 std::uint32_t Apply(const std::filesystem::path& root, const Plan& plan, std::uint32_t expected);

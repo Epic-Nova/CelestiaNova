@@ -1,4 +1,5 @@
 #include "KeyForge.h"
+#include "ServiceSeed.h"
 #include "CertificateStore.h"
 #include <iostream>
 #include "SigningMaterial.h"
@@ -344,6 +345,10 @@ std::vector<Core::FExtensionCliArgDescriptor> KeyForgeModule::GetCliArgDescripto
     return {
 #ifndef _WIN32
         {"keyforge-ca", "Manage the internal server CA with init, certificate, list or crl.", true},
+        {"keyforge-piv", "Inspect or provision one YubiKey PIV slot from a private JSON request.", true},
+#ifdef __linux__
+        {"keyforge-seed", "Prepare private service credentials and native database provisioning files.", true},
+#endif
         {"keyforge-internal", "Ensure an internal server certificate for a DNS hostname.", true},
         {"keyforge-public", "Request a trusted public certificate using the configured issuer.", true},
         {"keyforge-import", "Import a verified external certificate for a DNS hostname.", true},
@@ -369,6 +374,18 @@ void KeyForgeModule::ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& arg
         Core::ProgressTracker::Publish({"keyforge", "keyforge", "Supply one KeyForge command.", 100, false, true});
         return;
     }
+#ifdef __linux__
+    if (args.front().Flag == "keyforge-seed") {
+        try {
+            std::cout << KeyForge::SeedService(args.front().Value) << '\n';
+            Core::ProgressTracker::Publish({"keyforge-seed", "keyforge", "Service seed prepared.", 100, false, false});
+        } catch (const std::exception& error) {
+            std::cout << nlohmann::json{{"status", "failed"}, {"error", error.what()}}.dump() << '\n';
+            Core::ProgressTracker::Publish({"keyforge-seed", "keyforge", "Service seed failed.", 100, false, true});
+        }
+        return;
+    }
+#endif
 #ifndef _WIN32
     if (args.front().Flag != "keyforge-provision-signing") {
         try {
@@ -402,6 +419,12 @@ Core::NovaCapabilityDescriptor KeyForgeModule::GetCapabilityDescriptor() const {
     descriptor.description = "Protected credential vault, OAuth request broker, and Shard workload authority.";
     descriptor.serviceCapabilities = {"identity.credentials.protected", "identity.oauth.broker", "identity.device.authorize",
         "identity.workload.authority", "identity.workload.kvs", "tls.internal", "tls.public", "tls.export", "tls.revoke"};
+#ifdef NOVA_YKPIV
+    descriptor.serviceCapabilities.push_back("pki.piv");
+#endif
+#ifdef __linux__
+    descriptor.serviceCapabilities.push_back("identity.service.seed");
+#endif
     return descriptor;
 }
 
