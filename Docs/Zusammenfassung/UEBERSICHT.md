@@ -56,7 +56,7 @@ Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den 
 
 ## Diagramme
 
-Die PNG- und SVG-Dateien lassen sich im Browser öffnen. Die drei jüngsten Ansichten stehen zuerst.
+Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkle Farbpalette. PNG und SVG lassen sich direkt im Browser öffnen.
 
 | Nr. | Ansicht | Weitere Formate |
 | --- | --- | --- |

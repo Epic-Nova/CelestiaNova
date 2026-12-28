@@ -2,154 +2,154 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1140" height="2496" viewBox="0 0 1140 2496" font-family="Liberation Sans,Arial,sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">Ein Kanal für alle Hosts</title>
   <desc id="desc">Der Paketserver sammelt die Updates. RabbitMQ sendet dieselbe Liste an jeden abonnierten Host. Jeder Host filtert lokal und lässt nur passende Updates vom Primary autorisieren.</desc>
-  <rect x="0" y="0" width="1140" height="2496" fill="#F1F6FA" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <rect x="0" y="0" width="1140" height="174" fill="#10293F" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <text x="43" y="45" fill="#96F1D4" font-size="22" font-weight="700" text-anchor="start">CELESTIA NOVA     /     UPDATEVERTEILUNG</text>
-  <text x="1094" y="45" fill="#CEDEEA" font-size="22" font-weight="700" text-anchor="end">UPDATEWEG     /     11</text>
-  <text x="42" y="109" fill="#FFFFFF" font-size="52" font-weight="700" text-anchor="start">Ein Kanal für alle Hosts</text>
-  <text x="44" y="150" fill="#D6EAF8" font-size="26" font-weight="400" text-anchor="start">Alle berechtigten Hosts erhalten dieselbe Liste. Jeder Celestia-Daemon filtert lokal.</text>
-  <circle cx="67" cy="225" r="25" fill="#10293F" />
-  <text x="67" y="233" fill="#FFFFFF" font-size="22" font-weight="700" text-anchor="middle">01</text>
-  <text x="109" y="235" fill="#10293F" font-size="34" font-weight="700" text-anchor="start">Paketserver sammelt Freigaben</text>
-  <text x="1095" y="233" fill="#487186" font-size="21" font-weight="700" text-anchor="end">ZEITFENSTER</text>
-  <rect x="44" y="268" width="1052" height="335" fill="#FFFFFF" stroke="#C6D9E5" rx="21" stroke-width="2" stroke-dasharray="none" />
-  <circle cx="96" cy="315" r="20" fill="none" stroke="#006659" stroke-width="3.5" />
-  <path d="M96 303.4 v11.6 l9.6 4.0" stroke="#006659" stroke-width="3.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="135" y="325" fill="#10293F" font-size="30" font-weight="700" text-anchor="start">Zeitplan für den Versand</text>
-  <text x="1066" y="324" fill="#93450F" font-size="25" font-weight="700" text-anchor="end">Erstversion und Patches sofort</text>
-  <rect x="74" y="353" width="151" height="56" fill="#FFEED9" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="149" y="391" fill="#93450F" font-size="27" font-weight="700" text-anchor="middle">Sofort</text>
-  <rect x="242" y="353" width="151" height="56" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="317" y="391" fill="#204D95" font-size="27" font-weight="700" text-anchor="middle">1 Min.</text>
-  <rect x="410" y="353" width="151" height="56" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="485" y="391" fill="#204D95" font-size="27" font-weight="700" text-anchor="middle">5 Min.</text>
-  <rect x="578" y="353" width="151" height="56" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="653" y="391" fill="#204D95" font-size="27" font-weight="700" text-anchor="middle">10 Min.</text>
-  <rect x="746" y="353" width="151" height="56" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="821" y="391" fill="#204D95" font-size="27" font-weight="700" text-anchor="middle">30 Min.</text>
-  <rect x="914" y="353" width="151" height="56" fill="#006659" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="989" y="391" fill="#FFFFFF" font-size="27" font-weight="700" text-anchor="middle">1 Std.</text>
-  <path d="M104 484 H1022" stroke="#006659" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="108" cy="484" r="14" fill="#FFFFFF" />
-  <circle cx="108" cy="484" r="10" fill="#006659" />
-  <text x="108" y="460" fill="#153249" font-size="26" font-weight="700" text-anchor="middle">12:00</text>
-  <text x="108" y="528" fill="#006659" font-size="25" font-weight="700" text-anchor="middle">Start</text>
-  <circle cx="293" cy="484" r="14" fill="#FFFFFF" />
-  <circle cx="293" cy="484" r="10" fill="#006659" />
-  <text x="293" y="460" fill="#153249" font-size="26" font-weight="700" text-anchor="middle">12:12</text>
-  <text x="293" y="528" fill="#006659" font-size="25" font-weight="700" text-anchor="middle">CoreDNS 2.0.0</text>
-  <circle cx="670" cy="484" r="14" fill="#FFFFFF" />
-  <circle cx="670" cy="484" r="10" fill="#006659" />
-  <text x="670" y="460" fill="#153249" font-size="26" font-weight="700" text-anchor="middle">12:37</text>
-  <text x="670" y="528" fill="#006659" font-size="25" font-weight="700" text-anchor="middle">Laravel-API 3.0.0</text>
-  <circle cx="1020" cy="484" r="14" fill="#FFFFFF" />
-  <circle cx="1020" cy="484" r="10" fill="#006659" />
-  <text x="1020" y="460" fill="#153249" font-size="26" font-weight="700" text-anchor="middle">13:00</text>
-  <text x="1020" y="528" fill="#006659" font-size="25" font-weight="700" text-anchor="middle">Versand</text>
-  <text x="570" y="576" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">Ein gemeinsamer Batch enthält beide Updates, unabhängig vom Zielhost.</text>
-  <path d="M570 606 V641" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 651 l-10 -15 h20 Z" fill="#006659" />
-  <circle cx="67" cy="684" r="25" fill="#10293F" />
-  <text x="67" y="692" fill="#FFFFFF" font-size="22" font-weight="700" text-anchor="middle">02</text>
-  <text x="109" y="694" fill="#10293F" font-size="34" font-weight="700" text-anchor="start">RabbitMQ sendet an alle Abonnenten</text>
-  <text x="1095" y="692" fill="#487186" font-size="21" font-weight="700" text-anchor="end">BROADCAST</text>
-  <rect x="44" y="729" width="1052" height="115" fill="#10293F" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="570" y="775" fill="#FFFFFF" font-size="33" font-weight="700" text-anchor="middle">13:00 UTC  ·  RabbitMQ im WireGuard-VPN</text>
-  <text x="570" y="816" fill="#96F1D4" font-size="26" font-weight="400" text-anchor="middle">mTLS 1.3  ·  AES-256-GCM  ·  ECDSA P-256  ·  KeyForge-CA</text>
-  <path d="M570 846 V879 H212 M570 879 H928" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M212 879 V906" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M212 916 l-10 -15 h20 Z" fill="#204D95" />
-  <path d="M570 879 V906" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 916 l-10 -15 h20 Z" fill="#204D95" />
-  <path d="M928 879 V906" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M928 916 l-10 -15 h20 Z" fill="#204D95" />
-  <rect x="44" y="921" width="336" height="212" fill="#FFFFFF" stroke="#006659" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="212" y="962" fill="#153249" font-size="31" font-weight="700" text-anchor="middle">Host A</text>
-  <text x="212" y="999" fill="#405F75" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
-  <text x="212" y="1045" fill="#006659" font-size="30" font-weight="700" text-anchor="middle">2 Treffer</text>
-  <text x="212" y="1082" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">CoreDNS und API</text>
-  <text x="212" y="1112" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">brauchen das Update.</text>
-  <rect x="402" y="921" width="336" height="212" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="570" y="962" fill="#153249" font-size="31" font-weight="700" text-anchor="middle">Host B</text>
-  <text x="570" y="999" fill="#405F75" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
-  <text x="570" y="1045" fill="#204D95" font-size="30" font-weight="700" text-anchor="middle">1 Treffer</text>
-  <text x="570" y="1082" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">Nur CoreDNS</text>
-  <text x="570" y="1112" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">braucht das Update.</text>
-  <rect x="760" y="921" width="336" height="212" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="928" y="962" fill="#153249" font-size="31" font-weight="700" text-anchor="middle">Host C</text>
-  <text x="928" y="999" fill="#405F75" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
-  <text x="928" y="1045" fill="#405F75" font-size="30" font-weight="700" text-anchor="middle">0 Treffer</text>
-  <text x="928" y="1082" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">Nur Stalwart läuft.</text>
-  <text x="928" y="1112" fill="#153249" font-size="24" font-weight="400" text-anchor="middle">Kein Auftrag nötig.</text>
-  <path d="M212 1136 V1166 H570" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 1136 V1196" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 1206 l-10 -15 h20 Z" fill="#006659" />
-  <text x="600" y="1189" fill="#006659" font-size="24" font-weight="700" text-anchor="start">Nur passende Anfragen</text>
-  <circle cx="67" cy="1263" r="25" fill="#10293F" />
-  <text x="67" y="1271" fill="#FFFFFF" font-size="22" font-weight="700" text-anchor="middle">03</text>
-  <text x="109" y="1273" fill="#10293F" font-size="34" font-weight="700" text-anchor="start">Wer darf installieren?</text>
-  <text x="1095" y="1271" fill="#487186" font-size="21" font-weight="700" text-anchor="end">BEISPIEL  /  HOST A</text>
-  <rect x="44" y="1304" width="1052" height="111" fill="#10293F" stroke="none" rx="17" stroke-width="2" stroke-dasharray="none" />
-  <text x="570" y="1349" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="middle">Host A → Relay → Celestia Primary</text>
-  <text x="570" y="1390" fill="#DBEDFC" font-size="25" font-weight="400" text-anchor="middle">Der Primary prüft beide Zuweisungen und gibt die Zielversionen frei.</text>
-  <path d="M570 1417 V1471" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 1481 l-10 -15 h20 Z" fill="#006659" />
-  <text x="601" y="1458" fill="#006659" font-size="23" font-weight="700" text-anchor="start">Auftrag per mTLS</text>
-  <rect x="44" y="1485" width="1052" height="483" fill="#E5F0F6" stroke="#A8C6D9" rx="23" stroke-width="2" stroke-dasharray="none" />
-  <text x="76" y="1533" fill="#10293F" font-size="34" font-weight="700" text-anchor="start">Server A   /   Host-Daemon</text>
-  <rect x="836" y="1502" width="228" height="42" fill="#FFFFFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="950.0" y="1531" fill="#204D95" font-size="22" font-weight="700" text-anchor="middle">DOCKER-HOST</text>
-  <text x="76" y="1572" fill="#405F75" font-size="26" font-weight="400" text-anchor="start">Prüft den Primary, die Ziel-ID und die Registrierung der jeweiligen Base.</text>
-  <path d="M402 1598 V1619 H232 M402 1619 H570" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M232 1619 V1647" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M232 1657 l-10 -15 h20 Z" fill="#006659" />
-  <path d="M570 1619 V1647" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 1657 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="76" y="1662" width="312" height="157" fill="#FFFFFF" stroke="#C6D9E5" rx="17" stroke-width="2" stroke-dasharray="none" />
-  <path d="M99 1689 h42 v28 h-42 z M109 1696 v14 M120 1696 v14 M131 1696 v14" stroke="#204D95" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="255" y="1712" fill="#153249" font-size="29" font-weight="700" text-anchor="middle">CoreDNS</text>
-  <text x="232" y="1753" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">1.3.2 zu 2.0.0</text>
-  <rect x="127" y="1766" width="210" height="42" fill="#E0EDFF" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="232.0" y="1795" fill="#204D95" font-size="22" font-weight="700" text-anchor="middle">UPDATE</text>
-  <rect x="414" y="1662" width="312" height="157" fill="#FFFFFF" stroke="#C6D9E5" rx="17" stroke-width="2" stroke-dasharray="none" />
-  <path d="M437 1689 h42 v28 h-42 z M447 1696 v14 M458 1696 v14 M469 1696 v14" stroke="#006659" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="593" y="1712" fill="#153249" font-size="29" font-weight="700" text-anchor="middle">Laravel-API</text>
-  <text x="570" y="1753" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">2.3.0 zu 3.0.0</text>
-  <rect x="465" y="1766" width="210" height="42" fill="#D6F4E9" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="570.0" y="1795" fill="#006659" font-size="22" font-weight="700" text-anchor="middle">UPDATE</text>
-  <rect x="752" y="1662" width="312" height="157" fill="#FFFFFF" stroke="#A8C6D9" rx="17" stroke-width="2" stroke-dasharray="7 5" />
-  <path d="M775 1689 h42 v28 h-42 z M785 1696 v14 M796 1696 v14 M807 1696 v14" stroke="#405F75" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="931" y="1712" fill="#153249" font-size="29" font-weight="700" text-anchor="middle">Stalwart</text>
-  <text x="908" y="1753" fill="#405F75" font-size="25" font-weight="400" text-anchor="middle">Bleibt auf 1.8.1</text>
-  <rect x="803" y="1766" width="210" height="42" fill="#E8F0F6" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
-  <text x="908.0" y="1795" fill="#405F75" font-size="22" font-weight="700" text-anchor="middle">KEIN UPDATE</text>
-  <path d="M232 1821 V1840" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M232 1850 l-10 -15 h20 Z" fill="#006659" />
-  <path d="M570 1821 V1840" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M570 1850 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="76" y="1854" width="650" height="91" fill="#006659" stroke="none" rx="14" stroke-width="2" stroke-dasharray="none" />
-  <text x="401" y="1892" fill="#FFFFFF" font-size="26" font-weight="700" text-anchor="middle">ContentForge lädt und prüft das Paket.</text>
-  <text x="401" y="1925" fill="#96F1D4" font-size="24" font-weight="400" text-anchor="middle">KeyForge liefert die Zugangsdaten.</text>
-  <text x="908" y="1891" fill="#405F75" font-size="25" font-weight="700" text-anchor="middle">Kein neuer</text>
-  <text x="908" y="1925" fill="#405F75" font-size="25" font-weight="700" text-anchor="middle">Installationsauftrag</text>
-  <circle cx="67" cy="2022" r="25" fill="#10293F" />
-  <text x="67" y="2030" fill="#FFFFFF" font-size="22" font-weight="700" text-anchor="middle">04</text>
-  <text x="109" y="2032" fill="#10293F" font-size="34" font-weight="700" text-anchor="start">Wann endet der Parallelbetrieb?</text>
-  <text x="1095" y="2030" fill="#487186" font-size="21" font-weight="700" text-anchor="end">ABLAUFFRIST</text>
-  <rect x="44" y="2065" width="498" height="190" fill="#E0EDFF" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
-  <text x="67" y="2111" fill="#204D95" font-size="31" font-weight="700" text-anchor="start">Patch  ·  separat</text>
-  <text x="67" y="2150" fill="#153249" font-size="25" font-weight="400" text-anchor="start">5 Minuten ab Rollenfreigabe</text>
-  <text x="67" y="2198" fill="#204D95" font-size="24" font-weight="700" text-anchor="start">Beispiel  ·  Freigabe um 12:02</text>
-  <text x="67" y="2232" fill="#204D95" font-size="24" font-weight="700" text-anchor="start">Übernahme bis 12:07 Uhr</text>
-  <rect x="598" y="2065" width="498" height="190" fill="#D6F4E9" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
-  <text x="621" y="2111" fill="#006659" font-size="31" font-weight="700" text-anchor="start">Major  ·  z. B. 2 Stunden</text>
-  <text x="621" y="2150" fill="#153249" font-size="25" font-weight="400" text-anchor="start">Ab Aktivierung der neuen Version</text>
-  <text x="621" y="2198" fill="#006659" font-size="24" font-weight="700" text-anchor="start">Beispiel  ·  Aktivierung um 13:04</text>
-  <text x="621" y="2232" fill="#006659" font-size="24" font-weight="700" text-anchor="start">Fristende um 15:04 Uhr</text>
-  <rect x="44" y="2281" width="1052" height="173" fill="#10293F" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="74" y="2325" fill="#FFFFFF" font-size="31" font-weight="700" text-anchor="start">Erst prüfen, dann umschalten</text>
-  <text x="74" y="2363" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Geplant ist die Lastverteilung nach bestandener Gesundheitsprüfung.</text>
-  <text x="74" y="2399" fill="#E3EFF9" font-size="25" font-weight="400" text-anchor="start">Der Host meldet den Stand und stoppt nur die freigegebene alte Instanz.</text>
-  <text x="74" y="2434" fill="#96F1D4" font-size="25" font-weight="700" text-anchor="start">Fehlt ein gesunder Ersatz, bleibt die letzte gesunde Version aktiv.</text>
-  <text x="570" y="2483" fill="#405F75" font-size="20" font-weight="400" text-anchor="middle">Beispiel mit fiktiven Zeiten und Versionen. Versandfenster und Auslauffrist sind unabhängig.</text>
+  <rect x="0" y="0" width="1140" height="2496" fill="#081320" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <rect x="0" y="0" width="1140" height="174" fill="#102D46" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <text x="43" y="45" fill="#96F5D7" font-size="22" font-weight="700" text-anchor="start">CELESTIA NOVA     /     UPDATEVERTEILUNG</text>
+  <text x="1094" y="45" fill="#B9CFE6" font-size="22" font-weight="700" text-anchor="end">UPDATEWEG     /     11</text>
+  <text x="42" y="109" fill="#F1F7FF" font-size="52" font-weight="700" text-anchor="start">Ein Kanal für alle Hosts</text>
+  <text x="44" y="150" fill="#B9CFE6" font-size="26" font-weight="400" text-anchor="start">Alle berechtigten Hosts erhalten dieselbe Liste. Jeder Celestia-Daemon filtert lokal.</text>
+  <circle cx="67" cy="225" r="25" fill="#285780" />
+  <text x="67" y="233" fill="#F1F7FF" font-size="22" font-weight="700" text-anchor="middle">01</text>
+  <text x="109" y="235" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Paketserver sammelt Freigaben</text>
+  <text x="1095" y="233" fill="#B9CFE6" font-size="21" font-weight="700" text-anchor="end">ZEITFENSTER</text>
+  <rect x="44" y="268" width="1052" height="335" fill="#142539" stroke="#63809E" rx="21" stroke-width="2" stroke-dasharray="none" />
+  <circle cx="96" cy="315" r="20" fill="none" stroke="#66E0C1" stroke-width="3.5" />
+  <path d="M96 303.4 v11.6 l9.6 4.0" stroke="#66E0C1" stroke-width="3.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="135" y="325" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="start">Zeitplan für den Versand</text>
+  <text x="1066" y="324" fill="#FFC481" font-size="25" font-weight="700" text-anchor="end">Erstversion und Patches sofort</text>
+  <rect x="74" y="353" width="151" height="56" fill="#442E1B" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="149" y="391" fill="#FFC481" font-size="27" font-weight="700" text-anchor="middle">Sofort</text>
+  <rect x="242" y="353" width="151" height="56" fill="#16345A" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="317" y="391" fill="#96C6FF" font-size="27" font-weight="700" text-anchor="middle">1 Min.</text>
+  <rect x="410" y="353" width="151" height="56" fill="#16345A" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="485" y="391" fill="#96C6FF" font-size="27" font-weight="700" text-anchor="middle">5 Min.</text>
+  <rect x="578" y="353" width="151" height="56" fill="#16345A" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="653" y="391" fill="#96C6FF" font-size="27" font-weight="700" text-anchor="middle">10 Min.</text>
+  <rect x="746" y="353" width="151" height="56" fill="#16345A" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="821" y="391" fill="#96C6FF" font-size="27" font-weight="700" text-anchor="middle">30 Min.</text>
+  <rect x="914" y="353" width="151" height="56" fill="#09534F" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="989" y="391" fill="#F1F7FF" font-size="27" font-weight="700" text-anchor="middle">1 Std.</text>
+  <path d="M104 484 H1022" stroke="#66E0C1" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="108" cy="484" r="14" fill="#142539" />
+  <circle cx="108" cy="484" r="10" fill="#59D7B3" />
+  <text x="108" y="460" fill="#F1F7FF" font-size="26" font-weight="700" text-anchor="middle">12:00</text>
+  <text x="108" y="528" fill="#73E6C7" font-size="25" font-weight="700" text-anchor="middle">Start</text>
+  <circle cx="293" cy="484" r="14" fill="#142539" />
+  <circle cx="293" cy="484" r="10" fill="#59D7B3" />
+  <text x="293" y="460" fill="#F1F7FF" font-size="26" font-weight="700" text-anchor="middle">12:12</text>
+  <text x="293" y="528" fill="#73E6C7" font-size="25" font-weight="700" text-anchor="middle">CoreDNS 2.0.0</text>
+  <circle cx="670" cy="484" r="14" fill="#142539" />
+  <circle cx="670" cy="484" r="10" fill="#59D7B3" />
+  <text x="670" y="460" fill="#F1F7FF" font-size="26" font-weight="700" text-anchor="middle">12:37</text>
+  <text x="670" y="528" fill="#73E6C7" font-size="25" font-weight="700" text-anchor="middle">Laravel-API 3.0.0</text>
+  <circle cx="1020" cy="484" r="14" fill="#142539" />
+  <circle cx="1020" cy="484" r="10" fill="#59D7B3" />
+  <text x="1020" y="460" fill="#F1F7FF" font-size="26" font-weight="700" text-anchor="middle">13:00</text>
+  <text x="1020" y="528" fill="#73E6C7" font-size="25" font-weight="700" text-anchor="middle">Versand</text>
+  <text x="570" y="576" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">Ein gemeinsamer Batch enthält beide Updates, unabhängig vom Zielhost.</text>
+  <path d="M570 606 V641" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 651 l-10 -15 h20 Z" fill="#66E0C1" />
+  <circle cx="67" cy="684" r="25" fill="#285780" />
+  <text x="67" y="692" fill="#F1F7FF" font-size="22" font-weight="700" text-anchor="middle">02</text>
+  <text x="109" y="694" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">RabbitMQ sendet an alle Abonnenten</text>
+  <text x="1095" y="692" fill="#B9CFE6" font-size="21" font-weight="700" text-anchor="end">BROADCAST</text>
+  <rect x="44" y="729" width="1052" height="115" fill="#102D46" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="570" y="775" fill="#F1F7FF" font-size="33" font-weight="700" text-anchor="middle">13:00 UTC  ·  RabbitMQ im WireGuard-VPN</text>
+  <text x="570" y="816" fill="#96F5D7" font-size="26" font-weight="400" text-anchor="middle">mTLS 1.3  ·  AES-256-GCM  ·  ECDSA P-256  ·  KeyForge-CA</text>
+  <path d="M570 846 V879 H212 M570 879 H928" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M212 879 V906" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M212 916 l-10 -15 h20 Z" fill="#75B1FA" />
+  <path d="M570 879 V906" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 916 l-10 -15 h20 Z" fill="#75B1FA" />
+  <path d="M928 879 V906" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M928 916 l-10 -15 h20 Z" fill="#75B1FA" />
+  <rect x="44" y="921" width="336" height="212" fill="#142539" stroke="#66E0C1" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="212" y="962" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="middle">Host A</text>
+  <text x="212" y="999" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
+  <text x="212" y="1045" fill="#73E6C7" font-size="30" font-weight="700" text-anchor="middle">2 Treffer</text>
+  <text x="212" y="1082" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">CoreDNS und API</text>
+  <text x="212" y="1112" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">brauchen das Update.</text>
+  <rect x="402" y="921" width="336" height="212" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="570" y="962" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="middle">Host B</text>
+  <text x="570" y="999" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
+  <text x="570" y="1045" fill="#96C6FF" font-size="30" font-weight="700" text-anchor="middle">1 Treffer</text>
+  <text x="570" y="1082" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">Nur CoreDNS</text>
+  <text x="570" y="1112" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">braucht das Update.</text>
+  <rect x="760" y="921" width="336" height="212" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="928" y="962" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="middle">Host C</text>
+  <text x="928" y="999" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">Lokaler Rollenfilter</text>
+  <text x="928" y="1045" fill="#B9CFE6" font-size="30" font-weight="700" text-anchor="middle">0 Treffer</text>
+  <text x="928" y="1082" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">Nur Stalwart läuft.</text>
+  <text x="928" y="1112" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="middle">Kein Auftrag nötig.</text>
+  <path d="M212 1136 V1166 H570" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 1136 V1196" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 1206 l-10 -15 h20 Z" fill="#66E0C1" />
+  <text x="600" y="1189" fill="#73E6C7" font-size="24" font-weight="700" text-anchor="start">Nur passende Anfragen</text>
+  <circle cx="67" cy="1263" r="25" fill="#285780" />
+  <text x="67" y="1271" fill="#F1F7FF" font-size="22" font-weight="700" text-anchor="middle">03</text>
+  <text x="109" y="1273" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Wer darf installieren?</text>
+  <text x="1095" y="1271" fill="#B9CFE6" font-size="21" font-weight="700" text-anchor="end">BEISPIEL  /  HOST A</text>
+  <rect x="44" y="1304" width="1052" height="111" fill="#102D46" stroke="none" rx="17" stroke-width="2" stroke-dasharray="none" />
+  <text x="570" y="1349" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="middle">Host A → Relay → Celestia Primary</text>
+  <text x="570" y="1390" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">Der Primary prüft beide Zuweisungen und gibt die Zielversionen frei.</text>
+  <path d="M570 1417 V1471" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 1481 l-10 -15 h20 Z" fill="#66E0C1" />
+  <text x="601" y="1458" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="start">Auftrag per mTLS</text>
+  <rect x="44" y="1485" width="1052" height="483" fill="#0F1E30" stroke="#63809E" rx="23" stroke-width="2" stroke-dasharray="none" />
+  <text x="76" y="1533" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Server A   /   Host-Daemon</text>
+  <rect x="836" y="1502" width="228" height="42" fill="#142539" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="950.0" y="1531" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">DOCKER-HOST</text>
+  <text x="76" y="1572" fill="#B9CFE6" font-size="26" font-weight="400" text-anchor="start">Prüft den Primary, die Ziel-ID und die Registrierung der jeweiligen Base.</text>
+  <path d="M402 1598 V1619 H232 M402 1619 H570" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M232 1619 V1647" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M232 1657 l-10 -15 h20 Z" fill="#66E0C1" />
+  <path d="M570 1619 V1647" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 1657 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="76" y="1662" width="312" height="157" fill="#142539" stroke="#63809E" rx="17" stroke-width="2" stroke-dasharray="none" />
+  <path d="M99 1689 h42 v28 h-42 z M109 1696 v14 M120 1696 v14 M131 1696 v14" stroke="#75B1FA" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="255" y="1712" fill="#F1F7FF" font-size="29" font-weight="700" text-anchor="middle">CoreDNS</text>
+  <text x="232" y="1753" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">1.3.2 zu 2.0.0</text>
+  <rect x="127" y="1766" width="210" height="42" fill="#16345A" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="232.0" y="1795" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">UPDATE</text>
+  <rect x="414" y="1662" width="312" height="157" fill="#142539" stroke="#63809E" rx="17" stroke-width="2" stroke-dasharray="none" />
+  <path d="M437 1689 h42 v28 h-42 z M447 1696 v14 M458 1696 v14 M469 1696 v14" stroke="#66E0C1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="593" y="1712" fill="#F1F7FF" font-size="29" font-weight="700" text-anchor="middle">Laravel-API</text>
+  <text x="570" y="1753" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">2.3.0 zu 3.0.0</text>
+  <rect x="465" y="1766" width="210" height="42" fill="#103D39" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="570.0" y="1795" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">UPDATE</text>
+  <rect x="752" y="1662" width="312" height="157" fill="#142539" stroke="#63809E" rx="17" stroke-width="2" stroke-dasharray="7 5" />
+  <path d="M775 1689 h42 v28 h-42 z M785 1696 v14 M796 1696 v14 M807 1696 v14" stroke="#9BB6D3" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="931" y="1712" fill="#F1F7FF" font-size="29" font-weight="700" text-anchor="middle">Stalwart</text>
+  <text x="908" y="1753" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">Bleibt auf 1.8.1</text>
+  <rect x="803" y="1766" width="210" height="42" fill="#1A3048" stroke="none" rx="12" stroke-width="2" stroke-dasharray="none" />
+  <text x="908.0" y="1795" fill="#B9CFE6" font-size="22" font-weight="700" text-anchor="middle">KEIN UPDATE</text>
+  <path d="M232 1821 V1840" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M232 1850 l-10 -15 h20 Z" fill="#66E0C1" />
+  <path d="M570 1821 V1840" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M570 1850 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="76" y="1854" width="650" height="91" fill="#09534F" stroke="none" rx="14" stroke-width="2" stroke-dasharray="none" />
+  <text x="401" y="1892" fill="#F1F7FF" font-size="26" font-weight="700" text-anchor="middle">ContentForge lädt und prüft das Paket.</text>
+  <text x="401" y="1925" fill="#96F5D7" font-size="24" font-weight="400" text-anchor="middle">KeyForge liefert die Zugangsdaten.</text>
+  <text x="908" y="1891" fill="#B9CFE6" font-size="25" font-weight="700" text-anchor="middle">Kein neuer</text>
+  <text x="908" y="1925" fill="#B9CFE6" font-size="25" font-weight="700" text-anchor="middle">Installationsauftrag</text>
+  <circle cx="67" cy="2022" r="25" fill="#285780" />
+  <text x="67" y="2030" fill="#F1F7FF" font-size="22" font-weight="700" text-anchor="middle">04</text>
+  <text x="109" y="2032" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Wann endet der Parallelbetrieb?</text>
+  <text x="1095" y="2030" fill="#B9CFE6" font-size="21" font-weight="700" text-anchor="end">ABLAUFFRIST</text>
+  <rect x="44" y="2065" width="498" height="190" fill="#16345A" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
+  <text x="67" y="2111" fill="#96C6FF" font-size="31" font-weight="700" text-anchor="start">Patch  ·  separat</text>
+  <text x="67" y="2150" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="start">5 Minuten ab Rollenfreigabe</text>
+  <text x="67" y="2198" fill="#96C6FF" font-size="24" font-weight="700" text-anchor="start">Beispiel  ·  Freigabe um 12:02</text>
+  <text x="67" y="2232" fill="#96C6FF" font-size="24" font-weight="700" text-anchor="start">Übernahme bis 12:07 Uhr</text>
+  <rect x="598" y="2065" width="498" height="190" fill="#103D39" stroke="none" rx="19" stroke-width="2" stroke-dasharray="none" />
+  <text x="621" y="2111" fill="#73E6C7" font-size="31" font-weight="700" text-anchor="start">Major  ·  z. B. 2 Stunden</text>
+  <text x="621" y="2150" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="start">Ab Aktivierung der neuen Version</text>
+  <text x="621" y="2198" fill="#73E6C7" font-size="24" font-weight="700" text-anchor="start">Beispiel  ·  Aktivierung um 13:04</text>
+  <text x="621" y="2232" fill="#73E6C7" font-size="24" font-weight="700" text-anchor="start">Fristende um 15:04 Uhr</text>
+  <rect x="44" y="2281" width="1052" height="173" fill="#102D46" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <text x="74" y="2325" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">Erst prüfen, dann umschalten</text>
+  <text x="74" y="2363" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Geplant ist die Lastverteilung nach bestandener Gesundheitsprüfung.</text>
+  <text x="74" y="2399" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der Host meldet den Stand und stoppt nur die freigegebene alte Instanz.</text>
+  <text x="74" y="2434" fill="#96F5D7" font-size="25" font-weight="700" text-anchor="start">Fehlt ein gesunder Ersatz, bleibt die letzte gesunde Version aktiv.</text>
+  <text x="570" y="2483" fill="#B9CFE6" font-size="20" font-weight="400" text-anchor="middle">Beispiel mit fiktiven Zeiten und Versionen. Versandfenster und Auslauffrist sind unabhängig.</text>
 </svg>

@@ -13,6 +13,21 @@ Der [native Aufbau](12-Setup-und-Staging.md) ist das Zielprofil. Die folgenden B
 Das Diagramm zeigt das aktuelle VPN-Profil für `mlsrv1.epicnova.net`. Durchgezogene Pfeile zeigen Zugriffe, gestrichelte Pfeile die Zertifikatsbereitstellung. Für das Beispiel ist öffentliches Mail-TLS über KeyForge ausgewählt. [Die Installation in elf Schritten](Diagramme/01-installation.svg) zeigt den nativen Staging-Weg mit denselben Mail- und VPN-Diensten.
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TB
     EXT["Mailserver und Mailclients"] -->|"Öffentliches DNS · MX und A/AAAA"| IP["Öffentliche Mail-IP 1"]
     IP -->|"SMTP, IMAP, POP3, Sieve"| M["Stalwart 1 · Maildienste"]
@@ -45,6 +60,21 @@ flowchart TB
 [Beitritt und Prüfungen vor dem zweiten MX](Diagramme/02-cluster.svg) · [Ablauf bis zur Freigabe](09-Installation-und-Netzwerk.md)
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TB
     DNS["Öffentliches DNS · zwei geprüfte MX-Ziele"] -->|"IP 1 · Mailports"| S1["mlsrv1.epicnova.net · first"]
     DNS -->|"IP 2 · Mailports"| S2["mlsrv2.epicnova.net · second"]

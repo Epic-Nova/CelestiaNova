@@ -2,91 +2,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1287" viewBox="0 0 1040 1287" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
   <title id="title">Öffentliches JMAP als Vorschlag</title>
   <desc id="desc">Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN. Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/.</desc>
-  <rect width="1040" height="1287" fill="#FFFFFF" />
+  <rect width="1040" height="1287" fill="#081320" />
   <g>
-    <path d="M261.0 261V282.0H261.0V293" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 291 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M261.0 415V436.0H261.0V447" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 445 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M261.0 569V590.0H261.0V601" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 599 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M261.0 723V744.0H261.0V755" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 753 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M261.0 877V898.0H353.0V909" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M347.0 907 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 261V282.0H779.0V293" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M773.0 291 l6 11 6 -11Z" fill="#486485" />
-    <path d="M779.0 415V436.0H779.0V447" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M773.0 445 l6 11 6 -11Z" fill="#486485" />
-    <path d="M779.0 569V590.0H779.0V601" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M773.0 599 l6 11 6 -11Z" fill="#486485" />
-    <path d="M779.0 723V744.0H779.0V755" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M773.0 753 l6 11 6 -11Z" fill="#486485" />
-    <path d="M779.0 877V898.0H687.0V909" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M681.0 907 l6 11 6 -11Z" fill="#486485" />
-    <path d="M353.0 1031V1052.0H261.0V1063" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 1061 l6 11 6 -11Z" fill="#486485" />
-    <path d="M687.0 1031V1052.0H779.0V1063" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M773.0 1061 l6 11 6 -11Z" fill="#486485" />
+    <path d="M261.0 261V282.0H261.0V293" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 291 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M261.0 415V436.0H261.0V447" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 445 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M261.0 569V590.0H261.0V601" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 599 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M261.0 723V744.0H261.0V755" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 753 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M261.0 877V898.0H353.0V909" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M347.0 907 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 261V282.0H779.0V293" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 291 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M779.0 415V436.0H779.0V447" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 445 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M779.0 569V590.0H779.0V601" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 599 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M779.0 723V744.0H779.0V755" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 753 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M779.0 877V898.0H687.0V909" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M681.0 907 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M353.0 1031V1052.0H261.0V1063" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 1061 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M687.0 1031V1052.0H779.0V1063" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 1061 l6 11 6 -11Z" fill="#9BB6D3" />
   </g>
   <g>
-    <rect x="42" y="149" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="149" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="303" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="303" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="457" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="457" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="611" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="611" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="765" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="765" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="186" y="919" width="668" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="42" y="1073" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
-    <rect x="560" y="1073" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
+    <rect x="42" y="149" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="149" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="303" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="303" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="457" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="457" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="611" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="611" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="765" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="765" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="186" y="919" width="668" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="42" y="1073" width="438" height="112" rx="9" fill="#302750" stroke="#B198EF" stroke-width="1.6" />
+    <rect x="560" y="1073" width="438" height="112" rx="9" fill="#302750" stroke="#B198EF" stroke-width="1.6" />
   </g>
   <g>
-    <text x="42" y="42" fill="#12685F" font-size="16" font-weight="700">CELESTIA NOVA     /     03    ·    JMAP UND PANEL</text>
-    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Öffentliches JMAP als Vorschlag</text>
-    <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN.</text>
-    <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/.</text>
-    <text x="261.0" y="183" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Mailclient ohne VPN</text>
-    <text x="261.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">jmap.epicnova.net · HTTPS 443</text>
-    <text x="261.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Öffentliches Zertifikat über KeyForge</text>
-    <text x="779.0" y="183" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Administration im VPN</text>
-    <text x="779.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">mlsrv1 oder mlsrv2 · HTTPS 443</text>
-    <text x="779.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Internes Zertifikat über KeyForge</text>
-    <text x="261.0" y="337" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Öffentlicher Gateway</text>
-    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur zugelassene Mailkonten und Scopes</text>
-    <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Anfragen und Upload-Größe begrenzen</text>
-    <text x="779.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">WireGuard und Firewall</text>
-    <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur registrierte Peers auf wg0</text>
-    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">TCP 443 im Tunnel an 8443 umleiten</text>
-    <text x="261.0" y="491" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Jede JMAP-Methode prüfen</text>
-    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur erlaubte Mailaufrufe weitergeben</text>
-    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gemischte Anfragen komplett ablehnen</text>
-    <text x="779.0" y="491" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Privater nginx-Proxy</text>
-    <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Interne DNS-Sicht und TLS-Kette</text>
-    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">/admin/ und private Verwaltungs-API</text>
-    <text x="261.0" y="645" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Öffentliche Sitzungsadressen</text>
-    <text x="261.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">API, Upload und Download an jmap binden</text>
-    <text x="261.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">WebSocket zunächst ausblenden und sperren</text>
-    <text x="779.0" y="645" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Separate Admin-Anmeldung</text>
-    <text x="779.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">MFA und eingeschränkte Rollen vorsehen</text>
-    <text x="779.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Domains, Konten und Richtlinien</text>
-    <text x="261.0" y="799" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Privater Relay mit mTLS</text>
-    <text x="261.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur Verbindungen vom Gateway</text>
-    <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kein öffentliches Mapping von Port 8080</text>
-    <text x="779.0" y="799" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Nur privat zulassen</text>
-    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">x:Domain/set und x:Account/set</text>
-    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Bootstrap und Koordination separat schützen</text>
-    <text x="520.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Stalwart 1.4 · HTTP-Backend je Knoten</text>
-    <text x="520.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Die Rechte des angemeldeten Kontos gelten bei jedem Aufruf</text>
-    <text x="520.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Der Mailserver prüft auch den Zugriff auf Postfächer und Anhänge</text>
-    <text x="261.0" y="1107" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">PostgreSQL · dauerhaft</text>
-    <text x="261.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Konten, Nachrichten und Anhänge</text>
-    <text x="261.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gemeinsame Daten beider Knoten</text>
-    <text x="779.0" y="1107" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Redis · Koordination</text>
-    <text x="779.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Knoten über Änderungen informieren</text>
-    <text x="779.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kein dauerhafter Nachrichtenspeicher</text>
+    <text x="42" y="42" fill="#73E6C7" font-size="16" font-weight="700">CELESTIA NOVA     /     03    ·    JMAP UND PANEL</text>
+    <text x="42" y="87" fill="#F1F7FF" font-size="34" font-weight="700">Öffentliches JMAP als Vorschlag</text>
+    <text x="42" y="121" fill="#B9CFE6" font-size="19" font-weight="400">Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN.</text>
+    <text x="42" y="1249" fill="#DAE8F7" font-size="18" font-weight="700">Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/.</text>
+    <text x="261.0" y="183" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Mailclient ohne VPN</text>
+    <text x="261.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">jmap.epicnova.net · HTTPS 443</text>
+    <text x="261.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Öffentliches Zertifikat über KeyForge</text>
+    <text x="779.0" y="183" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Administration im VPN</text>
+    <text x="779.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">mlsrv1 oder mlsrv2 · HTTPS 443</text>
+    <text x="779.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Internes Zertifikat über KeyForge</text>
+    <text x="261.0" y="337" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Öffentlicher Gateway</text>
+    <text x="261.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur zugelassene Mailkonten und Scopes</text>
+    <text x="261.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Anfragen und Upload-Größe begrenzen</text>
+    <text x="779.0" y="337" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">WireGuard und Firewall</text>
+    <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur registrierte Peers auf wg0</text>
+    <text x="779.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">TCP 443 im Tunnel an 8443 umleiten</text>
+    <text x="261.0" y="491" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Jede JMAP-Methode prüfen</text>
+    <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur erlaubte Mailaufrufe weitergeben</text>
+    <text x="261.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gemischte Anfragen komplett ablehnen</text>
+    <text x="779.0" y="491" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Privater nginx-Proxy</text>
+    <text x="779.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Interne DNS-Sicht und TLS-Kette</text>
+    <text x="779.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">/admin/ und private Verwaltungs-API</text>
+    <text x="261.0" y="645" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Öffentliche Sitzungsadressen</text>
+    <text x="261.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">API, Upload und Download an jmap binden</text>
+    <text x="261.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">WebSocket zunächst ausblenden und sperren</text>
+    <text x="779.0" y="645" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Separate Admin-Anmeldung</text>
+    <text x="779.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">MFA und eingeschränkte Rollen vorsehen</text>
+    <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Domains, Konten und Richtlinien</text>
+    <text x="261.0" y="799" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Privater Relay mit mTLS</text>
+    <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur Verbindungen vom Gateway</text>
+    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kein öffentliches Mapping von Port 8080</text>
+    <text x="779.0" y="799" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Nur privat zulassen</text>
+    <text x="779.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">x:Domain/set und x:Account/set</text>
+    <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Bootstrap und Koordination separat schützen</text>
+    <text x="520.0" y="953" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Stalwart 1.4 · HTTP-Backend je Knoten</text>
+    <text x="520.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Die Rechte des angemeldeten Kontos gelten bei jedem Aufruf</text>
+    <text x="520.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Der Mailserver prüft auch den Zugriff auf Postfächer und Anhänge</text>
+    <text x="261.0" y="1107" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">PostgreSQL · dauerhaft</text>
+    <text x="261.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Konten, Nachrichten und Anhänge</text>
+    <text x="261.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gemeinsame Daten beider Knoten</text>
+    <text x="779.0" y="1107" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Redis · Koordination</text>
+    <text x="779.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Knoten über Änderungen informieren</text>
+    <text x="779.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kein dauerhafter Nachrichtenspeicher</text>
   </g>
 </svg>

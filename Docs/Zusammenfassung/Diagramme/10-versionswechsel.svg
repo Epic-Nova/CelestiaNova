@@ -2,76 +2,76 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1412" viewBox="0 0 1000 1412" font-family="Liberation Sans,Arial,sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">Wann übernimmt die neue Version?</title>
   <desc id="desc">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</desc>
-  <rect x="0" y="0" width="1000" height="1412" fill="#F1F6FA" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <rect x="0" y="0" width="1000" height="168" fill="#10293F" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <text x="43" y="45" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
-  <text x="955" y="45" fill="#CEDEEA" font-size="22" font-weight="700" text-anchor="end">VERSIONSWECHSEL   /   10</text>
-  <text x="41" y="104" fill="#FFFFFF" font-size="48" font-weight="700" text-anchor="start">Wann übernimmt die neue Version?</text>
-  <text x="43" y="145" fill="#DBEBFA" font-size="25" font-weight="400" text-anchor="start">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</text>
-  <rect x="40" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="180.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Paketserver</text>
-  <text x="180.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Bündelt Freigaben</text>
-  <path d="M323 261 h23" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M356 261 l-13 -9 v18 Z" fill="#006659" />
-  <rect x="360" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="500.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">RabbitMQ</text>
-  <text x="500.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">An alle Abonnenten</text>
-  <path d="M643 261 h23" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M676 261 l-13 -9 v18 Z" fill="#006659" />
-  <rect x="680" y="202" width="280" height="118" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="820.0" y="251" fill="#153249" font-size="30" font-weight="700" text-anchor="middle">Host filtert</text>
-  <text x="820.0" y="291" fill="#405F75" font-size="24" font-weight="400" text-anchor="middle">Treffer ans Relay</text>
-  <path d="M820 322 V356" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M820 366 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="40" y="369" width="920" height="141" fill="#10293F" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="69" y="414" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="start">Relay → Primary → zuständiger Host</text>
-  <text x="69" y="455" fill="#D6EAF8" font-size="25" font-weight="400" text-anchor="start">Der Primary prüft die Zielversion. Der Host startet den Wechsel.</text>
-  <text x="69" y="489" fill="#96F1D4" font-size="25" font-weight="400" text-anchor="start">KeyForge sichert den Zugang. ContentForge holt und prüft das Paket.</text>
-  <path d="M500 512 V544" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M500 554 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="40" y="557" width="920" height="467" fill="#FFFFFF" stroke="#C6D9E5" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="68" y="603" fill="#153249" font-size="32" font-weight="700" text-anchor="start">Geplant · Last schrittweise verlagern</text>
-  <circle cx="727" cy="593" r="10" fill="#204D95" />
-  <text x="746" y="602" fill="#204D95" font-size="25" font-weight="700" text-anchor="start">Alt</text>
-  <circle cx="841" cy="593" r="10" fill="#006659" />
-  <text x="860" y="602" fill="#006659" font-size="25" font-weight="700" text-anchor="start">Neu</text>
-  <text x="68" y="655" fill="#153249" font-size="28" font-weight="700" text-anchor="start">Start</text>
-  <text x="68" y="688" fill="#405F75" font-size="23" font-weight="400" text-anchor="start">Route vorbereitet</text>
-  <rect x="430" y="639" width="494" height="28" fill="#204D95" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
-  <text x="430" y="698" fill="#204D95" font-size="23" font-weight="700" text-anchor="start">100 % alt</text>
-  <text x="924" y="698" fill="#006659" font-size="23" font-weight="700" text-anchor="end">0 % neu</text>
-  <text x="68" y="744" fill="#153249" font-size="28" font-weight="700" text-anchor="start">Bereit</text>
-  <text x="68" y="777" fill="#405F75" font-size="23" font-weight="400" text-anchor="start">Prüfung bestanden</text>
-  <rect x="430" y="728" width="494" height="28" fill="#204D95" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
-  <rect x="874.6" y="728" width="49.4" height="28" fill="#006659" stroke="none" rx="6" stroke-width="2" stroke-dasharray="none" />
-  <path d="M874.6 728 v28" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="430" y="787" fill="#204D95" font-size="23" font-weight="700" text-anchor="start">90 % alt</text>
-  <text x="924" y="787" fill="#006659" font-size="23" font-weight="700" text-anchor="end">10 % neu</text>
-  <text x="68" y="833" fill="#153249" font-size="28" font-weight="700" text-anchor="start">Stabil</text>
-  <text x="68" y="866" fill="#405F75" font-size="23" font-weight="400" text-anchor="start">Last weiter verlagern</text>
-  <rect x="430" y="817" width="494" height="28" fill="#204D95" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
-  <rect x="677.0" y="817" width="247.0" height="28" fill="#006659" stroke="none" rx="6" stroke-width="2" stroke-dasharray="none" />
-  <path d="M677.0 817 v28" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <text x="430" y="876" fill="#204D95" font-size="23" font-weight="700" text-anchor="start">50 % alt</text>
-  <text x="924" y="876" fill="#006659" font-size="23" font-weight="700" text-anchor="end">50 % neu</text>
-  <text x="68" y="922" fill="#153249" font-size="28" font-weight="700" text-anchor="start">Übernahme</text>
-  <text x="68" y="955" fill="#405F75" font-size="23" font-weight="400" text-anchor="start">Verbindungen auslaufen lassen</text>
-  <rect x="430" y="906" width="494" height="28" fill="#006659" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
-  <text x="430" y="965" fill="#204D95" font-size="23" font-weight="700" text-anchor="start">0 % alt</text>
-  <text x="924" y="965" fill="#006659" font-size="23" font-weight="700" text-anchor="end">100 % neu</text>
-  <text x="500" y="1000" fill="#405F75" font-size="23" font-weight="400" text-anchor="middle">10 % und 50 % sind Beispiele. Die Freigabe hängt vom Dienst ab.</text>
-  <rect x="40" y="1050" width="441" height="178" fill="#E0EDFF" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="63" y="1088" fill="#204D95" font-size="24" font-weight="700" text-anchor="start">Patch</text>
-  <text x="63" y="1130" fill="#204D95" font-size="34" font-weight="700" text-anchor="start">5 Minuten</text>
-  <text x="63" y="1170" fill="#153249" font-size="24" font-weight="400" text-anchor="start">ab Freigabe für Host und Rolle</text>
-  <text x="63" y="1204" fill="#153249" font-size="24" font-weight="400" text-anchor="start">Sofort mit dem Wechsel starten.</text>
-  <rect x="519" y="1050" width="441" height="178" fill="#D6F4E9" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
-  <text x="542" y="1088" fill="#006659" font-size="24" font-weight="700" text-anchor="start">Feature-Update</text>
-  <text x="542" y="1130" fill="#006659" font-size="34" font-weight="700" text-anchor="start">Frist je Rollenpaket</text>
-  <text x="542" y="1170" fill="#153249" font-size="24" font-weight="400" text-anchor="start">ab erfolgreicher Aktivierung</text>
-  <text x="542" y="1204" fill="#153249" font-size="24" font-weight="400" text-anchor="start">Alte Version gezielt stilllegen.</text>
-  <rect x="40" y="1253" width="920" height="130" fill="#FFEED9" stroke="#EBBD88" rx="16" stroke-width="2" stroke-dasharray="none" />
-  <text x="68" y="1294" fill="#93450F" font-size="30" font-weight="700" text-anchor="start">Wenn der Ersatz ausfällt</text>
-  <text x="68" y="1330" fill="#153249" font-size="26" font-weight="400" text-anchor="start">Umschaltung abbrechen. Die letzte gesunde Instanz bleibt aktiv,</text>
-  <text x="68" y="1363" fill="#153249" font-size="26" font-weight="400" text-anchor="start">auch wenn die Frist abgelaufen ist. Den Fehler melden.</text>
+  <rect x="0" y="0" width="1000" height="1412" fill="#081320" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <rect x="0" y="0" width="1000" height="168" fill="#102D46" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
+  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
+  <text x="955" y="45" fill="#B9CFE6" font-size="22" font-weight="700" text-anchor="end">VERSIONSWECHSEL   /   10</text>
+  <text x="41" y="104" fill="#F1F7FF" font-size="48" font-weight="700" text-anchor="start">Wann übernimmt die neue Version?</text>
+  <text x="43" y="145" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</text>
+  <rect x="40" y="202" width="280" height="118" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="180.0" y="251" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">Paketserver</text>
+  <text x="180.0" y="291" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="middle">Bündelt Freigaben</text>
+  <path d="M323 261 h23" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M356 261 l-13 -9 v18 Z" fill="#66E0C1" />
+  <rect x="360" y="202" width="280" height="118" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="500.0" y="251" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">RabbitMQ</text>
+  <text x="500.0" y="291" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="middle">An alle Abonnenten</text>
+  <path d="M643 261 h23" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M676 261 l-13 -9 v18 Z" fill="#66E0C1" />
+  <rect x="680" y="202" width="280" height="118" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="820.0" y="251" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">Host filtert</text>
+  <text x="820.0" y="291" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="middle">Treffer ans Relay</text>
+  <path d="M820 322 V356" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M820 366 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="40" y="369" width="920" height="141" fill="#102D46" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <text x="69" y="414" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Relay → Primary → zuständiger Host</text>
+  <text x="69" y="455" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der Primary prüft die Zielversion. Der Host startet den Wechsel.</text>
+  <text x="69" y="489" fill="#96F5D7" font-size="25" font-weight="400" text-anchor="start">KeyForge sichert den Zugang. ContentForge holt und prüft das Paket.</text>
+  <path d="M500 512 V544" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 554 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="40" y="557" width="920" height="467" fill="#142539" stroke="#63809E" rx="20" stroke-width="2" stroke-dasharray="none" />
+  <text x="68" y="603" fill="#F1F7FF" font-size="32" font-weight="700" text-anchor="start">Geplant · Last schrittweise verlagern</text>
+  <circle cx="727" cy="593" r="10" fill="#699CF5" />
+  <text x="746" y="602" fill="#96C6FF" font-size="25" font-weight="700" text-anchor="start">Alt</text>
+  <circle cx="841" cy="593" r="10" fill="#59D7B3" />
+  <text x="860" y="602" fill="#73E6C7" font-size="25" font-weight="700" text-anchor="start">Neu</text>
+  <text x="68" y="655" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Start</text>
+  <text x="68" y="688" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="start">Route vorbereitet</text>
+  <rect x="430" y="639" width="494" height="28" fill="#699CF5" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
+  <text x="430" y="698" fill="#96C6FF" font-size="23" font-weight="700" text-anchor="start">100 % alt</text>
+  <text x="924" y="698" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="end">0 % neu</text>
+  <text x="68" y="744" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Bereit</text>
+  <text x="68" y="777" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="start">Prüfung bestanden</text>
+  <rect x="430" y="728" width="494" height="28" fill="#699CF5" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
+  <rect x="874.6" y="728" width="49.4" height="28" fill="#59D7B3" stroke="none" rx="6" stroke-width="2" stroke-dasharray="none" />
+  <path d="M874.6 728 v28" stroke="#081320" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="430" y="787" fill="#96C6FF" font-size="23" font-weight="700" text-anchor="start">90 % alt</text>
+  <text x="924" y="787" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="end">10 % neu</text>
+  <text x="68" y="833" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Stabil</text>
+  <text x="68" y="866" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="start">Last weiter verlagern</text>
+  <rect x="430" y="817" width="494" height="28" fill="#699CF5" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
+  <rect x="677.0" y="817" width="247.0" height="28" fill="#59D7B3" stroke="none" rx="6" stroke-width="2" stroke-dasharray="none" />
+  <path d="M677.0 817 v28" stroke="#081320" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="430" y="876" fill="#96C6FF" font-size="23" font-weight="700" text-anchor="start">50 % alt</text>
+  <text x="924" y="876" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="end">50 % neu</text>
+  <text x="68" y="922" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Übernahme</text>
+  <text x="68" y="955" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="start">Verbindungen auslaufen lassen</text>
+  <rect x="430" y="906" width="494" height="28" fill="#59D7B3" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
+  <text x="430" y="965" fill="#96C6FF" font-size="23" font-weight="700" text-anchor="start">0 % alt</text>
+  <text x="924" y="965" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="end">100 % neu</text>
+  <text x="500" y="1000" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">10 % und 50 % sind Beispiele. Die Freigabe hängt vom Dienst ab.</text>
+  <rect x="40" y="1050" width="441" height="178" fill="#16345A" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="63" y="1088" fill="#96C6FF" font-size="24" font-weight="700" text-anchor="start">Patch</text>
+  <text x="63" y="1130" fill="#96C6FF" font-size="34" font-weight="700" text-anchor="start">5 Minuten</text>
+  <text x="63" y="1170" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="start">ab Freigabe für Host und Rolle</text>
+  <text x="63" y="1204" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="start">Sofort mit dem Wechsel starten.</text>
+  <rect x="519" y="1050" width="441" height="178" fill="#103D39" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
+  <text x="542" y="1088" fill="#73E6C7" font-size="24" font-weight="700" text-anchor="start">Feature-Update</text>
+  <text x="542" y="1130" fill="#73E6C7" font-size="34" font-weight="700" text-anchor="start">Frist je Rollenpaket</text>
+  <text x="542" y="1170" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="start">ab erfolgreicher Aktivierung</text>
+  <text x="542" y="1204" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="start">Alte Version gezielt stilllegen.</text>
+  <rect x="40" y="1253" width="920" height="130" fill="#442E1B" stroke="#FFB565" rx="16" stroke-width="2" stroke-dasharray="none" />
+  <text x="68" y="1294" fill="#FFC481" font-size="30" font-weight="700" text-anchor="start">Wenn der Ersatz ausfällt</text>
+  <text x="68" y="1330" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">Umschaltung abbrechen. Die letzte gesunde Instanz bleibt aktiv,</text>
+  <text x="68" y="1363" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">auch wenn die Frist abgelaufen ist. Den Fehler melden.</text>
 </svg>

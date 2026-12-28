@@ -2,139 +2,139 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1903" viewBox="0 0 1040 1903" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
   <title id="title">Vom Paket zum ersten Mailserver</title>
   <desc id="desc">Staging    ·    Datenbanken auf Debian 12    ·    Orange markiert die manuelle Übergabe ins Netzwerk. Ein Dienst kann bereits Ports binden. Bis zur Freigabe den externen Zugang per Firewall begrenzen.</desc>
-  <rect width="1040" height="1903" fill="#FFFFFF" />
+  <rect width="1040" height="1903" fill="#081320" />
   <g>
-    <path d="M261.0 261V282.0H261.0V293" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 291 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 415V436.0H261.0V447" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 445 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 569V590.0H261.0V601" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 599 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 723V744.0H261.0V755" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 753 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 877V898.0H261.0V909" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 907 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 1031V1052.0H261.0V1063" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 1061 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 1185V1206.0H261.0V1217" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 1215 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 1339V1360.0H261.0V1371" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 1369 l6 11 6 -11Z" fill="#486485" />
-    <path d="M480 205.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 199.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 359.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 353.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 513.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 507.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 667.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 661.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 821.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 815.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 975.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 969.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 1129.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 1123.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M480 1283.0H550" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M548 1277.0 l11 6 -11 6Z" fill="#486485" />
-    <path d="M261.0 1493V1514.0H261.0V1525" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 1523 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M261.0 1647V1668.0H261.0V1679" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M255.0 1677 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M480 1745.0H550" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M548 1739.0 l11 6 -11 6Z" fill="#AC5D0A" />
-    <path d="M480 1591.0H550" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M548 1585.0 l11 6 -11 6Z" fill="#AC5D0A" />
+    <path d="M261.0 261V282.0H261.0V293" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 291 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 415V436.0H261.0V447" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 445 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 569V590.0H261.0V601" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 599 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 723V744.0H261.0V755" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 753 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 877V898.0H261.0V909" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 907 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 1031V1052.0H261.0V1063" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 1061 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 1185V1206.0H261.0V1217" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 1215 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 1339V1360.0H261.0V1371" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 1369 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M480 205.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 199.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 359.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 353.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 513.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 507.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 667.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 661.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 821.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 815.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 975.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 969.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 1129.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 1123.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M480 1283.0H550" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M548 1277.0 l11 6 -11 6Z" fill="#9BB6D3" />
+    <path d="M261.0 1493V1514.0H261.0V1525" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 1523 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M261.0 1647V1668.0H261.0V1679" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M255.0 1677 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M480 1745.0H550" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M548 1739.0 l11 6 -11 6Z" fill="#FFB565" />
+    <path d="M480 1591.0H550" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M548 1585.0 l11 6 -11 6Z" fill="#FFB565" />
   </g>
   <g>
-    <rect x="42" y="149" width="438" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
-    <rect x="560" y="149" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="303" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="303" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="457" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="457" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="611" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="611" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="765" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="765" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="919" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="919" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
-    <rect x="42" y="1073" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="1073" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="42" y="1227" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="1227" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
-    <rect x="42" y="1381" width="438" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
-    <rect x="42" y="1535" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="1535" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="42" y="1689" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="560" y="1689" width="438" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
+    <rect x="42" y="149" width="438" height="112" rx="9" fill="#1A3048" stroke="#63809E" stroke-width="1.6" />
+    <rect x="560" y="149" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="303" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="303" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="457" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="457" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="611" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="611" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="765" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="765" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="919" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="919" width="438" height="112" rx="9" fill="#302750" stroke="#B198EF" stroke-width="1.6" />
+    <rect x="42" y="1073" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="1073" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="42" y="1227" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="1227" width="438" height="112" rx="9" fill="#302750" stroke="#B198EF" stroke-width="1.6" />
+    <rect x="42" y="1381" width="438" height="112" rx="9" fill="#1A3048" stroke="#63809E" stroke-width="1.6" />
+    <rect x="42" y="1535" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="1535" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="42" y="1689" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="560" y="1689" width="438" height="112" rx="9" fill="#1A3048" stroke="#63809E" stroke-width="1.6" />
   </g>
   <g>
-    <text x="42" y="42" fill="#12685F" font-size="16" font-weight="700">CELESTIA NOVA     /     01    ·    INSTALLATION</text>
-    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Vom Paket zum ersten Mailserver</text>
-    <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">Staging    ·    Datenbanken auf Debian 12    ·    Orange markiert die manuelle Übergabe ins Netzwerk.</text>
-    <text x="42" y="1865" fill="#304865" font-size="18" font-weight="700">Ein Dienst kann bereits Ports binden. Bis zur Freigabe den externen Zugang per Firewall begrenzen.</text>
-    <text x="261.0" y="183" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">01   Linux-Host vorbereiten</text>
-    <text x="261.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Paket, Images und Datenbankhosts prüfen</text>
-    <text x="261.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">WireGuard, nftables und Compose bereit</text>
-    <text x="779.0" y="183" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · einmal pro CA</text>
-    <text x="779.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--keyforge-ca init</text>
-    <text x="779.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Root sichern und Vertrauen verteilen</text>
-    <text x="261.0" y="337" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">02   StalwartOrchestrator</text>
-    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">celest setup stalwart first auto</text>
-    <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-plan first · ohne Reservierung</text>
-    <text x="779.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · vor der Reservierung</text>
-    <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--keyforge-seed für VPN und Mail</text>
-    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">SQL anwenden und Zugänge verteilen</text>
-    <text x="261.0" y="491" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">03   Profil reservieren</text>
-    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-prepare first</text>
-    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">nodes.json vergibt mlsrv1.epicnova.net</text>
-    <text x="779.0" y="491" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">WireGuard → KeyForge</text>
-    <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">TunnelFor(mail-first, true)</text>
-    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Schlüssel holen und wg0.conf schreiben</text>
-    <text x="261.0" y="645" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">04   Panel absichern</text>
-    <text x="261.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Interne Kette für mlsrv1 anfordern</text>
-    <text x="261.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Ohne gültiges Paar stoppt der Ablauf</text>
-    <text x="779.0" y="645" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · internal</text>
-    <text x="779.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">EnsureCertificate für den Knoten</text>
-    <text x="779.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kette und Schlüssel nur an den TLS-Proxy</text>
-    <text x="261.0" y="799" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">05   Native Zugänge prüfen</text>
-    <text x="261.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL · nova_mail_staging</text>
-    <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Redis für Mail getrennt betreiben</text>
-    <text x="779.0" y="799" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Datenbankhost · Debian 12</text>
-    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Getrennte Zugänge für SQL und Redis</text>
-    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Keine Datenbankcontainer im Profil</text>
-    <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">06   Mail-Registry initialisieren</text>
-    <text x="261.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-registry-up first</text>
-    <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">prepare allein startet keine Container</text>
-    <text x="779.0" y="953" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Einmal je neuer Gruppe</text>
-    <text x="779.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">x:Bootstrap/set → x:Coordinator/set</text>
-    <text x="779.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Stalwart erstellt Domain, Admin und Store</text>
-    <text x="261.0" y="1107" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">07   Mail-TLS prüfen</text>
-    <text x="261.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">STALWART_MAIL_TLS=public im Beispiel</text>
-    <text x="261.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mail-Listener auf die Kette einstellen</text>
-    <text x="779.0" y="1107" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">KeyForge · public</text>
-    <text x="779.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gültiger Import oder Certbot mit DNS-01</text>
-    <text x="779.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Dateien bereitstellen und Listener zuweisen</text>
-    <text x="261.0" y="1261" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">08   Mailprofil starten</text>
-    <text x="261.0" y="1290" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur bei --stalwart-up first</text>
-    <text x="261.0" y="1315" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Firewall und VPN → Stalwart → nginx</text>
-    <text x="779.0" y="1261" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Stalwart · eigener Lease</text>
-    <text x="779.0" y="1290" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gruppe staging in PostgreSQL</text>
-    <text x="779.0" y="1315" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Status und VPN-Handshake prüfen</text>
-    <text x="261.0" y="1415" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">09   Abnahme vorbereiten</text>
-    <text x="261.0" y="1444" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">TLS, DNS, PTR, Postfach und Peer prüfen</text>
-    <text x="261.0" y="1469" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Verwaltung ausschließlich im VPN</text>
-    <text x="261.0" y="1569" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">10   Serverdaten für DNS prüfen</text>
-    <text x="261.0" y="1598" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Heute eine geprüfte Exportdatei nutzen</text>
-    <text x="261.0" y="1623" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Server Registry in Celestia Nova geplant</text>
-    <text x="779.0" y="1569" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">CoreDNSOrchestrator</text>
-    <text x="779.0" y="1598" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--coredns-inventory zeigt die Vorschau</text>
-    <text x="779.0" y="1623" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mailziele als direkte A- und AAAA-Records</text>
-    <text x="261.0" y="1723" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">11   Primary mirai.epicnova.net</text>
-    <text x="261.0" y="1752" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mail-Records prüfen, MX zuletzt freigeben</text>
-    <text x="261.0" y="1777" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Mit Auth-Bindung die DNS-Zone sichern</text>
-    <text x="779.0" y="1723" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Freigabe prüfen</text>
-    <text x="779.0" y="1752" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Primary und Replica getrennt prüfen</text>
-    <text x="779.0" y="1777" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Versand, Empfang und VPN verifizieren</text>
+    <text x="42" y="42" fill="#73E6C7" font-size="16" font-weight="700">CELESTIA NOVA     /     01    ·    INSTALLATION</text>
+    <text x="42" y="87" fill="#F1F7FF" font-size="34" font-weight="700">Vom Paket zum ersten Mailserver</text>
+    <text x="42" y="121" fill="#B9CFE6" font-size="19" font-weight="400">Staging    ·    Datenbanken auf Debian 12    ·    Orange markiert die manuelle Übergabe ins Netzwerk.</text>
+    <text x="42" y="1865" fill="#DAE8F7" font-size="18" font-weight="700">Ein Dienst kann bereits Ports binden. Bis zur Freigabe den externen Zugang per Firewall begrenzen.</text>
+    <text x="261.0" y="183" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">01   Linux-Host vorbereiten</text>
+    <text x="261.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Paket, Images und Datenbankhosts prüfen</text>
+    <text x="261.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">WireGuard, nftables und Compose bereit</text>
+    <text x="779.0" y="183" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">KeyForge · einmal pro CA</text>
+    <text x="779.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--keyforge-ca init</text>
+    <text x="779.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Root sichern und Vertrauen verteilen</text>
+    <text x="261.0" y="337" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">02   StalwartOrchestrator</text>
+    <text x="261.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">celest setup stalwart first auto</text>
+    <text x="261.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--stalwart-plan first · ohne Reservierung</text>
+    <text x="779.0" y="337" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">KeyForge · vor der Reservierung</text>
+    <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--keyforge-seed für VPN und Mail</text>
+    <text x="779.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">SQL anwenden und Zugänge verteilen</text>
+    <text x="261.0" y="491" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">03   Profil reservieren</text>
+    <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--stalwart-prepare first</text>
+    <text x="261.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">nodes.json vergibt mlsrv1.epicnova.net</text>
+    <text x="779.0" y="491" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">WireGuard → KeyForge</text>
+    <text x="779.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">TunnelFor(mail-first, true)</text>
+    <text x="779.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Schlüssel holen und wg0.conf schreiben</text>
+    <text x="261.0" y="645" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">04   Panel absichern</text>
+    <text x="261.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Interne Kette für mlsrv1 anfordern</text>
+    <text x="261.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Ohne gültiges Paar stoppt der Ablauf</text>
+    <text x="779.0" y="645" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">KeyForge · internal</text>
+    <text x="779.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">EnsureCertificate für den Knoten</text>
+    <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kette und Schlüssel nur an den TLS-Proxy</text>
+    <text x="261.0" y="799" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">05   Native Zugänge prüfen</text>
+    <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL · nova_mail_staging</text>
+    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Redis für Mail getrennt betreiben</text>
+    <text x="779.0" y="799" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Datenbankhost · Debian 12</text>
+    <text x="779.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Getrennte Zugänge für SQL und Redis</text>
+    <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Keine Datenbankcontainer im Profil</text>
+    <text x="261.0" y="953" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">06   Mail-Registry initialisieren</text>
+    <text x="261.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--stalwart-registry-up first</text>
+    <text x="261.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">prepare allein startet keine Container</text>
+    <text x="779.0" y="953" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Einmal je neuer Gruppe</text>
+    <text x="779.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">x:Bootstrap/set → x:Coordinator/set</text>
+    <text x="779.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Stalwart erstellt Domain, Admin und Store</text>
+    <text x="261.0" y="1107" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">07   Mail-TLS prüfen</text>
+    <text x="261.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">STALWART_MAIL_TLS=public im Beispiel</text>
+    <text x="261.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mail-Listener auf die Kette einstellen</text>
+    <text x="779.0" y="1107" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">KeyForge · public</text>
+    <text x="779.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gültiger Import oder Certbot mit DNS-01</text>
+    <text x="779.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Dateien bereitstellen und Listener zuweisen</text>
+    <text x="261.0" y="1261" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">08   Mailprofil starten</text>
+    <text x="261.0" y="1290" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur bei --stalwart-up first</text>
+    <text x="261.0" y="1315" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Firewall und VPN → Stalwart → nginx</text>
+    <text x="779.0" y="1261" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Stalwart · eigener Lease</text>
+    <text x="779.0" y="1290" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gruppe staging in PostgreSQL</text>
+    <text x="779.0" y="1315" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Status und VPN-Handshake prüfen</text>
+    <text x="261.0" y="1415" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">09   Abnahme vorbereiten</text>
+    <text x="261.0" y="1444" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">TLS, DNS, PTR, Postfach und Peer prüfen</text>
+    <text x="261.0" y="1469" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Verwaltung ausschließlich im VPN</text>
+    <text x="261.0" y="1569" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">10   Serverdaten für DNS prüfen</text>
+    <text x="261.0" y="1598" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Heute eine geprüfte Exportdatei nutzen</text>
+    <text x="261.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Server Registry in Celestia Nova geplant</text>
+    <text x="779.0" y="1569" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">CoreDNSOrchestrator</text>
+    <text x="779.0" y="1598" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--coredns-inventory zeigt die Vorschau</text>
+    <text x="779.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mailziele als direkte A- und AAAA-Records</text>
+    <text x="261.0" y="1723" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">11   Primary mirai.epicnova.net</text>
+    <text x="261.0" y="1752" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mail-Records prüfen, MX zuletzt freigeben</text>
+    <text x="261.0" y="1777" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mit Auth-Bindung die DNS-Zone sichern</text>
+    <text x="779.0" y="1723" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Freigabe prüfen</text>
+    <text x="779.0" y="1752" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Primary und Replica getrennt prüfen</text>
+    <text x="779.0" y="1777" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Versand, Empfang und VPN verifizieren</text>
   </g>
 </svg>

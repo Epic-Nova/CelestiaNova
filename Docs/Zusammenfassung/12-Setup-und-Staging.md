@@ -5,6 +5,21 @@
 **`mirai.epicnova.net` ist der DNS-Primary.** Die meisten Anwendungen können für Staging auf einem Host laufen. Ein weiterer DNS-Server an einem zweiten Standort liest nur den veröffentlichten Stand. PostgreSQL und MariaDB laufen als native Dienste im privaten Netz auf Debian 12. Der Host für die Celestia-Laufzeit braucht eine passende Linux-ABI. Das mitgelieferte x86_64-Paket wurde auf Debian 13 gebaut und benötigt mindestens glibc 2.38. Auf den Datenbankservern genügen die nativen Clients für den SQL-Import.
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart LR
     internet["Öffentliche Clients"]
     operator["Operator · eigener Schlüssel"]
@@ -32,7 +47,7 @@ flowchart LR
     operator -.->|"Eigener Tunnel · Panel und JMAP"| second
     operator -->|"WireGuard und HTTPS"| panel
     panel -->|"Loopback"| mail
-    key -.->|"internes Zertifikat"| panel
+    key -.->|"Panel-TLS"| panel
     key -.->|"separates Mail-TLS"| mail
     primary -->|"Bei Bindung · Zonen über HTTPS"| api
     api -->|"SQL mit TLS"| sql
@@ -42,9 +57,9 @@ flowchart LR
     mail --> coord
     second -->|"Standort-VPN und TLS"| pg
     second --> coord
-    style staging fill:#EFFAF5,stroke:#53AC98
-    style core fill:#E6F0FF,stroke:#8AAEE0
-    style site fill:#EFFAF5,stroke:#53AC98
+    style staging fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
+    style core fill:#16345A,stroke:#75B1FA,color:#96C6FF
+    style site fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
 ```
 
 Der **Standorttunnel** verbindet Servernetze. Er benötigt eigene Routen und Firewallregeln. Der **Administratortunnel** gibt einem Gerät genau die private Paneladresse frei. Das Panel-VPN stellt keine automatische Route zu den Datenbanken her. IP-Forwarding für Docker und die Privatrouten des Hosts separat testen. Der zweite Standort und die Replikation der inneren Datenbanken sind noch bereitzustellen.
@@ -54,6 +69,21 @@ Der **Standorttunnel** verbindet Servernetze. Er benötigt eigene Routen und Fir
 Die [drei Netzbereiche](14-Netzbereiche-und-Webhosting.md) können denselben physischen Staging-Host nutzen. Im Zielbild erhält das Studio eine eigene API-Freigabe. Der Gateway erreicht beide Kundenwebsites über getrennte Regeln. Nur Pfotenpfad erhält Zugriff auf die eigene Kunden-Datenbank. Der [Ablauf ab der DNS-Abfrage](Diagramme/08-websites.svg) zeigt die beiden Beispielnamen und die Prüfung am Gateway.
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart LR
     visitor["Webbrowser"]
     subgraph partners["Second Party"]
@@ -75,10 +105,10 @@ flowchart LR
     ingress -->|"Domain A"| dog
     ingress -->|"Domain B"| art
     dog -->|"SQL mit TLS"| tenantdb
-    style partners fill:#E6F0FF,stroke:#8AAEE0
-    style third fill:#FFF5E7,stroke:#DEA467
-    style services fill:#EFFAF5,stroke:#53AC98
-    style customers fill:#EFFAF5,stroke:#53AC98
+    style partners fill:#16345A,stroke:#75B1FA,color:#96C6FF
+    style third fill:#442E1B,stroke:#FFB565,color:#FFC481
+    style services fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
+    style customers fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
 ```
 
 ## 1. Was die Konfigurationstiefe steuert

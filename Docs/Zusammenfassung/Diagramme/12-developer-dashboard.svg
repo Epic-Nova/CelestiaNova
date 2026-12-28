@@ -2,59 +2,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1554" viewBox="0 0 1000 1554" font-family="Liberation Sans,Arial,sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">Vom Formular zum Celestia-Command</title>
   <desc id="desc">Geplantes Developer-Dashboard. Das Schema legt die Felder fest, die Extension benennt erlaubte Aktionen. Celestia prüft Ziel und Rechte und löst den Auftrag aus. Als Beispiel dient eine Änderung der DNS-Zone.</desc>
-  <rect x="0" y="0" width="1000" height="1554" fill="#F1F6FA" stroke="none" rx="0" stroke-width="2" />
-  <rect x="0" y="0" width="1000" height="174" fill="#10293F" stroke="none" rx="0" stroke-width="2" />
-  <text x="43" y="45" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ZIELBILD</text>
-  <text x="955" y="45" fill="#CEDEEA" font-size="21" font-weight="700" text-anchor="end">DEVELOPER-DASHBOARD   /   12</text>
-  <text x="41" y="104" fill="#FFFFFF" font-size="46" font-weight="700" text-anchor="start">Vom Formular zum Celestia-Command</text>
-  <text x="43" y="145" fill="#DBEBFA" font-size="26" font-weight="400" text-anchor="start">Eine DNS-Änderung im geplanten Web-Dashboard</text>
-  <rect x="40" y="203" width="441" height="180" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" />
-  <text x="64" y="241" fill="#006659" font-size="21" font-weight="700" text-anchor="start">01    /    JSON-SCHEMA</text>
-  <text x="64" y="282" fill="#153249" font-size="32" font-weight="700" text-anchor="start">Welche Eingaben?</text>
-  <text x="64" y="325" fill="#405F75" font-size="24" font-weight="400" text-anchor="start">Die Extension beschreibt Felder,</text>
-  <text x="64" y="356" fill="#405F75" font-size="24" font-weight="400" text-anchor="start">Datentypen und gültige Werte.</text>
-  <rect x="519" y="203" width="441" height="180" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" />
-  <text x="543" y="241" fill="#204D95" font-size="21" font-weight="700" text-anchor="start">02    /    AKTIONEN</text>
-  <text x="543" y="282" fill="#153249" font-size="32" font-weight="700" text-anchor="start">Welche Befehle?</text>
-  <text x="543" y="325" fill="#405F75" font-size="24" font-weight="400" text-anchor="start">Der Aktionskatalog ordnet jeder</text>
-  <text x="543" y="356" fill="#405F75" font-size="24" font-weight="400" text-anchor="start">Aktion einen Command zu.</text>
-  <path d="M260 385 V410 H740 V385 M500 410 V428" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M500 439 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="40" y="442" width="920" height="176" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" />
-  <text x="67" y="480" fill="#006659" font-size="21" font-weight="700" text-anchor="start">03    /    DEVELOPER-DASHBOARD</text>
-  <text x="67" y="523" fill="#153249" font-size="34" font-weight="700" text-anchor="start">TTL für einen MX-Eintrag ändern</text>
-  <text x="67" y="565" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Das Formular zeigt die bisherige TTL und die gewünschte Änderung.</text>
-  <text x="67" y="597" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Es sendet Aktions-ID, Version, Ziel und Eingaben zur Prüfung.</text>
-  <path d="M500 620 V651" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M500 661 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="40" y="664" width="920" height="176" fill="#10293F" stroke="none" rx="18" stroke-width="2" />
-  <text x="67" y="703" fill="#96F1D4" font-size="21" font-weight="700" text-anchor="start">04    /    CELESTIA NOVA</text>
-  <text x="67" y="746" fill="#FFFFFF" font-size="34" font-weight="700" text-anchor="start">Rechte, Ziel und aktuellen Stand prüfen</text>
-  <text x="67" y="785" fill="#DBEBFA" font-size="25" font-weight="400" text-anchor="start">Celestia validiert den Auftrag und liefert die Änderung als Vorschau.</text>
-  <text x="67" y="817" fill="#DBEBFA" font-size="25" font-weight="400" text-anchor="start">Nach Bestätigung prüft der Primary die Freigabe und den Stand erneut.</text>
-  <path d="M500 842 V869 H260 V889 M500 869 H740 V889" stroke="#006659" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M260 900 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="40" y="903" width="441" height="176" fill="#E6F7F1" stroke="#8CCBBC" rx="18" stroke-width="2" />
-  <text x="64" y="942" fill="#006659" font-size="21" font-weight="700" text-anchor="start">LOKALE ZONE</text>
-  <text x="64" y="983" fill="#153249" font-size="31" font-weight="700" text-anchor="start">--coredns-apply</text>
-  <text x="64" y="1025" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Der DNS-Primary prüft</text>
-  <text x="64" y="1056" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">die lokale Revision.</text>
-  <path d="M739 900 l-10 -15 h20 Z" fill="#006659" />
-  <rect x="519" y="903" width="441" height="176" fill="#E6F7F1" stroke="#8CCBBC" rx="18" stroke-width="2" />
-  <text x="543" y="942" fill="#006659" font-size="21" font-weight="700" text-anchor="start">MIT AUTH-BINDUNG</text>
-  <text x="543" y="983" fill="#153249" font-size="31" font-weight="700" text-anchor="start">--coredns-publish</text>
-  <text x="543" y="1025" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Der DNS-Primary prüft</text>
-  <text x="543" y="1056" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">die Auth-Generation.</text>
-  <path d="M260 1081 V1107 H740 V1081 M500 1107 V1127" stroke="#204D95" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M500 1137 l-10 -15 h20 Z" fill="#204D95" />
-  <rect x="40" y="1140" width="920" height="166" fill="#FFFFFF" stroke="#C6D9E5" rx="18" stroke-width="2" />
-  <text x="67" y="1180" fill="#204D95" font-size="21" font-weight="700" text-anchor="start">05    /    RÜCKMELDUNG AN DAS DASHBOARD</text>
-  <text x="67" y="1222" fill="#153249" font-size="33" font-weight="700" text-anchor="start">Was wurde übernommen?</text>
-  <text x="67" y="1260" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Der Editor zeigt Speicherung, aktive Revision und Verteilung getrennt.</text>
-  <text x="67" y="1291" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Bei einem Konflikt lädt er den aktuellen Stand für einen neuen Vergleich.</text>
-  <rect x="40" y="1335" width="920" height="180" fill="#FFF5E7" stroke="#F1C687" rx="18" stroke-width="2" />
-  <text x="67" y="1377" fill="#954908" font-size="21" font-weight="700" text-anchor="start">HEUTE UND GEPLANT</text>
-  <text x="67" y="1419" fill="#153249" font-size="31" font-weight="700" text-anchor="start">CoreDNS liefert bereits Schema und Aktionen.</text>
-  <text x="67" y="1458" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Der gemeinsame Webzugang ist geplant. CLI und FTXUI bleiben nutzbar.</text>
-  <text x="67" y="1491" fill="#405F75" font-size="25" font-weight="400" text-anchor="start">Private Schlüssel und freie Shell-Befehle bleiben außerhalb des Browsers.</text>
+  <rect x="0" y="0" width="1000" height="1554" fill="#081320" stroke="none" rx="0" stroke-width="2" />
+  <rect x="0" y="0" width="1000" height="174" fill="#102D46" stroke="none" rx="0" stroke-width="2" />
+  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ZIELBILD</text>
+  <text x="955" y="45" fill="#B9CFE6" font-size="21" font-weight="700" text-anchor="end">DEVELOPER-DASHBOARD   /   12</text>
+  <text x="41" y="104" fill="#F1F7FF" font-size="46" font-weight="700" text-anchor="start">Vom Formular zum Celestia-Command</text>
+  <text x="43" y="145" fill="#B9CFE6" font-size="26" font-weight="400" text-anchor="start">Eine DNS-Änderung im geplanten Web-Dashboard</text>
+  <rect x="40" y="203" width="441" height="180" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" />
+  <text x="64" y="241" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">01    /    JSON-SCHEMA</text>
+  <text x="64" y="282" fill="#F1F7FF" font-size="32" font-weight="700" text-anchor="start">Welche Eingaben?</text>
+  <text x="64" y="325" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="start">Die Extension beschreibt Felder,</text>
+  <text x="64" y="356" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="start">Datentypen und gültige Werte.</text>
+  <rect x="519" y="203" width="441" height="180" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" />
+  <text x="543" y="241" fill="#96C6FF" font-size="21" font-weight="700" text-anchor="start">02    /    AKTIONEN</text>
+  <text x="543" y="282" fill="#F1F7FF" font-size="32" font-weight="700" text-anchor="start">Welche Befehle?</text>
+  <text x="543" y="325" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="start">Der Aktionskatalog ordnet jeder</text>
+  <text x="543" y="356" fill="#B9CFE6" font-size="24" font-weight="400" text-anchor="start">Aktion einen Command zu.</text>
+  <path d="M260 385 V410 H740 V385 M500 410 V428" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 439 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="40" y="442" width="920" height="176" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" />
+  <text x="67" y="480" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">03    /    DEVELOPER-DASHBOARD</text>
+  <text x="67" y="523" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">TTL für einen MX-Eintrag ändern</text>
+  <text x="67" y="565" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Das Formular zeigt die bisherige TTL und die gewünschte Änderung.</text>
+  <text x="67" y="597" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Es sendet Aktions-ID, Version, Ziel und Eingaben zur Prüfung.</text>
+  <path d="M500 620 V651" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 661 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="40" y="664" width="920" height="176" fill="#102D46" stroke="none" rx="18" stroke-width="2" />
+  <text x="67" y="703" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">04    /    CELESTIA NOVA</text>
+  <text x="67" y="746" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Rechte, Ziel und aktuellen Stand prüfen</text>
+  <text x="67" y="785" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Celestia validiert den Auftrag und liefert die Änderung als Vorschau.</text>
+  <text x="67" y="817" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Nach Bestätigung prüft der Primary die Freigabe und den Stand erneut.</text>
+  <path d="M500 842 V869 H260 V889 M500 869 H740 V889" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M260 900 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="40" y="903" width="441" height="176" fill="#103D39" stroke="#43BDA1" rx="18" stroke-width="2" />
+  <text x="64" y="942" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">LOKALE ZONE</text>
+  <text x="64" y="983" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">--coredns-apply</text>
+  <text x="64" y="1025" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der DNS-Primary prüft</text>
+  <text x="64" y="1056" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">die lokale Revision.</text>
+  <path d="M739 900 l-10 -15 h20 Z" fill="#66E0C1" />
+  <rect x="519" y="903" width="441" height="176" fill="#103D39" stroke="#43BDA1" rx="18" stroke-width="2" />
+  <text x="543" y="942" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">MIT AUTH-BINDUNG</text>
+  <text x="543" y="983" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">--coredns-publish</text>
+  <text x="543" y="1025" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der DNS-Primary prüft</text>
+  <text x="543" y="1056" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">die Auth-Generation.</text>
+  <path d="M260 1081 V1107 H740 V1081 M500 1107 V1127" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M500 1137 l-10 -15 h20 Z" fill="#75B1FA" />
+  <rect x="40" y="1140" width="920" height="166" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" />
+  <text x="67" y="1180" fill="#96C6FF" font-size="21" font-weight="700" text-anchor="start">05    /    RÜCKMELDUNG AN DAS DASHBOARD</text>
+  <text x="67" y="1222" fill="#F1F7FF" font-size="33" font-weight="700" text-anchor="start">Was wurde übernommen?</text>
+  <text x="67" y="1260" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der Editor zeigt Speicherung, aktive Revision und Verteilung getrennt.</text>
+  <text x="67" y="1291" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Bei einem Konflikt lädt er den aktuellen Stand für einen neuen Vergleich.</text>
+  <rect x="40" y="1335" width="920" height="180" fill="#442E1B" stroke="#FFB565" rx="18" stroke-width="2" />
+  <text x="67" y="1377" fill="#FFC481" font-size="21" font-weight="700" text-anchor="start">HEUTE UND GEPLANT</text>
+  <text x="67" y="1419" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">CoreDNS liefert bereits Schema und Aktionen.</text>
+  <text x="67" y="1458" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der gemeinsame Webzugang ist geplant. CLI und FTXUI bleiben nutzbar.</text>
+  <text x="67" y="1491" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Private Schlüssel und freie Shell-Befehle bleiben außerhalb des Browsers.</text>
 </svg>

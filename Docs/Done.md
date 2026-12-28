@@ -6,6 +6,8 @@ Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanlei
 
 ## Diagramme und Developer-Dashboard
 
+- [x] Dunkle Darstellung für alle zwölf Diagramme einschließlich draw.io und PNG-Exporten, acht Mermaid-Abläufe und die [interaktive Mailansicht](Zusammenfassung/Diagramme/stalwart-aufbau.html) umgesetzt. Bestehende Dateipfade bleiben erhalten.
+
 - [x] [Diagramme 01 bis 12](Zusammenfassung/UEBERSICHT.md#diagramme) mit bearbeitbaren Seiten, SVG-Ansichten und den zugehörigen Markdown-Abläufen abgeglichen. Der Installationsweg verwendet eine geprüfte Exportdatei. Das Inventar in Celestia und die Lastverteilung sind als Planung gekennzeichnet.
 - [x] [Vom Schema zum Command](Zusammenfassung/04-Dashboard.md#vom-schema-zum-command) anhand des CoreDNS-Aktionskatalogs beschrieben. Fertig ist die Dokumentation. Weboberfläche und allgemeine Command-Schnittstelle bleiben im [Backlog](DASHBOARD-BACKLOG.md).
 

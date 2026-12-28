@@ -29,6 +29,21 @@ Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-server
 Eine Betreiberin ändert die TTL von 300 auf 600 Sekunden. Das Dashboard zeigt die Änderung für die ausgewählte Domain. Die freigegebene Aktion bestimmt, wie der DNS-Primary den vollständigen Zonenplan prüft und speichert. Die Zuordnung zu den Befehlen bleibt in Celestia.
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TD
     Form["Developer-Dashboard · TTL von 300 auf 600 Sekunden"] --> Gate{"Aktion, Schema, Ziel und Rechte gültig?"}
     Gate -->|Nein| Deny["Ablehnen und Grund anzeigen"]

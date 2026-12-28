@@ -27,6 +27,21 @@ Das gilt für `STALWART_REGISTRY=managed` mit unverändertem Blob-Standard. Im E
 ## Zielbild für getrennte Hosts
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TB
     SMTP["Mailverkehr"] --> M1["Stalwart 1 · Host A"]
     SMTP --> M2["Stalwart 2 · Host B"]

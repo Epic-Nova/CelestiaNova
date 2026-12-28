@@ -2,87 +2,87 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1287" viewBox="0 0 1040 1287" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
   <title id="title">Hauptgerät und Reserve für ein Konto</title>
   <desc id="desc">KeyForge für Linux    ·    Zwei Geräte am gleichen Konto können verschiedene Schlüssel besitzen. Mit simulierten Geräten geprüft. PC/SC und die Anmeldung mit echten Token stehen aus.</desc>
-  <rect width="1040" height="1287" fill="#FFFFFF" />
+  <rect width="1040" height="1287" fill="#081320" />
   <g>
-    <path d="M353.0 261V282.0H261.0V293" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 291 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 415V436.0H261.0V447" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 445 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 569V590.0H261.0V601" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 599 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 723V744.0H261.0V755" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 753 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 877V898.0H261.0V909" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M255.0 907 l6 11 6 -11Z" fill="#486485" />
-    <path d="M261.0 1031V1052.0H353.0V1063" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
-    <path d="M347.0 1061 l6 11 6 -11Z" fill="#486485" />
-    <path d="M687.0 261V282.0H779.0V293" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M773.0 291 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 415V436.0H779.0V447" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M773.0 445 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 569V590.0H779.0V601" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M773.0 599 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 723V744.0H779.0V755" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M773.0 753 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 877V898.0H779.0V909" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M773.0 907 l6 11 6 -11Z" fill="#AC5D0A" />
-    <path d="M779.0 1031V1052.0H687.0V1063" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
-    <path d="M681.0 1061 l6 11 6 -11Z" fill="#AC5D0A" />
+    <path d="M353.0 261V282.0H261.0V293" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 291 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 415V436.0H261.0V447" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 445 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 569V590.0H261.0V601" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 599 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 723V744.0H261.0V755" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 753 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 877V898.0H261.0V909" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 907 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M261.0 1031V1052.0H353.0V1063" stroke="#9BB6D3" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M347.0 1061 l6 11 6 -11Z" fill="#9BB6D3" />
+    <path d="M687.0 261V282.0H779.0V293" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M773.0 291 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 415V436.0H779.0V447" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M773.0 445 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 569V590.0H779.0V601" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M773.0 599 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 723V744.0H779.0V755" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M773.0 753 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 877V898.0H779.0V909" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M773.0 907 l6 11 6 -11Z" fill="#FFB565" />
+    <path d="M779.0 1031V1052.0H687.0V1063" stroke="#FFB565" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M681.0 1061 l6 11 6 -11Z" fill="#FFB565" />
   </g>
   <g>
-    <rect x="186" y="149" width="668" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
-    <rect x="42" y="303" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="560" y="303" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="42" y="457" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="560" y="457" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="42" y="611" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
-    <rect x="560" y="611" width="438" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
-    <rect x="42" y="765" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="765" width="438" height="112" rx="9" fill="#FFF0EC" stroke="#BB4B40" stroke-width="1.6" />
-    <rect x="42" y="919" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
-    <rect x="560" y="919" width="438" height="112" rx="9" fill="#FFF0EC" stroke="#BB4B40" stroke-width="1.6" />
-    <rect x="186" y="1073" width="668" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
+    <rect x="186" y="149" width="668" height="112" rx="9" fill="#1A3048" stroke="#63809E" stroke-width="1.6" />
+    <rect x="42" y="303" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="560" y="303" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="42" y="457" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="560" y="457" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="42" y="611" width="438" height="112" rx="9" fill="#103D39" stroke="#43BDA1" stroke-width="1.6" />
+    <rect x="560" y="611" width="438" height="112" rx="9" fill="#442E1B" stroke="#FFB565" stroke-width="1.6" stroke-dasharray="9 6" />
+    <rect x="42" y="765" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="765" width="438" height="112" rx="9" fill="#48252D" stroke="#FF897D" stroke-width="1.6" />
+    <rect x="42" y="919" width="438" height="112" rx="9" fill="#16345A" stroke="#75B1FA" stroke-width="1.6" />
+    <rect x="560" y="919" width="438" height="112" rx="9" fill="#48252D" stroke="#FF897D" stroke-width="1.6" />
+    <rect x="186" y="1073" width="668" height="112" rx="9" fill="#1A3048" stroke="#63809E" stroke-width="1.6" />
   </g>
   <g>
-    <text x="42" y="42" fill="#12685F" font-size="16" font-weight="700">CELESTIA NOVA     /     05    ·    HARDWARE-SCHLÜSSEL</text>
-    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Hauptgerät und Reserve für ein Konto</text>
-    <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">KeyForge für Linux    ·    Zwei Geräte am gleichen Konto können verschiedene Schlüssel besitzen.</text>
-    <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Mit simulierten Geräten geprüft. PC/SC und die Anmeldung mit echten Token stehen aus.</text>
-    <text x="520.0" y="183" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Eine geprüfte Konto-ID</text>
-    <text x="520.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Profil und Zweck wählen · Anmeldung, Signatur oder Entschlüsselung</text>
-    <text x="520.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">KeyForge führt Geräte und Slots getrennt</text>
-    <text x="261.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Empfohlen · eigene Schlüssel</text>
-    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">generate · Schlüssel je Gerät erzeugen</text>
-    <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Hauptgerät A und Ersatzgeräte B bis N</text>
-    <text x="779.0" y="337" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Sonderfall · gleicher Schlüssel</text>
-    <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Etwa für historische verschlüsselte Daten</text>
-    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Nur mit vorab importierbarem Material</text>
-    <text x="261.0" y="491" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Gerätebesitz prüfen</text>
-    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Signierten Antrag und Fingerabdruck prüfen</text>
-    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Private Schlüssel bleiben auf den Geräten</text>
-    <text x="779.0" y="491" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Verschlüsseltes PKCS#8 bereitstellen</text>
-    <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">import für das erste Gerät</text>
-    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">mirror für jede weitere leere Karte</text>
-    <text x="261.0" y="645" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Zertifikat je Gerät ausstellen</text>
-    <text x="261.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gleiche Konto-ID und gleicher Zweck</text>
-    <text x="261.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Unterschiedliche Schlüssel und Seriennummern</text>
-    <text x="779.0" y="645" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Import auf geeignete PIV-Geräte</text>
-    <text x="779.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gemeinsamer privater Schlüssel</text>
-    <text x="779.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kein Nachweis der Erzeugung im Gerät</text>
-    <text x="261.0" y="799" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Ersatzgerät zuerst testen</text>
-    <text x="261.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Import nachlesen und Nutzung nachweisen</text>
-    <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Bisherigen Zugang bis zur Prüfung erhalten</text>
-    <text x="779.0" y="799" fill="#963832" font-size="22" font-weight="700" text-anchor="middle">Gemeinsames Verlustrisiko</text>
-    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eine kompromittierte Kopie betrifft alle</text>
-    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Jedes Zielgerät bei KeyForge erfassen</text>
-    <text x="261.0" y="953" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Rotation je Gerät</text>
-    <text x="261.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">rotate · Neues Gerät aktivieren</text>
-    <text x="261.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Sitzungen im Zielsystem separat entziehen</text>
-    <text x="779.0" y="953" fill="#963832" font-size="22" font-weight="700" text-anchor="middle">Rotation der ganzen Gruppe</text>
-    <text x="779.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Alle betroffenen Zertifikate sperren</text>
-    <text x="779.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gesamte Gruppe neu provisionieren</text>
-    <text x="520.0" y="1107" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Widerruf über KeyForge und CRL-Verteilung</text>
-    <text x="520.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Sperrliste und tatsächliche Ablehnung am Dienst prüfen</text>
-    <text x="520.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Zugriff auf historische verschlüsselte Daten separat sichern</text>
+    <text x="42" y="42" fill="#73E6C7" font-size="16" font-weight="700">CELESTIA NOVA     /     05    ·    HARDWARE-SCHLÜSSEL</text>
+    <text x="42" y="87" fill="#F1F7FF" font-size="34" font-weight="700">Hauptgerät und Reserve für ein Konto</text>
+    <text x="42" y="121" fill="#B9CFE6" font-size="19" font-weight="400">KeyForge für Linux    ·    Zwei Geräte am gleichen Konto können verschiedene Schlüssel besitzen.</text>
+    <text x="42" y="1249" fill="#DAE8F7" font-size="18" font-weight="700">Mit simulierten Geräten geprüft. PC/SC und die Anmeldung mit echten Token stehen aus.</text>
+    <text x="520.0" y="183" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Eine geprüfte Konto-ID</text>
+    <text x="520.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Profil und Zweck wählen · Anmeldung, Signatur oder Entschlüsselung</text>
+    <text x="520.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">KeyForge führt Geräte und Slots getrennt</text>
+    <text x="261.0" y="337" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Empfohlen · eigene Schlüssel</text>
+    <text x="261.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">generate · Schlüssel je Gerät erzeugen</text>
+    <text x="261.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Hauptgerät A und Ersatzgeräte B bis N</text>
+    <text x="779.0" y="337" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Sonderfall · gleicher Schlüssel</text>
+    <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Etwa für historische verschlüsselte Daten</text>
+    <text x="779.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur mit vorab importierbarem Material</text>
+    <text x="261.0" y="491" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Gerätebesitz prüfen</text>
+    <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Signierten Antrag und Fingerabdruck prüfen</text>
+    <text x="261.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Private Schlüssel bleiben auf den Geräten</text>
+    <text x="779.0" y="491" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Verschlüsseltes PKCS#8 bereitstellen</text>
+    <text x="779.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">import für das erste Gerät</text>
+    <text x="779.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">mirror für jede weitere leere Karte</text>
+    <text x="261.0" y="645" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Zertifikat je Gerät ausstellen</text>
+    <text x="261.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gleiche Konto-ID und gleicher Zweck</text>
+    <text x="261.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Unterschiedliche Schlüssel und Seriennummern</text>
+    <text x="779.0" y="645" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">Import auf geeignete PIV-Geräte</text>
+    <text x="779.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gemeinsamer privater Schlüssel</text>
+    <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kein Nachweis der Erzeugung im Gerät</text>
+    <text x="261.0" y="799" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Ersatzgerät zuerst testen</text>
+    <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Import nachlesen und Nutzung nachweisen</text>
+    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Bisherigen Zugang bis zur Prüfung erhalten</text>
+    <text x="779.0" y="799" fill="#FFADA3" font-size="22" font-weight="700" text-anchor="middle">Gemeinsames Verlustrisiko</text>
+    <text x="779.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Eine kompromittierte Kopie betrifft alle</text>
+    <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Jedes Zielgerät bei KeyForge erfassen</text>
+    <text x="261.0" y="953" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Rotation je Gerät</text>
+    <text x="261.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">rotate · Neues Gerät aktivieren</text>
+    <text x="261.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Sitzungen im Zielsystem separat entziehen</text>
+    <text x="779.0" y="953" fill="#FFADA3" font-size="22" font-weight="700" text-anchor="middle">Rotation der ganzen Gruppe</text>
+    <text x="779.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Alle betroffenen Zertifikate sperren</text>
+    <text x="779.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gesamte Gruppe neu provisionieren</text>
+    <text x="520.0" y="1107" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Widerruf über KeyForge und CRL-Verteilung</text>
+    <text x="520.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Sperrliste und tatsächliche Ablehnung am Dienst prüfen</text>
+    <text x="520.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Zugriff auf historische verschlüsselte Daten separat sichern</text>
   </g>
 </svg>

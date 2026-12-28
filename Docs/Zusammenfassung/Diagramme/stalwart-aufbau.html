@@ -6,16 +6,19 @@
 <title>Stalwart im Docker-Labor · Celestia Nova</title>
 <style>
 :root {
-  --foreground:#152d42; --background:#fff; --viz-series-1:#0069ad; --viz-series-2:#087761;
-  --font-size-base:16px; background:#edf3f6; color:var(--foreground); font-family:system-ui,sans-serif;
+  color-scheme:dark;
+  --foreground:#dae8f7; --background:#142539; --viz-series-1:#75b1fa; --viz-series-2:#59d7b3;
+  --font-size-base:16px; background:#081320; color:var(--foreground); font-family:system-ui,sans-serif;
 }
 body {max-width:760px; margin:clamp(0px,3vw,32px) auto; padding:clamp(12px,4vw,36px);
       border-radius:16px; background:var(--background)}
-h1 {margin:0; font-size:clamp(20px,4vw,28px)}
+h1 {color:#f1f7ff; margin:0; font-size:clamp(20px,4vw,28px)}
 .viz-row {display:flex; flex-wrap:wrap; gap:8px}
-.btn {background:#f0f5fa; color:inherit; border:1px solid #bfccd6; border-radius:8px;
+.btn {background:#0f1e30; color:inherit; border:1px solid #63809e; border-radius:8px;
       padding:10px 12px; cursor:pointer; font:inherit}
-.btn[aria-pressed=true] {background:#163b57; color:white; border-color:#163b57}
+.btn[aria-pressed=true] {background:#73e6c7; color:#081320; border-color:#73e6c7}
+.btn:hover {border-color:#73e6c7}
+.btn:focus-visible {outline:3px solid #ffc481; outline-offset:3px}
 [data-status] {font-size:14px; font-weight:600}
 </style>
 </head>
@@ -26,8 +29,8 @@ h1 {margin:0; font-size:clamp(20px,4vw,28px)}
   --fg:var(--foreground);--bg:var(--background);
   --pub:color-mix(in srgb,var(--viz-series-1) 76%,var(--fg));
   --priv:color-mix(in srgb,var(--viz-series-2) 76%,var(--fg));
-  --edge:color-mix(in srgb,var(--fg) 52%,var(--bg));--tint:color-mix(in srgb,var(--fg) 6%,var(--bg));
-  --rule:color-mix(in srgb,var(--fg) 24%,var(--bg));
+  --edge:color-mix(in srgb,var(--fg) 64%,var(--bg));--tint:color-mix(in srgb,var(--fg) 6%,var(--bg));
+  --rule:color-mix(in srgb,var(--fg) 32%,var(--bg));
   container-type:inline-size;color:var(--fg);font-size:var(--font-size-base);line-height:1.38;
 }
 #nova-stalwart-net .lanes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
@@ -46,11 +49,12 @@ h1 {margin:0; font-size:clamp(20px,4vw,28px)}
 #nova-stalwart-net .stack{--path:var(--edge)}
 #nova-stalwart-net[data-count="1"] .stack {grid-column:1/-1}
 #nova-stalwart-net[data-count="1"] .second {display:none}
-#nova-stalwart-net .key {display:inline-flex;align-items:center;gap:6px;margin-bottom:4px;font-size:12px;font-weight:500}
+#nova-stalwart-net .key {display:inline-flex;align-items:center;gap:6px;margin-bottom:4px;font-size:12px;font-weight:600; color:var(--path)}
 #nova-stalwart-net .key:before {content:"";width:20px;border-top:2px solid var(--path)}
 #nova-stalwart-net .right .key:before {border-top-style:dashed}
 #nova-stalwart-net .store {--path:var(--edge)}
 @container (max-width:440px) {
+  #nova-stalwart-net .key {min-height:2lh}
   #nova-stalwart-net .unit b {font-size:13px}
   #nova-stalwart-net .art {width:75px;height:45px}
   #nova-stalwart-net .name {display:block}

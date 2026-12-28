@@ -15,6 +15,21 @@ Im [Third-Party-Beispiel](14-Netzbereiche-und-Webhosting.md) verwaltet Epic Nova
 ### Wenn jemand eine Domain abfragt
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TD
     Q["Anfrage an einen autoritativen Nameserver"] --> C{"Redis-Antwort für diese Zone und aktive Revision gültig?"}
     C -->|"Ja"| H["Cache-Treffer"]
@@ -29,6 +44,21 @@ Beispiel für einen neuen MX-Eintrag, Revision 42. Nach erfolgreichem Reload ver
 ### Wenn jemand eine Zone ändert
 
 ```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+    clusterBkg: '#0F2E2D'
+    clusterBorder: '#43BDA1'
+  themeCSS: '& { background-color: #081320; }'
+---
 flowchart TD
     E["CLI · FTXUI · später Dashboard"] --> P["DNS-Primary · einziger Schreiber"]
     P -->|"Mit Auth-Bindung"| API["Auth-API · Zonen-Attachment"]
