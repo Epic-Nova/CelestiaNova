@@ -1,0 +1,82 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1287" viewBox="0 0 1040 1287" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
+  <title id="title">Zwei Knoten, ein Mailbestand</title>
+  <desc id="desc">Native Gruppe staging    ·    Die Knoten teilen sich alle Postfächer und haben getrennte Netzidentitäten. Gemeinsamer Host und gemeinsame Datenbank bleiben Ausfallpunkte. Für HA braucht es getrennte Systeme.</desc>
+  <rect width="1040" height="1287" fill="#FFFFFF" />
+  <g>
+    <path d="M261.0 261V282.0H261.0V293" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 291 l6 11 6 -11Z" fill="#486485" />
+    <path d="M261.0 415V436.0H261.0V447" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 445 l6 11 6 -11Z" fill="#486485" />
+    <path d="M261.0 569V590.0H353.0V601" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M347.0 599 l6 11 6 -11Z" fill="#486485" />
+    <path d="M779.0 261V282.0H779.0V293" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 291 l6 11 6 -11Z" fill="#486485" />
+    <path d="M779.0 415V436.0H779.0V447" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 445 l6 11 6 -11Z" fill="#486485" />
+    <path d="M779.0 569V590.0H687.0V601" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M681.0 599 l6 11 6 -11Z" fill="#486485" />
+    <path d="M353.0 723V744.0H261.0V755" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M255.0 753 l6 11 6 -11Z" fill="#486485" />
+    <path d="M261.0 877V898.0H353.0V909" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M347.0 907 l6 11 6 -11Z" fill="#486485" />
+    <path d="M687.0 723V744.0H779.0V755" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M773.0 753 l6 11 6 -11Z" fill="#486485" />
+    <path d="M779.0 877V898.0H687.0V909" stroke="#486485" fill="none" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M681.0 907 l6 11 6 -11Z" fill="#486485" />
+    <path d="M520.0 1031V1052.0H520.0V1063" stroke="#AC5D0A" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="5 4" />
+    <path d="M514.0 1061 l6 11 6 -11Z" fill="#AC5D0A" />
+  </g>
+  <g>
+    <rect x="42" y="149" width="438" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
+    <rect x="560" y="149" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
+    <rect x="42" y="303" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
+    <rect x="560" y="303" width="438" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
+    <rect x="42" y="457" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
+    <rect x="560" y="457" width="438" height="112" rx="9" fill="#E8F1FF" stroke="#2865AC" stroke-width="1.6" />
+    <rect x="186" y="611" width="668" height="112" rx="9" fill="#F0F4FA" stroke="#415779" stroke-width="1.6" />
+    <rect x="42" y="765" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
+    <rect x="560" y="765" width="438" height="112" rx="9" fill="#F1EDFE" stroke="#7860B8" stroke-width="1.6" />
+    <rect x="186" y="919" width="668" height="112" rx="9" fill="#E6F7F1" stroke="#137B6A" stroke-width="1.6" />
+    <rect x="186" y="1073" width="668" height="112" rx="9" fill="#FFF4DE" stroke="#BE6C12" stroke-width="1.6" stroke-dasharray="9 6" />
+  </g>
+  <g>
+    <text x="42" y="42" fill="#12685F" font-size="16" font-weight="700">CELESTIA NOVA     /     02    ·    ZWEITER KNOTEN</text>
+    <text x="42" y="87" fill="#172F4B" font-size="34" font-weight="700">Zwei Knoten, ein Mailbestand</text>
+    <text x="42" y="121" fill="#3F5673" font-size="19" font-weight="400">Native Gruppe staging    ·    Die Knoten teilen sich alle Postfächer und haben getrennte Netzidentitäten.</text>
+    <text x="42" y="1249" fill="#304865" font-size="18" font-weight="700">Gemeinsamer Host und gemeinsame Datenbank bleiben Ausfallpunkte. Für HA braucht es getrennte Systeme.</text>
+    <text x="261.0" y="183" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Bestand · first</text>
+    <text x="261.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">mlsrv1.epicnova.net</text>
+    <text x="261.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Gruppe staging ist initialisiert</text>
+    <text x="779.0" y="183" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Neu · second</text>
+    <text x="779.0" y="212" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-plan second</text>
+    <text x="779.0" y="237" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">--stalwart-up second</text>
+    <text x="261.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Identität 1 bleibt erhalten</text>
+    <text x="261.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">10.72.30.1 · UDP 51820</text>
+    <text x="261.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eigener Peer und Zertifikate für mlsrv1</text>
+    <text x="779.0" y="337" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Identität 2 neu vergeben</text>
+    <text x="779.0" y="366" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">10.72.31.1 · UDP 51821</text>
+    <text x="779.0" y="391" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Andere Bind-IP, neue Schlüssel und Ketten</text>
+    <text x="261.0" y="491" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Stalwart 1</text>
+    <text x="261.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Bestehende Registrierung</text>
+    <text x="261.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eigene Mailports und privates Panel</text>
+    <text x="779.0" y="491" fill="#154F90" font-size="22" font-weight="700" text-anchor="middle">Stalwart 2</text>
+    <text x="779.0" y="520" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eigene Registrierung in derselben Gruppe</text>
+    <text x="779.0" y="545" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Kein zweiter Bootstrap des Admins</text>
+    <text x="520.0" y="645" fill="#213955" font-size="22" font-weight="700" text-anchor="middle">Beide Knoten verwenden dieselben Dienste</text>
+    <text x="520.0" y="674" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Eigene Laufzeit pro Knoten, gemeinsamer Bestand in staging</text>
+    <text x="520.0" y="699" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Clusterzuordnung beim ersten Anlegen festlegen</text>
+    <text x="261.0" y="799" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">PostgreSQL · nova_mail_staging</text>
+    <text x="261.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Registry, Domains, Postfächer und E-Mails</text>
+    <text x="261.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Im Standardprofil auch Anhänge</text>
+    <text x="779.0" y="799" fill="#503D91" font-size="22" font-weight="700" text-anchor="middle">Redis 7 · privat</text>
+    <text x="779.0" y="828" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Koordination und Benachrichtigungen</text>
+    <text x="779.0" y="853" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Getrennt vom Redis für DNS</text>
+    <text x="520.0" y="953" fill="#085A50" font-size="22" font-weight="700" text-anchor="middle">Gemeinsamer lokaler Test bestanden</text>
+    <text x="520.0" y="982" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Normales Postfach speichert Entwurf und Anhang auf Knoten 1</text>
+    <text x="520.0" y="1007" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Knoten 2 und ein neuer Container lesen dieselben Bytes</text>
+    <text x="520.0" y="1107" fill="#88440B" font-size="22" font-weight="700" text-anchor="middle">Offen vor der zweiten MX-Freigabe</text>
+    <text x="520.0" y="1136" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Inventar ergänzen, Zertifikate und Postzustellung prüfen</text>
+    <text x="520.0" y="1161" fill="#213955" font-size="18" font-weight="400" text-anchor="middle">Backup wiederherstellen und Ausfall eines Knotens testen</text>
+  </g>
+</svg>

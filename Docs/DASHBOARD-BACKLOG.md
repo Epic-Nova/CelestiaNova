@@ -1,6 +1,22 @@
 # Was im Dashboard noch fehlt
 
+## Nameserver und Staging
+
+- [ ] `mirai.epicnova.net` als einzigen Primary führen. Standort und Namen einer Replica wählen. VPN-Verbindung, letzte Revision und Cache prüfen. NS und A/AAAA nur über den Primary ergänzen, Glue beim Registrar getrennt behandeln.
+- [ ] Die [Setup-Stufen](Zusammenfassung/12-Setup-und-Staging.md) aus den Orchestratoren übernehmen. Quelle jedes übernommenen Wertes und neue lokale Identität getrennt anzeigen.
+- [ ] Zustand der nativen PostgreSQL- und MariaDB-Cluster, letzten Restore, Writer und angeschlossene Dienste anzeigen. Passwörter, SQL-Seeds und private Schlüssel bleiben bei KeyForge.
+
 Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [übrigen Portal-Ideen](Ideen/DASHBOARD-IDEEN.md) und die [kategorisierten Notizen](Ideen/README.md) ergänzen diese Liste. Die lokale Terminaloberfläche läuft schon in Celestia Nova.
+
+## Pakete und Serverrollen
+
+- [ ] [Anmeldung und Rollenwechsel](Zusammenfassung/Diagramme/Paketfluss.svg) als Zustandsansicht mit registriertem Host, letzter Bestätigung, aktuellem Primary und Wahlperiode anzeigen. Fehlende KeyForge-Rechte melden, ohne Zugangsdaten offenzulegen.
+- [ ] Auswahl zwischen Paketserver, geschütztem NovaCDN und festem GitHub-Release-Asset je Rolle verwalten. Freigabe, Hash, Signatur und berechtigte Zielhosts vor der Veröffentlichung prüfen.
+- [ ] Auftragslisten mit Reihenfolge, Ergebnis je Schritt und kontrollierter Wiederholung erstellen. Die sechs Zeitqueues, letzte Leerung, Rückstände und abgewiesene Jobs sichtbar machen.
+
+- [ ] [Serverrollen](Zusammenfassung/13-Paketserver-und-Updates.md) zuweisen, abhängige Extensions, Schemas und Content vor Freigabe auflisten. Soll- und Ist-Version je Host anzeigen.
+- [ ] Paketversionen veröffentlichen und für die gewählten Umgebungen freigeben. Die feste Patchfrist von fünf Minuten anzeigen. Die längere Feature-Frist je Paket editierbar machen.
+- [ ] Erfolgreichen Start, Übernahme, Auslaufen alter Instanzen, Fristüberschreitung und bestätigten Stopp einzeln verfolgen. Freigaben nachvollziehbar zurücknehmen und unbefristete Bestandszuweisungen kennzeichnen.
 
 ## Netzwerkinventar und lokale Entwicklung
 
@@ -10,6 +26,15 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 - [ ] **Private Resolver** mit erlaubten Clientnetzen, Standorten, Command-Adressen, VPN-Panels und optionaler mDNS-Schnittstelle verwalten. Ergebnisse der Gerätesuche vor einer Registrierung bestätigen. Ausfall und letzte erfolgreiche Aktualisierung sichtbar machen.
 - [ ] **Plugin-Übersicht** aus den [44 Entscheidungen](COREDNS-PLUGINS.md) ableiten. Zwischen eingebaut, aktiviert, später prüfen und ausgelassen unterscheiden. Änderungen am Offline-Fragebogen alleine verändern keine Server.
 - [ ] **Ausbau der Auth-API** für weitergehende NetBox-Funktionen planen. Noch offen sind reservierbare freie Adressen, differenzierte Mandanten- und Standortrechte, Suche und Filter, Freigaben, Geräte- und VM-Typen, Racks, Verkabelung, Stromversorgung und Provider-Leitungen. Der aktuelle Stand deckt das für Routing benötigte Inventar ab.
+
+## Netzbereiche und Kundenwebsites
+
+- [ ] **Gemeinsame Netzwerkübersicht** nach dem [Zwiebelmodell](Zusammenfassung/Diagramme/07-netzbereiche.svg) anzeigen. In der Ansicht „Alle Netzbereiche“ sehen berechtigte Personen gleichzeitig die Infrastruktur von Epic Nova (First Party), Community- und Partnernetze (Second Party) sowie externe Kundenprojekte (Third Party). Jeden Bereich einzeln filtern können.
+- [ ] Für jedes Netz Betreiber, Organisation, Projekte, Dienste und Status zeigen. Bereichsübergreifende Verbindungen kenntlich machen, etwa die DNS- und HTTPS-Dienste von Epic Nova für eine Kundenwebsite. Bei einem Wechsel von Second zu First Party alle Freigaben separat überprüfen und protokollieren.
+- [ ] Die API begrenzt Netze, Verbindungen und Zähler auf die jeweiligen Leserechte. Zur Abnahme mit einem berechtigten Plattformkonto alle drei Bereiche gemeinsam prüfen. Ein Kundenkonto für Pfotenpfad darf weder Atelier Linde noch interne Netze über Filter, Zähler oder Detailansichten entdecken.
+- [ ] Für [zwei getrennte Kundenwebsites](Zusammenfassung/14-Netzbereiche-und-Webhosting.md) jeweils eigene Domainbestätigung, Zertifikat, Gateway-Route, Netz und Dienstidentität verwalten. Konflikte zwischen Mandanten vor der Freigabe anzeigen und blockieren.
+- [ ] Datenbanken nur auf ausdrückliche Auswahl einrichten. Je Projekt das erlaubte Schema, das Kontingent, den letzten Sicherungsstand und den Entzug anzeigen. Die Oberfläche darf keine fremden Daten oder Schlüssel offenlegen.
+- [ ] Eine Website sperren und Zugänge widerrufen können, während die übrigen Projekte weiterlaufen. DNS-Revision, TTL, letzte Zertifikatsprüfung und Rücknahme einer Freigabe sichtbar machen.
 
 ## Zonen und verbundene Domains
 
@@ -21,6 +46,10 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 - [ ] [Plugin-Fragebogen](COREDNS-AUSWAHL.html) bei Bedarf mit den freigegebenen Profilen verbinden. `alias` bei CDN-Einsatz und `wgsd` im VPN erneut bewerten. AWS bleibt aus.
 
 ## Stalwart, WireGuard und KeyForge
+
+- [ ] **JMAP** mit Sitzungsadresse und TLS-Status je Knoten anzeigen. Einen [öffentlichen Mailzugang](Zusammenfassung/11-JMAP-oeffentlich.md) erst nach Freigabe und Prüfungen aus dem Internet anzeigen. Das Panel und alle administrativen Aufrufe bleiben privat.
+- [ ] **Mailverwaltung** für Domain, Postfach, Alias, Kontosperre und Quote über [gemeinsame Basisaktionen](Zusammenfassung/09-Installation-und-Netzwerk.md) aufbauen. Erweiterte Regeln, Speichereinstellungen und Zustellung im privaten Stalwart-Panel belassen.
+- [ ] **Hardware-Schlüssel** mit Hauptgerät, mehreren Ersatzgeräten und Status je Slot erfassen. [Rotation und Verlust](Zusammenfassung/10-KeyForge-und-Hardware.md) mit Bestätigung und gesondertem Nachweis des neuen Zugangs begleiten. PIN und privates Material bleiben außerhalb des Browsers.
 
 - [ ] **Mailserver** mit stabilem Profil, reserviertem Hostnamen, IP, Ports, Registry, Koordinator und Zustand anzeigen. Clusterbeitritt, Neustart und Entfernen mit Rollen und Bestätigung anbieten. Eine Änderung der gemeinsamen Datenbank braucht Sicherung und einen eigenen Migrationsablauf.
 - [ ] **Zugang zum Management** nur aus dem VPN verlinken. Vorher Tunnel, internes DNS, TLS-Vertrauenskette und Erreichbarkeit prüfen. `mlsrv1.epicnova.net` soll im VPN auf die private Panel-Adresse auflösen. Öffentliche MX- und Adress-Records bleiben auf den Maildienst gerichtet.

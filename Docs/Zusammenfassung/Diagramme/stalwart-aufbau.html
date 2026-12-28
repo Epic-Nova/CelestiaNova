@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stalwart im Docker-Labor · Celestia Nova</title>
+<style>
+:root {
+  --foreground:#152d42; --background:#fff; --viz-series-1:#0069ad; --viz-series-2:#087761;
+  --font-size-base:16px; background:#edf3f6; color:var(--foreground); font-family:system-ui,sans-serif;
+}
+body {max-width:760px; margin:clamp(0px,3vw,32px) auto; padding:clamp(12px,4vw,36px);
+      border-radius:16px; background:var(--background)}
+h1 {margin:0; font-size:clamp(20px,4vw,28px)}
+.viz-row {display:flex; flex-wrap:wrap; gap:8px}
+.btn {background:#f0f5fa; color:inherit; border:1px solid #bfccd6; border-radius:8px;
+      padding:10px 12px; cursor:pointer; font:inherit}
+.btn[aria-pressed=true] {background:#163b57; color:white; border-color:#163b57}
+[data-status] {font-size:14px; font-weight:600}
+</style>
+</head>
+<body>
+<div id="nova-stalwart-net">
+<style>
+#nova-stalwart-net {
+  --fg:var(--foreground);--bg:var(--background);
+  --pub:color-mix(in srgb,var(--viz-series-1) 76%,var(--fg));
+  --priv:color-mix(in srgb,var(--viz-series-2) 76%,var(--fg));
+  --edge:color-mix(in srgb,var(--fg) 52%,var(--bg));--tint:color-mix(in srgb,var(--fg) 6%,var(--bg));
+  --rule:color-mix(in srgb,var(--fg) 24%,var(--bg));
+  container-type:inline-size;color:var(--fg);font-size:var(--font-size-base);line-height:1.38;
+}
+#nova-stalwart-net .lanes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+#nova-stalwart-net .unit {text-align:center;min-width:0;padding:0 4px;overflow-wrap:anywhere}
+#nova-stalwart-net .unit b {display:block;font-weight:550}
+#nova-stalwart-net .note {display:block;font-size:12px;margin:2px auto 0}
+#nova-stalwart-net .art {display:block;width:90px;height:53px;margin:0 auto 4px;color:var(--edge);fill:var(--bg);stroke:currentColor;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round}
+#nova-stalwart-net .ink {stroke:var(--path);fill:color-mix(in srgb,var(--path) 12%,var(--bg))}
+#nova-stalwart-net .side {fill:var(--tint)}
+#nova-stalwart-net .left {--path:var(--pub)}
+#nova-stalwart-net .right {--path:var(--priv)}
+#nova-stalwart-net .cable {display:block;width:100%;margin:7px 0;height:44px;stroke:var(--edge);fill:none;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+#nova-stalwart-net .short {height:28px}
+#nova-stalwart-net .title {padding:8px 0 12px}
+#nova-stalwart-net .group {margin:17px 0 0;text-align:center;border-top:1px solid var(--rule);padding-top:12px}
+#nova-stalwart-net .stack{--path:var(--edge)}
+#nova-stalwart-net[data-count="1"] .stack {grid-column:1/-1}
+#nova-stalwart-net[data-count="1"] .second {display:none}
+#nova-stalwart-net .key {display:inline-flex;align-items:center;gap:6px;margin-bottom:4px;font-size:12px;font-weight:500}
+#nova-stalwart-net .key:before {content:"";width:20px;border-top:2px solid var(--path)}
+#nova-stalwart-net .right .key:before {border-top-style:dashed}
+#nova-stalwart-net .store {--path:var(--edge)}
+@container (max-width:440px) {
+  #nova-stalwart-net .unit b {font-size:13px}
+  #nova-stalwart-net .art {width:75px;height:45px}
+  #nova-stalwart-net .name {display:block}
+}
+</style>
+<h1 class="title">Stalwart im Docker-Labor · Gruppe west</h1>
+<div class="viz-row" role="group" aria-label="Anzahl der Mailserver">
+  <button type="button" class="btn" aria-pressed="true" data-n="1">Ein Mailserver</button>
+  <button type="button" class="btn" aria-pressed="false" data-n="2">Zwei Mailserver</button>
+</div>
+<div class="group">
+<div class="lanes">
+  <div class="unit left">
+    <span class="key">Öffentliche Mail</span>
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true">
+      <g transform="matrix(1 .23 -.5 .73 28 3)">
+        <path class="side" d="M0 50h62l2 3H2zM62 0l2 3v50l-2-3z"/>
+        <rect width="62" height="50" rx="3"/>
+        <path class="ink" d="M7 8h29v5H7z"/><path d="M7 20h42M7 26h26M7 32h19M7 41h15"/>
+        <path class="ink" d="M42 37l-4 18 7-4 4 4 4-17z"/>
+        <circle class="ink" cx="48" cy="33" r="10"/><path d="M43 33l4 4 7-8" fill="none" stroke="var(--pub)" stroke-width="2"/>
+      </g>
+    </svg>
+    <b>Öffentliche CA</b>
+    <span class="note">KeyForge · DNS-01 oder Import</span>
+  </div>
+  <div class="unit right">
+    <span class="key">JMAP und Panel</span>
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true">
+      <g transform="matrix(1 .23 -.5 .73 28 3)">
+        <path class="side" d="M0 50h62l2 3H2zM62 0l2 3v50l-2-3z"/>
+        <rect width="62" height="50" rx="3"/>
+        <path class="ink" d="M7 8h29v5H7z"/><path d="M7 20h42M7 26h26M7 32h19M7 41h15"/>
+        <path class="ink" d="M49 22q6 5 13 5v9q0 11-13 18-13-7-13-18v-9q7 0 13-5z"/>
+        <path d="M42 37l5 4 8-10" fill="none" stroke="var(--priv)" stroke-width="2"/>
+      </g>
+    </svg>
+    <b>Interne CA</b>
+    <span class="note">KeyForge · Vertrauensanker am Gerät</span>
+  </div>
+</div>
+<svg class="cable short" data-flow="cert" aria-hidden="true"></svg>
+<div class="lanes">
+  <div class="unit left"><b>Mail-TLS · öffentliche IP</b><span class="note">SMTP · IMAP · POP3 · Sieve</span><span class="note">25 / 465 / 587 / 143 / 993 / 110 / 995 / 4190</span></div>
+  <div class="unit right"><b>WireGuard · privates DNS</b><span class="note">HTTPS 443 · /jmap/ und /admin/</span><span class="note">nginx 8443 → Stalwart 8080</span></div>
+</div>
+<svg class="cable" data-flow="node" aria-hidden="true"></svg>
+<div class="lanes" aria-live="polite">
+  <div class="unit stack">
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true">
+      <g id="nova-server-rack">
+        <path class="side" d="M8 16L26 5h60L68 16zM68 16L86 5v36L68 52z"/>
+        <rect x="8" y="16" width="60" height="36" rx="2"/>
+        <path d="M8 34H68M68 34l18-11M15 22h23M15 27h23M15 41h23M15 46h23"/>
+        <path d="M46 23h7M46 41h7" stroke="var(--rule)" stroke-width="3"/>
+        <circle cx="60" cy="25" r="2.8" fill="var(--pub)" stroke="none"/>
+        <circle cx="60" cy="43" r="2.8" fill="var(--priv)" stroke="none"/>
+      </g>
+    </svg>
+    <b>mlsrv1<span class="name">.epicnova.net</span></b>
+    <span class="note">UDP 51820 · VPN 10.72.30.1</span>
+  </div>
+  <div class="unit stack second">
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true"><use href="#nova-server-rack"/></svg>
+    <b>mlsrv2<span class="name">.epicnova.net</span></b>
+    <span class="note">UDP 51821 · VPN 10.72.31.1</span>
+  </div>
+</div>
+<svg class="cable" data-flow="storage" aria-hidden="true"></svg>
+<div class="lanes">
+  <div class="unit store">
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true">
+      <path class="side" d="M18 11v35a30 8 0 0 0 60 0V11Z"/>
+      <ellipse cx="48" cy="11" rx="30" ry="8"/>
+      <path d="M18 22a30 8 0 0 0 60 0M18 34a30 8 0 0 0 60 0" fill="none"/>
+      <g stroke="var(--fg)" fill="var(--bg)" transform="translate(39 25)"><rect width="24" height="16" rx="2"/><path d="M1 1l11 8 11-8" fill="none"/></g>
+    </svg>
+    <b>PostgreSQL 17</b><span class="note">Datenbank celestia</span><span class="note">Postfächer, Mails und Anhänge</span>
+  </div>
+  <div class="unit store">
+    <svg class="art" viewBox="0 0 96 58" aria-hidden="true">
+      <path class="side" d="M13 36L45 22 82 34V39L49 55 13 42z"/>
+      <path d="M13 36L45 22 82 34 49 49z"/>
+      <path class="side" d="M13 25L45 11 82 23V28L49 44 13 31z"/>
+      <path d="M13 25L45 11 82 23 49 38z"/>
+      <path class="side" d="M13 15L45 1 82 13V18L49 34 13 21z"/>
+      <path d="M13 15L45 1 82 13 49 28z"/>
+      <path d="M34 14L47 10 60 14 48 19z" fill="var(--rule)" stroke="var(--edge)"/>
+    </svg>
+    <b>Redis 7</b><span class="note">Mail-Koordination</span><span class="note">Getrennt vom DNS-Cache</span>
+  </div>
+</div>
+<div class="group text-small" data-status aria-live="polite"></div>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById('nova-stalwart-net');
+ const buttons=root.querySelectorAll('[data-n]');
+ const cables=root.querySelectorAll('[data-flow]');
+ const ns='http://www.w3.org/2000/svg';
+ function edge(svg,d,color,dashed=false){
+   const line=document.createElementNS(ns,'path');
+   line.setAttribute('d',d); line.setAttribute('stroke',color);
+   if(dashed)line.setAttribute('stroke-dasharray','4 4');
+   svg.append(line);
+ }
+ function tip(svg,x,y,c){edge(svg,'M'+(x-4)+' '+(y-5)+'l4 5 4-5',c)}
+ function render(){
+   const two=root.dataset.count==='2';
+   cables.forEach(svg=>{
+     const w=svg.clientWidth,h=svg.clientHeight;
+     if(!w||!h)return;
+     svg.setAttribute('viewBox','0 0 '+w+' '+h);
+     svg.replaceChildren();
+     const a=w*.25,b=w*.75,m=w*.5,del=Math.min(19,w*.045);
+     const kind=svg.dataset.flow;
+     if(kind==='storage'){
+       const xs=two?[a,b]:[m];
+       for(const x of xs)edge(svg,'M'+x+' 1V20','var(--edge)');
+       edge(svg,'M'+a+' '+(h-2)+' V20H'+b+'V'+(h-2),'var(--edge)');
+       for(const x of [a,b])tip(svg,x,h-2,'var(--edge)');
+       return;
+     }
+     for(const i of [0,1]){
+       const x=i?b:a,c=i?'var(--priv)':'var(--pub)',offset=i?del:-del;
+       const ends=kind==='cert'?[x]:two?[a+offset,b+offset]:[m+offset];
+       const y=i?25:12;
+       for(const end of ends){
+         const d=kind==='cert'?'M'+x+' 1V'+(h-2):'M'+x+' 1 V'+y+' H'+end+' V'+(h-2);
+         if(two&&kind==='node'&&i===1){
+           const gap=document.createElementNS(ns,'path');gap.setAttribute('d',d);gap.setAttribute('stroke-width','5');gap.setAttribute('stroke','var(--bg)');svg.append(gap);
+         }
+         edge(svg,d,c,!!i);tip(svg,end,h-2,c);
+       }
+     }
+   });
+ }
+ function choose(n){
+   const val=n===2?2:1;
+   root.dataset.count=String(val);
+   buttons.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.n)===val)));
+   root.querySelector('[data-status]').textContent=val===2?'Zwei Profile auf einem Docker-Host · gemeinsamer Speicher · keine automatische Ausfallsicherung':'Ein Profil · ein Docker-Host · verwalteter Speicher';
+   render();
+ }
+ buttons.forEach(b=>b.addEventListener('click',()=>choose(Number(b.dataset.n))));
+ choose(1);
+ new ResizeObserver(render).observe(root);
+})();
+</script>
+<style>
+#nova-stalwart-net .group:last-child {margin-bottom:5px}
+</style>
+</div>
+</body>
+</html>

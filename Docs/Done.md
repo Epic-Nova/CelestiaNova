@@ -1,0 +1,73 @@
+# Done · Celestia Nova
+
+[Projektübersicht](Zusammenfassung/README.md) · [Offene Arbeiten](Zusammenfassung/07-Aktueller-Stand.md) · [Staging-Abnahme](MAIL-DNS-STAGING.md) · [Dashboard](DASHBOARD-BACKLOG.md)
+
+Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
+
+## Projektübergabe und Codex-Skill
+
+- [x] [Chat Handoff](../Tools/Skills/README.md) unter `d0d26b2` versioniert. Die Codex-Skillliste führt den Skill im Cloud-Profil und nach dem Entpacken der ZIP in einem leeren Testprofil als aktiv. Die Formatprüfung und vier [Archivtests](../Tools/Skills/tests/test_handoff.py) bestanden.
+- [x] [Übergabeindex](Zusammenfassung/UEBERGABE.md) mit Starttext, Projektentscheidungen, Aufgaben, Diagrammen und Dokumentation für den nächsten Chat erstellt. Der [interaktive Mailaufbau](Zusammenfassung/Diagramme/stalwart-aufbau.html) zeigt die Varianten des Docker-Labors.
+- [x] Bei der erneuten lokalen Prüfung des Deployment Kits bestanden 19 von 22 Tests. Drei Tests benötigten einen isolierten RabbitMQ-Broker oder dessen eingeschränkte Identität und wurden übersprungen. Der frühere Lauf mit Broker ist im Abschnitt über Ubuntu und RabbitMQ dokumentiert.
+
+## Netzbereiche und Webhosting
+
+- [x] [First, Second und Third Party](Zusammenfassung/14-Netzbereiche-und-Webhosting.md) im [Zwiebelmodell](Zusammenfassung/Diagramme/07-netzbereiche.svg) dokumentiert. Die beiden fiktiven [Kundenwebsites](Zusammenfassung/Diagramme/08-websites.svg) haben getrennte Projektnetze. Nur die Buchungsanwendung hat im Zielbild eine Datenbankfreigabe. Die neuen Seiten 07 und 08 sind in [draw.io](Zusammenfassung/Diagramme/Celestia-Netzwerk.drawio) bearbeitbar.
+- [x] Staging-Diagramm, Domainregeln, Datenbankgrenzen und [Abnahmekriterien](Zusammenfassung/14-Netzbereiche-und-Webhosting.md#4-checkliste-für-die-freigabe) ergänzt. Die praktische Umsetzung, echte Domains und die technische Prüfung der Mandantentrennung bleiben offen. Es wurde keine Website veröffentlicht.
+
+## C++ und Bedienung
+
+- [x] [CoreDNS-QuickStart](Zusammenfassung/01-DNS.md#abgleich-mit-coredns-quickstart) und [Internal-CA-Authority](Zusammenfassung/10-KeyForge-und-Hardware.md) mit dem Quellstand verglichen. Die Referenzrepos bleiben unverändert.
+- [x] CoreDNSOrchestrator rendert Corefile, SOA und Zonen. CLI und CanvasCore verwalten Zonen und Records mit Prüfung, Revision, Rücknahme und Reload. [QuickStart-Import](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Source/QuickStart.cpp) liefert eine Vorschau. Die Originalvorlage `example.net` ergibt 21 zusätzliche Records und eine Warnung wegen verschiedener TTLs im RRset `@ A`.
+- [x] Alle [44 Plugin-Entscheidungen](COREDNS-PLUGINS.md) dokumentiert. Redis-Antwortcache und RRL für autoritative Server, mDNS und recursor für private Standortauflösung sowie Unbound als getrennter Prozess. Redis-Snapshots, letzter gültiger Dateistand und Vorlagen für 30-Minuten-Abgleich und manuelle Aktualisierung.
+- [x] StalwartOrchestrator verwaltet nummerierte Profile, private Panel-Zertifikate, WireGuard- und Mailkonfiguration sowie eine gemeinsame PostgreSQL-Registry. [Domain- und Kontoverwaltung](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Source/MailAdmin.cpp) über `--stalwart-admin` und `--stalwart-edit`. Getestet wurden Anlegen, Listen, Domainstatus, Umbenennen, Quote, Löschbestätigung und Entfernen. Der Terminaleditor hat über das Schema eine echte Testdomain angelegt.
+- [x] KeyForge stellt unter Linux mit OpenSSL interne Server- und PIV-Zertifikate aus. Import, Export öffentlicher Bestandteile, externer DNS-01-Helfer, Widerruf und signierte CRL sind vorhanden. Keine Übernahme der privaten Beispielschlüssel oder des alten CA-Index.
+- [x] [PIV-Adapter](../Extensions/Core/KeyForge/Source/PivDevice.cpp) mit libykpiv, Gerätezuordnung und Schutz vor dem Überschreiben belegter Slots. [Test mit simulierten Geräten](../Extensions/Core/KeyForge/Tests/PivSmoke.py) umfasst alle vier Slots, CSR-Prüfung, Erneuerung, unabhängige Reserve, Rotation, Abbruch, Wiederaufnahme und zwei identische Kopien aus verschlüsseltem Import mit Gruppensperre. Der echte Treiber meldete erwartungsgemäß ein fehlendes Lesegerät. Ein physischer Token war nicht verfügbar.
+- [x] Optionale private Bibliotheken und zugehörige Lizenzen in den Linux-Paketbau aufgenommen. `libykpiv.so.2` liegt in `Binaries/deps/keyforge`, OpenSSL kommt vom System. Drei Tests zur Extension-Auswahl bestanden.
+- [x] Netzwerk-Inventar, autorisierte Gateway-Weiterleitung und private Auflösung für Entwicklungsmaschinen vorbereitet. Die Berechtigungen der Auth-API wurden mit SQLite geprüft. Die produktive Verbindung der Komponenten ist eine eigene Abnahme.
+- [x] [Ablaufdiagramme](Zusammenfassung/Diagramme/Celestia-Netzwerk.drawio) als bearbeitbare Seiten und SVG, Entscheidung zu FTXUI und Ratatui sowie [Ideensammlung](Zusammenfassung/06-Ideensammlung.md) strukturiert.
+
+## Staging und Konfiguration
+
+- [x] Setup über die vier ContentForge-Stufen `auto`, `minimal`, `normal` und `advanced`. `mirai.epicnova.net` als Primary, weitere DNS-Profile als Reader. Geprüfte gemeinsame Einstellungen können aus einem privaten Setup-Kontext übernommen werden.
+- [x] [KeyForge-Zugangspakete](../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) für native PostgreSQL- und MariaDB-Dienste, getrennte Redis-ACLs und individuelle WireGuard-Schlüssel. Der [native Test](../Extensions/Core/KeyForge/Tests/NativeSeedSmoke.py) verwendet direkt ausgeführte Debian-12-Pakete in einem temporären Verzeichnis auf dem Debian-13-Host. PostgreSQL 15.18 akzeptierte das neue SCRAM-Kennwort, lehnte ein falsches ab und trennte Mail- und Routing-Rollen. MariaDB 10.11.18 setzte die drei Schemarechte, Quell-IP und TLS-Pflicht. Beide Clients verweigerten das erneute Anlegen bestehender Konten.
+- [x] Redis 7.0.15 mit beiden generierten ACL-Dateien über private Unix-Sockets getestet. Der Writer konnte den Snapshot speichern. Der Reader durfte ihn lesen und konnte ihn nicht verändern. Auch Zugriffe auf andere Namespaces und über den Cache auf den Snapshot wurden abgewiesen. Der Mail-Koordinator durfte veröffentlichen und kein `FLUSHALL` ausführen.
+- [x] Im Pseudoterminal beide Kurzbefehle in `advanced` geprüft. CoreDNS stellte sieben Fragen, Stalwart neun. Die beiden Formate lassen sich auch über `--describe-parameters` abfragen.
+- [x] Zwei native Mailprofile mit eigener WireGuard-Identität, gemeinsamem Registry-Zugang und TLS-Parametern vorbereitet. Beide erzeugten Compose-Dateien enthalten ausschließlich Mail, Panel und WireGuard. Die Tests des kompletten Mailverkehrs zwischen zwei laufenden Instanzen nutzten bisher das separate Docker-Labor.
+
+## Ubuntu-Base, Rollen und Betrieb über RabbitMQ
+
+- [x] [Ablaufdiagramm](Zusammenfassung/Diagramme/Paketfluss.svg) und [Betriebsanleitung](../Tools/DeploymentKit/fleet/README.md) für die Anmeldung der leeren Ubuntu-Base, Verwaltung über den Host und geschützte Paketzustellung erstellt. Ein Linux-amd64-Image auf Ubuntu 24.04 wurde gebaut, als Release verpackt und mit derselben Image-ID wieder geladen.
+- [x] Drei vollständige Rollenpakete erstellt und im Ubuntu-Container gestartet. Laravel lud 17 Extensions, CoreDNS 13, Stalwart 15. Alle drei Celestia-Prozesse ließen sich gezielt mit SIGTERM beenden. Die OpenSSL-3.0-Kompatibilität von HTTP-Transport und KeyForge wurde beim realen Start geprüft. Das ist der Nachweis für die Rollenlaufzeit. Der öffentliche Anwendungsbetrieb wird separat abgenommen.
+- [x] Im [Deployment Kit](../Tools/DeploymentKit/tests) bestanden 22 Tests einschließlich der bestehenden Release- und Replikattests. Ein echter RabbitMQ-4-Broker verarbeitete alle sechs Zeitstufen mit simulierter Uhr. Die AMQPS-Verbindung verwendete ein Laborzertifikat. Ein separates Lesekonto durfte die eigene Queue lesen. Die gemeinsame `Updates`-Queue zu lesen und Nachrichten zu senden wurde jeweils mit 403 abgewiesen.
+- [x] [Integrationstest](../Tools/DeploymentKit/tests/test_fleet_tls.py) über HTTPS, mTLS, AMQPS und den nativen C++-ContentForge-Cache. Host-Anmeldung, Freigabe, ungültige Signatur, verweigerter Abruf vor Zuweisung, Patch, doppelte Zustellung, Ablaufauftrag und veraltete Wahlperiode geprüft. Ein weiterer isolierter Lauf im Ubuntu-Image mit zwei echten CoreDNS-Celestia-Prozessen prüfte die Ablösung von 1.0.0 durch 1.0.1. Die alte Instanz wurde beendet, die neue blieb aktiv. In diesem zweiten Lauf war kein Broker eingebunden.
+- [x] Desktop-Listen, Abbruch beim ersten Fehler, Ausfall der Bereitschaft, Fehlschlag nach Drain, Rücknahme, Neustart der Registry, Feature-Frist und Patchgrenzen 299/300/301 Sekunden geprüft. Beide systemd-Units bestanden `systemd-analyze verify`. Die Invocation-ID wurde mit simuliertem `systemctl` geprüft.
+- [x] [Geschützte Downloads](../Tools/DeploymentKit/tests/test_fleet_download.py) mit simulierten CDN- und GitHub-Antworten geprüft. Ein öffentlicher CDN-Eintrag, eine ungültige Quelle oder veränderte Bytes berechtigen nicht zur Installation.
+
+**Testgrenzen** · Auth-Wahl und KeyForge-KVS liefen als lokale HTTPS-Testdienste mit dem vorgesehenen Protokoll. Für die Release-Signatur wurde der vorhandene Testprüfer eingesetzt. Die [Laborartefakte](../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip) enthalten keine Produktionssignatur, Brokerzugänge oder privaten Schlüssel. Die reale Bare-Metal-Ablösung, Produktionsidentitäten, öffentliche Zielsysteme und das Web-Dashboard stehen im [Projektstand](Zusammenfassung/07-Aktueller-Stand.md).
+
+## Versionswechsel bei Development-Replikaten
+
+- [x] Die fünf [Tests für Docker-Replikate](../Tools/DeploymentKit/tests/test_replicas.py) bestanden lokal. Sie prüfen den Gesundheitszustand vor der Freigabe, endliche und unbefristete Fristen, Rücknahme während einer laufenden Anfrage, Wechsel des gewählten Primary und die eindeutige Image-Referenz. Externe Systeme werden im Test simuliert. Die [allgemeine Updateverteilung](Zusammenfassung/13-Paketserver-und-Updates.md) hat einen separaten Fleet-Pfad.
+
+## Weitere lokale Prüfergebnisse
+
+| Prüffall | Ergebnis |
+| --- | --- |
+| DNS-Renderer mit AddressSanitizer und UndefinedBehaviorSanitizer | Gültige Pläne, Fehlereingaben, Serial, Rollback und Reload mit CoreDNS bestanden |
+| Schema-Editor im Pseudoterminal | Zone und A-Record angelegt, Löschen verworfen und bestätigt |
+| Zwei DNS-Prozesse und TLS-Redis | Primary schreibt, Replica verweigert direkte Änderungen, lokale Antworten bei Ausfall und Wiederanlauf bestanden |
+| MariaDB 11.4 und HTTP-Testadapter | Publizieren, aktualisieren, Konflikte, Domainbindung und Verteilung bis zur Replica bestanden. Die echten Laravel-Berechtigungen sind gesondert zu prüfen |
+| Redis-Antwortcache und RRL | Treffer, Versionswechsel, UDP-Grenzwerte, TCP-Fallback und Beobachtungsmodus bestanden |
+| Stalwart 1.4 und PostgreSQL 17 | Zwei Profile, getrennte Leases, Admin-Anmeldung, zwei aktive Redis-Abonnements und Neustart bestanden |
+| JMAP Mail | Temporärer Admin legte Testdomain und Postfach an. Normales Konto speicherte Entwurf und Anhang auf Knoten 1 und las sie auf Knoten 2 sowie nach PostgreSQL-Neustart bytegleich. Zugriff auf den Koordinator wurde verweigert. Das Backend behielt die konfigurierte Sitzungsadresse bei geändertem Host-Header. Isolierter Test ohne öffentlichen Port |
+| Gateway und KeyForge | Protokoll-, HTTPS-, Zertifikats- und Pakettests bestanden. Für öffentliche Ausstellung kam ein lokaler Testanbieter zum Einsatz |
+| WireGuard | Image gebaut, nftables-Regeln in eigenem Netzwerk-Namensraum geladen. Der Kernel meldet für WireGuard `Unknown device type`. Kein `/dev/net/tun` im Testcontainer |
+| Private DNS-Dienste | Loopback, getrenntes Unbound, Standortauflösung, Command- und Panel-Adressen, Client-ACL und Vorschau auf dem Primary bestanden |
+| Instanznamen | Gateway-HTTP-Tests einschließlich Production nach Development mit Test-Autorisierung, Topologie und Rollout bestanden |
+| Netzwerk-Inventar in Auth | 31 Laravel-Tests mit SQLite für Inventar, Eigentümer, Deployment-Zugriff, Attachments und Endpoint-Katalog bestanden |
+| Zeitgeber | Syntax und Kalender geprüft. Auf keinem Zielhost aktiviert |
+
+Das aktuelle [Paket](../Artifacts/Releases/staging-native/CelestiaNova-Staging-Linux-x86_64.zip) ließ sich entpacken. Die äußere Prüfsumme, alle 41 enthaltenen Dateiprüfsummen und die Anwendbarkeit der drei Quellcode-Patches auf den angegebenen Basisständen wurden geprüft. `celest setup coredns mirai auto` meldete aus dem entpackten Verzeichnis `mirai.epicnova.net`. Im aktuellen Dokumentationsstand wurden acht draw.io-Seiten, acht SVG-Grafiken und sieben Mermaid-Graphen auf Struktur oder Darstellung kontrolliert.
+
+Die früheren Prüfungen umfassen 483 Assertions in den 31 Laravel-Tests, drei Gateway-Tests, zwölf Topologie- und Daemon-Tests, sieben Rollout-Tests sowie den Offline-Fragebogen mit allen 44 Entscheidungen und zehn Fensterbreiten. Der Test mit `Host: jmap.example.test` zeigte, dass Stalwart die eingestellte Sitzungsadresse beibehält. Ein öffentlicher Eingang braucht eigene Adressen und eine eigene Berechtigungskontrolle.

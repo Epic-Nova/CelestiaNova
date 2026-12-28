@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="1064" viewBox="0 0 1460 1064" role="img" aria-labelledby="title desc" font-family="Liberation Sans,Arial,sans-serif">
+  <title id="title">Die drei Netzbereiche von Epic Nova</title>
+  <desc id="desc">Die Ringe zeigen, wer für einen Dienst verantwortlich ist. Jeder Zugriff braucht eine eigene Freigabe.</desc>
+  <defs />
+  <g>
+    <rect x="0" y="0" width="1460" height="1064" rx="0" fill="#F6F9FC" stroke="none" stroke-width="1.5" />
+    <rect x="0" y="0" width="1460" height="162" rx="0" fill="#10283D" stroke="none" stroke-width="1.5" />
+    <text x="55" y="40" fill="#90E5CB" text-anchor="start" font-size="17" font-weight="700">CELESTIA NOVA     /     NETZWERKARCHITEKTUR</text>
+    <text x="1404" y="40" fill="#B6D1E2" text-anchor="end" font-size="17" font-weight="700">ZIELBILD     /     07</text>
+    <text x="54" y="97" fill="#FFFFFF" text-anchor="start" font-size="44" font-weight="700">Die drei Netzbereiche von Epic Nova</text>
+    <text x="56" y="134" fill="#D3E5F0" text-anchor="start" font-size="22" font-weight="400">Die Ringe zeigen, wer für einen Dienst verantwortlich ist. Jeder Zugriff braucht eine eigene Freigabe.</text>
+    <circle cx="417" cy="570" r="366" fill="#FFEAD0" stroke="#DEA467" stroke-width="2" />
+    <circle cx="417" cy="570" r="281" fill="#E6F0FF" stroke="#8AAEE0" stroke-width="2" />
+    <circle cx="417" cy="570" r="196" fill="#D7F3E9" stroke="#53AC98" stroke-width="2" />
+    <circle cx="417" cy="570" r="108" fill="#10283D" stroke="#10283D" stroke-width="2" />
+    <text x="417" y="260" fill="#95480D" text-anchor="middle" font-size="27" font-weight="700">Third Party</text>
+    <text x="417" y="902" fill="#95480D" text-anchor="middle" font-size="22" font-weight="700">Externe Websites</text>
+    <text x="417" y="345" fill="#1E5299" text-anchor="middle" font-size="27" font-weight="700">Second Party</text>
+    <text x="417" y="817" fill="#1E5299" text-anchor="middle" font-size="22" font-weight="700">Community und Partner</text>
+    <text x="417" y="430" fill="#076659" text-anchor="middle" font-size="27" font-weight="700">First Party</text>
+    <text x="417" y="735" fill="#076659" text-anchor="middle" font-size="22" font-weight="700">Epic Nova</text>
+    <text x="417" y="545" fill="#FFFFFF" text-anchor="middle" font-size="26" font-weight="700">Datenkern</text>
+    <text x="417" y="579" fill="#CEDEEA" text-anchor="middle" font-size="20" font-weight="400">Auth · Mail</text>
+    <text x="417" y="607" fill="#CEDEEA" text-anchor="middle" font-size="20" font-weight="400">Routendaten</text>
+    <rect x="822" y="206" width="585" height="228" rx="19" fill="#FFFFFF" stroke="#D1DDE6" stroke-width="1.5" />
+    <circle cx="869" cy="253" r="25" fill="#FFEAD0" stroke="none" stroke-width="1" />
+    <text x="869" y="260" fill="#95480D" text-anchor="middle" font-size="19" font-weight="700">03</text>
+    <text x="912" y="262" fill="#95480D" text-anchor="start" font-size="28" font-weight="700">Third Party Networks</text>
+    <text x="849" y="310" fill="#193448" text-anchor="start" font-size="21" font-weight="400">Externe Projekte wie Pfotenpfad und Atelier Linde</text>
+    <text x="849" y="342" fill="#193448" text-anchor="start" font-size="21" font-weight="400">nutzen DNS, HTTPS und optional eine Datenbank.</text>
+    <text x="849" y="374" fill="#465F71" text-anchor="start" font-size="21" font-weight="700">Grenze pro Website</text>
+    <text x="849" y="406" fill="#465F71" text-anchor="start" font-size="21" font-weight="400">Getrennte Laufzeiten, Daten und Zugangsdaten.</text>
+    <rect x="822" y="456" width="585" height="228" rx="19" fill="#FFFFFF" stroke="#D1DDE6" stroke-width="1.5" />
+    <circle cx="869" cy="503" r="25" fill="#E6F0FF" stroke="none" stroke-width="1" />
+    <text x="869" y="510" fill="#1E5299" text-anchor="middle" font-size="19" font-weight="700">02</text>
+    <text x="912" y="512" fill="#1E5299" text-anchor="start" font-size="28" font-weight="700">Second Party Networks</text>
+    <text x="849" y="560" fill="#193448" text-anchor="start" font-size="21" font-weight="400">Communitys und verbundene Spielestudios betreiben</text>
+    <text x="849" y="592" fill="#193448" text-anchor="start" font-size="21" font-weight="400">eigene Dienste oder integrieren Epic-Nova-Dienste.</text>
+    <text x="849" y="624" fill="#465F71" text-anchor="start" font-size="21" font-weight="700">Grenze pro Organisation</text>
+    <text x="849" y="656" fill="#465F71" text-anchor="start" font-size="21" font-weight="400">Nur vereinbarte APIs und benannte Ressourcen.</text>
+    <rect x="822" y="706" width="585" height="228" rx="19" fill="#FFFFFF" stroke="#D1DDE6" stroke-width="1.5" />
+    <circle cx="869" cy="753" r="25" fill="#D7F3E9" stroke="none" stroke-width="1" />
+    <text x="869" y="760" fill="#076659" text-anchor="middle" font-size="19" font-weight="700">01</text>
+    <text x="912" y="762" fill="#076659" text-anchor="start" font-size="28" font-weight="700">First Party Network</text>
+    <text x="849" y="810" fill="#193448" text-anchor="start" font-size="21" font-weight="400">Epic Nova betreibt eigene Dienste direkt oder über</text>
+    <text x="849" y="842" fill="#193448" text-anchor="start" font-size="21" font-weight="400">Dritte. Dazu gehören DNS und das Gateway.</text>
+    <text x="849" y="874" fill="#465F71" text-anchor="start" font-size="21" font-weight="700">Privater Kern</text>
+    <text x="849" y="906" fill="#465F71" text-anchor="start" font-size="21" font-weight="400">Nur freigegebene Dienste erreichen die Kerndaten.</text>
+    <rect x="53" y="969" width="1354" height="68" rx="15" fill="#10283D" stroke="none" stroke-width="1.5" />
+    <text x="81" y="1012" fill="#92E4CB" text-anchor="start" font-size="22" font-weight="700">Zugriffsregel</text>
+    <text x="244" y="1012" fill="#FFFFFF" text-anchor="start" font-size="21" font-weight="400">Externe Projekte nutzen die freigegebenen Dienste direkt. Der Weg führt nicht über das Partnernetz.</text>
+  </g>
+</svg>

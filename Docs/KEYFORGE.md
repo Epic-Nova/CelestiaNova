@@ -4,6 +4,10 @@ KeyForge is the only component permitted to resolve `keyforge://` references.
 Content packs, Canvas menus, ContentForge state, TerminalAgent commands and
 logs retain only public metadata or references.
 
+## Fleet bootstrap
+
+The [empty Ubuntu daemon](../Tools/DeploymentKit/fleet/README.md) reads its renewable workload JWT from the private enrollment mount. The [fleet adapter](../Tools/DeploymentKit/fleet_secrets.py) requests each credential via `POST /v1/kvs/read` with the enrolled shard and exact permitted key. The AMQPS client looks up its own login at connection time and renews the connection every five minutes. RabbitMQ enforces a separate read-only ACL for the instance queue. Release metadata, assignment reports, election reads and external downloads use distinct grants. Missing KVS access fails closed. The bootstrap process does not place tokens in broker messages, status output or release payloads.
+
 ## Local stores
 
 On Windows, KeyForge protects its local vault at
@@ -106,9 +110,12 @@ without that writer; remote Compose activation must not.
 
 ## Server certificates on Linux
 
-The [Internal-CA-Authority](https://github.com/Epic-Nova/Internal-CA-Authority)
-workflow is implemented in KeyForge with OpenSSL 3. This software CA signs
-server leaves. It uses a P-256 root encrypted with a credential supplied by
+KeyForge implements the server PKI portion of
+[Internal-CA-Authority](https://github.com/Epic-Nova/Internal-CA-Authority)
+in C++ with OpenSSL 3. See the [PIV guide](#piv-devices-on-linux) below and
+the [comparison with the reference CA](Zusammenfassung/10-KeyForge-und-Hardware.md).
+The old OpenSSL database and trust root require an independent migration.
+The software CA signs server leaves. It uses a P-256 root encrypted with a credential supplied by
 the service manager. Keep the signing host and its backups restricted. A
 service with both the CA files and that credential has signing authority.
 Hardware custody, multiple-operator approval and automatic network-wide
@@ -213,3 +220,77 @@ Address selection alone cannot identify public exposure through NAT or a
 reverse proxy. Set the scope explicitly and restrict private listeners with
 the appropriate bind address, routing and firewall rules. A private CA by
 itself does not enforce network access.
+
+
+## PIV devices on Linux
+
+The [device adapter](../Extensions/Core/KeyForge/Source/PivDevice.cpp) uses
+libykpiv.so.2 on demand. Build with libykpiv-dev 2.7.1 headers, OpenSSL 3
+and the normal Linux toolchain. To bundle the library, set the three paths
+below before using the normal packaging script. For a system installation
+omit the library and license overrides. A build without headers still supports
+server certificates. Use a PC/SC daemon, reader access and compatible PIV
+firmware with key metadata. Keep application directories operator-owned.
+
+```bash
+export NOVA_YKPIV_INCLUDE_DIR=/usr/include/x86_64-linux-gnu
+export NOVA_YKPIV_LIBRARY=/usr/lib/x86_64-linux-gnu/libykpiv.so.2
+export NOVA_YKPIV_LICENSE=/usr/share/doc/libykpiv2/copyright
+NOVA_SHIPPING_EXTENSIONS='corednsorchestrator;stalwartorchestrator;novagatewayservice' \
+  bash Utilities/linux/build_and_package_linux.sh
+```
+
+Use the initialized CA and `pki_action` from above. Work on an authorized
+enrollment host. Attach only the intended test device. Check the physical serial.
+Provide `keyforge_piv-123-pin` (6–8 digits) and `keyforge_piv-123-management`
+(32, 48 or 64 hex characters) in `CREDENTIALS_DIRECTORY`. Replace `123` with
+the actual device serial. Use protected files owned by the operator. Test a
+separate recovery device before provisioning production slots.
+
+```bash
+umask 077
+request=$(mktemp)
+printf '%s\n' '{"action":"inspect","serial":123,"slot":"9a"}' > "$request"
+pki_action --keyforge-piv "$request"
+```
+
+A write request must include the exact confirmation string and an identity
+approved by the operator. A successful write installs the certificate and
+verifies the readback. This is a sample request for an empty slot.
+
+```json
+{"action":"generate","serial":123,"slot":"9a","role":"main","identity":{"account":"test","name":"Test User","email":"test@example.test","givenName":"Test","surname":"User","department":"Lab"},"confirm":"generate/123/9a"}
+```
+
+Only `account`, `name` and `email` are mandatory in `identity`. Use a lowercase
+account identifier, slot and action. All changes require the current PIN and
+management key. New keys use P-256, PIN always and touch always. The adapter
+verifies a device-signed request and signs a one-year certificate. It does
+not attest the device or automatically authorize the identity against Auth.
+
+| Action | Required changes relative to the example |
+| --- | --- |
+| `generate` | Repeat on another empty serial with role `backup` for an independent credential. |
+| `enroll` | Supply `expectedSpki` from independently checked inspection. Reuses an existing P-256 key and replaces the slot certificate. Back it up first. |
+| `renew` | Same device, slot, identity and role. Supply active issuance ID in `sourceId`. This keeps the private key. |
+| `rotate` | Use `sourceId` and another device with the same empty slot and identity. Verify the replacement before revoking the old ID. |
+| `import` | Use an external encrypted PKCS#8 P-256 file `KEYFORGE_PIV_IMPORT_DIRECTORY/key.pem` (0600) and `keyforge_piv-import-password` (24–512 bytes). |
+| `mirror` | Supply the same encrypted original key, `sourceId` of the imported credential and another empty device with the same slot. Copies share the exact certificate. |
+| `resume` | Retry a pending write with the same target, role and identity. Omit `sourceId`. Inspect an unindexed key before considering enrollment. |
+
+Update `confirm` to `action/serial/slot` each time. Use `--keyforge-ca list`
+to check `piv` and `--keyforge-revoke ID` to revoke every issuance with the same
+PIV key, including all its copies. Distribute the signed CRL and revoke sessions
+in the relying systems. Rotate shared keys as a group. KeyForge retains the
+request and certificate, and never exports an on-device private key. Manage
+the external encrypted import and any recovery copies separately.
+
+## Native service credentials
+
+`--keyforge-seed /absolute/plan.json` prepares an owned 0700 subdirectory
+under `KEYFORGE_SEED_ROOT`. Supply a protected 0600 plan. The
+[native staging guide](Zusammenfassung/12-Setup-und-Staging.md) lists all
+profiles. Keep seed output separate from the service credential directory.
+Distribute only the individual files required by each consumer. SQL contains
+credentials. The CLI never prints SQL, passwords or private keys. Repeating
+a plan verifies existing files and refuses to replace a different identity.

@@ -14,6 +14,12 @@ Für einzelne Deployments gilt `SER_ID.ENVIRONMENT.HOST_ID.DEPLOYMENT.epicnova.n
 
 Die Bezeichnungen stammen aus dem bestehenden Katalog und dem Topologieprüfer. C++-Katalog, Gateway, die mitgelieferte Infrastructure-Boot-Vorlage und der Inventarexport der Auth-API verwenden diese Zuordnung. Gemeinsame Einstiegspunkte wie `auth.api.epicnova.net` sowie MX-Ziele wie `mlsrv1.epicnova.net` bleiben eigenständige Namen.
 
+## Öffentliche Kundendomains
+
+Das [Zielbild für die drei Netzbereiche](Zusammenfassung/14-Netzbereiche-und-Webhosting.md) unterscheidet den öffentlichen Namen einer Website vom technischen Instanznamen. Ein Kunde kann seinen eigenen Hostnamen auf eine von Epic Nova betriebene Gateway-Adresse führen. Die zugehörige Freigabe muss Domainnachweis, Projekt, Umgebung, Deployment, TLS-Zertifikat und genau das erlaubte Ziel verbinden. Der interne `cmd-`-Mechanismus bleibt Entwicklungsmaschinen vorbehalten.
+
+Für den geplanten Kunden-Ingress müssen TLS-Servername und HTTP-Host dieselbe Freigabe ergeben. Unbekannte oder widersprüchliche Namen werden abgewiesen. Die Projektnetze erhalten keine allgemeine Route ins Verwaltungsnetz und keinen gegenseitigen Zugriff. Der [Ablauf für zwei Websites](Zusammenfassung/Diagramme/08-websites.svg) zeigt die optionale SQL-Freigabe. Die automatische Durchsetzung und die Staging-Abnahme sind offen.
+
 ## Entwicklungsmaschine über den Live-Gateway öffnen
 
 Eine Entwicklungsmaschine meldet sich mit ihrer regulären Serveridentität an. Nur freigegebene lokale Dienste erhalten eine Weiterleitung. Beispiel für eine Datei unter `GATEWAY_INSTANCE_ROUTES_FILE` auf dem Gateway. Bei bestehender Konfiguration ausschließlich die geprüfte Liste `local_commands` ergänzen. Die vorhandenen `instances` mit `route`, Probes, Upstreams und `shared_routes` beibehalten.

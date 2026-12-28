@@ -4,6 +4,10 @@ This repository contains the Celestia Nova host, its extensions, the `celest`
 command surface, and the Linux service-mode package. Build helpers generate
 extension CMake projects from JSON descriptors before compiling.
 
+For an initially empty Ubuntu daemon, see the [fleet runbook](Tools/DeploymentKit/fleet/README.md),
+[role and update flow](Docs/Zusammenfassung/13-Paketserver-und-Updates.md) and
+[registration diagram](Docs/Zusammenfassung/Diagramme/Paketfluss.svg).
+
 For the hosting extensions see the [mail and DNS staging guide](Docs/MAIL-DNS-STAGING.md),
 [deployment naming and inventory](Docs/NETWORK-ROUTING.md), the [CoreDNS plugin selection](Docs/COREDNS-PLUGINS.md)
 and [remaining dashboard tasks](Docs/DASHBOARD-BACKLOG.md).
@@ -76,6 +80,8 @@ and link them privately. A Core extension declaring service ownership uses
 the OpenSSL 3 runtime libraries on the target host.
 
 ## Mail, authoritative DNS and server certificates
+
+[Setup and native Debian databases](Docs/Zusammenfassung/12-Setup-und-Staging.md) · [Completed work](Docs/Done.md) · [Next steps](Docs/Zusammenfassung/07-Aktueller-Stand.md) · [Architecture](Docs/Zusammenfassung/README.md) · [Project handoff](Docs/Zusammenfassung/UEBERGABE.md)
 
 Create a combined Linux package with the gateway, KeyForge, WireGuard and
 both orchestrators.

@@ -8,6 +8,8 @@ Alle Einträge sind offene Ideen für die jeweiligen Projekte. Die folgenden Ver
 
 ### Dramaturgie und Regie
 
+**Ashs Motivation** · Ash sucht einen sicheren Ort, an dem er so sein kann, wie er wirklich ist. Er möchte sich nicht mehr verstellen müssen. (Ergänzung aus dem Chat)
+
 - [ ] Die Handlung auf einer gemeinsamen Zeitleiste mit Akten, Rückblenden und Enden ordnen. In Akt 1 den Rauch über dem verlassenen Haus zeitlich einpassen. Das mögliche Ende an den Docks mit der Enthüllung über den Vater und dem Zerfall städtischer Strukturen als Anschluss für die Fortsetzung prüfen. (Z. 482, 512, 551)
 - [ ] Ava als Schlüsselfigur behandeln. Ashs intensive Verliebtheit („Limerenz“), Konflikte um Identität und Anrede sowie den Wunsch nach Aufmerksamkeit in die Figurenentwicklung einordnen. Eine Kochsequenz mit Ava ausprobieren. (Z. 146, 155–158, 250, 460)
 - [ ] Tagträume durch erkennbare Abweichungen von der Realität unterscheiden. Für die Sequenz „Why Not Me“ eine bewusst offene Lesart testen. Zeitsprünge zwischen Ereignis und Folgen mit der Perspektive der Figur verbinden. (Z. 186, 198–200)
@@ -41,7 +43,7 @@ Alle Einträge sind offene Ideen für die jeweiligen Projekte. Die folgenden Ver
 
 ## Plattform und öffentliche Websites
 
-- [ ] **Epic-Nova-Auftritt** mit Astro, konsistentem Designsystem und konkretisiertem Login überarbeiten. Design anderer Studios und der aktuellen Mr-Dork-Seite als Referenzen sammeln. Den gewünschten öffentlichen Anzeigenamen vor Änderung mit der berechtigten Person bestätigen. Die vorgemerkten zwei Discord-Nachrichten erst bei Bedarf freigeben lassen. (Z. 243–245, 411, 419, 480)
+- [ ] **Epic-Nova-Auftritt** mit Astro, konsistentem Designsystem und konkretisiert^em Login überarbeiten. Design anderer Studios und der aktuellen Mr-Dork-Seite als Referenzen sammeln. Den gewünschten öffentlichen Anzeigenamen vor Änderung mit der berechtigten Person bestätigen. Die vorgemerkten zwei Discord-Nachrichten erst bei Bedarf freigeben lassen. (Z. 243–245, 411, 419, 480)
 - [ ] **Texte** zur Beschreibung der Abläufe auf „smart assisted workflows“ prüfen. Lange Gedankenstriche als Teil der redaktionellen Überarbeitung öffentlicher Websites und READMEs berücksichtigen. (Z. 162, 256)
 - [ ] **Gemeinsame Pakete** für Laravel-API-Zugriffe und Astro-Integration von SEO, Analytik und optionalen Rechtshinweisen entwerfen. Für das Novaverse-Webframework eine wiederverwendbare Designsprache mit konfigurierbaren Farben und Parametern prüfen. [Axon Launcher](https://github.com/axon05/axon-launcher/tree/main) ist ein vorgemerkter Gestaltungsverweis. (Z. 392–393, 528–529)
 - [ ] **Registrierung** mit einer überprüfbaren Regel für Wegwerf-E-Mail-Adressen ergänzen. Fehlklassifikationen und legitime Alias-Adressen berücksichtigen. Zuständig ist der Registrierungsdienst. (Z. 367)

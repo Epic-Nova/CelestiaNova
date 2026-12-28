@@ -6,6 +6,7 @@ Alle Einträge betreffen Produkt- und Werkzeugentwicklung außerhalb des Celesti
 
 ## SDK, Core und Blueprints
 
+- [ ] **Debug Assist Interface** mit überschreibbaren Debug-Funktionen vorsehen. Eine eigene Implementierung kann das Standardverhalten gezielt per Override ersetzen. Ohne Override bleibt das bisherige Verhalten erhalten. Beim Test beide Fälle abdecken. (Ergänzung aus dem Chat)
 - [ ] **GT 3.0** von direkten Unreal-Abhängigkeiten lösen. Gemeinsame Aufrufe über ein SDK beschreiben und mit einem Unreal-Adapter beginnen. Unity, eigenständige Anwendungen und eine eigene Engine sind spätere Optionen. (Z. 37–38)
 - [ ] **Blueprint-Anbindung** für jedes installierte System automatisch erzeugen. Eigene K2-Knoten sollen Manager und Interactor liefern. Für C++ Aufrufe mit typisierten Eingaben und Ausgaben sowie bei Bedarf ein vom Installer ergänztes Interface vorsehen. (Z. 119–120, 489, 515, 574)
 - [ ] **Gemeinsame Hilfen** für die Ermittlung des Player Controllers und Schleifen über Maps bündeln. Sichtbarkeit der `IS_GORGEOUS_*_MODULE`-Definitionen prüfen. Öffentliche Header aus einer gemeinsamen Vorlage dokumentieren, interne Header knapp halten. Veraltete Hilfsskripte im Quellbaum und lokale Werkzeugverzeichnisse überprüfen. (Z. 171, 175–176, 491, 506–508)

@@ -1,0 +1,44 @@
+# Nächste Schritte
+
+[Übersicht](README.md) · [Done und Nachweise](../Done.md) · [Staging-Anleitung](../MAIL-DNS-STAGING.md)
+
+## Zwei externe Websites vorbereiten
+
+1. In der [Projektvorlage](14-Netzbereiche-und-Webhosting.md#2-zwei-austauschbare-beispiele) die Beispielnamen, Domains und Datenbankanforderungen ersetzen. Domaininhaber und Zielumgebung je Projekt bestätigen.
+2. Die [zwei getrennten HTTPS-Routen](Diagramme/08-websites.svg), Netze und Dienstkonten in Staging bereitstellen. Optionalen Kunden-SQL-Zugang nur für die Anwendung einrichten, die ihn benötigt.
+3. Vor dem DNS-Wechsel Zertifikate, Inhaltszuordnung, gesperrte Querzugriffe und die unabhängige Rücknahme prüfen. Beide Websites sind derzeit Planungsbeispiele.
+
+## Jetzt mit der Ubuntu-Base
+
+[Installationsanleitung](../../Tools/DeploymentKit/fleet/README.md) · [Anmeldung und Updatefluss](Diagramme/Paketfluss.svg) · [Testbericht](../Done.md)
+
+Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Laborpakete vor. Zur Freigabe müssen die vorgesehenen Signaturen und standortspezifischen Identitäten bereitgestellt werden.
+
+## Jetzt mit dem Linux-Paket
+
+1. [Setup](12-Setup-und-Staging.md) zuerst in `auto` für `mirai` und `first` ausgeben. Bei Bedarf mit `minimal`, `normal` oder `advanced` anpassen. Reale Adressen, Peer-Schlüssel und Datenbankendpunkte prüfen.
+2. [KeyForge](../KEYFORGE.md) auf einer isolierten Maschine initialisieren und geschützte Zugangspakete erzeugen. Native Datenbankknoten und Redis auf privaten Adressen bereitstellen. SQL einmal auf dem jeweiligen Writer ausführen und Login über das Standort-VPN prüfen.
+3. [DNS](01-DNS.md) mit der Testzone auf dem Primary starten. Über die Auth-API an MariaDB binden. Zweiten Standort als Replica anbinden, Aktualisierung und Redis-Ausfall prüfen. Keine öffentliche Delegation mit Loopback- oder Beispieladressen.
+4. [Mail](09-Installation-und-Netzwerk.md) mit `STALWART_REGISTRY=native` einrichten. Eine gemeinsame Registry einmalig initialisieren. CLI und Terminaleditor mit beschränktem Dienstkonto verwenden. Zweiten Knoten vor MX-Freigabe prüfen.
+5. [Inventar und Gateway](03-Netzwerk.md) in Auth hinterlegen, Berechtigungen und DNS-Vorschau vergleichen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
+6. [PIV](10-KeyForge-und-Hardware.md) mit zwei echten Testgeräten und eigener Test-CA abnehmen. Zugriff auf Altbestände vor jeder Rotation nachweisen.
+
+## Als Nächstes in Staging
+
+1. **Zustellung und Wiederherstellung nachweisen.** Eine Testmail mit Anhang über Knoten 1 zustellen, über Knoten 2 vollständig abrufen und nach einer Wiederherstellung aus einem Backup erneut vergleichen. Der bisherige JMAP-Test verwendet einen lokal gespeicherten Entwurf und einen Datenbankneustart.
+2. **Privaten Zugriff nachweisen.** Mit einem zweiten Gerät das Panel im VPN öffnen und [JMAP](02-Mail-und-Vertrauen.md#jmap-für-mailclients) mit einem normalen Postfach testen. Ohne Tunnel und nach Widerruf muss der Zugriff scheitern. Parallel von außen die gewünschten Mailprotokolle und ihre Zertifikate prüfen. In der bisherigen Cloud fehlte die WireGuard-Kernelunterstützung.
+3. **Ausfallziele vereinbaren.** Für Mail und API getrennt festlegen, wie lange ein Ausfall dauern darf und wie viel Datenverlust tolerierbar ist. Danach die [HA-Variante](08-Datenbanken-und-HA.md) im getrennten Testnetz prüfen.
+
+## Noch zu entwickeln
+
+- [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit der produktiven Auth-Registry und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
+
+- Nativen Verbund mit Failover, WAL-Sicherung, Restore und Umschaltung mehrerer DB-Knoten automatisieren. PostgreSQL für Routing erst mit einer eigenen Integration anbinden. Authentisierte Übernahme von freigegebenen Setupwerten aus einem Live-Deployment ergänzen.
+- Mail-Aliase, Kontosperren und delegierte Rechte für die Verwaltung prüfen.
+- [Öffentliches JMAP](11-JMAP-oeffentlich.md) mit eigenem Eingang, Anmeldung, Methodenprüfung und konsistenten öffentlichen Adressen abnehmen.
+- [KeyForge](10-KeyForge-und-Hardware.md) um Attestierung, kontrollierte Migration und Verteilung der Sperrlisten ergänzen. Über die Verwahrung alter Entschlüsselungsschlüssel entscheiden.
+- [QuickStart](01-DNS.md#abgleich-mit-coredns-quickstart) um zusätzliche Masterfile-Syntax und DNSSEC-Lebenszyklus erweitern.
+- [Infrastructure Boot](../MAIL-DNS-STAGING.md) für den vollständigen Aufbau aus einer Datei mit mehreren Hosts und Rücknahme.
+- [Auth-API und DNS](../NETWORK-ROUTING.md) für einen erneuerbaren, eng begrenzten Dienstzugang, atomare Versionsprüfung der Zonen und automatisierte Inventarübergabe.
+- [Dashboard](04-Dashboard.md) für Zonen, Mail, VPN, Zertifikate, Freigaben und Betriebszustand.
+- [Weitere Projektideen](06-Ideensammlung.md) mit dem Debug Assist Interface und Ashs Motivation in FH.

@@ -1,0 +1,933 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" pages="8" compressed="false">
+  <diagram id="01-installation" name="01 · Installation">
+    <mxGraphModel dx="1040" dy="1903" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1040" pageHeight="1903" background="#FFFFFF" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="CELESTIA NOVA     /     01    ·    INSTALLATION" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=16;fontColor=#12685F;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="25" width="935" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Vom Paket zum ersten Mailserver" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=34;fontColor=#172F4B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="52" width="950" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="Staging    ·    Datenbanken auf Debian 12    ·    Orange markiert die manuelle Übergabe ins Netzwerk." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=19;fontColor=#3F5673;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="42" y="101" width="958" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Ein Dienst kann bereits Ports binden. Bis zur Freigabe den externen Zugang per Firewall begrenzen." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=18;fontColor=#304865;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="1846" width="950" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="start" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;01   Linux-Host vorbereiten&lt;/b&gt;&lt;br/&gt;Paket, Images und Datenbankhosts prüfen&lt;br/&gt;WireGuard, nftables und Compose bereit&lt;/div&gt;">
+          <mxGeometry x="42" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="root" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;KeyForge · einmal pro CA&lt;/b&gt;&lt;br/&gt;--keyforge-ca init&lt;br/&gt;Root sichern und Vertrauen verteilen&lt;/div&gt;">
+          <mxGeometry x="560" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="plan" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;02   StalwartOrchestrator&lt;/b&gt;&lt;br/&gt;celest setup stalwart first auto&lt;br/&gt;--stalwart-plan first · ohne Reservierung&lt;/div&gt;">
+          <mxGeometry x="42" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="vpn" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;WireGuardOrchestrator&lt;/b&gt;&lt;br/&gt;--keyforge-seed für VPN und Mail&lt;br/&gt;Subnetz, Peer und Port prüfen&lt;/div&gt;">
+          <mxGeometry x="560" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="reserv" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;03   Profil reservieren&lt;/b&gt;&lt;br/&gt;--stalwart-prepare first&lt;br/&gt;nodes.json vergibt mlsrv1.epicnova.net&lt;/div&gt;">
+          <mxGeometry x="42" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="wg" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;WireGuard → KeyForge&lt;/b&gt;&lt;br/&gt;TunnelFor(mail-first, true)&lt;br/&gt;Server-Schlüssel beziehen und wg0 anlegen&lt;/div&gt;">
+          <mxGeometry x="560" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="tls" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;04   Panel absichern&lt;/b&gt;&lt;br/&gt;Interne Kette für mlsrv1 anfordern&lt;br/&gt;Ohne gültiges Paar stoppt der Ablauf&lt;/div&gt;">
+          <mxGeometry x="42" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="ca" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;KeyForge · internal&lt;/b&gt;&lt;br/&gt;EnsureCertificate für den Knoten&lt;br/&gt;Kette und Schlüssel nur an den TLS-Proxy&lt;/div&gt;">
+          <mxGeometry x="560" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="db" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;05   Speicher vorbereiten&lt;/b&gt;&lt;br/&gt;PostgreSQL · nova_mail_staging&lt;br/&gt;Redis für Mail getrennt betreiben&lt;/div&gt;">
+          <mxGeometry x="42" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="broker" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;KeyForge · Broker&lt;/b&gt;&lt;br/&gt;SQL einmal auf dem Writer anwenden&lt;br/&gt;Eigenes Geheimnis für den Koordinator&lt;/div&gt;">
+          <mxGeometry x="560" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="init" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;06   Registry starten&lt;/b&gt;&lt;br/&gt;--stalwart-registry-up first&lt;br/&gt;prepare allein startet keine Container&lt;/div&gt;">
+          <mxGeometry x="42" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="registry" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Einmal je neuer Gruppe&lt;/b&gt;&lt;br/&gt;x:Bootstrap/set → x:Coordinator/set&lt;br/&gt;Stalwart erstellt Domain, Admin und Store&lt;/div&gt;">
+          <mxGeometry x="560" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="man" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;07   Compose schreiben&lt;/b&gt;&lt;br/&gt;STALWART_MAIL_TLS=public im Beispiel&lt;br/&gt;Mail-Listener auf die Kette einstellen&lt;/div&gt;">
+          <mxGeometry x="42" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="public" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;KeyForge · public&lt;/b&gt;&lt;br/&gt;Gültiger Import oder Certbot mit DNS-01&lt;br/&gt;Dateien bereitstellen und Listener zuweisen&lt;/div&gt;">
+          <mxGeometry x="560" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="up" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;08   Mailprofil starten&lt;/b&gt;&lt;br/&gt;Nur bei --stalwart-up first&lt;br/&gt;Firewall und VPN → Stalwart → nginx&lt;/div&gt;">
+          <mxGeometry x="42" y="1227" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="lease" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Stalwart · eigener Lease&lt;/b&gt;&lt;br/&gt;Gruppe staging in PostgreSQL&lt;br/&gt;Status und VPN-Handshake prüfen&lt;/div&gt;">
+          <mxGeometry x="560" y="1227" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="check" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;09   Abnahme vorbereiten&lt;/b&gt;&lt;br/&gt;TLS, DNS, PTR, Postfach und Peer prüfen&lt;br/&gt;Verwaltung ausschließlich im VPN&lt;/div&gt;">
+          <mxGeometry x="42" y="1381" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;10   Inventar ergänzen&lt;/b&gt;&lt;br/&gt;Auth-API mit expected_revision&lt;br/&gt;Standort, IP, Serverprofil und Ports&lt;/div&gt;">
+          <mxGeometry x="42" y="1535" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="export" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;CoreDNSOrchestrator&lt;/b&gt;&lt;br/&gt;--coredns-inventory zeigt die Vorschau&lt;br/&gt;Mailziele als direkte A- und AAAA-Records&lt;/div&gt;">
+          <mxGeometry x="560" y="1535" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="publish" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;11   Primary mirai.epicnova.net&lt;/b&gt;&lt;br/&gt;Mail-Records prüfen, MX zuletzt freigeben&lt;br/&gt;Zonengeneration über die Auth-API sichern&lt;/div&gt;">
+          <mxGeometry x="42" y="1689" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="proof" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Freigabe prüfen&lt;/b&gt;&lt;br/&gt;Primary und Replica getrennt prüfen&lt;br/&gt;Versand, Empfang und VPN verifizieren&lt;/div&gt;">
+          <mxGeometry x="560" y="1689" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" source="start" target="plan" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" source="plan" target="reserv" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" source="reserv" target="tls" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" source="tls" target="db" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" source="db" target="init" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" source="init" target="man" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" source="man" target="up" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" source="up" target="check" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" source="start" target="root" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" source="plan" target="vpn" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" source="reserv" target="wg" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" source="tls" target="ca" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" source="db" target="broker" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" source="init" target="registry" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" source="man" target="public" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" source="up" target="lease" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" source="check" target="auth" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" source="auth" target="publish" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" source="publish" target="proof" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" source="auth" target="export" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="02-cluster" name="02 · Zweiter Knoten">
+    <mxGraphModel dx="1040" dy="1287" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1040" pageHeight="1287" background="#FFFFFF" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="CELESTIA NOVA     /     02    ·    ZWEITER KNOTEN" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=16;fontColor=#12685F;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="25" width="935" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Zwei Knoten, ein Mailbestand" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=34;fontColor=#172F4B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="52" width="950" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="Native Gruppe staging    ·    Die Knoten teilen sich alle Postfächer und haben getrennte Netzidentitäten." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=19;fontColor=#3F5673;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="42" y="101" width="958" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Gemeinsamer Host und gemeinsame Datenbank bleiben Ausfallpunkte. Für HA braucht es getrennte Systeme." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=18;fontColor=#304865;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="1230" width="950" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="first" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Bestand · first&lt;/b&gt;&lt;br/&gt;mlsrv1.epicnova.net&lt;br/&gt;Gruppe staging ist initialisiert&lt;/div&gt;">
+          <mxGeometry x="42" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="second" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Neu · second&lt;/b&gt;&lt;br/&gt;--stalwart-plan second&lt;br/&gt;--stalwart-up second&lt;/div&gt;">
+          <mxGeometry x="560" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="one" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Identität 1 bleibt erhalten&lt;/b&gt;&lt;br/&gt;10.72.30.1 · UDP 51820&lt;br/&gt;Eigener Peer und Zertifikate für mlsrv1&lt;/div&gt;">
+          <mxGeometry x="42" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="two" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Identität 2 neu vergeben&lt;/b&gt;&lt;br/&gt;10.72.31.1 · UDP 51821&lt;br/&gt;Andere Bind-IP, neue Schlüssel und Ketten&lt;/div&gt;">
+          <mxGeometry x="560" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="lease1" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Stalwart 1&lt;/b&gt;&lt;br/&gt;Bestehende Registrierung&lt;br/&gt;Eigene Mailports und privates Panel&lt;/div&gt;">
+          <mxGeometry x="42" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="lease2" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Stalwart 2&lt;/b&gt;&lt;br/&gt;Eigene Registrierung in derselben Gruppe&lt;br/&gt;Kein zweiter Bootstrap des Admins&lt;/div&gt;">
+          <mxGeometry x="560" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="group" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Beide Knoten verwenden dieselben Dienste&lt;/b&gt;&lt;br/&gt;Eigene Laufzeit pro Knoten, gemeinsamer Bestand in staging&lt;br/&gt;Clusterzuordnung beim ersten Anlegen festlegen&lt;/div&gt;">
+          <mxGeometry x="186" y="611" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;PostgreSQL · nova_mail_staging&lt;/b&gt;&lt;br/&gt;Registry, Domains, Postfächer und E-Mails&lt;br/&gt;Im Standardprofil auch Anhänge&lt;/div&gt;">
+          <mxGeometry x="42" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="redis" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Redis 7 · privat&lt;/b&gt;&lt;br/&gt;Koordination und Benachrichtigungen&lt;br/&gt;Getrennt vom Redis für DNS&lt;/div&gt;">
+          <mxGeometry x="560" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="test" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Gemeinsamer lokaler Test bestanden&lt;/b&gt;&lt;br/&gt;Normales Postfach speichert Entwurf und Anhang auf Knoten 1&lt;br/&gt;Knoten 2 und ein neuer Container lesen dieselben Bytes&lt;/div&gt;">
+          <mxGeometry x="186" y="919" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="mx" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Offen vor der zweiten MX-Freigabe&lt;/b&gt;&lt;br/&gt;Inventar ergänzen, Zertifikate und Postzustellung prüfen&lt;br/&gt;Backup wiederherstellen und Ausfall eines Knotens testen&lt;/div&gt;">
+          <mxGeometry x="186" y="1073" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" source="first" target="one" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" source="one" target="lease1" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" source="lease1" target="group" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.25;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" source="second" target="two" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" source="two" target="lease2" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" source="lease2" target="group" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.75;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" source="group" target="pg" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.25;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" source="pg" target="test" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.25;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" source="group" target="redis" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.75;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" source="redis" target="test" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.75;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" source="test" target="mx" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="03-jmap" name="03 · JMAP und Panel">
+    <mxGraphModel dx="1040" dy="1287" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1040" pageHeight="1287" background="#FFFFFF" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="CELESTIA NOVA     /     03    ·    JMAP UND PANEL" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=16;fontColor=#12685F;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="25" width="935" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Mailclient öffentlich, Verwaltung privat" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=34;fontColor=#172F4B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="52" width="950" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="Entwurf    ·    Orange ist vorgeschlagen. Im aktuellen Paket laufen JMAP und Panel ausschließlich im VPN." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=19;fontColor=#3F5673;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="42" y="101" width="958" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Ein Filter nur für /admin/ reicht nicht aus. JMAP enthält auch administrative Methoden auf /jmap/." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=18;fontColor=#304865;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="1230" width="950" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="client" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Mailclient ohne VPN&lt;/b&gt;&lt;br/&gt;jmap.epicnova.net · HTTPS 443&lt;br/&gt;Öffentliches Zertifikat über KeyForge&lt;/div&gt;">
+          <mxGeometry x="42" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="admin" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Administration im VPN&lt;/b&gt;&lt;br/&gt;mlsrv1 oder mlsrv2 · HTTPS 443&lt;br/&gt;Internes Zertifikat über KeyForge&lt;/div&gt;">
+          <mxGeometry x="560" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="gate" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Öffentlicher Gateway&lt;/b&gt;&lt;br/&gt;Nur zugelassene Mailkonten und Scopes&lt;br/&gt;Anfragen und Upload-Größe begrenzen&lt;/div&gt;">
+          <mxGeometry x="42" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="wg" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;WireGuard und Firewall&lt;/b&gt;&lt;br/&gt;Nur registrierte Peers auf wg0&lt;br/&gt;TCP 443 im Tunnel an 8443 umleiten&lt;/div&gt;">
+          <mxGeometry x="560" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="guard" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Jede JMAP-Methode prüfen&lt;/b&gt;&lt;br/&gt;Nur erlaubte Mailaufrufe weitergeben&lt;br/&gt;Gemischte Anfragen komplett ablehnen&lt;/div&gt;">
+          <mxGeometry x="42" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="proxy" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Privater nginx-Proxy&lt;/b&gt;&lt;br/&gt;Interne DNS-Sicht und TLS-Kette&lt;br/&gt;/admin/ und private Verwaltungs-API&lt;/div&gt;">
+          <mxGeometry x="560" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="session" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Öffentliche Sitzungsadressen&lt;/b&gt;&lt;br/&gt;API, Upload und Download an jmap binden&lt;br/&gt;WebSocket zunächst ausblenden und sperren&lt;/div&gt;">
+          <mxGeometry x="42" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="role" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Separate Admin-Anmeldung&lt;/b&gt;&lt;br/&gt;MFA und eingeschränkte Rollen vorsehen&lt;br/&gt;Domains, Konten und Richtlinien&lt;/div&gt;">
+          <mxGeometry x="560" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="relay" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Privater Relay mit mTLS&lt;/b&gt;&lt;br/&gt;Nur Verbindungen vom Gateway&lt;br/&gt;Kein öffentliches Mapping von Port 8080&lt;/div&gt;">
+          <mxGeometry x="42" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="adminapi" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Nur privat zulassen&lt;/b&gt;&lt;br/&gt;x:Domain/set und x:Account/set&lt;br/&gt;Bootstrap und Koordination separat schützen&lt;/div&gt;">
+          <mxGeometry x="560" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="backend" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Stalwart 1.4 · HTTP-Backend je Knoten&lt;/b&gt;&lt;br/&gt;Die Rechte des angemeldeten Kontos gelten bei jedem Aufruf&lt;br/&gt;Der Mailserver prüft auch den Zugriff auf Postfächer und Anhänge&lt;/div&gt;">
+          <mxGeometry x="186" y="919" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;PostgreSQL · dauerhaft&lt;/b&gt;&lt;br/&gt;Konten, Nachrichten und Anhänge&lt;br/&gt;Gemeinsame Daten beider Knoten&lt;/div&gt;">
+          <mxGeometry x="42" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="coord" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Redis · Koordination&lt;/b&gt;&lt;br/&gt;Knoten über Änderungen informieren&lt;br/&gt;Kein dauerhafter Nachrichtenspeicher&lt;/div&gt;">
+          <mxGeometry x="560" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" source="client" target="gate" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" source="gate" target="guard" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" source="guard" target="session" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" source="session" target="relay" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" source="relay" target="backend" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.25;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" source="admin" target="wg" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" source="wg" target="proxy" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" source="proxy" target="role" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" source="role" target="adminapi" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" source="adminapi" target="backend" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.75;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" source="backend" target="pg" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.25;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" source="backend" target="coord" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.75;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="04-dns" name="04 · DNS">
+    <mxGraphModel dx="1040" dy="1287" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1040" pageHeight="1287" background="#FFFFFF" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="CELESTIA NOVA     /     04    ·    DNS" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=16;fontColor=#12685F;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="25" width="935" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Was passiert bei einer Zonenänderung?" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=34;fontColor=#172F4B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="52" width="950" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="Links wird eine neue Revision verteilt. Rechts beantwortet ein Nameserver eine einzelne DNS-Anfrage." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=19;fontColor=#3F5673;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="42" y="101" width="958" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Der Mail-Koordinator bleibt getrennt. Für DNS-Verteilung und Antwortcache gelten eigene Redis-Rechte." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=18;fontColor=#304865;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="1230" width="950" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="edit" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;CLI und CanvasCore&lt;/b&gt;&lt;br/&gt;--coredns-edit oder --coredns-publish&lt;br/&gt;Später dieselben Aktionen im Portal&lt;/div&gt;">
+          <mxGeometry x="42" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="q" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Anfrage über UDP oder TCP 53&lt;/b&gt;&lt;br/&gt;Ein Client fragt nach dem MX der Domain&lt;br/&gt;Die aktive Revision gilt auf diesem Knoten&lt;/div&gt;">
+          <mxGeometry x="560" y="149" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="primary" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;mirai.epicnova.net · Primary&lt;/b&gt;&lt;br/&gt;Domainliste und Generation prüfen&lt;br/&gt;Replikate sind schreibgeschützt&lt;/div&gt;">
+          <mxGeometry x="42" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="cache" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Redis-Antwortcache zuerst&lt;/b&gt;&lt;br/&gt;Namespace, Zone, Revision und TTL prüfen&lt;br/&gt;Lesefrist im Profil 50 ms&lt;/div&gt;">
+          <mxGeometry x="560" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="source" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Auth-API → MariaDB&lt;/b&gt;&lt;br/&gt;Zonendefinition als Server-Attachment&lt;br/&gt;Generation nur bei erfolgreichem Speichern&lt;/div&gt;">
+          <mxGeometry x="42" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="yes" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Treffer · Antwort sofort liefern&lt;/b&gt;&lt;br/&gt;Auch gültige negative Antworten zählen&lt;br/&gt;Keine Abfrage der Auth-API oder MariaDB&lt;/div&gt;">
+          <mxGeometry x="560" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="local" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Primary aktiviert die Zone&lt;/b&gt;&lt;br/&gt;Geprüfte Dateien schreiben und laden&lt;br/&gt;Neue Revision trennt alte Cache-Antworten&lt;/div&gt;">
+          <mxGeometry x="42" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="no" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Fehlt der Treffer oder Redis?&lt;/b&gt;&lt;br/&gt;CoreDNS file nutzt die letzte gültige Zone&lt;br/&gt;Der Server antwortet weiterhin lokal&lt;/div&gt;">
+          <mxGeometry x="560" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="share" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F1EDFE;strokeColor=#7860B8;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#503D91;font-size:22px&quot;&gt;Redis · Verteilung&lt;/b&gt;&lt;br/&gt;Versionierten Zonenstand veröffentlichen&lt;br/&gt;Bei Teilerfolg gezielt retry ausführen&lt;/div&gt;">
+          <mxGeometry x="42" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="refill" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Cache bei Gelegenheit füllen&lt;/b&gt;&lt;br/&gt;Geeignete Antwort mit TTL zwischenspeichern&lt;br/&gt;Fehler ändern die gelieferte Antwort nicht&lt;/div&gt;">
+          <mxGeometry x="560" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="rep" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Replica liest und validiert&lt;/b&gt;&lt;br/&gt;Refresh per CLI oder aktiviertem Timer&lt;br/&gt;Vorgesehenes Intervall 30 Minuten&lt;/div&gt;">
+          <mxGeometry x="42" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="broken" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF0EC;strokeColor=#BB4B40;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#963832;font-size:22px&quot;&gt;Ungültiger Stand oder Ausfall&lt;/b&gt;&lt;br/&gt;Aktive Dateien unverändert lassen&lt;br/&gt;Überfällige Revision melden und nachholen&lt;/div&gt;">
+          <mxGeometry x="560" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="active" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Gültigen Stand aktivieren&lt;/b&gt;&lt;br/&gt;Neu laden und Antwort prüfen&lt;br/&gt;Aktive Revision je Knoten anzeigen&lt;/div&gt;">
+          <mxGeometry x="42" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="first" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Kaltstart ohne gültige Dateien&lt;/b&gt;&lt;br/&gt;Zuerst vollständige Zone übernehmen&lt;br/&gt;Bis zur Prüfung keine Freigabe&lt;/div&gt;">
+          <mxGeometry x="560" y="1073" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" source="cache" target="no" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#2865AC;strokeWidth=2;endArrow=block;endFill=1;endSize=6;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1021" y="359.0" />
+              <mxPoint x="1021" y="667.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" source="edit" target="primary" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" source="primary" target="source" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" source="source" target="local" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" source="local" target="share" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" source="share" target="rep" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" source="rep" target="active" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" source="q" target="cache" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" source="cache" target="yes" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" source="no" target="refill" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" source="rep" target="broken" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" source="broken" target="first" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="05-hardware" name="05 · Hardware-Schlüssel">
+    <mxGraphModel dx="1040" dy="1287" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1040" pageHeight="1287" background="#FFFFFF" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="CELESTIA NOVA     /     05    ·    HARDWARE-SCHLÜSSEL" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=16;fontColor=#12685F;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="25" width="935" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="Hauptgerät und Reserve für ein Konto" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=34;fontColor=#172F4B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="52" width="950" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="KeyForge für Linux    ·    Zwei Geräte am gleichen Konto können verschiedene Schlüssel besitzen." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=19;fontColor=#3F5673;fontStyle=0;" vertex="1" parent="1">
+          <mxGeometry x="42" y="101" width="958" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="Mit simulierten Geräten geprüft. PC/SC und die Anmeldung mit echten Token stehen aus." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=18;fontColor=#304865;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="42" y="1230" width="950" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="idn" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Eine geprüfte Konto-ID&lt;/b&gt;&lt;br/&gt;Profil und Zweck wählen · Anmeldung, Signatur oder Entschlüsselung&lt;br/&gt;Geräte und Slots einzeln im Inventar führen&lt;/div&gt;">
+          <mxGeometry x="186" y="149" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="local" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Empfohlen · eigene Schlüssel&lt;/b&gt;&lt;br/&gt;generate · Schlüssel je Gerät erzeugen&lt;br/&gt;Hauptgerät A und Ersatzgeräte B bis N&lt;/div&gt;">
+          <mxGeometry x="42" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="import" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Sonderfall · gleicher Schlüssel&lt;/b&gt;&lt;br/&gt;Etwa für historische verschlüsselte Daten&lt;br/&gt;Nur mit vorab importierbarem Material&lt;/div&gt;">
+          <mxGeometry x="560" y="303" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="prove" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Gerätebesitz prüfen&lt;/b&gt;&lt;br/&gt;Signierten Antrag und Fingerabdruck prüfen&lt;br/&gt;Private Schlüssel bleiben auf den Geräten&lt;/div&gt;">
+          <mxGeometry x="42" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="policy" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Verschlüsseltes PKCS#8 bereitstellen&lt;/b&gt;&lt;br/&gt;import für das erste Gerät&lt;br/&gt;mirror für jede weitere leere Karte&lt;/div&gt;">
+          <mxGeometry x="560" y="457" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="issue" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E6F7F1;strokeColor=#137B6A;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#085A50;font-size:22px&quot;&gt;Zertifikat je Gerät ausstellen&lt;/b&gt;&lt;br/&gt;Gleiche Konto-ID und gleicher Zweck&lt;br/&gt;Unterschiedliche Schlüssel und Seriennummern&lt;/div&gt;">
+          <mxGeometry x="42" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="copies" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF4DE;strokeColor=#BE6C12;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#88440B;font-size:22px&quot;&gt;Import auf geeignete PIV-Geräte&lt;/b&gt;&lt;br/&gt;Gemeinsamer privater Schlüssel&lt;br/&gt;Kein Nachweis der Erzeugung im Gerät&lt;/div&gt;">
+          <mxGeometry x="560" y="611" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="renew" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Ersatzgerät zuerst testen&lt;/b&gt;&lt;br/&gt;Import nachlesen und Nutzung nachweisen&lt;br/&gt;Bisherigen Zugang bis zur Prüfung erhalten&lt;/div&gt;">
+          <mxGeometry x="42" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="group" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF0EC;strokeColor=#BB4B40;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#963832;font-size:22px&quot;&gt;Gemeinsames Verlustrisiko&lt;/b&gt;&lt;br/&gt;Eine kompromittierte Kopie betrifft alle&lt;br/&gt;Jede Kopie muss im Inventar erfasst sein&lt;/div&gt;">
+          <mxGeometry x="560" y="765" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="release" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#E8F1FF;strokeColor=#2865AC;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#154F90;font-size:22px&quot;&gt;Rotation je Gerät&lt;/b&gt;&lt;br/&gt;rotate · Neues Gerät aktivieren&lt;br/&gt;Sitzungen im Zielsystem separat entziehen&lt;/div&gt;">
+          <mxGeometry x="42" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="loss" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#FFF0EC;strokeColor=#BB4B40;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#963832;font-size:22px&quot;&gt;Rotation der ganzen Gruppe&lt;/b&gt;&lt;br/&gt;Alle betroffenen Zertifikate sperren&lt;br/&gt;Gesamte Gruppe neu provisionieren&lt;/div&gt;">
+          <mxGeometry x="560" y="919" width="438" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="done" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#F0F4FA;strokeColor=#415779;fontColor=#213955;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#213955;font-size:22px&quot;&gt;Widerruf über KeyForge und CRL-Verteilung&lt;/b&gt;&lt;br/&gt;Sperrliste und tatsächliche Ablehnung am Dienst prüfen&lt;br/&gt;Zugriff auf historische verschlüsselte Daten separat sichern&lt;/div&gt;">
+          <mxGeometry x="186" y="1073" width="668" height="112" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" source="idn" target="local" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.25;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" source="local" target="prove" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" source="prove" target="issue" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" source="issue" target="renew" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" source="renew" target="release" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" source="release" target="done" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.25;entryY=0;entryPerimeter=1;strokeColor=#486485;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" source="idn" target="import" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.75;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" source="import" target="policy" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" source="policy" target="copies" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" source="copies" target="group" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" source="group" target="loss" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" source="loss" target="done" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.75;entryY=0;entryPerimeter=1;strokeColor=#AC5D0A;strokeWidth=2;endArrow=block;endFill=1;endSize=6;dashed=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="06-paketfluss" name="06 · Ubuntu und Rollen">
+    <mxGraphModel dx="1360" dy="1190" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1360" pageHeight="1190" background="#f3f6fa">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" vertex="1" value="CELESTIA NOVA     /     DEPLOYMENT KIT&#10;Vom leeren Ubuntu-Container zur aktiven Rolle" style="whiteSpace=wrap;fontSize=30;fillColor=#0c2036;fontColor=#ffffff;strokeColor=none;fontStyle=1;">
+          <mxGeometry x="0" y="0" width="1360" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="row0" parent="1" vertex="1" value="01  ·  Anmeldung im privaten Netz" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#11695f;">
+          <mxGeometry x="50" y="149" width="1260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="node0-0" parent="1" vertex="1" value="&lt;b&gt;Ubuntu-Base startet&lt;/b&gt;&lt;br&gt;&lt;br&gt;Nur Geräteidentität, CA,&lt;br&gt;Workload-Token und Bootstrap.&lt;br&gt;Noch keine Dienstrolle." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="50" y="196" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="node0-1" parent="1" vertex="1" value="&lt;b&gt;Host registriert die Base&lt;/b&gt;&lt;br&gt;&lt;br&gt;Die Base meldet sich per mTLS.&lt;br&gt;Der Host prüft Identität und&lt;br&gt;Startkennung der Instanz." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="482" y="196" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0-1" edge="1" parent="1" source="node0-0" target="node0-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="node0-2" parent="1" vertex="1" value="&lt;b&gt;KeyForge gibt Zugriff&lt;/b&gt;&lt;br&gt;&lt;br&gt;Die Base fragt mit ihrem Token&lt;br&gt;die eigenen Zugangsdaten ab.&lt;br&gt;AMQPS liest nur ihre Queue." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="914" y="196" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0-2" edge="1" parent="1" source="node0-1" target="node0-2" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="row1" parent="1" vertex="1" value="02  ·  Die Rolle kommt vom gewählten Primary" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#2155a0;">
+          <mxGeometry x="50" y="380" width="1260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="node1-0" parent="1" vertex="1" value="&lt;b&gt;Client oder Zuweisung&lt;/b&gt;&lt;br&gt;&lt;br&gt;Windows und macOS verbinden&lt;br&gt;sich direkt mit dem Primary.&lt;br&gt;Die Auth-API bestätigt die Wahl." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2155a0;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="50" y="427" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="node1-1" parent="1" vertex="1" value="&lt;b&gt;Primary → Host-Daemon&lt;/b&gt;&lt;br&gt;&lt;br&gt;Der Primary gibt Host und Rolle&lt;br&gt;frei. Der Host leitet den Auftrag&lt;br&gt;an die registrierte Base weiter." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2155a0;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="482" y="427" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1-1" edge="1" parent="1" source="node1-0" target="node1-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="node1-2" parent="1" vertex="1" value="&lt;b&gt;Base prüft den Auftrag&lt;/b&gt;&lt;br&gt;&lt;br&gt;Startkennung und Wahlperiode&lt;br&gt;müssen stimmen. Der Paketserver&lt;br&gt;liefert die freigegebene Version." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2155a0;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="914" y="427" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1-2" edge="1" parent="1" source="node1-1" target="node1-2" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="row2" parent="1" vertex="1" value="03  ·  Die Base holt das vollständige Paket" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#11695f;">
+          <mxGeometry x="50" y="611" width="1260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="node2-0" parent="1" vertex="1" value="&lt;b&gt;Geschützter Abruf&lt;/b&gt;&lt;br&gt;&lt;br&gt;Release-Signatur prüfen. Dann&lt;br&gt;über Paketserver, NovaCDN oder&lt;br&gt;ein GitHub Release laden." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="50" y="658" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="node2-1" parent="1" vertex="1" value="&lt;b&gt;ContentForge in der Base&lt;/b&gt;&lt;br&gt;&lt;br&gt;SHA-256 prüfen, lokal speichern,&lt;br&gt;Abhängigkeiten, Bibliotheken,&lt;br&gt;Schemas und Content entpacken." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="482" y="658" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2-1" edge="1" parent="1" source="node2-0" target="node2-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="node2-2" parent="1" vertex="1" value="&lt;b&gt;Rolle aktivieren&lt;/b&gt;&lt;br&gt;&lt;br&gt;Der neue Dienst startet isoliert.&lt;br&gt;Heartbeat und Extensions prüfen,&lt;br&gt;dann die Übernahme bestätigen." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#11695f;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="914" y="658" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2-2" edge="1" parent="1" source="node2-1" target="node2-2" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="row3" parent="1" vertex="1" value="04  ·  Ein Update oder eine fällige Ablösung folgt demselben Befehlsweg" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#80430c;">
+          <mxGeometry x="50" y="842" width="1260" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="node3-0" parent="1" vertex="1" value="&lt;b&gt;Paketserver → RabbitMQ&lt;/b&gt;&lt;br&gt;&lt;br&gt;Update an die Host-Queue oder&lt;br&gt;Fristablauf direkt an Updates.&lt;br&gt;Nur der Hinweis geht ins Netz." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="50" y="889" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="node3-1" parent="1" vertex="1" value="&lt;b&gt;Relay → Primary → Host&lt;/b&gt;&lt;br&gt;&lt;br&gt;Sofort oder alle 1, 5, 10, 30, 60 min.&lt;br&gt;Der Primary prüft die Wahl und&lt;br&gt;erteilt jeden Auftrag im Batch." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="482" y="889" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3-1" edge="1" parent="1" source="node3-0" target="node3-1" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="node3-2" parent="1" vertex="1" value="&lt;b&gt;Alte Instanz beenden&lt;/b&gt;&lt;br&gt;&lt;br&gt;Nach dem Drain Identität und&lt;br&gt;Ersatz erneut prüfen. Nur die alte&lt;br&gt;Instanz erhält ein Stoppsignal." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80430c;fontColor=#1e3347;fontSize=18;align=left;spacingLeft=16;">
+          <mxGeometry x="914" y="889" width="396" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3-2" edge="1" parent="1" source="node3-1" target="node3-2" style="strokeColor=#60728c;strokeWidth=2;endArrow=open;endFill=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="timers" parent="1" vertex="1" value="Patch   Sofort starten, bis zu 300 Sekunden ab Freigabe.&#10;Feature   Die Frist je Paket beginnt mit der erfolgreichen Inbetriebnahme. Bei fehlender Freigabe bleibt der alte Dienst aktiv." style="rounded=1;whiteSpace=wrap;fillColor=#112b44;strokeColor=none;fontColor=#ffffff;fontSize=17;align=left;spacingLeft=18;">
+          <mxGeometry x="50" y="1080" width="1260" height="82" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="07-netzbereiche" name="07 · Netzbereiche">
+    <mxGraphModel dx="1460" dy="1064" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1460" pageHeight="1064" background="#F6F9FC" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="v2" value="" style="rounded=0;arcSize=0;fillColor=#F6F9FC;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1460" height="1064" as="geometry" />
+        </mxCell>
+        <mxCell id="v3" value="" style="rounded=0;arcSize=0;fillColor=#10283D;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1460" height="162" as="geometry" />
+        </mxCell>
+        <mxCell id="v4" value="CELESTIA NOVA     /     NETZWERKARCHITEKTUR" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#90E5CB;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="49" y="22" width="418" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v5" value="ZIELBILD     /     07" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#B6D1E2;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1251" y="22" width="159" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v6" value="Die drei Netzbereiche von Epic Nova" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=44;fontColor=#FFFFFF;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="48" y="49" width="775" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="v7" value="Die Ringe zeigen, wer für einen Dienst verantwortlich ist. Jeder Zugriff braucht eine eigene Freigabe." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#D3E5F0;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="110" width="991" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v8" value="" style="ellipse;aspect=fixed;fillColor=#FFEAD0;strokeColor=#DEA467;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="51" y="204" width="732" height="732" as="geometry" />
+        </mxCell>
+        <mxCell id="v9" value="" style="ellipse;aspect=fixed;fillColor=#E6F0FF;strokeColor=#8AAEE0;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="136" y="289" width="562" height="562" as="geometry" />
+        </mxCell>
+        <mxCell id="v10" value="" style="ellipse;aspect=fixed;fillColor=#D7F3E9;strokeColor=#53AC98;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="221" y="374" width="392" height="392" as="geometry" />
+        </mxCell>
+        <mxCell id="v11" value="" style="ellipse;aspect=fixed;fillColor=#10283D;strokeColor=#10283D;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="309" y="462" width="216" height="216" as="geometry" />
+        </mxCell>
+        <mxCell id="v12" value="Third Party" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=27;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="340" y="231" width="155" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="v13" value="Externe Websites" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="320" y="878" width="195" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v14" value="Second Party" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=27;fontColor=#1E5299;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="325" y="316" width="185" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="v15" value="Community und Partner" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#1E5299;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="286" y="793" width="263" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v16" value="First Party" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=27;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="344" y="401" width="146" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="v17" value="Epic Nova" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="358" y="711" width="118" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v18" value="Datenkern" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=26;fontColor=#FFFFFF;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="347" y="517" width="139" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="v19" value="Auth · Mail" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#CEDEEA;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="363" y="557" width="108" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v20" value="Routendaten" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#CEDEEA;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="354" y="585" width="127" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v21" value="" style="rounded=1;arcSize=8;fillColor=#FFFFFF;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="822" y="206" width="585" height="228" as="geometry" />
+        </mxCell>
+        <mxCell id="v22" value="" style="ellipse;aspect=fixed;fillColor=#FFEAD0;strokeColor=none;strokeWidth=1;" vertex="1" parent="1">
+          <mxGeometry x="844" y="228" width="50" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="v23" value="03" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="852" y="239" width="33" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="v24" value="Third Party Networks" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=28;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="906" y="232" width="294" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="v25" value="Externe Projekte wie Pfotenpfad und Atelier Linde" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="287" width="474" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v26" value="nutzen DNS, HTTPS und optional eine Datenbank." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="319" width="485" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v27" value="Grenze pro Website" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="351" width="209" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v28" value="Getrennte Laufzeiten, Daten und Zugangsdaten." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="383" width="462" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v29" value="" style="rounded=1;arcSize=8;fillColor=#FFFFFF;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="822" y="456" width="585" height="228" as="geometry" />
+        </mxCell>
+        <mxCell id="v30" value="" style="ellipse;aspect=fixed;fillColor=#E6F0FF;strokeColor=none;strokeWidth=1;" vertex="1" parent="1">
+          <mxGeometry x="844" y="478" width="50" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="v31" value="02" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#1E5299;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="852" y="489" width="33" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="v32" value="Second Party Networks" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=28;fontColor=#1E5299;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="906" y="482" width="325" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="v33" value="Communitys und verbundene Spielestudios betreiben" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="537" width="510" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v34" value="eigene Dienste oder integrieren Epic-Nova-Dienste." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="569" width="492" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v35" value="Grenze pro Organisation" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="601" width="258" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v36" value="Nur vereinbarte APIs und benannte Ressourcen." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="633" width="464" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v37" value="" style="rounded=1;arcSize=8;fillColor=#FFFFFF;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="822" y="706" width="585" height="228" as="geometry" />
+        </mxCell>
+        <mxCell id="v38" value="" style="ellipse;aspect=fixed;fillColor=#D7F3E9;strokeColor=none;strokeWidth=1;" vertex="1" parent="1">
+          <mxGeometry x="844" y="728" width="50" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="v39" value="01" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="852" y="739" width="33" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="v40" value="First Party Network" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=28;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="906" y="732" width="269" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="v41" value="Epic Nova betreibt eigene Dienste direkt oder über" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="787" width="482" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v42" value="Dritte. Dazu gehören DNS und das Gateway." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="819" width="429" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v43" value="Privater Kern" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="851" width="144" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v44" value="Nur freigegebene Dienste erreichen die Kerndaten." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="883" width="487" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v45" value="" style="rounded=1;arcSize=22;fillColor=#10283D;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="53" y="969" width="1354" height="68" as="geometry" />
+        </mxCell>
+        <mxCell id="v46" value="Zugriffsregel" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#92E4CB;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="75" y="988" width="146" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v47" value="Externe Projekte nutzen die freigegebenen Dienste direkt. Der Weg führt nicht über das Partnernetz." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#FFFFFF;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="238" y="989" width="944" height="29" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="08-websites" name="08 · Zwei Websites">
+    <mxGraphModel dx="1460" dy="1192" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1460" pageHeight="1192" background="#F6F9FC" arrows="1" connect="1" tooltips="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="v2" value="" style="rounded=0;arcSize=0;fillColor=#F6F9FC;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1460" height="1192" as="geometry" />
+        </mxCell>
+        <mxCell id="v3" value="" style="rounded=0;arcSize=0;fillColor=#10283D;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1460" height="162" as="geometry" />
+        </mxCell>
+        <mxCell id="v4" value="CELESTIA NOVA     /     NETZWERKARCHITEKTUR" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#90E5CB;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="49" y="22" width="418" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v5" value="ZIELBILD     /     08" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#B6D1E2;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1251" y="22" width="159" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v6" value="Zwei Websites an einem gemeinsamen Gateway" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=44;fontColor=#FFFFFF;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="48" y="49" width="1016" height="61" as="geometry" />
+        </mxCell>
+        <mxCell id="v7" value="Pfotenpfad nimmt Kursbuchungen an. Atelier Linde liefert statische Inhalte aus. Beide Domains sind Beispiele." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#D3E5F0;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="110" width="1084" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v8" value="" style="rounded=1;arcSize=9;fillColor=#EFFAF5;strokeColor=#ADD9CD;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="897" y="195" width="513" height="233" as="geometry" />
+        </mxCell>
+        <mxCell id="v9" value="" style="rounded=1;arcSize=9;fillColor=#EEF2F7;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="195" width="503" height="233" as="geometry" />
+        </mxCell>
+        <mxCell id="v10" value="INTERNET     /     BESUCHER" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=18;fontColor=#465F71;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="173" y="219" width="258" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="v11" value="FIRST PARTY     /     DNS" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=18;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1047" y="219" width="221" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="v12" value="" style="rounded=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="87" y="268" width="430" height="121" as="geometry" />
+        </mxCell>
+        <mxCell id="v13" value="Browser und Resolver" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=26;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="158" y="287" width="288" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="v14" value="Aufruf einer der beiden Domains" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="152" y="333" width="300" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v15" value="" style="rounded=1;arcSize=12;fillColor=#FFFFFF;strokeColor=#8FC8B9;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="943" y="268" width="430" height="121" as="geometry" />
+        </mxCell>
+        <mxCell id="v16" value="CoreDNS" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=28;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1091" y="285" width="135" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="v17" value="Primary  ·  mirai.epicnova.net" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1015" y="332" width="285" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v18" value="1   Domain abfragen" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="633" y="265" width="194" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" style="endArrow=block;endFill=1;strokeColor=#076659;strokeWidth=2.8;dashed=0;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="523" y="303" as="sourcePoint" />
+            <mxPoint x="935" y="303" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e20" style="endArrow=block;endFill=1;strokeColor=#076659;strokeWidth=2.8;dashed=0;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="937" y="352" as="sourcePoint" />
+            <mxPoint x="525" y="352" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v21" value="Öffentliche Gateway-Adresse" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#076659;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="601" y="360" width="259" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" style="endArrow=block;endFill=1;strokeColor=#076659;strokeWidth=2.8;dashed=0;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="302" y="390" as="sourcePoint" />
+            <mxPoint x="302" y="464" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v23" value="2   HTTPS auf Port 443" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="321" y="434" width="225" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v24" value="" style="rounded=1;arcSize=10;fillColor=#076659;strokeColor=none;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="87" y="470" width="1286" height="136" as="geometry" />
+        </mxCell>
+        <mxCell id="v25" value="FIRST PARTY     /     HTTPS" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#ADEDD8;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="615" y="483" width="230" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v26" value="Gateway  ·  TLS-Zertifikat und Route je Domain" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=28;fontColor=#FFFFFF;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="412" y="513" width="636" height="39" as="geometry" />
+        </mxCell>
+        <mxCell id="v27" value="SNI und Host müssen zur selben freigegebenen Website gehören. Unbekannte Namen werden abgewiesen." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#E8FCF6;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="220" y="558" width="1020" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v28" value="" style="rounded=1;arcSize=9;fillColor=#FFF5E7;strokeColor=#EDBC80;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="682" width="655" height="213" as="geometry" />
+        </mxCell>
+        <mxCell id="v29" value="" style="rounded=1;arcSize=9;fillColor=#FFF5E7;strokeColor=#EDBC80;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="755" y="682" width="655" height="213" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" style="endArrow=block;endFill=1;strokeColor=#95480D;strokeWidth=2.8;dashed=0;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="377" y="607" as="sourcePoint" />
+            <mxPoint x="377" y="674" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v31" value="pfotenpfad.example" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="389" y="628" width="210" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v32" value="THIRD PARTY     /     WEBSITE A" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=18;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="234" y="708" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="v33" value="Hundeschule Pfotenpfad" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=33;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="177" y="750" width="401" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="v34" value="Kursbuchungen · eigener Anwendungsdienst" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="152" y="809" width="450" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v35" value="Eigenes Netz · eigene Dienstidentität" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="215" y="846" width="325" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="e36" style="endArrow=block;endFill=1;strokeColor=#95480D;strokeWidth=2.8;dashed=0;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1082" y="607" as="sourcePoint" />
+            <mxPoint x="1082" y="674" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v37" value="atelier-linde.example" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="1094" y="628" width="220" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="v38" value="THIRD PARTY     /     WEBSITE B" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=18;fontColor=#95480D;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="939" y="708" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="v39" value="Atelier Linde" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=33;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="976" y="750" width="212" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="v40" value="Portfolio · schreibgeschützte Dateien" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=22;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="896" y="809" width="372" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="v41" value="Eigenes Netz · eigene Dienstidentität" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="920" y="846" width="325" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="e42" style="endArrow=block;endFill=1;strokeColor=#076659;strokeWidth=2.8;dashed=1;rounded=0;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="377" y="896" as="sourcePoint" />
+            <mxPoint x="377" y="970" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v43" value="SQL über TLS · nur für A" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=19;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="390" y="922" width="235" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="v44" value="" style="rounded=1;arcSize=12;fillColor=#D7F3E9;strokeColor=#93CDBE;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="977" width="655" height="138" as="geometry" />
+        </mxCell>
+        <mxCell id="v45" value="FIRST PARTY     /     OPTIONALER DATENBANKDIENST" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#076659;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="148" y="999" width="459" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v46" value="MariaDB  ·  tp_pfotenpfad" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=26;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="213" y="1029" width="328" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="v47" value="Nur das Konto der Buchungsanwendung" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="191" y="1068" width="372" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v48" value="" style="rounded=1;arcSize=12;fillColor=#EDF2F7;strokeColor=#D1DDE6;strokeWidth=1.5;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="755" y="977" width="655" height="138" as="geometry" />
+        </mxCell>
+        <mxCell id="v49" value="WEBSITE B     /     OHNE DATENBANK" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=17;fontColor=#465F71;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="923" y="999" width="319" height="23" as="geometry" />
+        </mxCell>
+        <mxCell id="v50" value="Kein SQL-Zugang" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=26;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="966" y="1029" width="231" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="v51" value="Keine DB-Route und keine DB-Zugangsdaten" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=20;fontColor=#465F71;fontStyle=0;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="874" y="1068" width="417" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="v52" value="Gesperrt für beide Websites     /     Querzugriff, Verwaltungs-VPN, Auth- und Maildatenbanken sowie Redis" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=nowrap;strokeColor=none;fillColor=none;fontFamily=Liberation Sans;fontSize=21;fontColor=#193448;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="196" y="1140" width="1068" height="29" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -23,16 +23,19 @@ Die folgenden Punkte verbinden die Notizen mit dem vorhandenen Code. Der jeweili
 ## DNS, Mail und Vertrauensstellung
 
 - [ ] **Gemeinsamer Abnahmelauf** für die [CoreDNS-Zonen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) und das [Stalwart-Profil](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md). In Staging eine zugeordnete Domain freigeben, MX und Adressen auflösen, Mail-TLS prüfen, den Zugang zum Panel ausschließlich über VPN nachweisen und die Änderung zurücknehmen. (Z. 31–32, 92–94)
-- [ ] **Referenz-Repositories** mit dem C++-Stand vergleichen. Bei CoreDNS-QuickStart insbesondere Beispielzonen, Aktualisierung und Startanleitung abgleichen. Vor einer möglichen Archivierung von Internal-CA-Authority verbleibende Nutzer, Vertrauensanker, Laufzeiten, Wiederherstellung und Verweise klären. Beide Repositories bleiben hier unverändert. (Z. 94, 510)
+[Abgeschlossener Referenzabgleich und Testnachweise](../Done.md)
+- [ ] Vor einer möglichen Archivierung verbleibende Nutzer, Vertrauensanker, Laufzeiten, Wiederherstellung und Verweise klären. Hardware-Schlüssel und DNSSEC getrennt abnehmen.
 - [ ] **Interne CA pro Deployment** als Vertrauensgrenze definieren. [KeyForge](../KEYFORGE.md#server-certificates-on-linux) übernimmt schon die lokale Ausstellung. Festlegen, wer im Namen des Gateways für welche Hostnamen anfordern darf. Verteilung öffentlicher Ketten, Widerrufsinformationen, Neuverladung und Austausch der Root-CA auf mehreren Hosts testen. (Z. 92–94)
 - [ ] **Hardware-Schlüssel ab 2027** rechtzeitig inventarisieren. Ablauf, Verlängerungsfenster, Zweitgerät und Verlustfall für YubiKey-Zertifikate sowie die separate Code-Signatur des GT-Installers dokumentieren. PIV, Windows-Code-Signatur, Server-TLS und die vorhandene OpenPGP-Paketsignatur haben unterschiedliche Vertrauensketten. (Z. 94–98)
 
 ## Pakete, Updates und isolierte Server
 
+[Zielablauf, Zeitregeln und heutige Grenzen](../Zusammenfassung/13-Paketserver-und-Updates.md)
+
 Die Reihenfolge vermeidet eine Aussperrung auf Hosts mit eingeschränktem Netzwerk.
 
-1. **Pakete reproduzierbar bereitstellen.** Paketserver um versionierte Containerartefakte mit verifizierbarer Herkunft ergänzen. Ein minimales Celestia-Profil mit Update-Client für die vorgeschlagenen Systeme Ubuntu 22 und Debian 12 prüfen. Genaue Ubuntu-Version, verfügbare Sicherheitsupdates und Laufzeitabhängigkeiten vor Freigabe klären. (Z. 20–24)
-2. **Update-Hinweise abonnieren.** Pro Host über RabbitMQ den Kanal `Updates` abonnieren. Paketkennung, Version, Ziel und lokale Zuständigkeit vergleichen. Fremde Pakete und doppelte Meldungen überspringen, verpasste Meldungen nach Verbindungsabbruch nachholen. Eine Benachrichtigung allein erteilt keine Installationsfreigabe. Die Bedeutung von `pagere` in Z. 20 ist offen. (Z. 20–24)
+1. **Produktivfreigabe.** Die [Ubuntu-Base und Rollenpakete](../Zusammenfassung/13-Paketserver-und-Updates.md) mit Hardware-Signatur und den tatsächlichen Staging-Identitäten freigeben. Die zusätzliche native Zielumgebung Debian 12 separat abnehmen. (Z. 20–24)
+2. **Zustellung überwachen.** Überfällige Updates, fehlende Berechtigungen und Rückstände pro Zeitqueue im Dashboard sichtbar machen. Die Bedeutung von `pagere` in Z. 20 bleibt offen. (Z. 20–24)
 3. **Prüfung und Installation trennen.** [ContentForge](../../Extensions/Core/ContentForge/Content/README.md) mit gültigem Paket, falscher Prüfsumme, fehlendem Cache-Inhalt und reproduzierbarem Abruf testen. Daemon-Updates über [SyncForge](../SYNCFORGE_SIGNED_UPDATES.md) erst nach Prüfung gegen den vorgesehenen OpenPGP-Kanal freigeben. Fehlgeschlagene Aktualisierungen müssen rückgängig zu machen sein. (Z. 20–24, 115)
 4. **Hosts ohne Internet anbinden.** Primary als erreichbaren Ansprechpartner für Status, signierte Metadaten und geprüfte Pakete erproben. Den letzten gültigen Zustand bei einem Ausfall beibehalten, fehlende Aktualität im Graphen kennzeichnen und nach Wiederverbindung abgleichen. (Z. 215–216)
 5. **SSH absichern.** Erst nach getestetem Updateweg, VPN-Zugang, Wiederherstellung über eine unabhängige Konsole und expliziter Freigabe Root-Login abschalten und externes SSH schließen. Ausfall der Primary und verlorenen VPN-Zugang in einer isolierten Umgebung prüfen. (Z. 20, 215–216)
