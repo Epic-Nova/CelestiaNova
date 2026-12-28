@@ -81,6 +81,8 @@ the OpenSSL 3 runtime libraries on the target host.
 
 ## Mail, authoritative DNS and server certificates
 
+[Project overview](Docs/Zusammenfassung/UEBERSICHT.md) · [DNS on PostgreSQL and service VPNs](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [KeyForge download policy](Docs/KEYFORGE-DOWNLOADS.md)
+
 [Setup and native Debian databases](Docs/Zusammenfassung/12-Setup-und-Staging.md) · [Completed work](Docs/Done.md) · [Next steps](Docs/Zusammenfassung/07-Aktueller-Stand.md) · [Architecture](Docs/Zusammenfassung/README.md) · [Project handoff](Docs/Zusammenfassung/UEBERGABE.md)
 
 Create a combined Linux package with the gateway, KeyForge, WireGuard and
@@ -96,7 +98,7 @@ NOVA_SHIPPING_EXTENSIONS='corednsorchestrator;stalwartorchestrator;novagatewayse
 * [Staging checklist and test coverage](Docs/MAIL-DNS-STAGING.md)
   lists the prerequisites, verified paths and remaining checks.
 * [DNS management and replication](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md)
-  covers the FTXUI zone editor, optional Auth attachments, Redis and rate limits.
+  covers the FTXUI zone editor, PostgreSQL, Redis caching and rate limits.
   See the [interactive plugin selection](Docs/COREDNS-AUSWAHL.html),
   [terminal framework evaluation](Docs/FTXUI-RATATUI.md) and
   [dashboard backlog](Docs/DASHBOARD-BACKLOG.md).

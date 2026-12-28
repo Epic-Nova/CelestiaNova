@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1287" viewBox="0 0 1040 1287" role="img" aria-labelledby="title desc" font-family="Liberation Sans, Arial, sans-serif">
   <title id="title">Was passiert bei einer Zonenänderung?</title>
-  <desc id="desc">Links wird eine neue Revision verteilt. Rechts beantwortet ein Nameserver eine einzelne DNS-Anfrage. Der Mail-Koordinator bleibt getrennt. Für DNS-Verteilung und Antwortcache gelten eigene Redis-Rechte.</desc>
+  <desc id="desc">Links wird eine neue Revision verteilt. Rechts beantwortet ein Nameserver eine einzelne DNS-Anfrage. Mail und DNS teilen den PostgreSQL-Cluster. Rollen, Datenbanken und WireGuard-Zugänge bleiben getrennt.</desc>
   <rect width="1040" height="1287" fill="#081320" />
   <g>
     <path d="M998 359.0H1021V667.0H1007" stroke="#75B1FA" fill="none" stroke-width="2.2" stroke-linejoin="round" />
@@ -49,48 +49,48 @@
     <text x="42" y="42" fill="#73E6C7" font-size="16" font-weight="700">CELESTIA NOVA     /     04    ·    DNS</text>
     <text x="42" y="87" fill="#F1F7FF" font-size="34" font-weight="700">Was passiert bei einer Zonenänderung?</text>
     <text x="42" y="121" fill="#B9CFE6" font-size="19" font-weight="400">Links wird eine neue Revision verteilt. Rechts beantwortet ein Nameserver eine einzelne DNS-Anfrage.</text>
-    <text x="42" y="1249" fill="#DAE8F7" font-size="18" font-weight="700">Der Mail-Koordinator bleibt getrennt. Für DNS-Verteilung und Antwortcache gelten eigene Redis-Rechte.</text>
+    <text x="42" y="1249" fill="#DAE8F7" font-size="18" font-weight="700">Mail und DNS teilen den PostgreSQL-Cluster. Rollen, Datenbanken und WireGuard-Zugänge bleiben getrennt.</text>
     <text x="261.0" y="183" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">CLI und CanvasCore</text>
     <text x="261.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--coredns-edit auf dem Primary</text>
     <text x="261.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Geplant im Portal über dasselbe Schema</text>
     <text x="779.0" y="183" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Anfrage über UDP oder TCP 53</text>
     <text x="779.0" y="212" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Ein Client fragt nach dem MX der Domain</text>
-    <text x="779.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Die aktive Revision gilt auf diesem Knoten</text>
+    <text x="779.0" y="237" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Jeder Knoten prüft seine Revision</text>
     <text x="261.0" y="337" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">mirai.epicnova.net · Primary</text>
     <text x="261.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Berechtigung und Revision prüfen</text>
     <text x="261.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Replikate sind schreibgeschützt</text>
     <text x="779.0" y="337" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Redis-Antwortcache zuerst</text>
     <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Namespace, Zone, Revision und TTL prüfen</text>
     <text x="779.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Lesefrist im Profil 50 ms</text>
-    <text x="261.0" y="491" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Optional · Auth-API → MariaDB</text>
-    <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mit Bindung die DNS-Zone dort sichern</text>
-    <text x="261.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Ohne Bindung lokal verwalten</text>
+    <text x="261.0" y="491" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">PostgreSQL · nova_dns_staging</text>
+    <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Zonen und neue Revision speichern</text>
+    <text x="261.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Konflikt bei veraltetem Stand</text>
     <text x="779.0" y="491" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Treffer · Antwort sofort liefern</text>
     <text x="779.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Auch gültige negative Antworten zählen</text>
-    <text x="779.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Keine Abfrage der Auth-API oder MariaDB</text>
+    <text x="779.0" y="545" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kein SQL-Zugriff beim Treffer</text>
     <text x="261.0" y="645" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Primary aktiviert die Zone</text>
-    <text x="261.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Geprüfte Dateien schreiben und laden</text>
+    <text x="261.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Listener und Cache-Präfix laden</text>
     <text x="261.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Neue Revision trennt alte Cache-Antworten</text>
     <text x="779.0" y="645" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Fehlt der Treffer oder Redis?</text>
-    <text x="779.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">CoreDNS file nutzt die letzte gültige Zone</text>
-    <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Der Server antwortet weiterhin lokal</text>
-    <text x="261.0" y="799" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Redis · Verteilung</text>
-    <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Versionierten Zonenstand veröffentlichen</text>
-    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Bei Teilerfolg gezielt retry ausführen</text>
+    <text x="779.0" y="674" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL über wg-db-dns abfragen</text>
+    <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">TLS und Nur-Lese-Zugang</text>
+    <text x="261.0" y="799" fill="#C9B6FF" font-size="22" font-weight="700" text-anchor="middle">Gemeinsamer SQL-Katalog</text>
+    <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Replica darf die Revision lesen</text>
+    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Nur mirai besitzt den Schreibzugang</text>
     <text x="779.0" y="799" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Cache bei Gelegenheit füllen</text>
     <text x="779.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Geeignete Antwort mit TTL zwischenspeichern</text>
-    <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Fehler ändern die gelieferte Antwort nicht</text>
+    <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Ein Cache-Fehler blockiert keine Antwort</text>
     <text x="261.0" y="953" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">Replica liest und validiert</text>
     <text x="261.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Refresh per CLI oder aktiviertem Timer</text>
     <text x="261.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Timer alle 30 Minuten, wenn aktiviert</text>
-    <text x="779.0" y="953" fill="#FFADA3" font-size="22" font-weight="700" text-anchor="middle">Ungültiger Stand oder Ausfall</text>
-    <text x="779.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Aktive Dateien unverändert lassen</text>
-    <text x="779.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Überfällige Revision melden und nachholen</text>
+    <text x="779.0" y="953" fill="#FFADA3" font-size="22" font-weight="700" text-anchor="middle">Datenbank nicht erreichbar</text>
+    <text x="779.0" y="982" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Bei einem Miss folgt SERVFAIL</text>
+    <text x="779.0" y="1007" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gültige Cache-Treffer bleiben nutzbar</text>
     <text x="261.0" y="1107" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Gültigen Stand aktivieren</text>
     <text x="261.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Neu laden und Antwort prüfen</text>
     <text x="261.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Aktive Revision je Knoten anzeigen</text>
-    <text x="779.0" y="1107" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Kaltstart ohne gültige Dateien</text>
-    <text x="779.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Zuerst vollständige Zone übernehmen</text>
+    <text x="779.0" y="1107" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Kaltstart ohne Cache</text>
+    <text x="779.0" y="1136" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Gültige Zone aus PostgreSQL laden</text>
     <text x="779.0" y="1161" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Bis zur Prüfung keine Freigabe</text>
   </g>
 </svg>

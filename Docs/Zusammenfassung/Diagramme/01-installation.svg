@@ -83,7 +83,7 @@
     <text x="261.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">celest setup stalwart first auto</text>
     <text x="261.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--stalwart-plan first · ohne Reservierung</text>
     <text x="779.0" y="337" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">KeyForge · vor der Reservierung</text>
-    <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--keyforge-seed für VPN und Mail</text>
+    <text x="779.0" y="366" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Seeds für Mail, DB und VPN</text>
     <text x="779.0" y="391" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">SQL anwenden und Zugänge verteilen</text>
     <text x="261.0" y="491" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">03   Profil reservieren</text>
     <text x="261.0" y="520" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--stalwart-prepare first</text>
@@ -99,7 +99,7 @@
     <text x="779.0" y="699" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Kette und Schlüssel nur an den TLS-Proxy</text>
     <text x="261.0" y="799" fill="#96C6FF" font-size="22" font-weight="700" text-anchor="middle">05   Native Zugänge prüfen</text>
     <text x="261.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL · nova_mail_staging</text>
-    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Redis für Mail getrennt betreiben</text>
+    <text x="261.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">wg-db-mail · TLS auf Port 5432</text>
     <text x="779.0" y="799" fill="#73E6C7" font-size="22" font-weight="700" text-anchor="middle">Datenbankhost · Debian 12</text>
     <text x="779.0" y="828" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Getrennte Zugänge für SQL und Redis</text>
     <text x="779.0" y="853" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Keine Datenbankcontainer im Profil</text>
@@ -132,7 +132,7 @@
     <text x="779.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mailziele als direkte A- und AAAA-Records</text>
     <text x="261.0" y="1723" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">11   Primary mirai.epicnova.net</text>
     <text x="261.0" y="1752" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mail-Records prüfen, MX zuletzt freigeben</text>
-    <text x="261.0" y="1777" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mit Auth-Bindung die DNS-Zone sichern</text>
+    <text x="261.0" y="1777" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">DNS-Zone in PostgreSQL speichern</text>
     <text x="779.0" y="1723" fill="#DAE8F7" font-size="22" font-weight="700" text-anchor="middle">Freigabe prüfen</text>
     <text x="779.0" y="1752" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Primary und Replica getrennt prüfen</text>
     <text x="779.0" y="1777" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Versand, Empfang und VPN verifizieren</text>

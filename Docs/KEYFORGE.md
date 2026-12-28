@@ -4,6 +4,8 @@ KeyForge is the only component permitted to resolve `keyforge://` references.
 Content packs, Canvas menus, ContentForge state, TerminalAgent commands and
 logs retain only public metadata or references.
 
+[Geschützte Downloads und Geräteprofile](KEYFORGE-DOWNLOADS.md) · [Schema für VPN-Explorer und Zertifikate](Zusammenfassung/04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
+
 ## Fleet bootstrap
 
 The [empty Ubuntu daemon](../Tools/DeploymentKit/fleet/README.md) reads its renewable workload JWT from the private enrollment mount. The [fleet adapter](../Tools/DeploymentKit/fleet_secrets.py) requests each credential via `POST /v1/kvs/read` with the enrolled shard and exact permitted key. The AMQPS client looks up its own login at connection time and renews the connection every five minutes. RabbitMQ enforces a separate read-only ACL for the instance queue. Release metadata, assignment reports, election reads and external downloads use distinct grants. Missing KVS access fails closed. The bootstrap process does not place tokens in broker messages, status output or release payloads.
@@ -114,7 +116,7 @@ KeyForge implements the server PKI portion of
 [Internal-CA-Authority](https://github.com/Epic-Nova/Internal-CA-Authority)
 in C++ with OpenSSL 3. See the [PIV guide](#piv-devices-on-linux) below and
 the [comparison with the reference CA](Zusammenfassung/10-KeyForge-und-Hardware.md).
-The old OpenSSL database and trust root require an independent migration.
+The offline adoption procedure below imports the existing root and its issuance index.
 The software CA signs server leaves. It uses a P-256 root encrypted with a credential supplied by
 the service manager. Keep the signing host and its backups restricted. A
 service with both the CA files and that credential has signing authority.
@@ -186,6 +188,35 @@ pki_action --keyforge-renew internal/mlsrv1.epicnova.net
 Distribute the CRL to relying parties that check revocation and regenerate it
 before its seven-day validity ends. Restart affected consumers promptly.
 Revoking public certificates is the external issuer's responsibility.
+
+### Übernahme und archivierter Reset
+
+Auf einem isolierten Signierhost mit Backup arbeiten. `KEYFORGE_LEGACY_CA_ROOT` verweist auf eine private Offline-Kopie der **eigenen** OpenSSL-CA. Das Verzeichnis und seine Unterverzeichnisse gehören dem ausführenden Dienstkonto mit Modus 0700. Darin liegen `certs/ca.cert.pem`, `private/ca.key.pem`, `index.txt`, `serial` und das alte Passwort als `import-password` ohne Zeilenumbruch, jeweils mit Modus 0600. Die veröffentlichte Beispiel-CA wird anhand ihres Fingerabdrucks abgelehnt. Jede jemals offengelegte CA ersetzen.
+
+`pki_action --keyforge-ca adopt` benötigt ein frisches `KEYFORGE_PKI_ROOT`. Es prüft Aussteller, Laufzeit, Signatur, zum Zertifikat gehörenden Schlüssel, Seriennummern und OpenSSL-Index. Der alte Root-Schlüssel wird mit dem neuen KeyForge-Passwort verschlüsselt. `V`, `E` und `R` bleiben als Historie erhalten. Für gesperrte Seriennummern wird eine neue signierte CRL erstellt. Die alte Datenbank und der alte Zähler bleiben archiviert. Neue Ausstellungen verwenden zufällige Seriennummern. Alte Blatt-Schlüssel und aktive PIV-Zuordnungen werden nicht aus dem Index rekonstruiert.
+
+`pki_action --keyforge-ca fingerprint` liefert den SHA-256-Fingerabdruck des aktiven Root-Zertifikats. Den Wert mit einem unabhängigen Nachweis vergleichen. Nur bei einer geplanten Außerbetriebnahme `--keyforge-ca reset-<bestätigter-SHA256-Hexwert>` verwenden. Diese Aktion archiviert Autorität, CRL und Index unter `archive/<sha256>` und deaktiviert die bisherige interne Ausstellung. Öffentliche Einträge bleiben erhalten. Ein neuer Root entsteht erst nach `init`. Zurücksetzen entfernt den alten Vertrauensanker nicht von Endgeräten. Vor der Umstellung alte Zertifikate widerrufen, CRL verteilen, Ablösung aller Dienste und Austausch des Vertrauensankers planen.
+
+Für den PC ausschließlich das öffentliche Zertifikat aus `--keyforge-ca certificate` als PEM exportieren. Den SHA-256-Fingerabdruck außerbandig prüfen, dann im Betriebssystem oder im verwendeten Browser als vertrauenswürdige Stammzertifizierungsstelle importieren. Auch mit vertrauenswürdigem Root müssen Hostname und Laufzeit stimmen. Den privaten Root-Schlüssel niemals verteilen.
+
+[Migrationstest mit einer eigens erzeugten CA](../Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py) · [Diensttunnel für Mail, DNS und KeyForge](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [Geplanter Dashboard-Katalog](Zusammenfassung/04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
+
+### Gemeinsamer Laravel-Schlüssel je Auth-Umgebung
+
+Alle Auth-API-Instanzen und Queue-Worker derselben Umgebung brauchen denselben `APP_KEY`. Die Datenbankzugänge und der Laravel-Schlüssel haben verschiedene Lebenszyklen. Den Schlüssel pro Umgebung **einmal** auf dem gesicherten KeyForge-Rechner vorbereiten.
+
+```bash
+umask 077
+# Ausschließlich für eine neue Umgebung ohne vorhandene Chiffretexte
+printf '%s\n' '{"service":"authkey","cluster":"staging","provision":"new"}' > authkey.json
+pki_action --keyforge-seed "$PWD/authkey.json"
+```
+
+Bei einer bestehenden Auth-API stattdessen `"provision":"import"` verwenden. Den vorhandenen `base64:…`-Wert für 32 Bytes ohne `APP_KEY=` in `KEYFORGE_IMPORT_DIRECTORY/auth-app-key` bereitstellen, Verzeichnis 0700 und Datei 0600. Keine Geheimnisse im JSON oder in Argumenten. Das Bundle `authkey-staging` enthält `auth-bindings.json` mit der Referenz `keyforge://content/auth-api/staging/app-key` und das private Credential `keyforge_content-auth-api-staging-app-key`. Dieselbe Datei geschützt je Ziel über den vorhandenen Credential-Kanal bereitstellen. Auf jedem Host für systemd getrennt verschlüsseln. Der Seed-Ordner selbst ist ein privater Bereitstellungsbereich, kein verschlüsseltes Archiv.
+
+Im integrierten [InfrastructureBoot](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/auth-key.mjs) `CELESTIA_AUTH_CLUSTER=staging` und `CREDENTIALS_DIRECTORY` setzen. Ein fehlender oder abweichender Schlüssel stoppt diesen Bootstrap. Die lokale Einzelinstallation ohne Clusterangabe behält ihr bisheriges Verhalten. Den lokalen Generator nicht unabhängig auf mehreren Replikaten verwenden. Die private `auth.env` bleibt vor Zugriffen und Backups ohne Verschlüsselung zu schützen.
+
+Für eine geplante Rotation erst alle Leser für die bisherigen und die neuen Schlüssel vorbereiten, dann Schreibzugriffe koordiniert umschalten, bestehende Daten neu verschlüsseln, Worker neu laden und alte Schlüssel erst nach erfolgreicher Prüfung aus dem Lesesatz entfernen. Laravel unterstützt `APP_PREVIOUS_KEYS`. Eine automatische Clusterrotation und der [zweite Schutz für VPN-Profile](Zusammenfassung/04-Dashboard.md#rollen-und-zwei-verschlüsselungsschichten) sind Folgearbeiten.
 
 ### Public certificates and external imports
 

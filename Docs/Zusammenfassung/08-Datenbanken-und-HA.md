@@ -2,9 +2,9 @@
 
 [Gesamtüberblick](README.md) · [Mailaufbau und Zertifikate](02-Mail-und-Vertrauen.md) · [Nächste Schritte](07-Aktueller-Stand.md)
 
-**Empfehlung** · Stalwart bekommt einen eigenen PostgreSQL-Verbund. Die Auth-API und weitere bestehende MariaDB-Anwendungen behalten einen getrennten MariaDB-Verbund. Die Zonendefinitionen liegen dort über die Auth-API. [CoreDNS prüft zuerst den Redis-Antwortcache](01-DNS.md) und greift bei Bedarf auf die letzte gültige lokale Zone zurück. Für die Gateways sind mehrere Instanzen und ein zuverlässiger Weg zur Auth-API wichtiger als ein zusätzlicher zentraler SQL-Speicher.
+**Entscheidung** · Mail und DNS teilen sich einen PostgreSQL-Cluster. Getrennte Datenbanken, Rollen, Diensttunnel und Regeln in `pg_hba.conf` begrenzen den Zugriff. Dieselbe Clusterstörung kann beide Dienste treffen. MariaDB bleibt für die APIs zuständig.
 
-Im [Staging-Profil](12-Setup-und-Staging.md) bilden nativ installierte Debian-12-Datenbanken die innere Netzebene. KeyForge bereitet je Dienst einen eingeschränkten Zugang vor. PostgreSQL erhält die getrennten Datenbanken `nova_mail_staging` und bei Bedarf `nova_routing_staging`. Der Gateway verwendet weiterhin das Routenmanifest. Die Bereitstellung eines SQL-Kontos migriert seine Daten nicht. Der Aufbau der replizierten Cluster ist eine eigene Betriebsaufgabe.
+Im [Staging-Profil](12-Setup-und-Staging.md) bilden nativ installierte Debian-12-Datenbanken die innere Netzebene. KeyForge bereitet je Dienst einen eingeschränkten Zugang vor. PostgreSQL erhält die getrennten Datenbanken `nova_mail_staging`, `nova_dns_staging` und bei Bedarf `nova_routing_staging`. Der Gateway verwendet weiterhin das Routenmanifest. Die Bereitstellung eines SQL-Kontos migriert seine Daten nicht. Der Aufbau der replizierten Cluster ist eine eigene Betriebsaufgabe.
 
 ## Wo welche Daten liegen
 
@@ -13,8 +13,8 @@ Im [Staging-Profil](12-Setup-und-Staging.md) bilden nativ installierte Debian-12
 | Stalwart-Postfächer und Metadaten | PostgreSQL 15 nativ oder 17 im Docker-Labor | Beide Mailknoten benötigen denselben Datenbestand. Ein zweiter Mailprozess ersetzt die Datenbank nicht. |
 | Nachrichten und Anhänge | Stalwart verwendet im Standardprofil den Hauptspeicher auch als Blob-Speicher. Damit liegen die Nachrichtendaten ebenfalls in PostgreSQL. | Ein später konfigurierter externer Blob-Speicher braucht eigene Verfügbarkeits- und Sicherungsregeln. |
 | Koordination der Mailknoten | Privates Redis 7 der Mailgruppe | Bei Ausfall kann die Abstimmung der Knoten gestört sein. Das genaue Verhalten unter Last ist separat zu testen. |
-| Konten der Auth-API und DNS-Zonendefinitionen | Im Zielbetrieb MariaDB über die Auth-API | Neue Freigaben, Anmeldungen und Zonenänderungen können blockiert sein. Stalwart hat eigene Mailkonten. |
-| Autoritative DNS-Antworten | Zuerst Redis-Antwortcache, danach die letzte gültige lokale Zone. Ein separater Redis-Schlüssel verteilt vollständige Revisionen. | Fällt die Verteilung aus, bleiben geladene Zonen verfügbar. Neue Änderungen können noch ausstehen. |
+| Auth-API und Konten | MariaDB, eigener Verbund | Ein Ausfall blockiert Anmeldungen und Freigaben. Der DNS-Leseweg bleibt davon unabhängig. |
+| DNS-Zonen | `nova_dns_staging` in PostgreSQL. Nur der Veröffentlichungsauftrag auf mirai erhält Schreibrechte. Alle laufenden DNS-Prozesse verwenden die Leserolle. | Redis liefert gültige Antworten. Bei einem Miss und nicht erreichbarem PostgreSQL folgt `SERVFAIL`. |
 | Kundenwebsites im [Third-Party-Modell](14-Netzbereiche-und-Webhosting.md) | Geplant ist ein getrennter First-Party-Datenbankdienst für Kunden. Die Buchungsanwendung von Pfotenpfad erhält ein eigenes MariaDB-Schema und Dienstkonto. Für Atelier Linde entfallen beide. | Ein Restore oder Widerruf für A darf B nicht beeinflussen. Zugriff auf die internen Mail-, Auth- und Routingdaten bleibt für beide gesperrt. |
 | Gateway | Freigegebenes Routenmanifest und lokale Betriebsdaten. Für geschützte Routen entscheidet die Auth-API mit. | Ohne gültige Entscheidung bleibt der Zugriff gesperrt. Vor horizontaler Skalierung gemeinsam benötigte Schreibzustände prüfen. |
 
@@ -45,8 +45,8 @@ config:
 flowchart TB
     SMTP["Mailverkehr"] --> M1["Stalwart 1 · Host A"]
     SMTP --> M2["Stalwart 2 · Host B"]
-    M1 --> W["Stabiler PostgreSQL-Schreibendpunkt"]
-    M2 --> W
+    M1 -->|"wg-db-mail · TLS"| W["PostgreSQL · Mail-Datenbank"]
+    M2 -->|"wg-db-mail · TLS"| W
     W --> PG[("PostgreSQL · Primary")]
     PG -->|"WAL-Replikation"| SB[("PostgreSQL · Standby")]
     M1 --> RC["Mail-Redis · Koordination"]
@@ -54,17 +54,17 @@ flowchart TB
     WEB["API-Anfragen"] --> G["Gateway A und B"]
     G --> API["Auth-API A und B"]
     API --> DB[("MariaDB · eigener HA-Verbund")]
-    DP["DNS-Primary · ein Schreiber"] -->|"Zonendefinitionen"| API
-    DP -->|"Zonenstand"| RD["DNS-Redis · Verteilung"]
-    DP --> F1["Lokale Zone A"]
-    RD --> F2["Replica · lokale Zone B"]
+    DP["mirai · einziger Schreiber"] -->|"wg-db-dns · TLS"| Z["PostgreSQL · DNS-Datenbank"]
+    Z --> PG
     Q["DNS-Anfragen an CoreDNS A oder B"] --> C{"Redis-Antwortcache"}
     C -->|"Gültiger Treffer"| H["Antwort aus Redis"]
-    C -->|"Miss oder Ausfall auf A"| F1
-    C -->|"Miss oder Ausfall auf B"| F2
+    C -->|"Miss oder Redis gestört"| R["Nur-Lese-Zugang · wg-db-dns · TLS"]
+    R --> Z
+    Z -->|"Datenbankfehler"| E["SERVFAIL"]
+    Z -->|"Gültige Antwort"| H2["Antwort liefern und cachen"]
 ```
 
-Ein privates Mesh kann die Verbindungen zwischen Standorten absichern. Die vorhandenen WireGuard-Tunnel für das Panel sind auf den jeweiligen Admin-Peer begrenzt. Für Replikation und Dienstverkehr braucht es eigene Routen, Identitäten und Zugriffsregeln. Ein Mesh entscheidet weder über Schreibrechte noch über die Aktualität einer Replik.
+Ein privates Mesh kann die Verbindungen zwischen Standorten absichern. Die vorhandenen WireGuard-Tunnel für das Panel sind auf den jeweiligen Admin-Peer begrenzt. Die [Diensttunnel für PostgreSQL und KeyForge](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) haben eigene WireGuard-Schlüssel und Quelladressen. Für Replikation und Dienstverkehr braucht es eigene Routen, Identitäten und Zugriffsregeln. Ein Mesh entscheidet weder über Schreibrechte noch über die Aktualität einer Replik.
 
 ### Sinnvoller Ausbau
 

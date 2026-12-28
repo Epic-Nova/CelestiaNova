@@ -67,7 +67,7 @@ only operating and architecture contracts; completed work is recorded in Git.
 - [ ] MariaDB mirroring policies with backups, PII safeguards and destructive confirmation.
 - [x] CoreDNS plan, validate, apply, edit, rollback and service health.
 - [ ] Distribute verified trust anchors and renewed certificates to managed remote nodes.
-- [ ] Privileged host bootstrap actions for Docker/CoreDNS and other runtime prerequisites.
+- [ ] Validate Docker/CoreDNS bootstrap on an empty staging host and automate remaining prerequisites.
 - [ ] Certificate-store/PIV design: public distribution first; private CA issuance only with KMS/HSM, audit and dual-control design.
 
 ## Definition of done for every TODO
@@ -87,14 +87,21 @@ are recorded separately by the extension owner.
 
 References for owners
 
-- [Discovery, traffic policy, and overlay networking](../PlanningDocumentation/DISCOVERY_SERVICE_ARCHITECTURE.md)
-- [Nexus, Mesh, Pulse, ContentForge, and scaling](../PlanningDocumentation/PROPOSED_EXTENSIONS.md)
-- [Laravel hosting and platform agents](../PlanningDocumentation/LARAVEL_API_HOSTING_ROADMAP.md)
+- [Network routing and access policy](Docs/NETWORK-ROUTING.md)
+- [Service inventory, MeshCore and scaling](Docs/Zusammenfassung/15-Serververwaltung.md)
+- [Laravel hosting and role installation](Docs/Zusammenfassung/13-Paketserver-und-Updates.md)
 - [Declarative infrastructure composition](Docs/DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md)
 - [Linux service mode](Docs/LINUX_SERVICE_MODE.md)
 - [KeyForge contracts](Docs/KEYFORGE.md) and [signed updates](Docs/SYNCFORGE_SIGNED_UPDATES.md)
-- [Auth API server login](../../Auth-API/docs/SERVER-LOGIN-TODO.md) takes precedence over the [ecosystem proposal](../../Auth-API/docs/ECOSYSTEM.md) for server identity and Shard policy.
-- [Epic Nova architecture goals](../../Epic-Nova-Conclusion-Updated.md)
+- [Auth API server login](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md) takes precedence over the [ecosystem proposal](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/ECOSYSTEM.md) for server identity and Shard policy.
+- [Epic Nova architecture and project roadmap](Docs/Zusammenfassung/UEBERSICHT.md)
+
+External planning references retained for historical context, outside this checkout
+
+- `PlanningDocumentation/DISCOVERY_SERVICE_ARCHITECTURE.md`
+- `PlanningDocumentation/PROPOSED_EXTENSIONS.md`
+- `PlanningDocumentation/LARAVEL_API_HOSTING_ROADMAP.md`
+- `Epic-Nova-Conclusion-Updated.md`
 
 ### Core
 
@@ -138,7 +145,7 @@ cleanup or rollback path.
 | --- | --- | --- |
 | ApacheOrchestrator | Extension registration with no startup side effects | Declare a vhost plan, validate using Apache, then verify runtime ownership and apply/reload/rollback on an isolated instance. |
 | AstroJSOrchestrator | Lifecycle registration and descriptor | Add a bounded synchronous NodeAgent build action, verify static and standalone artifacts, then test readiness and rollback for a hosted release. |
-| CoreDNSOrchestrator | [Authoritative CLI and FTXUI](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md), Auth attachment adapter, Redis snapshots and answer cache, RRL, last-good fallback and TCP/UDP probes. | Integrate verified domain ownership, Auth concurrency controls, staging and DNSSEC signing. |
+| CoreDNSOrchestrator | [Authoritative CLI and FTXUI](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md), [PostgreSQL and Redis](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md), RRL, mTLS and PulseCore. | Verify domain ownership, multi-site service VPNs, failover and DNSSEC. |
 | StalwartOrchestrator | [Mail profiles](Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) with stable names, WireGuard-only TLS panel, managed PostgreSQL and Redis coordination across two local nodes. | Exercise cross-host deployment, mail delivery and failover in staging. |
 | CoreFrameworkOrchestrator | Environment and entry-point policy | Verify concrete Laravel/Astro handoffs and reject invalid runtime targets. |
 | CoreOrchestrator | Typed setup surfaces and interaction lifecycle | Verify composed plan order, preview, approval, and resume using real orchestrator results. |

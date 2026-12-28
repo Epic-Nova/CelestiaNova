@@ -2,6 +2,10 @@
 
 [Übersicht](README.md) · [Done und Nachweise](../Done.md) · [Staging-Anleitung](../MAIL-DNS-STAGING.md)
 
+## Was jetzt belastbar ist
+
+[PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der nächste Nachweis ist ein gemeinsamer Lauf der echten Datenbank mit den Diensttunneln an zwei Standorten. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.
+
 ## Zwei externe Websites vorbereiten
 
 1. In der [Projektvorlage](14-Netzbereiche-und-Webhosting.md#2-zwei-austauschbare-beispiele) die Beispielnamen, Domains und Datenbankanforderungen ersetzen. Domaininhaber und Zielumgebung je Projekt bestätigen.
@@ -18,7 +22,7 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 
 1. [Setup](12-Setup-und-Staging.md) zuerst in `auto` für `mirai` und `first` ausgeben. Bei Bedarf mit `minimal`, `normal` oder `advanced` anpassen. Reale Adressen, Peer-Schlüssel und Datenbankendpunkte prüfen.
 2. [KeyForge](../KEYFORGE.md) auf einer isolierten Maschine initialisieren und geschützte Zugangspakete erzeugen. Native Datenbankknoten und Redis auf privaten Adressen bereitstellen. SQL einmal auf dem jeweiligen Writer ausführen und Login über das Standort-VPN prüfen.
-3. [DNS](01-DNS.md) mit der Testzone auf dem Primary starten. Über die Auth-API an MariaDB binden. Zweiten Standort als Replica anbinden, Aktualisierung und Redis-Ausfall prüfen. Keine öffentliche Delegation mit Loopback- oder Beispieladressen.
+3. [DNS](01-DNS.md) mit der Testzone auf dem Primary starten. Über WireGuard an PostgreSQL anbinden. Refresh, Cache und Ausfall am zweiten Standort prüfen.
 4. [Mail](09-Installation-und-Netzwerk.md) mit `STALWART_REGISTRY=native` einrichten. Eine gemeinsame Registry einmalig initialisieren. CLI und Terminaleditor mit beschränktem Dienstkonto verwenden. Zweiten Knoten vor MX-Freigabe prüfen.
 5. [Inventar und Gateway](03-Netzwerk.md) mit einem geprüften Offline-Export testen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
 6. [PIV](10-KeyForge-und-Hardware.md) mit zwei echten Testgeräten und eigener Test-CA abnehmen. Zugriff auf Altbestände vor jeder Rotation nachweisen.
@@ -44,6 +48,6 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 - [KeyForge](10-KeyForge-und-Hardware.md) um Attestierung, kontrollierte Migration und Verteilung der Sperrlisten ergänzen. Über die Verwahrung alter Entschlüsselungsschlüssel entscheiden.
 - [QuickStart](01-DNS.md#abgleich-mit-coredns-quickstart) um zusätzliche Masterfile-Syntax und DNSSEC-Lebenszyklus erweitern.
 - [Infrastructure Boot](../MAIL-DNS-STAGING.md) für den vollständigen Aufbau aus einer Datei mit mehreren Hosts und Rücknahme.
-- [Auth-API und DNS](../NETWORK-ROUTING.md) für einen erneuerbaren, eng begrenzten Dienstzugang, atomare Versionsprüfung der Zonen und automatisierte Inventarübergabe.
+- [VPN-Profile und Zertifikate](04-Dashboard.md#keyforge-katalog-und-vpn-downloads) mit dem Auth-Seeder, frischer rollenbezogener 2FA und Einmaldownload verbinden.
 - [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) aus versionierten Schemas erzeugen und freigegebene Celestia-Commands für Zonen, Mail, VPN, Zertifikate, Server und Updates ausführen. Die gemeinsame Webschnittstelle steht aus.
 - [Weitere Projektideen](06-Ideensammlung.md) mit dem Debug Assist Interface und Ashs Motivation in FH.

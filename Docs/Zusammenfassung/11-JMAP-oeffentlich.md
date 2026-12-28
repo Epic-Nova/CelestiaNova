@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [Heutiges VPN-Profil](02-Mail-und-Vertrauen.md#jmap-für-mailclients) · [Einrichtung und Registrierung](09-Installation-und-Netzwerk.md) · [Grafik in voller Größe](Diagramme/03-jmap.svg) · [draw.io](Diagramme/Celestia-Netzwerk.drawio)
 
-**Ja, ein Mailclient kann JMAP ohne WireGuard nutzen.** Vorgeschlagen ist ein gemeinsamer Eingang unter `https://jmap.epicnova.net`. Beide Stalwart-Knoten behalten ihre privaten Verwaltungsadressen. Der öffentliche Hostname ist ein Vorschlag. Es wurde kein DNS-Eintrag gesetzt und kein Listener geöffnet.
+**Heute ist JMAP im Stalwart-Profil nur über das Benutzer-VPN erreichbar.** Für Clients ohne WireGuard ist ein gemeinsamer öffentlicher Eingang unter `https://jmap.epicnova.net` geplant. Beide Stalwart-Knoten behalten ihre privaten Verwaltungsadressen. Der öffentliche Hostname ist ein Vorschlag. Es wurde kein DNS-Eintrag gesetzt und kein Listener geöffnet.
 
 ![Entwurf für den getrennten Zugriff von Mailclient und Administration auf zwei Stalwart-Knoten](Diagramme/03-jmap.svg)
 

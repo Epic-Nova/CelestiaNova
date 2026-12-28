@@ -11,7 +11,7 @@
 3. Der Load Balancer verteilt berechtigte Leseanfragen auf Instanzen mit bestätigter aktueller Revision. Eine zurückliegende Kopie wird erst nach dem Abgleich wieder zugelassen. Bei fehlender Aktualitätsbestätigung muss der letzte bekannte Stand als solcher erkennbar bleiben.
 4. **Offline** erhält den Eintrag und den letzten Kontakt. **Kill Instance** ist eine ausdrückliche, autorisierte Stilllegung. Der Primary sperrt die Instanz, lässt sie vom zuständigen Host stoppen, entzieht ihre Berechtigungen und entfernt ihre Zuordnungen aus allen aktiven Listen. Solange der Host den Stopp nicht bestätigt, bleibt er als ausstehend vermerkt. Alte Meldungen dürfen die Instanz nicht wieder anlegen. Ein neuer Dienst auf derselben IP bleibt unberührt.
 
-Die [Fleet Registry](13-Paketserver-und-Updates.md) referenziert dieselben dauerhaften IDs für Rollen und Versionen. Das Dashboard erhält über die Auth-API nur die erlaubte Sicht auf die Server Registry.
+Die [Fleet Registry](13-Paketserver-und-Updates.md) soll dieselben dauerhaften IDs für Rollen und Versionen verwenden. Das Dashboard soll über die Auth-API nur die erlaubte Sicht auf die Server Registry erhalten.
 
 ## Drei Netzbereiche
 
@@ -49,6 +49,6 @@ Der [Vorschlag für den ausfallsicheren Betrieb](08-Datenbanken-und-HA.md) sieht
 
 Der [frühere Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md) dient als Referenz für Versionskonflikte, Netzgrenzen, VRFs, VLANs sowie die Prüfung doppelter Adressen. Der Endpunkt wurde mit dem Gegencommit entfernt.
 
-Bis zur neuen Server Registry lässt sich die Vorschau mit einem geprüften Offline-Export testen. Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision.
+Bis zur neuen Server Registry lässt sich die Vorschau mit einem geprüften Offline-Export testen. Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision. Im [PostgreSQL-Profil](01-DNS.md) publiziert der DNS-Primary direkt in die Zonendatenbank. Ein Ausfall der Auth-API blockiert die Auflösung veröffentlichter Namen nicht.
 
 **Noch offen** sind automatisierte Übernahme, Freigaben pro Gerät und Mandant, IP-Reservierungen, Suche und Filter sowie weitere NetBox-Funktionen für Geräte, VMs, Racks, Verkabelung, Strom und Provideranschlüsse.

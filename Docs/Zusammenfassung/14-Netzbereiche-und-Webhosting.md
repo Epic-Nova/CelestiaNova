@@ -54,13 +54,13 @@ Die folgende Tabelle ist die Vorlage für die spätere Zuordnung. **Projekt-ID, 
 | Eigene Inhalte | Vor dem DNS-Wechsel jede echte Domain gegen den vorbereiteten Gateway testen. Zertifikatskette, Hostname und ein eindeutig zugehöriger Seiteninhalt stimmen überein. |
 | Falscher Hostname | Eine unbekannte Domain oder ein Widerspruch zwischen SNI und HTTP-Host liefert keine Kundeninhalte. |
 | Trennung auf demselben Host | Beide Websites erreichen weder die private Adresse noch Speicher, Secrets oder Protokolle der jeweils anderen Website. Der öffentliche Aufruf einer Website bleibt möglich. |
-| SQL-Grenze | Nur A kann im eigenen Schema Buchungen anlegen und lesen. B hat keinen SQL-Zugang. Beide erreichen weder Auth- oder Maildatenbanken noch interne Redis-Instanzen. |
+| SQL-Grenze | Nur A kann im eigenen Schema Buchungen anlegen und lesen. B hat keinen SQL-Zugang. Für beide Websites bleiben die Datenbanken von Auth, Mail und DNS, die internen Redis-Instanzen und die Diensttunnel gesperrt. |
 | Rechteentzug | Wird nur A gesperrt, funktionieren Domain, Zertifikat und Seite B weiter. Alte DNS-Antworten dürfen keine Weiterleitung an einen Nachmieter bewirken. |
 
 **Rücknahme pro Projekt.** Zuerst die Route sperren und Zugänge widerrufen. Dann die betroffenen DNS-Einträge am Primary entfernen und die Verteilung prüfen. Das Ziel während der bisherigen TTL gesperrt halten. Backups und Löschung der Daten nach der jeweiligen Aufbewahrungsregel behandeln. Ein Domainwechsel erfordert einen neuen Besitznachweis.
 
 ## 5. Stand in Celestia Nova
 
-Vorhanden sind der [DNS-Schreibweg](01-DNS.md), das [Inventar und die Regeln für interne Hostnamen](03-Netzwerk.md), der [Paketablauf](13-Paketserver-und-Updates.md) und die [KeyForge-Grundlagen](../KEYFORGE.md). Das Laravel-Rollenpaket lädt den Orchestrator. Die eigene Anwendung, ihre Inhalte und ihr Betriebsprofil müssen zusätzlich vorliegen.
+Vorhanden sind der [DNS-Schreibweg](01-DNS.md), die [DNS-Vorschau aus einem geprüften Inventarexport und die Regeln für interne Hostnamen](03-Netzwerk.md), der [Paketablauf](13-Paketserver-und-Updates.md) und die [KeyForge-Grundlagen](../KEYFORGE.md). Das Laravel-Rollenpaket lädt den Orchestrator. Die eigene Anwendung, ihre Inhalte und ihr Betriebsprofil müssen zusätzlich vorliegen.
 
-**Offen** sind die verbindliche Zuordnung von Netzwerkbereich und Mandant im Inventar, die automatische Anlage beider Projektnetze, die Verknüpfung bestätigter Fremddomains mit Zertifikaten und Gateway-Routen sowie der eingeschränkte Kunden-SQL-Zugang. Die [Staging-Abnahme](05-Staging.md) und die [Dashboard-Aufgaben](../DASHBOARD-BACKLOG.md#netzbereiche-und-kundenwebsites) halten diese Arbeit getrennt fest.
+**Offen** sind die Server Registry in Celestia, die verbindliche Zuordnung von Netzwerkbereich und Mandant im Inventar, die automatische Anlage beider Projektnetze, die Verknüpfung bestätigter Fremddomains mit Zertifikaten und Gateway-Routen sowie der eingeschränkte Kunden-SQL-Zugang. Die [Staging-Abnahme](05-Staging.md) und die [Dashboard-Aufgaben](../DASHBOARD-BACKLOG.md#netzbereiche-und-kundenwebsites) halten diese Arbeit getrennt fest.

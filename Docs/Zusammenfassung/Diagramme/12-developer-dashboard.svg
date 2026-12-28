@@ -41,10 +41,10 @@
   <text x="64" y="1056" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">die lokale Revision.</text>
   <path d="M739 900 l-10 -15 h20 Z" fill="#66E0C1" />
   <rect x="519" y="903" width="441" height="176" fill="#103D39" stroke="#43BDA1" rx="18" stroke-width="2" />
-  <text x="543" y="942" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">MIT AUTH-BINDUNG</text>
+  <text x="543" y="942" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">MIT POSTGRESQL</text>
   <text x="543" y="983" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">--coredns-publish</text>
   <text x="543" y="1025" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der DNS-Primary prüft</text>
-  <text x="543" y="1056" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">die Auth-Generation.</text>
+  <text x="543" y="1056" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">die SQL-Revision.</text>
   <path d="M260 1081 V1107 H740 V1081 M500 1107 V1127" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M500 1137 l-10 -15 h20 Z" fill="#75B1FA" />
   <rect x="40" y="1140" width="920" height="166" fill="#142539" stroke="#63809E" rx="18" stroke-width="2" />
@@ -56,5 +56,5 @@
   <text x="67" y="1377" fill="#FFC481" font-size="21" font-weight="700" text-anchor="start">HEUTE UND GEPLANT</text>
   <text x="67" y="1419" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">CoreDNS liefert bereits Schema und Aktionen.</text>
   <text x="67" y="1458" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der gemeinsame Webzugang ist geplant. CLI und FTXUI bleiben nutzbar.</text>
-  <text x="67" y="1491" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Private Schlüssel und freie Shell-Befehle bleiben außerhalb des Browsers.</text>
+  <text x="67" y="1491" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Private CA- und Serverschlüssel bleiben in KeyForge.</text>
 </svg>

@@ -8,6 +8,8 @@ Der Celestia-Terminaleditor und das private Stalwart-Panel existieren bereits. D
 
 Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-serverrollen) umfassen Zuweisungen, Downloadquellen, geordnete Auftragslisten und die Prüfung laufender Versionswechsel. Das [Ablaufdiagramm](Diagramme/Paketfluss.svg) trennt die Aufgaben von Client, Primary, Host und Base.
 
+[VPN-Explorer und Zertifikate](#keyforge-katalog-und-vpn-downloads) · [Auth-Seed und Download](#auth-api-und-geschützte-wireguard-profile) · [Rollen und 2FA](#rollen-und-zwei-verschlüsselungsschichten)
+
 ## Vom Schema zum Command
 
 **Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit FTXUI dieselben fachlichen Regeln und Ergebnisse verwenden. Die gemeinsame Webschnittstelle für Commands und das Dashboard sind noch offen.
@@ -48,11 +50,11 @@ flowchart TD
     Form["Developer-Dashboard · TTL von 300 auf 600 Sekunden"] --> Gate{"Aktion, Schema, Ziel und Rechte gültig?"}
     Gate -->|Nein| Deny["Ablehnen und Grund anzeigen"]
     Gate -->|Ja| Plan["CoreDNS · validieren und Änderung anzeigen"]
-    Plan -->|Bestätigt| Target{"DNS-Primary · Auth-Bindung aktiv?"}
+    Plan -->|Bestätigt| Target{"DNS-Primary · PostgreSQL aktiv?"}
     Target -->|Nein| Local["apply · lokale Revision prüfen"]
-    Target -->|Ja| Auth["publish · Auth-Generation prüfen"]
+    Target -->|Ja| Pg["publish · PostgreSQL-Revision prüfen"]
     Local --> Compare{"Erwarteter Stand aktuell?"}
-    Auth --> Compare
+    Pg --> Compare
     Compare -->|Nein| Reload["Aktuellen Stand laden und Unterschiede zeigen"]
     Reload -.-> Form
     Compare -->|Ja| Save["Speichern und aktive Zone prüfen"]
@@ -62,9 +64,9 @@ flowchart TD
 | Betriebsart | Bestehender Celestia-Command | Was bei einem Konflikt zu tun ist |
 | --- | --- | --- |
 | Lokaler Zonenbestand | `--coredns-apply` mit `--coredns-expect` und der lokalen Revision | Aktuellen lokalen Plan neu laden und die Änderung erneut prüfen. |
-| Zone mit Auth-Bindung | `--coredns-publish` mit `--coredns-expect` und der Auth-Generation | Die neue Generation laden und die Vorschau erneut bestätigen. Alle Schreibzugriffe laufen über denselben DNS-Primary mit seiner lokalen Schreibsperre. |
+| PostgreSQL-Zone | `--coredns-publish` mit `--coredns-expect` und der PostgreSQL-Revision | Die neue Revision laden und die Vorschau erneut bestätigen. Alle Schreibzugriffe laufen über denselben DNS-Primary mit seiner lokalen Schreibsperre. |
 
-Ist die Zone gespeichert, aber die Redis-Verteilung fehlgeschlagen, zeigt das Dashboard diesen Teilerfolg. Nach Abgleich des Stands kann der Betreiber die [Verteilung wiederholen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md). Er muss die Zone dafür nicht erneut schreiben.
+Ist die Zone gespeichert, aber die lokale Aktivierung fehlgeschlagen, zeigt das Dashboard diesen Teilerfolg. Nach Abgleich des Stands kann der Betreiber die [Verteilung wiederholen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md). Er muss die Zone dafür nicht erneut schreiben.
 
 ### Welche Funktionen diesen Weg nutzen sollen
 
@@ -75,7 +77,7 @@ Ist die Zone gespeichert, aber die Redis-Verteilung fehlgeschlagen, zeigt das Da
 | Server und Netzbereiche | First, Second und Third Party nach Leserecht anzeigen. Hosts, Adressen und Routen versioniert ändern. Offline-Status und den gesondert bestätigten Auftrag „Kill Instance“ unterscheiden. |
 | Pakete, Rollen und Betrieb | Setup-Tiefe auswählen, Rollen zuweisen, Updates freigeben, Aufträge verketten und den Status pro Host verfolgen. [Update-Broadcast](Diagramme/11-update-server-a.png), lokale Filterung und Freigabe durch den Primary bleiben getrennte Schritte. |
 
-**Erste Abnahme im Webprojekt.** Dieselbe DNS-Eingabe muss für dieselbe Revision im Dashboard und im Terminal denselben Änderungsplan ergeben. Einen fremden Mandanten, eine unbekannte Command-ID und eine veraltete Revision jeweils ablehnen. Zwei Bestätigungen desselben Auftrags dürfen nur eine neue Revision erzeugen. Einen Redis-Ausfall nach erfolgreichem Speichern als Teilerfolg anzeigen.
+**Erste Abnahme im Webprojekt.** Dieselbe DNS-Eingabe muss für dieselbe Revision im Dashboard und im Terminal denselben Änderungsplan ergeben. Einen fremden Mandanten, eine unbekannte Command-ID und eine veraltete Revision jeweils ablehnen. Zwei Bestätigungen desselben Auftrags dürfen nur eine neue Revision erzeugen. Bei erfolgreichem SQL-Commit und gescheitertem Reload den Teilerfolg anzeigen.
 
 ## Netzbereiche und Kundenprojekte
 
@@ -91,8 +93,8 @@ Ist die Zone gespeichert, aber die Redis-Verteilung fehlgeschlagen, zeigt das Da
 - [ ] Organisationsrechte und Eigentum an verbundenen Domains beim Lesen, Ändern und Entfernen prüfen.
 - [ ] Zonen, SOA, Nameserver, TTL und Records aus dem vorhandenen Schema bearbeiten. Änderungen vor dem Speichern zeigen und Löschungen bestätigen.
 - [ ] Jeden Schreibauftrag an den Primary senden. Bei Versionskonflikten den aktuellen Stand laden und Unterschiede zeigen.
-- [ ] Auth-Generation, lokale Revision, Redis-Veröffentlichung und Stand je Replica getrennt anzeigen. „Jetzt synchronisieren“ und „Veröffentlichung wiederholen“ als eigene Aktionen anbieten.
-- [ ] Treffer des Redis-Antwortcaches, fehlende Einträge und Redis-Störungen getrennt zählen. Je Knoten die aktive lokale Revision und ihr Alter anzeigen, auch wenn MariaDB oder die Verteilung unerreichbar sind.
+- [ ] PostgreSQL-Revision, lokale Revision, Cachezustand und Stand je Replica getrennt anzeigen. „Jetzt synchronisieren“ und „Veröffentlichung wiederholen“ als eigene Aktionen anbieten.
+- [ ] Treffer des Redis-Antwortcaches, fehlende Einträge und Redis-Störungen getrennt zählen. Je Knoten die aktive lokale Revision und ihr Alter anzeigen, auch bei Ausfall von PostgreSQL.
 - [ ] Cache, RRL, private Resolver, Standorte und mDNS verwalten. Die 44 Plugin-Entscheidungen von der tatsächlich laufenden Konfiguration unterscheiden.
 
 ## 2. Mail, VPN und Zertifikate
@@ -106,6 +108,95 @@ Ist die Zone gespeichert, aber die Redis-Verteilung fehlgeschlagen, zeigt das Da
 - [ ] WireGuard-Geräte registrieren, erlaubte Netze wählen, letzten Handshake anzeigen und Peers widerrufen. Private Schlüssel möglichst auf dem Endgerät erzeugen. Profile und QR-Codes schützen.
 - [ ] Zertifikate nach Aussteller, Namen, Gültigkeit und Fingerabdruck durchsuchen. Öffentlichen Schlüssel, Zertifikatskette und CA-Zertifikat getrennt anbieten.
 - [ ] Vertrauensanker und Zertifikate auf ausgewählten Servern installieren. Zielvorschau, erneute Anmeldung, Ergebnis, Rücknahme, Erneuerung und Widerruf vorsehen.
+
+### KeyForge-Katalog und VPN-Downloads
+
+**Ziel für das separate Webprojekt.** Die Netzwerkansicht zeigt in jeder Schicht der Zwiebel alle für den Betrachter freigegebenen Server und je Server die einzelnen Verbindungen. Das gilt für First, Second und Third Party. Ein öffentlich erreichbarer Maildienst kann gleichzeitig ein privates Verwaltungsportal haben.
+
+| Beispiel auf `mlsrv1.epicnova.net` | Anzeige und Aktion |
+| --- | --- |
+| Öffentliche Mail-Listener | Erreichbarkeit, Port, Transport, öffentliche TLS-Kette und Ablaufdatum. Kein VPN-Profil erforderlich. |
+| Privates Mailportal | **VPN-Profil erforderlich** · Gerät auswählen, **Profil herunterladen**, in WireGuard importieren und aktivieren. Nach geprüftem Handshake und privater Namensauflösung **Portal öffnen**. |
+| Internes HTTPS | **Interne CA erforderlich** · Öffentliches Root-PEM und Fingerabdruck abrufen. Den Fingerabdruck unabhängig vergleichen und das Zertifikat im lokalen Vertrauensspeicher installieren. |
+| PostgreSQL und KeyForge | Berechtigte Betreiber sehen den Zustand der Diensttunnel. Die Clientprofile für `wg-db-mail`, `wg-db-dns` und `wg-keyforge` sind keine Benutzerdownloads. |
+
+Der Browser prüft den DNS-Namen des Portals, die Gültigkeit und die von KeyForge ausgestellte TLS-Kette. WireGuard begrenzt die Netzreichweite. Ein importierter Vertrauensanker gewährt weder VPN-Zugang noch eine Stalwart-Anmeldung. Der Browser kann den lokalen Truststore nicht zuverlässig auslesen. „Ungeprüft“ bleibt sichtbar, bis ein geeigneter Client die Verbindung bestätigt. Bei fehlender Verbindung gibt es keinen automatischen Wechsel auf einen öffentlichen Admin-Pfad.
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    darkMode: true
+    background: '#081320'
+    primaryColor: '#142539'
+    primaryTextColor: '#F1F7FF'
+    primaryBorderColor: '#75B1FA'
+    lineColor: '#66E0C1'
+    edgeLabelBackground: '#102D46'
+  themeCSS: '& { background-color: #081320; }'
+---
+flowchart TD
+    O["Netzwerkansicht · mlsrv1"] --> M["Öffentliche Mailports"]
+    O --> P["Privates Portal · Profil erforderlich"]
+    O --> K["Zertifikate · KeyForge"]
+    K --> R["Root-PEM prüfen und lokal vertrauen"]
+    P --> V["VPN-Explorer · Mail-Rolle, Konto und Gerät prüfen"]
+    V --> F{"Frische 2FA in der Login-UI bestanden?"}
+    F -->|Nein| X["Kein Download"]
+    F -->|Ja| A["Signierte Freigabe für Sitzung und Gerät"]
+    A --> B["Laravel öffnet die äußere Schicht"]
+    B --> C{"KeyForge prüft Rolle, Peer und Einmal-ID"}
+    C -->|Abgelehnt| X
+    C -->|Erlaubt| D["Geräteprofil entschlüsseln · .conf herunterladen"]
+    D --> W["WireGuard importieren und verbinden"]
+    W --> T["Privates DNS und HTTPS prüfen"]
+    R --> T
+    T --> H["Stalwart-Portal öffnen und anmelden"]
+```
+
+**Zertifikatsansicht.** Wahlweise alle freigegebenen Zertifikate oder Server → Dienst → Zertifikate anzeigen. Filter betreffen Netzwerk, Organisation, Host, DNS-Namen, Aussteller, Verwendungszweck, Gültigkeit, Seriennummer, SHA-256-Fingerabdruck und Widerruf. Die Übersicht enthält reine Metadaten. Die aktuellen Quellen sind `--keyforge-ca list`, `--keyforge-ca certificate` und `--keyforge-export internal/mlsrv1.epicnova.net`. Das Backend projiziert nur erlaubte Felder und ergänzt fehlende Metadaten aus dem öffentlichen PEM. Nie den ungefilterten CA-Index an Browser liefern.
+
+Für freigegebene öffentliche Teile getrennte Downloads für Blattzertifikat, Kette, öffentlichen Schlüssel und Root-PEM anbieten. Eine zusätzliche 2FA ist für diese öffentlichen Teile bei entsprechender Richtlinie entbehrlich. Private Server-, Root-, PIV- und Dienstschlüssel erscheinen in keiner Downloadliste. Installation auf Zielhosts ist ein eigener autorisierter Celestia-Auftrag mit Vorschau, Bestätigung und Rückmeldung.
+
+### Auth-API und geschützte WireGuard-Profile
+
+Die folgenden Schritte sind **geplant**. Die Auth-API erhält in diesem Lauf keine Migration. Geprüft wurden [AttachableDataSeeder](https://github.com/Epic-Nova/Auth-API/blob/1e66a51/database/seeders/AttachableDataSeeder.php), [Typdefinition](https://github.com/Epic-Nova/Auth-API/blob/1e66a51/database/migrations/AuthConnection/2026_05_18_230614_create_attachable_data_table.php) und [AttachedData mit LONGTEXT](https://github.com/Epic-Nova/Auth-API/blob/1e66a51/database/migrations/AuthConnection/2026_05_18_230616_create_attached_data_table.php).
+
+1. **Vorab anlegen.** Als vorgeschlagenen Typ `auth.credential.vpn-profile-v1` unter dem reservierten Credential-Präfix idempotent seeden. Kategorie `VPN Profiles`, `AttachableForType=Account`, `bCanHaveMultiple=true`, `AccessType=NoAccess` für generische Leser, `AuthenticationType=NeedsAuthentication` und `MultiFactorAuthenticationType=ForceMultiFactor`. Die Größe für den verschlüsselten Umschlag begrenzen. Bestehende abweichende Schutzregeln beim erneuten Seed melden. Nur die Definition vorinstallieren.
+2. **Gerät zuordnen.** Nach der Freigabe je Konto, Gerät und Verbindung einen Eintrag anlegen. Stabile Profil-, Geräte-, Server- und Mandanten-ID, Peer-Public-Key, Richtlinie, Status, Revision und KeyForge-Schlüsselreferenz zuordnen. Keine Wiederverwendung des Serverschlüssels. Die Geräteidentität lässt sich einzeln sperren.
+3. **Vollständige Datei sichern.** Soll das Profil erneut herunterladbar sein, verpackt KeyForge die unveränderten Bytes der WireGuard-Clientdatei einschließlich `[Interface]`, `PrivateKey` und `[Peer]` authentifiziert verschlüsselt. Den versionierten Umschlag nach zusätzlicher Laravel-Verschlüsselung als Text in `AttachedData.AttachedData` speichern. Die Identität und Revision in die Authentizitätsprüfung einbeziehen. Der Entschlüsselungsschlüssel bleibt bei KeyForge. Das Mapping enthält weder eine lesbare Kopie noch einen dauerhaften Downloadlink. Bei ausschließlich lokal erzeugtem Schlüssel ist ein erneuter Komplettdownload unmöglich. Dann einen neuen Peer registrieren.
+4. **Jeden geschützten Export autorisieren.** Ein eigener Download-Command prüft Mandant, Konto, Dienst, Gerät, Peerstatus und Berechtigung. Die Login-UI fordert eine frische 2FA. Eine aktive Sitzung oder die Typdefinition allein reichen dafür nicht. Die Bestätigung kurzzeitig an Sitzung, Profil-ID, Revision und Aktion binden, einmalig einlösen und beim Abruf die Rechte erneut prüfen. Abbruch, fehlender Faktor, gesperrte Identität oder Wiederholung liefern keine Datei.
+5. **Direkt importierbar ausgeben.** Erst nach Freigabe entschlüsseln und als `Content-Disposition: attachment; filename="mail-mlsrv1.conf"` mit `Content-Type: application/octet-stream`, `Cache-Control: no-store` und `X-Content-Type-Options: nosniff` streamen. Sicherer kurzer Dateiname mit höchstens 15 Zeichen vor `.conf`. Kein JSON, kein Base64-Text, keine `.txt`-Endung. Das Profil enthält nur die freigegebenen privaten Ziele. Kein Vorschaufenster, CDN-Cache, URL-Token oder Protokoll mit Schlüsselinhalt.
+6. **Widerrufen und prüfen.** Bei Verlust den Peer am VPN-Server entfernen, ausstehende Bestätigungen entwerten und das Attachment sperren. Nur Akteur, Profil-ID, Zeitpunkt und Ergebnis protokollieren. Mit echten WireGuard-Clients den Import, den Zugriff auf genau das Portal und die Sperre nach Widerruf testen. Fremde Konten, alte Bestätigungen und Dienstprofile müssen abgewiesen werden.
+
+### Welche Ansichten das Schema künftig beschreiben muss
+
+Das Dashboard benötigt zusätzlich zu Formularen und Tabellen einen Katalog zugelassener Ansichten. Das Schema referenziert Komponente, Datenabfrage, Felder, Filter, Seitenwechsel, Beziehungen, Aktionen und Berechtigungen. Die Komponenten führen nur registrierte Commands aus. Status, Ladefehler, fehlende Rechte und veraltete Daten erhalten eigene Zustände. Die folgenden Komponenten sind Vorschläge für das Webprojekt.
+
+| Ansicht | Kontext und Bedienung |
+| --- | --- |
+| Netzdiagramm | Zwiebel mit drei Netzbereichen, Knoten, Verbindungen und Schutzstatus. Auswahl öffnet eine Serverdetailansicht. |
+| Server- und VPN-Explorer | Von Standort und Server bis zum Dienst, Benutzerprofil und Gerät navigieren. Profil anfordern, herunterladen, erneuern oder sperren. |
+| Zertifikatskatalog | Gruppieren nach Server oder Aussteller, Zertifikat prüfen, öffentliche Teile laden oder Installation beauftragen. |
+| CDN-Dateibrowser | Nur autorisierte Buckets und Objekte mit Pfadnavigation, Seitenwechsel, Metadaten und zeitlich begrenztem Abruf. Kein Zugriff auf KeyForge-Geheimnisse oder VPN-Profile. |
+| Betriebsdiagramme | Messreihen aus PulseCore, DNS-Revision pro Knoten, Clusterzustand und Updatefristen mit Zeitfilter. |
+
+### Rollen und zwei Verschlüsselungsschichten
+
+**In Celestia umgesetzt.** [KeyForge prüft den Download](../KEYFORGE-DOWNLOADS.md) mit einem eigenen Schutzschlüssel pro VPN-Zugang und verschlüsselten Geräteprofilen. Der Rollenkatalog kommt im Labor aus einer lokalen Richtlinie. Die Bestätigung stammt von einem Testaussteller.
+
+**Gemeinsamer Zugang.** Alle berechtigten `mail-admin` des jeweiligen Netzes wählen dasselbe Mailportal und erhalten jeweils die Verbindung für ihr eigenes Gerät. Geschützte Serverzertifikate dürfen ausschließlich Personen mit `network-admin` im betreffenden Netz nach frischer persönlicher 2FA herunterladen. Zwei solche Personen dürfen dasselbe freigegebene Blattzertifikat abrufen. Jede bestätigt die eigene Sitzung mit dem eigenen zweiten Faktor. Das Hinzufügen einer Person verlangt keine Neuverschlüsselung aller Dateien. Für das Mailportal dürfen beide das gleiche Ziel erreichen, erhalten aber je Gerät eine eigene WireGuard-Identität. Auf einem Gerät können mehrere Zugänge liegen, jeder mit eigenem Schlüsselpaar, eigener Route und einzeln widerrufbarer Profil-ID.
+
+**Ablauf im Zielsystem**
+
+1. KeyForge verschlüsselt jedes Geräteprofil mit einem eigenen zufälligen Datenschlüssel. Die Integritätsprüfung bindet Netzwerk, Ressource, Revision, Konto, Gerät und Profilparameter ein. Der Schlüssel wird unter einem getrennten KeyForge-Schlüssel verpackt. Die Anwendung darf diesen nur über die geschützte Freigabeoperation benutzen.
+2. Laravel verschlüsselt den resultierenden Umschlag vor dem Schreiben ins LONGTEXT-Feld mit `Crypt::encryptString` und dem [gemeinsamen APP_KEY der Umgebung](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung). Die [bestehende Credential-Implementierung](https://github.com/Epic-Nova/Auth-API/blob/1e66a51/app/Services/Authentication/ProviderCredentialAttachments.php) zeigt das Laravel-Muster. Das Modell `AttachedData` allein bietet diese Verschlüsselung nicht.
+3. Der Explorer fragt die aktuelle Zugriffsregel für Netzwerk, Dienst und Ressource ab. Die Login-UI prüft den persönlichen TOTP-Code. Ein Hardwarefaktor benötigt später eine eigene Freigaberichtlinie. Die Freigabe ist kurzlebig, signiert, nur einmal verwendbar und an die konkrete Person, Sitzung, Aktion und Dateiversion gebunden. Der TOTP-Code löst die Entschlüsselung aus. Er wechselt und eignet sich nicht als Dateischlüssel. TOTP-Geheimnisse bleiben beim Authentifizierungsdienst.
+4. Eine beliebige berechtigte Auth-Instanz öffnet die äußere Schicht mit `Crypt::decryptString`. KeyForge prüft die Freigabe und die aktuelle Berechtigung vor der inneren Entschlüsselung unabhängig. Das allgemeine Dienstkonto darf die 2FA-Freigabe weder selbst ausstellen noch umgehen. Dem Browser wird allein die autorisierte Datei ausgeliefert. Der innere Schlüssel verbleibt im Dienst.
+5. Nach dem Rollenabgleich verliert die betroffene Person den Zugriff auch mit einer noch offenen Bestätigung. Bei veraltetem Rollenstand muss das Webprojekt die Freigabe sperren. Beim VPN außerdem die zugehörigen Peers deaktivieren. Eine bereits heruntergeladene Datei lässt sich nicht zurückholen. Bei einem kompromittierten Profil muss der zugehörige Schlüssel gewechselt werden. Die 2FA schützt den Download. Ein bereits importiertes Profil kann sich bis zum Widerruf ohne erneute Dashboard-Anmeldung verbinden.
+
+**Abnahme.** Benutzer A und B mit der gleichen Rolle erhalten getrennte Bestätigungen. A darf die Bestätigung von B nicht verwenden. Benutzer C aus einem anderen Netzwerk wird abgewiesen. Fehlende 2FA, Wiederholung, Rollenentzug zwischen Anforderung und Download sowie ein Austausch des verschlüsselten Inhalts führen zur Ablehnung. Bei Ausfall von KeyForge bleiben geschützte Downloads gesperrt. Freigegebene öffentliche Zertifikatsteile folgen weiterhin ihrer eigenen Richtlinie.
 
 ## 3. Netzwerk, Betrieb und Kontosicherheit
 

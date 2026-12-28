@@ -4,12 +4,12 @@ Quelle ist der [Katalog](https://coredns.io/explugins/) im [offiziellen Website-
 
 Im [Fragebogen für alle 44 Plugins](COREDNS-AUSWAHL.html) kannst du die Einsatzfälle einzeln prüfen, die Auswahl im Browser speichern und deine Antworten kopieren. Änderungen dort wirken sich erst nach einer separaten Freigabe und Implementierung auf laufende Server aus.
 
-**44 Entscheidungen** liegen vor. Fünf Funktionen sind ausgewählt, 29 zurückgestellt und zehn externe Plugins ausgelassen. 01 und 02 gehören ins autoritative Image. 09 und 22 laufen in einem separaten, privaten CoreDNS-Profil. Für 23 wird Unbound als eigener Prozess eingesetzt. Details stehen in der [Betriebsanleitung](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md). Der [Redis-Abgleich](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) läuft getrennt vom Antwortcache. Die eingebauten Plugins wie `file` und `reload` gehören zu einem anderen Katalog.
+**44 Entscheidungen** liegen vor. Fünf Funktionen sind ausgewählt, 29 zurückgestellt und zehn externe Plugins ausgelassen. 01 und 02 gehören ins autoritative Image. 09 und 22 laufen in einem separaten, privaten CoreDNS-Profil. Für 23 wird Unbound als eigener Prozess eingesetzt. Details stehen in der [Betriebsanleitung](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md). Im [PostgreSQL-Profil](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) liest CoreDNS bei einem Cache-Miss aus der Zonendatenbank. Der ältere [Redis-Abgleich](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) läuft getrennt vom Antwortcache. Die eingebauten Plugins wie `file` und `reload` gehören zu einem anderen Katalog.
 
 
 ## Betrieb, Schutz und interne Dienste
 
-- 01 [redis_cache](https://coredns.io/explugins/redis_cache/) – Gemeinsamer Cache für DNS-Antworten. Entlastet Primary und Replikate, Zonendateien bleiben verfügbar. **Gewählt** · In den DNS-Antwortcache aufgenommen.
+- 01 [redis_cache](https://coredns.io/explugins/redis_cache/) – Gemeinsamer Cache für DNS-Antworten. Entlastet PostgreSQL. Bei einem Miss ohne Datenbank meldet das gebundene Profil `SERVFAIL`. **Gewählt** · In den DNS-Antwortcache aufgenommen.
 - 02 [rrl](https://coredns.io/explugins/rrl/) – Begrenzt wiederholte Antworten. Schutz vor DNS-Amplifikation auf öffentlichen Nameservern. **Gewählt** · Zuerst auf öffentlichen Servern beobachten.
 - 03 [alias](https://coredns.io/explugins/alias/) – Ersetzt CNAME am Zonenanfang. Interessant für die Hauptdomain eines CDN. **Später** · Nach Auswahl eines CDN-Ziels prüfen.
 - 04 [gslb](https://coredns.io/explugins/gslb/) – Verteilt DNS-Antworten auf Standorte. Option für regionale Gateway-Pools. **Später** · Mit zwei Standorten und simuliertem Ausfall testen.

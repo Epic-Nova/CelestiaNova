@@ -2,7 +2,7 @@
 
 [Serverübersicht als PNG](Diagramme/09-server-registry.png) · [Versionswechsel als PNG](Diagramme/10-versionswechsel.png) · [Offene Arbeiten](07-Aktueller-Stand.md)
 
-**Planungsstand.** Die neue Server Registry und der Umzug der Fleet Registry sind noch offen. Der [Gegencommit 1e66a51](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) hat das neue Netzwerk-Inventar im Auth-API-Feature-Branch zurückgenommen. Die bestehende Registrierung der Celestia-Instanzen, Wahlfunktionen und DNS-Attachments bleiben davon getrennt. Es wurde keine Datenbankmigration ausgeführt.
+**Planungsstand.** Die neue Server Registry und der Umzug der Fleet Registry sind noch offen. Der [Gegencommit 1e66a51](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) hat das neue Netzwerk-Inventar im Auth-API-Feature-Branch zurückgenommen. Die Registrierung der Celestia-Instanzen und die Wahlfunktionen blieben von der Rücknahme unberührt. Für [DNS-Zonen](01-DNS.md) gilt inzwischen der eigene PostgreSQL-Katalog. Eine Migration bestehender produktiver Daten wurde nicht ausgeführt.
 
 ## 1. Wer verwaltet was?
 

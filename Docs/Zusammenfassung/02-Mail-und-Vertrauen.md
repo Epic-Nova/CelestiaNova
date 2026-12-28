@@ -2,9 +2,13 @@
 
 [Gesamtüberblick](README.md) · [Stalwart-Betrieb](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) · [Cluster einrichten](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) · [KeyForge](../KEYFORGE.md)
 
-**Wo liegen die Mails?** Für Staging nutzen `mlsrv1` und `mlsrv2` die native PostgreSQL-Datenbank `nova_mail_staging` auf Debian 12. Im Stalwart-Standardprofil liegen dort auch Nachrichten und Anhänge. Ein zweiter Mailprozess greift auf denselben Bestand zu. Eine zusätzliche Kopie entsteht durch Replikation oder Backups.
+**Wo liegen die Mails?** Das Staging-Profil für `mlsrv1` und `mlsrv2` verwendet die native PostgreSQL-Datenbank `nova_mail_staging` auf Debian 12. Im Stalwart-Standardprofil liegen dort auch Nachrichten und Anhänge. Ein zweiter Mailprozess greift auf denselben Bestand zu. Eine zusätzliche Kopie entsteht durch Replikation oder Backups.
 
-Der [native Aufbau](12-Setup-und-Staging.md) ist das Zielprofil. Die folgenden Beispiele mit `managed` und `west` beschreiben das separate Docker-Labor. Dort heißt die Datenbank `celestia`.
+Im [nativen Aufbau](12-Setup-und-Staging.md) teilen sich Mail und CoreDNS den PostgreSQL-Cluster. Der Maildienst erreicht über `wg-db-mail` nur die Maildatenbank. CoreDNS erreicht über `wg-db-dns` die Datenbank `nova_dns_staging`. Beide Verbindungen verwenden TLS. Für KeyForge gibt es mit `wg-keyforge` einen eigenen Dienstzugang. Das Benutzer-VPN für Panel und JMAP ist davon getrennt.
+
+Die [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die Datenbankrechte wurden im Labor getrennt geprüft. Die Abnahme mit beiden Mailknoten über die echten Datenbanktunnel steht aus.
+
+Die folgenden Beispiele mit `managed` und `west` beschreiben das separate Docker-Labor. Dort heißt die Datenbank `celestia`.
 
 [Installation und Netzwerkregistrierung](09-Installation-und-Netzwerk.md) · [Speicherorte und HA](08-Datenbanken-und-HA.md) · [Öffentliches JMAP als Option](11-JMAP-oeffentlich.md) · [Grafiken bearbeiten](Diagramme/Celestia-Netzwerk.drawio)
 
@@ -106,7 +110,7 @@ Für `second` eine zweite Bind-IP und eigene Tunnelkonfiguration setzen. `--stal
 
 Die Reservierung bleibt auch nach dem Stoppen des Profils erhalten. Für beide Namen die A- und gegebenenfalls AAAA-Einträge sowie die Rückwärtsauflösung beim Anbieter prüfen. Vor der Freigabe den Mail-TLS-Test für jeden Hostnamen und jeden aktiven Listener wiederholen.
 
-**Grenze des getesteten Betriebs** ist ein Docker-Host. Mehrere Hosts brauchen ein gemeinsames Inventar, externe Datenbank- und Koordinationsdienste sowie geschützte Verbindungen. Die automatische Einrichtung über Hostgrenzen und die Migration bestehender Einzelinstallationen stehen aus.
+**Grenze des getesteten Mailclusters** ist ein Docker-Host. Mehrere Hosts brauchen ein gemeinsames Inventar, externe Datenbank- und Koordinationsdienste sowie geschützte Verbindungen. Die automatische Einrichtung über Hostgrenzen und die Migration bestehender Einzelinstallationen stehen aus.
 
 ## Welche Ports wohin gehören
 
@@ -141,3 +145,5 @@ Der [Entwurf für öffentliches JMAP](11-JMAP-oeffentlich.md) trennt einen gemei
 KeyForge stellt mit C++ und OpenSSL interne Serverzertifikate für das Panel aus. Die [Gegenüberstellung mit Internal-CA-Authority](10-KeyForge-und-Hardware.md) erklärt die PIV-Abläufe und die noch ausstehende Geräteabnahme. Für öffentliche Mailprotokolle kann KeyForge eine vertrauenswürdige Kette importieren oder über einen Certbot-Helfer mit DNS-01 anfordern. Hinter NAT und Proxys wird der Gateway-Bereich ausdrücklich über `GATEWAY_TLS_SCOPE=internal` oder `public` gewählt.
 
 Für das spätere Dashboard sind drei Downloads zu unterscheiden. Der öffentliche SPKI-Schlüssel dient dem Pinning, die Zertifikatskette dokumentiert die Ausstellung, das öffentliche CA-Zertifikat richtet Vertrauen ein. Private CA- und Serverschlüssel bleiben geschützt. WireGuard verwendet eigene Schlüsselpaare. Ein VPN-Profil mit privatem Geräteschlüssel ist vertraulich.
+
+**Geplanter [VPN-Explorer](04-Dashboard.md#keyforge-katalog-und-vpn-downloads).** Berechtigte Mail-Administratoren wählen denselben Portalzugang und bestätigen den Abruf jeweils mit dem eigenen zweiten Faktor. Jede Person erhält für ihr Gerät eine eigene importierbare WireGuard-Datei. Der [KeyForge-Test](../../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py) prüft die Freigabe mit einem Testaussteller. Die echte Login-UI und die Verteilung der Geräteprofile im Dashboard stehen noch aus.

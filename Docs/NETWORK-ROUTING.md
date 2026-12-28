@@ -63,8 +63,8 @@ dns_action --coredns-validate "$work/plan.json"
 Die Vorschau übernimmt bestehende Zonen und ergänzt CNAMEs mit TTL 60. Sie schreibt weder Adressen der Schnittstellen noch Command-Ziele. Die Instanznamen selbst können öffentlich lesbare Infrastrukturinformationen enthalten. Deshalb nur freigegebene Dienste auswählen und die Diff-Ansicht vor einer Veröffentlichung prüfen. Bestehende CNAMEs mit demselben Ziel bleiben erhalten. Bei einem Konflikt bricht der Vorgang ab. Entfernte Instanzen werden nicht automatisch gelöscht. Für die spätere Bereinigung die aktiven Namen mit dem bestätigten Bestand vergleichen.
 
 * **Lokaler Primary** übernimmt einen geprüften Plan mit `dns_action --coredns-apply "$work/plan.json" --coredns-expect "$(jq -r .revision "$work/preview.json")"`.
-* **Primary mit Auth-Bindung** benötigt die separat gelesene Auth-Generation für `dns_action --coredns-publish "$work/plan.json" --coredns-expect "$GENERATION"`. Vorab die Domainfreigaben und die Größenbeschränkung der Server-Attachments prüfen.
-* **Replikate** beziehen den veröffentlichten Stand über Redis. `--coredns-sync refresh` stößt die Übernahme sofort an. Bei einer Störung bleibt die letzte gültige lokale Datei aktiv.
+* **PostgreSQL-Primary** verwendet `dns_action --coredns-publish "$work/plan.json" --coredns-expect N` mit der aktuellen geprüften Datenbankrevision.
+* **Replikate** erhalten einen Nur-Lese-Zugang. `--coredns-sync refresh` aktiviert den aktuellen Stand. Bei Redis-Miss und fehlender Datenbank folgt `SERVFAIL`.
 
 ## Migration und Rücknahme
 

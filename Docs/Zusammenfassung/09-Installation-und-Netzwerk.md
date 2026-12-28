@@ -6,7 +6,7 @@
 
 | Diagramm | Inhalt |
 | --- | --- |
-| [1 · Installation](Diagramme/01-installation.svg) | Aufrufe der Extensions in der Reihenfolge des verwalteten Profils |
+| [1 · Installation](Diagramme/01-installation.svg) | Aufrufe der Extensions in der Reihenfolge des nativen Profils |
 | [2 · Zweiter Knoten](Diagramme/02-cluster.svg) | Beitritt, Maildaten und Prüfungen vor dem zweiten MX |
 | [3 · Öffentliches JMAP](Diagramme/03-jmap.svg) | Vorgeschlagene Trennung von Mailclient und privatem Panel |
 | [4 · DNS](Diagramme/04-dns.svg) | Schreibweg über den Primary und Antwortweg bei Redis-Ausfall |
@@ -16,6 +16,8 @@
 | [8 · Zwei Websites](Diagramme/08-websites.svg) | Gemeinsames DNS und HTTPS mit getrennten Projektnetzen und optionalem Datenbankzugriff |
 | [9 · Server Registry](Diagramme/09-server-registry.png) | Geplante Verteilung im Celestia-Verbund |
 | [10 · Versionswechsel](Diagramme/10-versionswechsel.png) | Bereitschaft, Lastverteilung und Fristen |
+| [11 · Update-Kanal](Diagramme/11-update-server-a.png) | Gemeinsamer Broadcast und lokaler Filter auf dem Host |
+| [12 · Dashboard](Diagramme/12-developer-dashboard.png) | Geplanter Ablauf vom Schema zur freigegebenen DNS-Änderung |
 
 ## 1. Erster Knoten
 
@@ -47,8 +49,8 @@ Im Beispiel nutzt das Panel intern `10.72.30.1` und HTTPS über WireGuard. Die F
 1. Mailprofil, Serverprofil-ID, Standort, Netz, Schnittstelle, IP und veröffentlichte Ports prüfen. Einträge aus `endpoints.local` bleiben lokal. Interne Panelziele ausschließlich im privaten Resolver führen. Den privaten Dienstnamen gemäß [Namensschema](03-Netzwerk.md) vom öffentlichen Mailnamen unterscheiden.
 2. Die Inventar-API ist seit dem Gegencommit nicht mehr verfügbar. Bis zur [Server Registry](15-Serververwaltung.md) für die Vorschau eine geprüfte Exportdatei verwenden. Die automatische Registrierung ist offen.
 3. `--coredns-inventory` erzeugt eine Vorschau für Gateway-Namen. Mailziele brauchen separat direkte A- und gegebenenfalls AAAA-Einträge. Ein MX muss auf einen Host mit Adress-Records zeigen. PTR beim IP-Anbieter setzen. DKIM im privaten Panel vorbereiten, SPF und DMARC am DNS-Primary prüfen. Für DNS-01 die benötigten TXT-Einträge bereits vor Zertifikatsanforderung über einen freigegebenen Primary-Weg ermöglichen. Eine automatische Certbot-Anbindung an diesen Primary fehlt.
-4. Über `--coredns-edit` oder `--coredns-publish` mit aktiver Auth-Bindung die geprüfte Zone am Primary veröffentlichen. Die Generation des Zonen-Attachments ist unabhängig von der Inventarrevision. Aktive Revision je Replica, öffentliches Mail-TLS, Empfang, Versand, VPN und private Auflösung prüfen. Erst dann MX freigeben. Änderungen bei Bedarf mit der vorherigen Zone als neuer Generation zurücknehmen.
-5. Scheitert ein Schritt, die letzte Bestätigung behalten. Keine zweite Hostnummer ziehen oder einen bereits initialisierten Cluster neu erzeugen. Bei gespeicherter, aber unveröffentlichter Zone `--coredns-sync retry` nutzen. Ein Entfernen aus dem Inventar beendet weder den Dienst noch bestehende Sitzungen.
+4. Über `--coredns-edit` oder `--coredns-publish` mit PostgreSQL-Bindung die geprüfte Zone am Primary veröffentlichen. Die PostgreSQL-Revision ist unabhängig von der Inventarrevision. Aktive Revision je Replica, öffentliches Mail-TLS, Empfang, Versand, VPN und private Auflösung prüfen. Erst dann MX freigeben. Änderungen bei Bedarf mit der vorherigen Zone als neuer Revision zurücknehmen.
+5. Scheitert ein Schritt, die letzte Bestätigung behalten. Keine zweite Hostnummer ziehen oder einen bereits initialisierten Cluster neu erzeugen. Bei unklarem PostgreSQL-Ergebnis `--coredns-sync show` prüfen. Wenn die neue Revision bereits gespeichert ist, `--coredns-sync refresh` ausführen. Andernfalls den Stand erneut vergleichen und die Änderung mit der aktuellen Revision bestätigen. Ein Entfernen aus dem Inventar beendet weder den Dienst noch bestehende Sitzungen.
 
 ## 3. Zweiter Knoten
 
@@ -67,4 +69,4 @@ Beide Knoten lesen dieselben [Nachrichten und Anhänge in PostgreSQL](08-Datenba
 | Mail | Domains auflisten, anlegen, deaktivieren, aktivieren und entfernen. Normale Konten auflisten, anlegen, umbenennen, quotieren und entfernen. | Privates Panel für Aliase, Sperren, Rollen, Listener, DKIM, Zustellregeln, Spamfilter, Warteschlangen und Speicher. |
 | DNS | [CoreDNSOrchestrator](01-DNS.md) mit CLI, schemabasiertem FTXUI-Editor, SOA, NS, TTL und Records. Änderungen immer am Primary. | Späteres Portal für verbundene Domains, Freigaben, Versionsvergleich, Verteilung, Cache, RRL und Diagnose. |
 
-Vor der Dashboard-Anbindung Akteur, Berechtigungen je Domain, konkurrierende Änderungen und Wiederherstellung ergänzen. Das [öffentliche JMAP](11-JMAP-oeffentlich.md) bleibt ein eigener Freigabeschritt.
+Vor der Dashboard-Anbindung Akteur, Berechtigungen je Domain, Anzeige von Revisionskonflikten und den Ablauf zur Wiederherstellung ergänzen. Das [öffentliche JMAP](11-JMAP-oeffentlich.md) bleibt ein eigener Freigabeschritt.

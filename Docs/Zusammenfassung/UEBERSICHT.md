@@ -8,8 +8,18 @@
 
 ## Stand der Umsetzung
 
+🟢 **Im Labor bestanden** · DNS mit Redis und PostgreSQL, drei WireGuard-Tunnel und doppelt verschlüsselte Geräteprofile mit rollenbasierter Freigabe.
+
+🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Der gemeinsame Test von Datenbank und VPN an zwei Standorten sowie die echte 2FA-Anbindung im Dashboard stehen aus.
+
+[🔐 KeyForge-Freigabe und Testgrenzen](../KEYFORGE-DOWNLOADS.md) · [📋 Staging-Checkliste](../MAIL-DNS-STAGING.md)
+
+[🗄️ PostgreSQL und Dienst-VPN](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [🔑 KeyForge und APP_KEY](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) · [🔐 VPN-Explorer, Zertifikate und 2FA](04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
+
+Die aktuelle Linux-Laborversion enthält den PostgreSQL-Treiber und die KeyForge-Freigabe. Die älteren Ubuntu-Rollenpakete 1.0.1 enthalten den früheren DNS-Stand. Sämtliche Laborpakete sind unsigniert.
+
 - 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
-- 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und die letzte gültige Zone bei Redis-Ausfall prüfen.
+- 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und den Datenbankzugriff bei Redis-Ausfall prüfen.
 - 🔵 **Geplant** · [Server Registry und Lastverteilung](15-Serververwaltung.md), Fleet Registry am Gateway und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
 
 [📋 Nächste Schritte](07-Aktueller-Stand.md) · [✅ Abgeschlossene Arbeiten](../Done.md) · [🖥️ Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
@@ -19,24 +29,24 @@
 | [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
 | [Labor](../Done.md) | 32 Deployment-Kit-Tests, KeyForge-Zertifikate, WireGuard mit zwei Peers und ein Patchwechsel mit zwei Celestia-Prozessen wurden geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
 | [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel wurden als Rollenpakete im Ubuntu-Labor gestartet und gestoppt. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
+| [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) | Mail und DNS nutzen getrennte Datenbanken, Rollen und WireGuard-Zugänge im selben PostgreSQL-Cluster. Der dritte Tunnel führt zu KeyForge. Die Tunnel wurden separat mit Porttests geprüft. | PostgreSQL, TLS und Tunnel zusammen über zwei Standorte prüfen. |
+| [Zertifikate und VPN](../KEYFORGE-DOWNLOADS.md) | Die Rolle gibt den Dienst frei. Jeder erhält nach eigener Bestätigung sein Geräteprofil. Geschützte Serverzertifikate erfordern `network-admin`. Zwei Laravel-Prozesse und eine temporäre MariaDB bestätigten die zusätzliche Verschlüsselung des KeyForge-Umschlags. | Den Testaussteller durch die Login-UI mit separatem Aussteller ersetzen. Rollen und Widerrufe synchronisieren, Auth-Profiltyp seeden und die Dateien im Dashboard ausgeben. |
 | [Serververwaltung](15-Serververwaltung.md) | Rollen, Zuständigkeiten und Ablauf des Versionswechsels sind beschrieben. Der Inventar-Commit der Auth-API wurde zurückgenommen. | Server Registry in Celestia Nova, Umzug der Fleet Registry zum Gateway und dynamische Lastverteilung umsetzen. |
 | [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
 | [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
 
 ## Downloads
 
-Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den Quellcode, die Anleitungen und die Diagramme. Die unter `Artifacts/Releases/` abgelegten ZIP-Dateien, Patches und Git-Bundles sind nur im Cloud-Arbeitsbereich verfügbar. Für die Weiterarbeit auf einem anderen Rechner die gewünschten Archive mitnehmen.
+GitHub enthält die [Quellen](../../), [Betriebsanleitungen](#betriebsanleitungen) und [Diagramme](#diagramme). Für die ausführbaren Laborpakete und die ZIP-Dateien gibt es im Cloud-Workspace einen eigenen Download-Index. Die Chat-Zusammenfassung verlinkt ihn direkt. Im Checkout liegt er unter `Artifacts/Releases/postgres-keyforge/DOWNLOADS.md`. Diese lokalen Dateien sind kein GitHub-Release.
 
-| Vorhaben | Datei |
-| --- | --- |
-| In einem neuen Chat fortsetzen | [Übergabe mit 67 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
-| Lokal entwickeln | [Git-Bundles, Änderungen, Skill und Übergabe](../../Artifacts/Releases/secure-updates/CelestiaNova-Lokal-Updates.zip) |
-| Ubuntu-Base und drei Rollen testen | [Laborpakete 1.0.1, Linux amd64, unsigniert](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) |
-| Alle Grafiken lokal öffnen | [Diagramme als ZIP](../../Artifacts/Releases/secure-updates/CelestiaNova-Diagramme.zip) |
-| Handoff-Skill installieren | [Skill als ZIP](../../Artifacts/Releases/visuals/chat-handoff.zip) · [Installationsanleitung](../../Tools/Skills/README.md) |
-| Nur für ältere Checkouts bei `b27c437` | [Nur Update-Code](../../Artifacts/Releases/secure-updates/Nur-Updatecode.patch) **oder** [gesamter Arbeitsstand einschließlich Planung](../../Artifacts/Releases/secure-updates/CelestiaNova-b27c437-Updates.patch) |
-| Git-Stände übernehmen | [Celestia Nova ab 6be9770](../../Artifacts/Releases/visuals/CelestiaNova-b27c437.bundle) · [Auth-API mit Revert ab 1744453](../../Artifacts/Releases/secure-updates/Auth-API-1e66a51.bundle) |
-| Aktuelle Downloads prüfen | [SHA-256-Prüfsummen](../../Artifacts/Releases/secure-updates/SHA256SUMS) |
+| Vorhaben | Im Cloud-Workspace | Einstieg auf GitHub |
+| --- | --- | --- |
+| Linux-Labor prüfen | `CelestiaNova-Linux-Labor.zip` mit Laufzeit und CoreDNS-Image für Linux amd64 | [Staging](../MAIL-DNS-STAGING.md) |
+| In einem neuen Chat fortsetzen | `CelestiaNova-Uebergabe.zip` mit Dokumenten und Diagrammen | [Übergabe](UEBERGABE.md) |
+| Lokal entwickeln | `CelestiaNova-Quellcode.zip` mit dem vollständigen versionierten Quellstand | [Build](../../README.md#mail-authoritative-dns-and-server-certificates) |
+| Grafiken öffnen | `CelestiaNova-Diagramme.zip` mit SVG, PNG, HTML und draw.io | [Diagramme](#diagramme) |
+| Skill installieren | `chat-handoff.zip` | [Skill und Anleitung](../../Tools/Skills/README.md) |
+| Integrität prüfen | `SHA256SUMS` im selben Ordner | [Prüfung und Abnahme](../MAIL-DNS-STAGING.md) |
 
 ## Themen
 
@@ -44,10 +54,10 @@ Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den 
 
 | Nr. | Thema | Worum es geht |
 | --- | --- | --- |
-| 01 | [CoreDNS](01-DNS.md) | Primary, Zonenverwaltung, Redis und lokale Ausfallkopien |
+| 01 | [CoreDNS](01-DNS.md) | Primary, Zonenverwaltung, Redis und PostgreSQL |
 | 02 | [Stalwart, WireGuard und KeyForge](02-Mail-und-Vertrauen.md) | Mailports, privates Panel und Vertrauenskette |
 | 03 | [Netzwerk und Gateway](03-Netzwerk.md) | Hostnamen, Umgebungen, Deployments und Auth-API |
-| 04 | [Developer-Dashboard](04-Dashboard.md) | Schemas, freigegebene Commands und ein DNS-Beispiel |
+| 04 | [Developer-Dashboard](04-Dashboard.md) | Schemas, Commands, VPN-Explorer, Zertifikate und CDN-Dateibrowser |
 | 05 | [Staging](05-Staging.md) | Testumfang, Grenzen und nächste Abnahme |
 | 06 | [Ideensammlung](06-Ideensammlung.md) | Notizen aus dem Gespräch und den Anhängen |
 | 07 | [Aktueller Stand](07-Aktueller-Stand.md) | Offene Aufgaben und nächste Schritte |
@@ -73,7 +83,7 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 | 01 | [Installation und Netzwerkregistrierung](Diagramme/01-installation.svg) | [Interaktiver Stalwart-Aufbau](Diagramme/stalwart-aufbau.html) |
 | 02 | [Zweiter Mailserver und Cluster](Diagramme/02-cluster.svg) | |
 | 03 | [JMAP und privates Management](Diagramme/03-jmap.svg) | |
-| 04 | [CoreDNS, Redis und Zonenverteilung](Diagramme/04-dns.svg) | |
+| 04 | [CoreDNS, Redis und PostgreSQL](Diagramme/04-dns.svg) | |
 | 05 | [Hardware-Schlüssel](Diagramme/05-hardware.svg) | |
 | 06 | [Ubuntu-Base und Rolleninstallation](Diagramme/Paketfluss.svg) | |
 | 07 | [Zwiebelmodell der drei Netzbereiche](Diagramme/07-netzbereiche.svg) | |
@@ -95,6 +105,9 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## Code und Tests
 
+- **DNS und Dienstzugänge** · [PostgreSQL-Plugin](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Plugins/postgres.go) · [Integrationstest](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests/PostgresSmoke.py) · [KeyForge-Seeds](../../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) · [Firewall-Prüfer](../../Extensions/Core/KeyForge/Content/check-service-vpn-firewall)
+- **KeyForge** · [Download-Prüfung](../../Extensions/Core/KeyForge/Source/ProtectedDownload.cpp) · [Rollen und Verschlüsselung](../../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py) · [Laravel-Schlüssel](../../Extensions/Core/KeyForge/Tests/AuthKeySmoke.py) · [CA-Übernahme](../../Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py)
+
 - **Updateverteilung** · [Broker](../../Tools/DeploymentKit/fleet_broker.py) · [Zeitfenster und lokale Filter](../../Tools/DeploymentKit/fleet_updates.py) · [VPN und TLS](../../Tools/DeploymentKit/fleet_tls.py)
 - **Freigabe** · [Fleet Registry](../../Tools/DeploymentKit/fleet_registry.py) · [Primary und Manager](../../Tools/DeploymentKit/fleet_node.py) · [Host-Daemon](../../Tools/DeploymentKit/fleet_host.py) · [Batch-CLI](../../Tools/DeploymentKit/celest_batch.py)
 - **Konfiguration** · [Host](../../Tools/DeploymentKit/fleet/host.example.json) · [Rollen](../../Tools/DeploymentKit/fleet/policy.example.json) · [RabbitMQ](../../Tools/DeploymentKit/fleet/rabbitmq.conf) · [TLS-Profil](../../Tools/DeploymentKit/fleet/advanced.config) · [Firewall](../../Tools/DeploymentKit/fleet/updates.nft)
@@ -106,13 +119,13 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## GitHub
 
-- [Dunkle Diagramme und Mailansicht](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) · [Dashboard-Konzept](https://github.com/Epic-Nova/CelestiaNova/commit/ff35cc295c4a2de1a927b87eb27b802ed4644b5e) · [Gesicherter Update-Kanal](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a)
+- [PostgreSQL, WireGuard und KeyForge · `0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324)
+
+- [Erste Dark-Mode-Fassung und Mailansicht](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) · [Dashboard-Konzept](https://github.com/Epic-Nova/CelestiaNova/commit/ff35cc295c4a2de1a927b87eb27b802ed4644b5e) · [Gesicherter Update-Kanal](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a)
 - [Celestia Nova · Feature-Branch](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge)
 - [Auth-API · Rücknahme des Netzwerk-Inventars](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) · [Historischer Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
 - [CoreDNS QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart) · [Internal CA Authority](https://github.com/Epic-Nova/Internal-CA-Authority) · [CoreDNS-Plugin-Katalog](https://coredns.io/explugins/)
 
 ## Frühere Downloads
 
-Diese Dateien dokumentieren frühere Laborstände. Das ältere Staging-Paket enthält noch den inzwischen zurückgenommenen Auth-API-Inventarpatch. Für die aktuelle Weiterarbeit die [neuen Pakete](#downloads) verwenden.
-
-[Linux-Staging](../../Artifacts/Releases/staging-native/CelestiaNova-Staging-Linux-x86_64.zip) · [Ursprüngliches Fleet-Labor](../../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip) · [Netzbereiche und Webhosting](../../Artifacts/Releases/visuals/CelestiaNova-Netzbereiche.zip)
+Der [Cloud-Index](#downloads) enthält zusätzlich die früheren Ubuntu-Rollen, die alten Staging- und Fleet-Pakete, die ursprünglichen Diagramme, den Handoff-Skill, Patches und Git-Bundles. Das Linux-Paket aus `staging-native` enthält einen später zurückgenommenen Inventarpatch für die Auth-API. Es dient ausschließlich der Nachvollziehbarkeit. Neue Installationen mit dem aktuellen Laborstand testen.

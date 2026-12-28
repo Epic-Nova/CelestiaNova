@@ -49,10 +49,22 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 - [ ] **Berechtigungen** aus der angemeldeten Organisation und nachgewiesenen Domain-Zuordnung ableiten. Dem Primary nur die freigegebenen Namen übergeben. Domainwechsel, Entzug, Subdomains und zwei Mandanten mit ähnlichen Namen testen. Die lokale `domains`-Liste ersetzt keine Eigentumsprüfung.
 - [ ] **Zoneneditor** aus [Schema und Aktionen](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) aufbauen. SOA, NS, TTL und Records bearbeiten, validieren, Änderungen vor dem Speichern anzeigen. Gelöschte Zonen und Rücknahmen ausdrücklich bestätigen. Pro Auftrag Benutzer, Zeit, Ziel und Revision protokollieren.
-- [ ] **Jeden Schreibauftrag auf den Primary leiten.** Der Browser erhält keine Auth-Verwaltungssitzung, Redis-Passwörter oder direkten Dateizugriff. Replikate zeigen ihre lokale Revision und einen Link zum Primary. Bei Konflikten den neuen Stand laden und Unterschiede zeigen.
-- [ ] **Synchronisierung** mit getrennter Anzeige für Auth-Generation, lokal aktive SOA-Revision, in Redis veröffentlichte Revision und zuletzt bestätigte Revision je Replica. Zeitpunkt und Fehler anzeigen. „Jetzt synchronisieren“ zuerst auf dem Primary, danach auf allen Replikaten ausführen. Bei fehlgeschlagener Verteilung `retry` auslösen. Ein bereits gespeicherter Edit darf dabei keine weitere Generation erzeugen.
+- [ ] **Alle Schreibaufträge** an mirai senden. Nur der Primary erhält den PostgreSQL-Writer. Der Browser erhält keine Datenbankzugänge.
+- [ ] **Synchronisierung** zeigt PostgreSQL-Revision, lokalen Stand, Redis-Treffer und Fehler pro Knoten. Bei konfligierendem Stand neu vergleichen. Nach Commit und fehlender Aktivierung nur den Refresh wiederholen.
 - [ ] **Betriebsansicht** mit getrennten internen und öffentlichen Endpunkten, DNS-Proben über TCP und UDP, Alter des letzten gültigen Stands sowie Cache- und RRL-Metriken. Diagnose nur im privaten Netz. Vor `enforce` Grenzwerte gegen normalen Spitzenverkehr prüfen.
 - [ ] [Plugin-Fragebogen](COREDNS-AUSWAHL.html) bei Bedarf mit den freigegebenen Profilen verbinden. `alias` bei CDN-Einsatz und `wgsd` im VPN erneut bewerten. AWS bleibt aus.
+
+## VPN-Explorer, Zertifikate und Rollen
+
+[Die lokale KeyForge-Freigabe](KEYFORGE-DOWNLOADS.md) ist implementiert. Die folgenden Aufgaben betreffen das Webprojekt und die Auth-API.
+
+- [ ] Für `mail-admin` denselben Portalzugang mit einzelnen Geräteprofilen anbieten. Pro Download TOTP des aktuellen Kontos prüfen und eine signierte, kurzlebige Freigabe mit Gerätebindung ausstellen. Für geschützte Serverzertifikate ausschließlich `network-admin` des jeweiligen Netzes mit frischer 2FA zulassen.
+- [ ] Das versiegelte Profil in der Auth-API zusätzlich mit dem umgebungsspezifischen APP_KEY verschlüsseln. Rollenwechsel und Peer-Sperren an alle zuständigen Instanzen übertragen. Vor parallelem Betrieb eine gemeinsame Einmalprüfung bereitstellen.
+
+- [ ] [Schema-Ansichten](Zusammenfassung/04-Dashboard.md#welche-ansichten-das-schema-künftig-beschreiben-muss) für die Netzwerkzwiebel, Server, Diagramme, den CDN-Dateibrowser und die VPN-Verbindungen ergänzen.
+- [ ] [Zertifikatskatalog und VPN-Explorer](Zusammenfassung/04-Dashboard.md#keyforge-katalog-und-vpn-downloads) pro Netzwerk und Server anzeigen. Beim Mailportal Profilpflicht, Root-Vertrauen und privaten Link zusammen zeigen.
+- [ ] [Profiltyp vorab anlegen](Zusammenfassung/04-Dashboard.md#auth-api-und-geschützte-wireguard-profile), verschlüsselte WireGuard-Datei zuordnen und als importierbare `.conf` ausgeben. Nur Benutzerprofile freigeben.
+- [ ] [Rollen und persönliche 2FA](Zusammenfassung/04-Dashboard.md#rollen-und-zwei-verschlüsselungsschichten) serverseitig durchsetzen. Getrennte Freigaben, aktiver Rollenentzug und Gerätewiderruf müssen auch bei mehreren Auth-Instanzen funktionieren.
 
 ## Stalwart, WireGuard und KeyForge
 
@@ -69,7 +81,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## Abhängigkeiten vor Staging
 
-1. **Auth-API** benötigt die Server-Attachments aus [feature/server-login, geprüfter Stand 1744453](https://github.com/Epic-Nova/Auth-API/tree/1744453) oder einen kompatiblen Stand. Einen eng begrenzten, erneuerbaren Dienstzugang für genau einen Scope schaffen. Bisher sind privilegierte Benutzersitzungen nötig. Eine atomare Versionsprüfung beim Schreiben und eine zielgenaue Abfrage ergänzen. Das gemeinsame Schreiben direkt durch mehrere Clients ist damit noch offen.
+1. **Auth-API** benötigt den vorab angelegten VPN-Profiltyp und die persönliche 2FA-Freigabe für den geschützten Export. DNS-Zonen liegen im eigenen PostgreSQL-Schema.
 2. **Infrastructure Boot** soll die Profile, privaten Credentials, Redis-ACLs, Zeitgeber, Netzregeln und Startreihenfolge aus einer Infraboot-Datei anlegen. Getrennte Docker-Hosts benötigen externe gemeinsame Daten- und Koordinationsdienste. Automatische Provisionierung über Hostgrenzen, ausfallsichere Primärwahl, Backup und Wiederherstellung in Staging testen.
 3. **Abnahme** mit einer freigegebenen Testdomain durchführen. DNS-Verteilung und Ausfall, externes Mail-TLS, Empfang und Versand, DKIM/SPF/DMARC, private Panel-Anmeldung, gesperrten Zugang ohne VPN und Zertifikatswechsel prüfen. DNSSEC-Signierung und Delegation beim Registrar separat planen.
 

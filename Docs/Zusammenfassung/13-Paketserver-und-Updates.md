@@ -69,12 +69,12 @@ Der Load Balancer kann während des Starts die Route mit Gewicht null vorbereite
 
 ## Laborpakete
 
-[Gesamtdownload](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) · [Signieren und installieren](../../Tools/DeploymentKit/fleet/README.md)
+[Cloud-Downloads](UEBERSICHT.md#downloads) · [Signieren und installieren](../../Tools/DeploymentKit/fleet/README.md)
 
-Das Archiv enthält das leere Ubuntu-Image und die Rollen für Laravel, CoreDNS und Stalwart als unsignierte Release-Paare, die Fleet-Werkzeuge und die Beispiele. Eine Prüfsumme schützt vor Übertragungsfehlern. Erst die vorgesehene OpenPGP-Signatur ermöglicht die Freigabe.
+Das ältere Laborarchiv 1.0.1 enthält den DNS-Stand vor der PostgreSQL-Umstellung. Für das aktuelle Staging die Rollen neu bauen. Das Archiv enthält das leere Ubuntu-Image und die Rollen für Laravel, CoreDNS und Stalwart als unsignierte Release-Paare, die Fleet-Werkzeuge und die Beispiele. Eine Prüfsumme schützt vor Übertragungsfehlern. Erst die vorgesehene OpenPGP-Signatur ermöglicht die Freigabe.
 
 ## Abgrenzung und offene Abnahme
 
 - Der [Testbericht](../Done.md) trennt echte Broker-, Docker- und C++-Tests von simulierten Identitätsdiensten und der ausstehenden Bare-Metal-Abnahme.
-- Die Fleet-Zuweisungen liegen aktuell in der lokalen Richtlinie und SQLite. Die ältere [Auth-Registry](../../../Auth-API/app/Services/PackageRegistryState.php) mit `grace` und `retireAt` sowie der bestehende [Replica-Worker](../../Tools/DeploymentKit/replica_runtime.py) bleiben getrennt. Dieselbe Instanz nur einem steuernden System zuweisen.
+- Die Fleet-Zuweisungen liegen aktuell in der lokalen Richtlinie und SQLite. Die ältere [Auth-Registry](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/app/Services/PackageRegistryState.php) mit `grace` und `retireAt` sowie der bestehende [Replica-Worker](../../Tools/DeploymentKit/replica_runtime.py) bleiben getrennt. Dieselbe Instanz nur einem steuernden System zuweisen.
 - Weiter offen sind die gemeinsame Auth-API-Verwaltung, ein echter Schlüssel- und Tokenwechsel, der neue Standort mit VPN, ein realer Traffic-Hook für exklusive Ports, eine native Failover-Probe und das Dashboard. Details im [Projektstand](07-Aktueller-Stand.md).

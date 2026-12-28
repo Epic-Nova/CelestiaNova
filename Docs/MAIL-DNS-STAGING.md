@@ -6,7 +6,7 @@ Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitun
 
 1. Prüfsummen mit `sha256sum -c SHA256SUMS` prüfen. Laufzeitpaket in ein neues Verzeichnis entpacken. CoreDNS mit `docker image load -i celestia-dns-image.tar.gz` laden. WireGuard nach der [Mail-Anleitung](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) bauen. Linux auf WireGuard, nftables, Docker Compose v2 und die benötigten Ports prüfen.
 2. [KeyForge](KEYFORGE.md#server-certificates-on-linux) konfigurieren, internen Aussteller sichern und Vertrauensanker getrennt verteilen. `GATEWAY_TLS_SCOPE` explizit auf `internal` oder `public` setzen. Hinter NAT kann der Listener seine Außenwirkung nicht zuverlässig erkennen. Für öffentliche Mailprotokolle eine öffentlich vertrauenswürdige Kette hinterlegen. Das private Panel erhält ein internes Zertifikat.
-3. [DNS](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) mit einem Primary, eigenen ACLs für Cache, Writer und Reader sowie mindestens einer Replica starten. Für MariaDB die Auth-Bindung nur auf dem Primary einrichten. Die Timer nach erfolgreichem manuellen Refresh aktivieren. Vor Freigabe den Zeitpunkt der letzten Aktualisierung auf beiden Knoten prüfen.
+3. [PostgreSQL für DNS und Mail](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) mit getrennten Diensttunneln und einer DNS-Replica einrichten. Zugriffsmatrix und Veröffentlichung über mirai prüfen.
 4. Vor der ersten Reservierung für Staging [native Datenbanken](Zusammenfassung/12-Setup-und-Staging.md) mit `STALWART_REGISTRY=native` wählen. Für separate Labortests [verwaltete Mailgruppe](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) oder externen Cluster wählen. `STALWART_REGISTRY=managed` und `STALWART_CLUSTER=west` aktivieren die Verwaltung auf einem Docker-Host. Bestehende Standalone-Datenbanken werden nicht automatisch migriert. Jeder Knoten braucht eine eigene Bind-Adresse, eigene WireGuard-Schlüssel und ein eigenes Tunnelnetz.
 5. Die Beispielnamen `mlsrv1.epicnova.net` und `mlsrv2.epicnova.net` werden im lokalen Inventar reserviert. Daraus entstehen keine öffentlichen DNS-Einträge. Den öffentlichen Maildienst und die interne Auflösung zum VPN-Panel getrennt prüfen.
 
@@ -18,7 +18,7 @@ Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Test mit ein
 
 Die [bisherigen Testnachweise](Done.md) stehen getrennt von dieser Abnahme. Für das aktuelle Ziel zuerst den [nativen Aufbau unter Debian 12](Zusammenfassung/12-Setup-und-Staging.md) lesen. Schritt 4 oben beschreibt zusätzlich das lokale Docker-Labor. Für den PIV-Test die libykpiv-Header bereitstellen. Für den nativen Test als normaler Benutzer `initdb`, `pg_ctl`, `psql`, `mariadb-install-db`, `mariadbd`, `mariadb` und `redis-server` im Suchpfad vorhalten.
 
-Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect`, Docker-Zugang, `dig` und OpenSSL. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
+Zum Wiederholen im Quellrepository unter Linux ein installiertes Paket als `package` einstellen. Die Tests brauchen die in den Anleitungen genannten Images, Python 3 mit `pexpect` und `cryptography`, Node.js, Docker-Zugang, `dig` und OpenSSL. Für die optionalen Laravel-Prüfungen bei den beiden KeyForge-Tests als zweites Argument `../Auth-API` mit vorhandenen Composer-Abhängigkeiten angeben. Sie benötigen ein lokal verfügbares `laravelsail/php84-composer:latest`. Der kombinierte Profiltest verwendet eine eigene MariaDB ohne Netzwerkzugriff. Für die DNS-Tests einen Host mit lokalem Docker und freiem Loopback-Netz verwenden.
 
 ```bash
 dns=Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests
@@ -29,8 +29,11 @@ python3 "$dns/QuickStartSmoke.py" "$package"
 python3 "$dns/CanvasSmoke.py" "$package"
 python3 "$dns/PluginSmoke.py"
 python3 "$dns/PrivateSmoke.py" "$package"
-python3 "$dns/AttachmentSmoke.py" "$package"
-python3 "$dns/ReplicationSmoke.py" "$package" --with-auth
+python3 "$dns/PostgresSmoke.py" "$package"
+python3 Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py "$package"
+python3 Extensions/Core/KeyForge/Tests/AuthKeySmoke.py "$package"
+python3 Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py "$package"
+python3 "$dns/ReplicationSmoke.py" "$package"
 python3 "$mail/HostingTests.py" "$package" --docker-dns
 python3 "$mail/ClusterSmoke.py" "$package"
 python3 "$mail/ManagedRegistrySmoke.py" "$package" --canvas
@@ -45,9 +48,9 @@ Die folgenden Zugriffsprüfungen gelten für das [aktuelle VPN-Profil](Zusammenf
 
 - [ ] [JMAP](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#jmap-mail-clients) über WireGuard und HTTPS mit einem normalen Testkonto öffnen. Sitzung, private Endpunkte, Postfachabgleich und Anhänge auf beiden Knoten prüfen. Mailversand mit `EmailSubmission/set` an ein Testpostfach separat abnehmen. Ohne VPN müssen JMAP und Panel unerreichbar sein.
 
-- [ ] Inventarmigration in Test-MariaDB prüfen. DNS-Namen, Proxy und Zertifikate gemeinsam umstellen. Den privaten Resolver mit echten VPN-Clients prüfen, besonders Panelzugriff, getrenntes Mailrouting, mDNS auf dem Entwicklernetz und externe DNSSEC-Auflösung.
+- [ ] Bis zur Server Registry in Celestia mit einem geprüften Offline-Inventar testen. DNS-Namen, Proxy und Zertifikate gemeinsam umstellen. Den privaten Resolver mit echten VPN-Clients prüfen, besonders Panelzugriff, getrenntes Mailrouting, mDNS auf dem Entwicklernetz und externe DNSSEC-Auflösung.
 
-- [ ] Mit echter Auth-API am freigegebenen Server anmelden. Domainrechte, Entzug, konkurrierende Updates, abgelaufene Sitzung und Wiederaufnahme prüfen. Ohne Freigabe den lokalen Primary verwenden.
+- [ ] Rollen und 2FA mit der echten Auth-API prüfen. Fremde Netze, gesperrte Geräte und erneut verwendete Freigaben müssen abgewiesen werden.
 - [ ] WireGuard-Handshake vom zweiten Gerät herstellen. Von dort `https://mlsrv1.epicnova.net/admin/` mit gültiger interner Kette öffnen. Von außen und nach Entzug des Peers darf kein Zugriff auf Management und API möglich sein.
 - [ ] Eingehende und ausgehende Testmail, STARTTLS und implizites TLS prüfen. Listener in Stalwart passend aktivieren. SPF, DKIM, DMARC, MX, NS und PTR vor einer Delegation kontrollieren. Für ACME zuerst den Staging-Aussteller nutzen.
 - [ ] Den Austausch eines Knotens, Wiederherstellung aus Sicherungen sowie Ausfall der Datenbank und des Koordinators testen. Ein lokaler verwalteter Cluster bietet keine automatische Übernahme beim Verlust des Hosts.

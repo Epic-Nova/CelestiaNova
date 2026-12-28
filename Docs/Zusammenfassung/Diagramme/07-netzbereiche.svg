@@ -45,8 +45,8 @@
     <text x="912" y="762" fill="#73E6C7" text-anchor="start" font-size="28" font-weight="700">First Party Network</text>
     <text x="849" y="810" fill="#F1F7FF" text-anchor="start" font-size="21" font-weight="400">Epic Nova betreibt eigene Dienste direkt oder über</text>
     <text x="849" y="842" fill="#F1F7FF" text-anchor="start" font-size="21" font-weight="400">Dritte. Dazu gehören DNS und das Gateway.</text>
-    <text x="849" y="874" fill="#B9CFE6" text-anchor="start" font-size="21" font-weight="700">Privater Kern</text>
-    <text x="849" y="906" fill="#B9CFE6" text-anchor="start" font-size="21" font-weight="400">Nur freigegebene Dienste erreichen die Kerndaten.</text>
+    <text x="849" y="874" fill="#B9CFE6" text-anchor="start" font-size="21" font-weight="700">Privates Mailportal</text>
+    <text x="849" y="906" fill="#B9CFE6" text-anchor="start" font-size="21" font-weight="400">VPN-Profil erforderlich · 2FA und internes HTTPS</text>
     <rect x="53" y="969" width="1354" height="68" rx="15" fill="#102D46" stroke="none" stroke-width="1.5" />
     <text x="81" y="1012" fill="#96F5D7" text-anchor="start" font-size="22" font-weight="700">Zugriffsregel</text>
     <text x="244" y="1012" fill="#F1F7FF" text-anchor="start" font-size="21" font-weight="400">Externe Projekte nutzen die freigegebenen Dienste direkt. Der Weg führt nicht über das Partnernetz.</text>

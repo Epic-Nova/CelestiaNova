@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [Testnachweise](../Done.md) · [Offene Arbeiten](07-Aktueller-Stand.md) · [Vier Stufen in ContentForge](../../Extensions/Core/ContentForge/Content/Schemas/InjectionContext.schema.json)
 
-**`mirai.epicnova.net` ist der DNS-Primary.** Die meisten Anwendungen können für Staging auf einem Host laufen. Ein weiterer DNS-Server an einem zweiten Standort liest nur den veröffentlichten Stand. PostgreSQL und MariaDB laufen als native Dienste im privaten Netz auf Debian 12. Der Host für die Celestia-Laufzeit braucht eine passende Linux-ABI. Das mitgelieferte x86_64-Paket wurde auf Debian 13 gebaut und benötigt mindestens glibc 2.38. Auf den Datenbankservern genügen die nativen Clients für den SQL-Import.
+**`mirai.epicnova.net` ist der DNS-Primary.** Die meisten Anwendungen können für Staging auf einem Host laufen. Ein weiterer DNS-Server an einem zweiten Standort liest nur den veröffentlichten Stand. PostgreSQL und MariaDB laufen als native Dienste im privaten Netz auf Debian 12. Der Host für die Celestia-Laufzeit braucht eine passende Linux-ABI. Das frühere x86_64-Laborpaket wurde auf Debian 13 gebaut und benötigt mindestens glibc 2.38. Für den PostgreSQL-Pfad Celestia und das [DNS-Plugin-Image](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Plugins/README.md) aus dem aktuellen Quellstand bauen. Auf den Datenbankservern genügen die nativen Clients für den SQL-Import.
 
 ```mermaid
 ---
@@ -25,20 +25,20 @@ flowchart LR
     operator["Operator · eigener Schlüssel"]
     subgraph staging["First Party · Standort A"]
         primary["mirai.epicnova.net · DNS-Primary"]
-        api["Auth-API · Domainrechte und Attachments"]
+        api["Auth-API · Identitäten und Rechte"]
         mail["mlsrv1 · Maildienste"]
         panel["Privater Proxy · Panel und JMAP"]
         key["KeyForge · CA und Zugangspakete"]
     end
     subgraph site["First Party · Standort B"]
-        rep["DNS-Replica · eigene letzte gültige Zone"]
+        rep["DNS-Replica · nur lesend"]
         second["Optional mlsrv2 · eigener Tunnel"]
     end
     subgraph core["First Party · privater Kern"]
-        pg["PostgreSQL-Writer · Maildatenbank"]
+        pg["PostgreSQL · Mail- und DNS-Datenbank"]
         sql["MariaDB-Writer · API, Auth, Restrictions"]
         coord["Redis für Mailkoordination"]
-        cache["Redis für DNS · Snapshots und Cache"]
+        cache["Redis für DNS · Antwortcache"]
     end
     internet -->|"53 UDP und TCP"| primary
     internet -->|"53 UDP und TCP"| rep
@@ -49,20 +49,23 @@ flowchart LR
     panel -->|"Loopback"| mail
     key -.->|"Panel-TLS"| panel
     key -.->|"separates Mail-TLS"| mail
-    primary -->|"Bei Bindung · Zonen über HTTPS"| api
+    primary -->|"wg-db-dns · SQL mit TLS"| pg
+    rep -->|"wg-db-dns · nur Lesen"| pg
+    primary -.->|"wg-keyforge · HTTPS"| key
+    mail -.->|"wg-keyforge · HTTPS"| key
     api -->|"SQL mit TLS"| sql
-    primary -->|"Writer und Cache"| cache
-    rep -->|"Standort-VPN · Reader und Cache"| cache
-    mail -->|"TLS"| pg
+    primary -->|"Antworten mit TTL"| cache
+    rep -->|"TLS · Cache"| cache
+    mail -->|"wg-db-mail · SQL mit TLS"| pg
     mail --> coord
-    second -->|"Standort-VPN und TLS"| pg
+    second -->|"wg-db-mail · SQL mit TLS"| pg
     second --> coord
     style staging fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
     style core fill:#16345A,stroke:#75B1FA,color:#96C6FF
     style site fill:#0F2E2D,stroke:#43BDA1,color:#73E6C7
 ```
 
-Der **Standorttunnel** verbindet Servernetze. Er benötigt eigene Routen und Firewallregeln. Der **Administratortunnel** gibt einem Gerät genau die private Paneladresse frei. Das Panel-VPN stellt keine automatische Route zu den Datenbanken her. IP-Forwarding für Docker und die Privatrouten des Hosts separat testen. Der zweite Standort und die Replikation der inneren Datenbanken sind noch bereitzustellen.
+Der **Standorttunnel** verbindet im Zielbild Servernetze. Er benötigt eigene Routen und Firewallregeln. Der **Administratortunnel** gibt einem Gerät genau die private Paneladresse frei. Das Panel-VPN stellt keine automatische Route zu den Datenbanken her. IP-Forwarding für Docker und die Privatrouten des Hosts separat testen. Für `wg-db-mail`, `wg-db-dns` und `wg-keyforge` jeweils eine getrennte Verbindung pro Host einrichten. Dienste auf demselben Host teilen sich je Netzwerk-Namensraum den Weg zu KeyForge, behalten aber getrennte Berechtigungen. Der zweite Standort und die Replikation der inneren Datenbanken sind noch bereitzustellen.
 
 ## Partner und Kundenwebsites in Staging
 
@@ -119,8 +122,8 @@ Beide Extensions erzeugen einen JSON-Kontext gemäß dem [ContentForge-Schema](.
 | --- | --- | --- |
 | `auto` | Profil `mirai` erhält Schreibrechte, jedes weitere Profil eine Replica-Konfiguration. Der Standard-Listener liegt auf Loopback. | Nächste freie Nummer aus dem Inventar. Automatische Ableitung von Hostname, Schlüsselreferenz, privatem /30-Netz, UDP-Port und gemeinsamen Endpunkten. |
 | `minimal` | Zusätzlich nach der Listener-IP fragen. | Zusätzlich nach Mail-IP und öffentlichem Geräteschlüssel fragen. |
-| `normal` | Zusätzlich Namespace, Redis-Host und publizierte IPv4-Adresse. | Zusätzlich Cluster, Mail-TLS, PostgreSQL-Writer und Redis-Koordinator. |
-| `advanced` | Zusätzlich Redis-TLS-Port, DNS-Port und RRL-Modus. | Zusätzlich WireGuard-Adressen und UDP-Port. |
+| `normal` | Zusätzlich Namespace, Redis-Host, PostgreSQL-Zertifikatsname und publizierte IPv4-Adresse. | Zusätzlich Cluster, Mail-TLS, PostgreSQL-Writer und Redis-Koordinator. |
+| `advanced` | Zusätzlich Ports für Redis, DNS und Telemetrie, RRL und optional DNS über TLS. | Zusätzlich WireGuard-Adressen und UDP-Port. |
 
 Im Terminal fragt der Assistent nach den gewählten Feldern. Ohne Terminal verwenden alle Stufen Umgebungswerte oder Vorgaben. Die Funktionen und Sicherheitsprüfungen bleiben gleich. Ein leerer Geräteschlüssel wird als `needsPeerKey` ausgewiesen. Für `prepare` ist ein gültiger öffentlicher Peer-Schlüssel erforderlich.
 
@@ -157,22 +160,27 @@ seed_service() {
   ./bin/CelestiaNova --run-once --load-extension keyforge --keyforge-seed "$PWD/$1"
 }
 jq '.derived.seed' mirai.json > dns-seed.json
+jq '.derived.databaseSeed' mirai.json > dnsdb-seed.json
 jq '.derived.seed' first.json > mail-seed.json
 jq '.derived.tunnelSeed' first.json > vpn-seed.json
 printf '%s\n' '{"service":"api","cluster":"staging","host":"db.staging.epicnova.net","client":"10.77.0.4"}' > api-seed.json
 seed_service dns-seed.json
+seed_service dnsdb-seed.json
 seed_service mail-seed.json
 seed_service vpn-seed.json
 seed_service api-seed.json
 ```
 
-`10.77.0.4` ist ein Beispiel. Die tatsächlich nach Routing oder NAT am Server sichtbare private API-Adresse verwenden. Der [C++-Generator](../../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) schreibt je Auftrag ein Verzeichnis unter `KEYFORGE_SEED_ROOT`. Nur vollständige Pakete mit `ready` verteilen. Bei identischem Auftrag bleiben Passwörter stabil. Bei abweichendem Ziel oder fehlenden Bestandsdateien die Ursache prüfen. Die Anzeige `applied:false` bedeutet, dass der Zielserver noch keine Änderung erhalten hat.
+Die Befehle oben erzeugen die Datenbankzugänge und den Panel-Schlüssel. Zusätzlich die [Seeds für dbvpn und kfvpn](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md#1-auf-dem-geschützten-keyforge-rechner-vorbereiten) sowie bei Bedarf [authkey](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) vorbereiten. `10.77.0.4` ist ein Beispiel. Die tatsächlich nach Routing oder NAT am Server sichtbare private API-Adresse verwenden. Der [C++-Generator](../../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) schreibt je Auftrag ein Verzeichnis unter `KEYFORGE_SEED_ROOT`. Nur vollständige Pakete mit `ready` verteilen. Bei identischem Auftrag bleiben Passwörter stabil. Bei abweichendem Ziel oder fehlenden Bestandsdateien die Ursache prüfen. Die Anzeige `applied:false` bedeutet, dass der Zielserver noch keine Änderung erhalten hat.
 
 | Verzeichnis | Übergabe |
 | --- | --- |
 | `mail-staging` | `postgresql.sql` einmal an den PostgreSQL-Writer. `mail.acl` an einen eigenen Redis-Koordinator. Nur `keyforge_stalwart-registry-staging` an die Mailknoten. Den Zugang `keyforge_stalwart-coordinator-url-staging` zusätzlich an den initialisierenden Host. |
 | `wireguard-mlsrv1` | `keyforge_wireguard-mlsrv1` an den ersten Knoten, `wireguard.pub` an den berechtigten Peer. Für `mlsrv2` den zweiten `tunnelSeed` separat verarbeiten. |
-| `dns-staging` | `dns.acl` auf den DNS-Redis. `keyforge_dns-cache` auf jeden Nameserver. `keyforge_dns-writer` nur auf mirai und `keyforge_dns-reader` nur auf die Replikate. |
+| `dns-staging` | `dns.acl` auf den DNS-Redis. `keyforge_dns-cache` auf jeden Nameserver. Keine Redis-Snapshot-Logins verteilen. |
+| `dnsdb-staging` | `postgresql.sql` am gemeinsamen Writer ausführen. Reader an alle DNS-Knoten, Writer zusätzlich nur an mirai. |
+| `dbvpn-staging` und `kfvpn-staging` | Pro Host und Dienst ein eigenes Profil aus dem [VPN-Setup](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md). |
+| `authkey-staging` | [Denselben APP_KEY](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) an die Auth-Replikate dieser Umgebung geben. |
 | `api-staging` | `mariadb.sql` einmal auf dem MariaDB-Writer. `api-bindings.json` ordnet die drei API-Verbindungen ihren separaten KeyForge-Referenzen zu. Die Runtime erhält nur die zugehörigen Zugangsdaten und das öffentliche CA-Zertifikat. |
 | Optional `routing-staging` | `{"service":"routing","cluster":"staging","host":"pg.staging.epicnova.net"}` erzeugt eine getrennte PostgreSQL-Rolle mit eigener Datenbank. Die Migration der Gateway-Routen steht aus. |
 
@@ -180,9 +188,11 @@ Dateien über geschützte Kanäle an die jeweiligen Empfänger liefern. Individu
 
 ## 3. Native Writer und Redis
 
-Auf den Debian-12-Datenbankhosts PostgreSQL 15 beziehungsweise MariaDB 10.11 nativ installieren. PostgreSQL auf die private Adresse beschränken, für die freigegebenen Mail-IPs ausschließlich `hostssl` mit `scram-sha-256` zulassen. In MariaDB TLS aktivieren und Runtime-Zugriffe auf die konfigurierte Quell-IP begrenzen. Die API-Rollen haben nur SELECT, INSERT, UPDATE und DELETE im eigenen Schema. Migrationen benötigen eine separate, zeitlich begrenzte Berechtigung.
+Zuerst die [drei Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) vorbereiten. Für Mail und DNS je eine SQL-Datei aus `mail-staging` und `dnsdb-staging` bereithalten. Auf bestehenden Mailinstallationen das bereits verwendete Konto erhalten.
 
-Auf dem jeweiligen Writer mit lokalen Administratorrechten den zugehörigen Auftrag einlesen. Nur die vorgesehene SQL-Datei auf diesen Host übertragen.
+Auf den Debian-12-Datenbankhosts PostgreSQL 15 beziehungsweise MariaDB 10.11 nativ installieren. PostgreSQL an `10.76.10.1` für Mail und `10.76.20.1` für DNS binden. Die erzeugten Regeln in `pg_hba.conf` verlangen `hostssl` mit `scram-sha-256` je freigegebener Quelladresse, Datenbank und Rolle. In MariaDB TLS aktivieren und Runtime-Zugriffe auf die konfigurierte Quell-IP begrenzen. Die API-Rollen haben nur SELECT, INSERT, UPDATE und DELETE im eigenen Schema. Migrationen benötigen eine separate, zeitlich begrenzte Berechtigung.
+
+Auf dem jeweiligen Writer mit lokalen Administratorrechten den zugehörigen Auftrag einlesen. Für den PostgreSQL-Writer den ersten Befehl einmal pro neuer Datenbank mit der jeweiligen `postgresql.sql` ausführen. Den zweiten Befehl nur auf dem MariaDB-Writer ausführen.
 
 ```bash
 sudo -u postgres psql -X -w -v ON_ERROR_STOP=1 -d postgres < postgresql.sql
@@ -191,7 +201,7 @@ sudo mariadb --no-defaults --protocol=socket < mariadb.sql
 
 Stalwart nutzt `nova_mail_staging` als gemeinsame Datenbank mit einer Anwendungsrolle je Mailgruppe. Die Mailadministration hat eigene Stalwart-Konten. Die API nutzt die drei getrennten Schemas `novastagingapi`, `novastagingauth` und `novastagingrestrictions`. Der Betrieb als HA-Cluster setzt Replikation, Quorum, Writer-Erkennung, Sicherungen und geprüfte Wiederherstellung voraus. [Datenbankplanung](08-Datenbanken-und-HA.md)
 
-Beide Redis-Dienste getrennt mit TLS auf privaten Adressen bereitstellen, jeweils mit eigener ACL. Für das erste Setup dedizierte Instanzen verwenden. Redis für Mail braucht eine Zertifikatskette, der die Stalwart-Laufzeit vertraut. `rediss` über Port 6380 verwenden. Den DNS-Snapshot dauerhaft speichern und vor Verdrängung schützen. Den DNS-Cache mit eigener ACL und begrenzten TTLs betreiben. Schutz vor Ausfall des gesamten Standorts separat planen.
+Beide Redis-Dienste getrennt mit TLS auf privaten Adressen bereitstellen, jeweils mit eigener ACL. Für das erste Setup dedizierte Instanzen verwenden. Redis für Mail braucht eine Zertifikatskette, der die Stalwart-Laufzeit vertraut. `rediss` über Port 6380 verwenden. Den DNS-Cache mit eigener ACL und begrenzten TTLs betreiben. Schutz vor Ausfall des gesamten Standorts separat planen.
 
 ## 4. Übergabe an die Orchestratoren
 
@@ -226,7 +236,7 @@ Für ein weiteres Profil eine eigene Shell mit dessen Werten benutzen. Adressen 
 
 ## 5. Dienste anbinden
 
-- **DNS** · `.derived.initialSpecification` ist nur für eine leere Installation auf mirai bestimmt. Vor externer Freigabe Loopback, NS, A und ggf. AAAA prüfen. Aus `.derived.membership` eine geschützte Datei erzeugen. [Primary einrichten und über Auth veröffentlichen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md). Replikate mit leerem Laufzeitverzeichnis und `--coredns-join` aufnehmen. Den Abgleich über das Standort-VPN prüfen. Erst danach die vorgeschlagenen `recordsForPrimary` in die vorhandene Zone einarbeiten und bei Bedarf Glue beim Registrar hinterlegen. Die Timer für 30 Minuten und die manuelle Aktualisierung je Host aktivieren.
+- **DNS** · `.derived.initialSpecification` ist nur für eine leere Installation auf mirai bestimmt. Vor externer Freigabe Loopback, NS, A und ggf. AAAA prüfen. Aus `.derived.membership` eine geschützte Datei erzeugen. [Primary einrichten und über PostgreSQL veröffentlichen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md). Replikate mit leerem Laufzeitverzeichnis und `--coredns-join` aufnehmen. Den Abgleich über das Standort-VPN prüfen. Erst danach die vorgeschlagenen `recordsForPrimary` in die vorhandene Zone einarbeiten und bei Bedarf Glue beim Registrar hinterlegen. Den Timer für den halbstündlichen Refresh je Host aktivieren. Für den sofortigen Abgleich `--coredns-sync refresh` ausführen.
 - **Mail** · Aus `first.json` die freigegebenen Umgebungswerte prüfen. `STALWART_REGISTRY=native`, `STALWART_CLUSTER=staging`, `WIREGUARD_PRIVATE_KEY=keyforge://wireguard/mlsrv1`, eigene Peer- und Listenerwerte setzen. `STALWART_MAIL_TLS=public` verlangt eine gültige öffentliche Kette. Mit `--stalwart-registry-up first` einmal die leere Registry initialisieren. `--stalwart-up first` startet die drei Profildienste. Weitere Profile mit eigenem Schlüssel über `--stalwart-up second` an dieselbe Registry anbinden. Der zweite Host führt keinen erneuten Bootstrap aus.
 - **Zugang** · Die einmalige Administratorantwort liegt geschützt unter `CELESTIA_RUNTIME_ROOT/stalwart-native/staging/admin.json`. Zugang ändern und MFA einrichten. Die [Domain- und Kontoverwaltung](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#domain-and-mailbox-management) verwendet eigene eingeschränkte Logins. Das private Stalwart-Panel und JMAP sind im aktuellen Profil nur über WireGuard erreichbar.
 - **Freigabe** · [Netzwerkaufnahme](09-Installation-und-Netzwerk.md), [Abnahmeliste](../MAIL-DNS-STAGING.md) und [Dashboard-Aufgaben](04-Dashboard.md) getrennt behandeln. Weder der Assistent noch KeyForge ändern öffentliche DNS-Records oder eine vorhandene Live-Umgebung.

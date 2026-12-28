@@ -4,9 +4,20 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## PostgreSQL, Diensttunnel und Benutzerdownloads
+
+| Im Labor nachgewiesen | Grenze des Nachweises |
+| --- | --- |
+| [Zwei CoreDNS-Instanzen](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests/PostgresSmoke.py) mit Redis und PostgreSQL über TLS. Der Primary veröffentlicht atomar. Ein veralteter Schreibstand scheitert. Bei gestoppter Datenbank bleibt ein Cache-Treffer nutzbar und ein Miss liefert `SERVFAIL`. | Die Quelladressen für die Datenbankregeln wurden simuliert. Keine produktive Migration oder standortübergreifende Abnahme. |
+| [Drei getrennte WireGuard-Tunnel](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) mit echten Linux-Peers im isolierten VM-Test. Die DB-Wege ließen TCP 5432, der KeyForge-Weg TCP 8070 zu. Der jeweils andere Port war gesperrt. Der [Regelprüfer](../Extensions/Core/KeyForge/Content/check-service-vpn-firewall) lehnte eine leere Tabelle und eine geleerte Forward-Kette ab. | Porttests mit Testdiensten. PostgreSQL und die realen Tunnel wurden getrennt geprüft. |
+| [CoreDNS-Betrieb](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Source/DnsOperations.cpp) mit Docker-Prüfung, aktuellem Plugin-Image, DNS über TLS mit Clientzertifikat, PulseCore und anonymisiertem Beispielexport. | Frische Installation auf leerem Debian-Host, produktive Zeitgeber und Wechsel zwischen zwei echten Plugin-Versionen noch abnehmen. |
+| [Bestehende Test-CA übernommen](../Extensions/Core/KeyForge/Tests/AuthorityMigrationSmoke.py), Index, Widerrufe, neue Ausstellung und Archivierung geprüft. Falscher Fingerabdruck blockierte den Reset. | Test-CA und simulierte PIV-Karten. Hardware und bestehende Produktions-CA bleiben unverändert. |
+| [Gemeinsamer APP_KEY](../Extensions/Core/KeyForge/Tests/AuthKeySmoke.py) aus KeyForge mit Neuaufbau, Wiederverwendung und Import geprüft. Zwei Laravel-Prozesse konnten dieselben Daten lesen. | Lokale Provisionierung. Keine Umstellung bestehender Auth-Instanzen. |
+| [Geschützte Downloads](KEYFORGE-DOWNLOADS.md) für zwei Mail-Admins mit eigenen Peers und zwei Netzwerkadministratoren mit Zugriff auf das gleiche Zertifikat. [Test](../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py) mit KeyForge-Verschlüsselung, Laravel und einer eigenen MariaDB-LONGTEXT-Tabelle. Falsches Gerät, falsche Rolle, veraltete 2FA, Wiederholung, Änderung der Daten und Widerruf wurden abgewiesen. | Die signierte Bestätigung kam von einem Testaussteller. Login-UI, Rollenabgleich, produktiver Auth-Seeder und Browserdownload stehen aus. |
+
 ## Diagramme und Developer-Dashboard
 
-- [x] Dunkle Darstellung für alle zwölf Diagramme einschließlich draw.io und PNG-Exporten, acht Mermaid-Abläufe und die [interaktive Mailansicht](Zusammenfassung/Diagramme/stalwart-aufbau.html) umgesetzt. Bestehende Dateipfade bleiben erhalten.
+- [x] Dunkle Darstellung für alle zwölf Diagramme einschließlich draw.io und PNG-Exporten, neun Mermaid-Abläufe und die [interaktive Mailansicht](Zusammenfassung/Diagramme/stalwart-aufbau.html) umgesetzt. Bestehende Dateipfade bleiben erhalten.
 
 - [x] [Diagramme 01 bis 12](Zusammenfassung/UEBERSICHT.md#diagramme) mit bearbeitbaren Seiten, SVG-Ansichten und den zugehörigen Markdown-Abläufen abgeglichen. Der Installationsweg verwendet eine geprüfte Exportdatei. Das Inventar in Celestia und die Lastverteilung sind als Planung gekennzeichnet.
 - [x] [Vom Schema zum Command](Zusammenfassung/04-Dashboard.md#vom-schema-zum-command) anhand des CoreDNS-Aktionskatalogs beschrieben. Fertig ist die Dokumentation. Weboberfläche und allgemeine Command-Schnittstelle bleiben im [Backlog](DASHBOARD-BACKLOG.md).
@@ -58,13 +69,15 @@ Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanlei
 - [x] Desktop-Listen, Abbruch beim ersten Fehler, Ausfall der Bereitschaft, Fehlschlag nach Drain, Rücknahme, Neustart der Registry, Feature-Frist und Patchgrenzen 299/300/301 Sekunden geprüft. Beide systemd-Units bestanden `systemd-analyze verify`. Die Invocation-ID wurde mit simuliertem `systemctl` geprüft.
 - [x] [Geschützte Downloads](../Tools/DeploymentKit/tests/test_fleet_download.py) mit simulierten CDN- und GitHub-Antworten geprüft. Ein öffentlicher CDN-Eintrag, eine ungültige Quelle oder veränderte Bytes berechtigen nicht zur Installation.
 
-**Testgrenzen** · Auth-Wahl und KeyForge-KVS liefen als lokale HTTPS-Testdienste mit dem vorgesehenen Protokoll. Für die Release-Signatur wurde der vorhandene Testprüfer eingesetzt. Die [Laborartefakte](../Artifacts/Releases/fleet-staging/CelestiaNova-Fleet-Labor.zip) enthalten keine Produktionssignatur, Brokerzugänge oder privaten Schlüssel. Die reale Bare-Metal-Ablösung, Produktionsidentitäten, öffentliche Zielsysteme und das Web-Dashboard stehen im [Projektstand](Zusammenfassung/07-Aktueller-Stand.md).
+**Testgrenzen** · Auth-Wahl und KeyForge-KVS liefen als lokale HTTPS-Testdienste mit dem vorgesehenen Protokoll. Für die Release-Signatur wurde der vorhandene Testprüfer eingesetzt. Die [damaligen Laborartefakte](Zusammenfassung/UEBERSICHT.md#frühere-downloads) enthalten keine Produktionssignatur, Brokerzugänge oder privaten Schlüssel. Die reale Bare-Metal-Ablösung, Produktionsidentitäten, öffentliche Zielsysteme und das Web-Dashboard stehen im [Projektstand](Zusammenfassung/07-Aktueller-Stand.md).
 
 ## Versionswechsel bei Development-Replikaten
 
 - [x] Die fünf [Tests für Docker-Replikate](../Tools/DeploymentKit/tests/test_replicas.py) bestanden lokal. Sie prüfen den Gesundheitszustand vor der Freigabe, endliche und unbefristete Fristen, Rücknahme während einer laufenden Anfrage, Wechsel des gewählten Primary und die eindeutige Image-Referenz. Externe Systeme werden im Test simuliert. Die [allgemeine Updateverteilung](Zusammenfassung/13-Paketserver-und-Updates.md) hat einen separaten Fleet-Pfad.
 
-## Weitere lokale Prüfergebnisse
+## Frühere lokale Prüfergebnisse
+
+Für den aktuellen PostgreSQL-Pfad gelten die Nachweise oben. Das frühere DNS-Attachment in MariaDB ist entfernt. Der lokale Dateibetrieb mit Redis-Abgleich bleibt ein separates Profil.
 
 | Prüffall | Ergebnis |
 | --- | --- |
@@ -79,9 +92,9 @@ Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanlei
 | WireGuard | Image gebaut, nftables-Regeln in eigenem Netzwerk-Namensraum geladen. Der Kernel meldet für WireGuard `Unknown device type`. Kein `/dev/net/tun` im Testcontainer |
 | Private DNS-Dienste | Loopback, getrenntes Unbound, Standortauflösung, Command- und Panel-Adressen, Client-ACL und Vorschau auf dem Primary bestanden |
 | Instanznamen | Gateway-HTTP-Tests einschließlich Production nach Development mit Test-Autorisierung, Topologie und Rollout bestanden |
-| Netzwerk-Inventar in Auth | 31 Laravel-Tests mit SQLite für Inventar, Eigentümer, Deployment-Zugriff, Attachments und Endpoint-Katalog bestanden |
+| Historisches Netzwerk-Inventar in Auth, zurückgenommen | 31 Laravel-Tests mit SQLite für Inventar, Eigentümer, Deployment-Zugriff, Attachments und Endpoint-Katalog bestanden |
 | Zeitgeber | Syntax und Kalender geprüft. Auf keinem Zielhost aktiviert |
 
-Das aktuelle [Paket](../Artifacts/Releases/staging-native/CelestiaNova-Staging-Linux-x86_64.zip) ließ sich entpacken. Die äußere Prüfsumme, alle 41 enthaltenen Dateiprüfsummen und die Anwendbarkeit der drei Quellcode-Patches auf den angegebenen Basisständen wurden geprüft. `celest setup coredns mirai auto` meldete aus dem entpackten Verzeichnis `mirai.epicnova.net`. Im aktuellen Dokumentationsstand wurden acht draw.io-Seiten, acht SVG-Grafiken und sieben Mermaid-Graphen auf Struktur oder Darstellung kontrolliert.
+Das frühere [Staging-Paket](Zusammenfassung/UEBERSICHT.md#frühere-downloads) ließ sich entpacken. Die äußere Prüfsumme, alle 41 enthaltenen Dateiprüfsummen und die Anwendbarkeit der drei Quellcode-Patches auf den angegebenen Basisständen wurden geprüft. `celest setup coredns mirai auto` meldete aus dem entpackten Verzeichnis `mirai.epicnova.net`. Zum damaligen Stand wurden acht draw.io-Seiten, acht SVG-Grafiken und sieben Mermaid-Graphen auf Struktur oder Darstellung kontrolliert.
 
 Die früheren Prüfungen umfassen 483 Assertions in den 31 Laravel-Tests, drei Gateway-Tests, zwölf Topologie- und Daemon-Tests, sieben Rollout-Tests sowie den Offline-Fragebogen mit allen 44 Entscheidungen und zehn Fensterbreiten. Der Test mit `Host: jmap.example.test` zeigte, dass Stalwart die eingestellte Sitzungsadresse beibehält. Ein öffentlicher Eingang braucht eigene Adressen und eine eigene Berechtigungskontrolle.

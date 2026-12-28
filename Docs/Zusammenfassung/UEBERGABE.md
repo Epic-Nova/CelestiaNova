@@ -1,22 +1,26 @@
 # Celestia Nova · Übergabe
 
+[PostgreSQL und Dienst-VPN](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [KeyForge und Auth-Schlüssel](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) · [VPN-Explorer und 2FA](04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
+
 ## Starttext für den nächsten Chat
 
 > Wir arbeiten an Celestia Nova. Lies zuerst die Gesamtübersicht, den aktuellen Stand und Done.md aus dem Abschnitt Einstieg. Vergleiche die Angaben mit dem aktuellen Checkout von CelestiaNova und Auth-API. Berücksichtige bestätigte Entscheidungen und unterscheide Laborergebnisse, Staging und Produktivbetrieb. Aktualisiere die zugehörigen Markdown-Dateien und Diagramme bei Änderungen. Verschiebe nachweislich Erledigtes nach Done.md und lasse ausstehende Abnahmen offen. Das Web-Dashboard ist ein eigenes Projekt. Zeige mir als Erstes, welcher Schritt für die isolierte Staging-Abnahme als Nächstes ansteht und woran wir seinen Erfolg erkennen.
 
 ## Arbeitsstand
 
-- **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die Diagramme sind in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
+- **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die frühere Dark-Mode-Fassung ist in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
 
-- **CelestiaNova** auf `feature/mail-dns-keyforge`. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
+- **CelestiaNova** auf `feature/mail-dns-keyforge`. [`0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324) enthält PostgreSQL für DNS, die Diensttunnel und die rollenbasierte KeyForge-Freigabe. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
 - **Auth-API** auf `feature/network-inventory` bei `1e66a51`. Der Inventar-Commit `7e438d8` wurde zurückgenommen. Die neue Server Registry ist noch in Planung.
 - **Abnahme** im lokalen Labor siehe [Done](../Done.md). 32 Deployment-Kit-Tests mit RabbitMQ, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
 
 ## Nächster gemeinsamer Test
 
-Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Testadressen, WireGuard-Peers, Dienstkonten und native Debian-12-Datenbanken prüfen. Eine Testzone über den Primary veröffentlichen und am zweiten Standort dieselbe SOA-Seriennummer nachweisen. Beim Redis-Ausfall muss die letzte gültige Zone weiter antworten. Danach die Rücknahme testen. Für die spätere Mailabnahme müssen beide Knoten dieselbe Testmail samt Anhang lesen können.
+Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Testadressen, WireGuard-Peers, Dienstkonten und native Debian-12-Datenbanken prüfen. Eine Testzone über den Primary veröffentlichen und am zweiten Standort dieselbe SOA-Seriennummer nachweisen. Bei Redis-Ausfall muss PostgreSQL liefern. Bei gleichzeitigem Datenbankausfall muss ein Miss mit `SERVFAIL` enden. Danach die Rücknahme testen. Für die spätere Mailabnahme müssen beide Knoten dieselbe Testmail samt Anhang lesen können.
 
 ## Festgehaltene Entscheidungen
+
+- **[VPN und Zertifikate](../KEYFORGE-DOWNLOADS.md)** mit freigegebenen Rollen, persönlicher TOTP-Bestätigung und separatem Geräteprofil. Der KeyForge-Umschlag wurde im Labor zusätzlich durch Laravel verschlüsselt und in einer MariaDB-Testtabelle gespeichert. Produktiver Aussteller, Rollenabgleich, Seeder und Weboberfläche bleiben offen.
 
 - **[Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command)** als separates Webprojekt planen. Formulare aus den Schemas der Extensions ableiten, autorisierte Celestia-Commands gemeinsam mit CLI und CanvasCore nutzen. Der DNS-Aktionskatalog ist vorhanden. Die allgemeine Webschnittstelle ist offen.
 
@@ -24,7 +28,7 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 - **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** als neues Zielbild. Ausschließlich der Celestia-Primary aktualisiert das Inventar und verteilt es über MeshCore an die Lesekopien. Offline und Kill Instance sind getrennte Zustände. Die [Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) soll an den Gateway wechseln. Beides ist noch offen.
 
-- **DNS** schreibt ausschließlich am Primary. Ohne Bindung werden Zonen lokal verwaltet, mit Bindung über die Auth-API in MariaDB. Redis verteilt die Daten und puffert Antworten. Ein manueller Abgleich ergänzt den regelmäßigen 30-Minuten-Lauf.
+- **DNS** schreibt ausschließlich am Primary in PostgreSQL. Bei Cache-Miss fragt der jeweilige DNS-Dienst selbst die Datenbank ab. Bei Ausfall gibt es ohne Treffer `SERVFAIL`. Lokale Dateiprofile sind getrennte Altmodi.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.
 - **Deployment** beginnt mit einer leeren Ubuntu-Base. Primary und Host weisen Rollen zu. KeyForge, AMQPS und ContentForge schützen Zugriff und Paketbezug. Die fünfminütige Patchfrist und die konfigurierbaren Feature-Fristen sind im Labor geprüft. Die produktive Ablösung auf Bare Metal steht aus.
 - **Netze** im künftigen Dashboard gemeinsam oder gefiltert anzeigen. First Party umfasst Epic Nova, Second Party eigenständig verwaltete Partner, Third Party externe Kundenprojekte. Rechte begrenzen die Sicht. Pfotenpfad und Atelier Linde sind fiktive Beispiele. Es wurde keine der beiden Websites veröffentlicht.
@@ -91,7 +95,7 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 
 - [Routing und Gateway](../NETWORK-ROUTING.md)
 - [Historischer Inventarvertrag vor dem Revert](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
-- [Auth-API und Server-Login auf GitHub](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md) · [Kopie im Übergabearchiv](../../../Auth-API/docs/SERVER-LOGIN-TODO.md)
+- [Auth-API und Server-Login auf GitHub](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md)
 - [Lokale Integration](../LOCAL_INTEGRATION.md)
 - [Staging-Abnahme](../MAIL-DNS-STAGING.md)
 - [Zielbild für deklarative Infrastruktur](../DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md)
