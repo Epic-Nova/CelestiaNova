@@ -6,6 +6,8 @@
 
 ## Arbeitsstand
 
+- **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die Diagramme sind in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
+
 - **CelestiaNova** auf `feature/mail-dns-keyforge`. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
 - **Auth-API** auf `feature/network-inventory` bei `1e66a51`. Der Inventar-Commit `7e438d8` wurde zurückgenommen. Die neue Server Registry ist noch in Planung.
 - **Abnahme** im lokalen Labor siehe [Done](../Done.md). 32 Deployment-Kit-Tests mit RabbitMQ, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
@@ -89,7 +91,7 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 
 - [Routing und Gateway](../NETWORK-ROUTING.md)
 - [Historischer Inventarvertrag vor dem Revert](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
-- [Auth-API und Server-Login](../../../Auth-API/docs/SERVER-LOGIN-TODO.md)
+- [Auth-API und Server-Login auf GitHub](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md) · [Kopie im Übergabearchiv](../../../Auth-API/docs/SERVER-LOGIN-TODO.md)
 - [Lokale Integration](../LOCAL_INTEGRATION.md)
 - [Staging-Abnahme](../MAIL-DNS-STAGING.md)
 - [Zielbild für deklarative Infrastruktur](../DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md)

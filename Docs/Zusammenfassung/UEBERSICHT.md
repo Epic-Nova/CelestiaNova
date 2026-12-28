@@ -1,12 +1,18 @@
-# Celestia Nova · Projektübersicht
+# 🌌 Celestia Nova · Projektübersicht
 
-[Stand und nächste Schritte](07-Aktueller-Stand.md) · [Erledigt und getestet](../Done.md) · [Übergabe für den nächsten Chat](UEBERGABE.md) · [Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
+[🌙 Alle 12 Diagramme](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
 
-[Downloads](#downloads) · [Themen](#themen) · [Diagramme](#diagramme) · [Betriebsanleitungen](#betriebsanleitungen) · [Code und Tests](#code-und-tests) · [Ideen](#ideen) · [GitHub](#github) · [Frühere Downloads](#frühere-downloads)
+[📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
+
+**Direkt ansehen** · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
 
 ## Stand der Umsetzung
 
-[Feature-Branch auf GitHub](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge) · Update-Code [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) · [Dokumentation und Diagramme](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge/Docs/Zusammenfassung)
+- 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
+- 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und die letzte gültige Zone bei Redis-Ausfall prüfen.
+- 🔵 **Geplant** · [Server Registry und Lastverteilung](15-Serververwaltung.md), Fleet Registry am Gateway und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
+
+[📋 Nächste Schritte](07-Aktueller-Stand.md) · [✅ Abgeschlossene Arbeiten](../Done.md) · [🖥️ Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
 
 | Bereich | Ergebnis | Was noch aussteht |
 | --- | --- | --- |
@@ -23,7 +29,7 @@ Diese Links öffnen lokale Dateien im Cloud-Arbeitsbereich. GitHub enthält den 
 
 | Vorhaben | Datei |
 | --- | --- |
-| In einem neuen Chat fortsetzen | [Übergabe mit 66 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
+| In einem neuen Chat fortsetzen | [Übergabe mit 67 Dokumenten und Diagrammen](../../Artifacts/Releases/secure-updates/CelestiaNova-Uebergabe-Updates.zip) · [Starttext](UEBERGABE.md) |
 | Lokal entwickeln | [Git-Bundles, Änderungen, Skill und Übergabe](../../Artifacts/Releases/secure-updates/CelestiaNova-Lokal-Updates.zip) |
 | Ubuntu-Base und drei Rollen testen | [Laborpakete 1.0.1, Linux amd64, unsigniert](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip) · [Prüfsumme](../../Artifacts/Releases/secure-updates/CelestiaNova-Updates-1.0.1.zip.sha256) |
 | Alle Grafiken lokal öffnen | [Diagramme als ZIP](../../Artifacts/Releases/secure-updates/CelestiaNova-Diagramme.zip) |
@@ -82,7 +88,7 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 | DNS | [CoreDNS-Orchestrator und CLI](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) · [Zonenabgleich](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md) · [Private Resolver](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) |
 | CoreDNS-Erweiterungen | [Alle 44 Entscheidungen](../COREDNS-PLUGINS.md) · [Interaktiver Fragebogen](../COREDNS-AUSWAHL.html) |
 | Mail | [Stalwart-Orchestrator und CLI](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) · [Gemeinsame Registry](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) |
-| Identitäten und Netzwerk | [KeyForge](../KEYFORGE.md) · [Routing und Gateway](../NETWORK-ROUTING.md) · [Server-Login im benachbarten Auth-API-Checkout](../../../Auth-API/docs/SERVER-LOGIN-TODO.md) |
+| Identitäten und Netzwerk | [KeyForge](../KEYFORGE.md) · [Routing und Gateway](../NETWORK-ROUTING.md) · [Server-Login in der Auth-API](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md) |
 | Bereitstellung | [Deployment Kit](../../Tools/DeploymentKit/README.md) · [Ubuntu-Base und Rollen](../../Tools/DeploymentKit/fleet/README.md) · [Linux-Dienst](../LINUX_SERVICE_MODE.md) · [Infrastrukturplanung](../DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md) |
 | Updates | [VPN, Zertifikate und Brokerrechte](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) · [ContentForge](../../Extensions/Core/ContentForge/Content/README.md) · [Signaturen](../SYNCFORGE_SIGNED_UPDATES.md) · [Storage und CDN](../STORAGE_AND_CDN.md) |
 | Bedienung und Tests | [FTXUI und Ratatui](../FTXUI-RATATUI.md) · [Lokale Integration](../LOCAL_INTEGRATION.md) · [Staging-Abnahme](../MAIL-DNS-STAGING.md) |
@@ -100,6 +106,7 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## GitHub
 
+- [Dunkle Diagramme und Mailansicht](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) · [Dashboard-Konzept](https://github.com/Epic-Nova/CelestiaNova/commit/ff35cc295c4a2de1a927b87eb27b802ed4644b5e) · [Gesicherter Update-Kanal](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a)
 - [Celestia Nova · Feature-Branch](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge)
 - [Auth-API · Rücknahme des Netzwerk-Inventars](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) · [Historischer Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md)
 - [CoreDNS QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart) · [Internal CA Authority](https://github.com/Epic-Nova/Internal-CA-Authority) · [CoreDNS-Plugin-Katalog](https://coredns.io/explugins/)
