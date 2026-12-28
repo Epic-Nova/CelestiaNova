@@ -1,7 +1,8 @@
 """Fresh cluster, fail-closed bootstrap, reuse and protected key import.
 
 Optional second argument: Auth-API checkout with Composer dependencies, for
-an offline interop test in two PHP processes (preloaded PHP 8.4 image).
+an offline interop test in two PHP processes. Set CELESTIA_TEST_PHP to a
+local PHP 8.4 executable with mbstring or use the preloaded Docker image.
 """
 import json
 import os
@@ -13,15 +14,19 @@ import tempfile
 
 def laravel(vendor, path, operation, data):
     php = r"""
-        require '/app/vendor/autoload.php';
-        $key=base64_decode(substr(file_get_contents('/run/app-key'),7),true);
+        require $argv[2];
+        $key=base64_decode(substr(file_get_contents($argv[3]),7),true);
         $crypt=new Illuminate\Encryption\Encrypter($key,'AES-256-CBC');
         $input=stream_get_contents(STDIN);
         echo $argv[1]=='encrypt' ? $crypt->encryptString($input) : $crypt->decryptString($input);
     """
+    if cli := os.environ.get("CELESTIA_TEST_PHP"):
+        return subprocess.run([cli, "-r", php, operation, vendor / "autoload.php", path],
+                              timeout=30, input=data, capture_output=True, check=True).stdout
     return subprocess.run(["docker", "run", "--rm", "-i", "--network=none", "--read-only", "--pull=never",
                            "-v", f"{vendor}:/app/vendor:ro", "-v", f"{path}:/run/app-key:ro",
-                           "--entrypoint", "php", "laravelsail/php84-composer:latest", "-r", php, operation],
+                           "--entrypoint", "php", "laravelsail/php84-composer:latest", "-r", php, operation,
+                           "/app/vendor/autoload.php", "/run/app-key"],
                           timeout=120, input=data, capture_output=True, check=True).stdout
 
 

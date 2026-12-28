@@ -35,7 +35,7 @@ printf '%s\n' '{"profile":"first","actions":[{"operation":"domain-list"}]}' > "$
 ./bin/CelestiaNova --run-once --load-extension stalwartorchestrator --stalwart-edit first
 ```
 
-Supply exactly one object in `actions`. Each list page holds up to 50 entries.
+Supply exactly one object in `actions`. Domain and user list pages hold up to 50 entries.
 Use `a` to add an action in [CanvasCore](Schemas/mail-management.schema.json).
 Enter the operation name, fill only its fields, press `s` to review and confirm.
 The same service validates the JSON request and the form.
@@ -50,10 +50,54 @@ The same service validates the JSON request and the form.
 | `user-rename` | `id`, new `name` and `confirm` equal to the current name |
 | `user-quota` | `id` and `quotaMiB` from 1 through 16,777,216 |
 | `user-delete` | `id` and `confirm` equal to the current name |
+| `user-lock`, `user-unlock` | Mailbox `id` and `confirm` equal to its current local part |
+| `alias-list` | Mailbox `id`. Returns the same-domain aliases and their `enable` flags. |
+| `alias-create`, `alias-enable`, `alias-disable`, `alias-delete` | Mailbox `id`, alias local part as `name`, and the mailbox's current local part as `confirm` |
 
 Protect the request as an owned 0600 file. Deletion affects shared cluster
 data. Check dependencies and backups first. Changes to users are restricted
 to ordinary user accounts. Review current state after any timeout.
+
+### Aliases and account login
+
+For example, after checking `user-list` for the mailbox ID and `domainId`, create
+`support@example.test` for the ordinary mailbox `reader@example.test`. Replace
+the illustrative ID with the one from your registry. Run each request separately.
+
+```json
+{"profile":"first","actions":[{"operation":"alias-create","id":"c","name":"support","confirm":"reader"}]}
+```
+
+```json
+{"profile":"first","actions":[{"operation":"user-lock","id":"c","confirm":"reader"}]}
+```
+
+The basic editor derives the alias domain from the mailbox. It accepts a
+lowercase local part of 1–64 ASCII letters, digits, dots, underscores or
+hyphens. Leading, trailing and repeated dots are rejected. Only the matching
+`x:Account` alias entry is patched. Use Stalwart's private panel for
+cross-domain aliases, catch-all rules and forwarding. Coordinate edits through
+one profile at a time. The local profile lock cannot serialize simultaneous
+edits from a second node or the native panel.
+
+`user-list` reports `loginPolicy` for the individual account. The
+`user-lock` operation denies Stalwart's `authenticate` permission, following
+[Stalwart 1.4's account activation model](https://github.com/stalwartlabs/stalwart/blob/v1.4.0/crates/scim/src/users/mod.rs).
+`user-unlock` removes only that denial. Repeating the operation returns
+`unchanged`. A result of `inherited` leaves effective access to Stalwart's
+role and domain rules. Explicit authentication grants and replacement policies
+are marked `custom` and must be managed in the private panel. Only ordinary
+users can be modified. Login locks preserve mail, aliases and delivery.
+Terminate existing sessions or revoke tokens separately when required.
+
+Run the isolated [smoke test](../Tests/MailAdminSmoke.py) from a source
+checkout with the Stalwart 1.4.0 image preloaded. It creates a single disposable
+container with RocksDB, no network and no exposed ports. The optional
+`--canvas` switch uses Python `pexpect` to exercise the editor.
+
+```bash
+python3 Tests/MailAdminSmoke.py /absolute/path/to/installed/package --canvas
+```
 
 ## Before the first deployment
 
@@ -125,13 +169,24 @@ archive the old tunnel directory before an intentional peer rotation.
 `up` prepares and recreates the project. Its health checks require the
 WireGuard interface and firewall before starting mail, then the live Stalwart
 API and UI before starting nginx. `status` reports the profile, Compose states and the peer handshake.
-A handshake within 180 seconds is `healthy`. An idle peer is `degraded`.
+A handshake from any configured peer within 180 seconds is `healthy`. With no recent handshakes the status is `degraded`.
 A stopped or inaccessible interface is `unavailable`. On
 failure check the profile's service states. Run `mail_action --stalwart-down first`
 to stop the project, retaining the hostname, runtime, configuration and data
 volumes. Back up these volumes, the credentials, inventory and PKI separately.
 
 ### Access through WireGuard
+
+For several portal users choose a `/29` or larger subnet within `/24` to `/29`
+before initial preparation. Set `WIREGUARD_ADDITIONAL_PEERS` to entries like
+`10.72.30.3:<device-public-key>,10.72.30.4:<another-device-public-key>`.
+The plan lists the additional addresses in `wireguard.additionalPeers`.
+Each device has a unique key and a single `/32`. The private HTTPS proxy
+allows exactly these addresses plus the first peer, followed by `deny all`.
+Removing a KeyForge download permission alone leaves imported profiles active.
+For revocation remove the peer on the active interface, then rebuild the
+saved server profile and proxy rules with the authorized list as above.
+The browser login and synchronization of roles with the peer list are separate.
 
 Configure the operator device with `10.72.30.2/30`, the server public key,
 the server's **routable** IP and UDP port 51820 as its endpoint, and

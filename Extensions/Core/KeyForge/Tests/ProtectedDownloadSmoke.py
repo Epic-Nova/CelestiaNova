@@ -1,11 +1,18 @@
-"""Simulate a separate PS512 issuer. No real MFA codes, accounts or networks."""
+"""Exercise the local PS512 release boundary using disposable identities.
+
+Add AUTH_API_CHECKOUT --totp after PACKAGE for the separate integration test.
+That mode runs the installed cryptography TOTP verifier, a socket-only test
+MariaDB and Laravel's Encrypter in isolated PHP processes. The adjacent API
+delegates TOTP to a provider. Neither that live provider nor a login UI runs.
+"""
+import argparse
 import base64
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -18,14 +25,8 @@ def b64(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
-def database_roundtrip(root, vendor, envelope):
-    """Test the planned LONGTEXT contract without using a running Auth-API."""
-    from AuthKeySmoke import laravel
-    app_key = root / "app-key"
-    app_key.write_bytes(b"base64:" + base64.b64encode(os.urandom(32)))
-    inner = envelope.read_bytes()
-    outer = laravel(vendor, app_key, "encrypt", inner)
-    assert inner not in outer and b"PrivateKey" not in outer
+@contextmanager
+def mariadb(root):
     base = os.environ.get("MARIADB_BASEDIR", "/usr")
     args = ["--no-defaults", "--basedir=" + base, "--datadir=" + str(root / "db")]
     subprocess.run(["mariadb-install-db", *args, "--auth-root-authentication-method=normal", "--skip-test-db"],
@@ -39,20 +40,105 @@ def database_roundtrip(root, vendor, envelope):
             if not subprocess.run(client + ["-e", "SELECT 1"], timeout=5, capture_output=True).returncode:
                 break
             time.sleep(.1)
-        sql = (b"CREATE DATABASE fixture; USE fixture; CREATE TABLE profiles (AttachedData LONGTEXT); "
-               b"INSERT INTO profiles VALUES (UNHEX('" + outer.hex().encode() + b"')); SELECT AttachedData FROM profiles;")
-        stored = subprocess.run(client, input=sql, check=True, capture_output=True, timeout=10).stdout.strip()
-        assert stored == outer
+        else:
+            raise TimeoutError("Isolated MariaDB did not start")
+
+        def query(sql):
+            return subprocess.run(client, input=sql, check=True, capture_output=True, timeout=10).stdout.strip()
+
+        yield query
     finally:
         db.terminate()
         db.wait(timeout=30)
+
+
+def database_roundtrip(root, vendor, envelope):
+    """Test the planned LONGTEXT contract without using a running Auth-API."""
+    from AuthKeySmoke import laravel
+    app_key = root / "app-key"
+    app_key.write_bytes(b"base64:" + base64.b64encode(os.urandom(32)))
+    inner = envelope.read_bytes()
+    outer = laravel(vendor, app_key, "encrypt", inner)
+    assert inner not in outer and b"PrivateKey" not in outer
+    with mariadb(root) as query:
+        sql = (b"CREATE DATABASE fixture; USE fixture; CREATE TABLE profiles (AttachedData LONGTEXT); "
+               b"INSERT INTO profiles VALUES (UNHEX('" + outer.hex().encode() + b"')); SELECT AttachedData FROM profiles;")
+        stored = query(sql)
+        assert stored == outer
     recovered = laravel(vendor, app_key, "decrypt", stored)
     assert recovered == inner and b"PrivateKey" not in recovered
     envelope.write_bytes(recovered)
     print("MariaDB LONGTEXT round trip through two Laravel processes exposed only the KeyForge envelope.")
 
 
-def run(package, root):
+def personal_totp(root, vendor, records, action, sign):
+    """Test adapter only. Signing follows factor verification and atomic consumption."""
+    from AuthKeySmoke import laravel
+    from cryptography.hazmat.primitives.twofactor import InvalidToken
+    from cryptography.hazmat.primitives.twofactor.totp import TOTP
+
+    app_key = root / "app-key"
+    app_key.write_bytes(b"base64:" + base64.b64encode(os.urandom(32)))
+    with mariadb(root) as query:
+        query(b"CREATE DATABASE fixture; "
+              b"CREATE TABLE fixture.profiles (id INT PRIMARY KEY, AttachedData LONGTEXT NOT NULL); "
+              b"CREATE TABLE fixture.spent (id INT, tick BIGINT, PRIMARY KEY(id,tick));")
+        for idx, (_, _, envelope, _) in enumerate(records):
+            inner = envelope.read_bytes()
+            outer = laravel(vendor, app_key, "encrypt", inner)
+            assert inner not in outer and b"PrivateKey" not in outer
+            query(b"INSERT INTO fixture.profiles VALUES (%d,UNHEX('%s'));" % (idx, outer.hex().encode()))
+            envelope.unlink()
+
+        # Fixed verification instant for this one challenge batch. Avoid flaky
+        # six-digit collisions between test accounts or adjacent time steps.
+        period = 30
+        at = int(time.time())
+        while True:
+            factors = [TOTP(os.urandom(32), 6, hashes.SHA1(), period) for _ in records]
+            codes = [f.generate(at) for f in factors]
+            stale = factors[0].generate(at - period)
+            if len(set(codes + [stale])) == len(records) + 1:
+                break
+
+        def approve(idx, code):
+            account, device, _, _ = records[idx]
+            try:
+                factors[idx].verify(code, at)
+            except InvalidToken:
+                return None
+            # A fresh connection per verification. Only one issuer may spend
+            # this account's time step, even with a different grant ID.
+            accepted = query(b"INSERT IGNORE INTO fixture.spent VALUES (%d,%d); SELECT ROW_COUNT();" %
+                             (idx, at // period))
+            if accepted != b"1":
+                return None
+            return sign(account=account, device=device, mfa_at=at)
+
+        wrong = b"000001" if codes[0] == b"000000" else b"000000"
+        assert approve(0, wrong) is None
+        assert approve(0, stale) is None
+        assert approve(0, codes[1]) is None and approve(1, codes[0]) is None
+        assert query(b"SELECT COUNT(*) FROM fixture.spent;") == b"0"
+        assert not (root / "outbox").exists()
+        for idx, (_, _, envelope, profile) in enumerate(records):
+            ticket = approve(idx, codes[idx])
+            assert ticket is not None and approve(idx, codes[idx]) is None
+            stored = query(b"SELECT AttachedData FROM fixture.profiles WHERE id=%d;" % idx)
+            recovered = laravel(vendor, app_key, "decrypt", stored)
+            assert b"PrivateKey" not in recovered and json.loads(recovered)["version"] == 1
+            envelope.write_bytes(recovered)
+            result = action("download", ticket)
+            assert result["downloadName"].endswith(".conf")
+            assert (root / "outbox" / result["file"]).read_text() == profile
+            action("download", ticket, True)
+        assert query(b"SELECT COUNT(*) FROM fixture.spent;") == b"2"
+        assert len(list((root / "outbox").glob("*.conf"))) == 2
+    print("Two personal TOTPs, Laravel/MariaDB and distinct KeyForge profiles passed. "
+          "Wrong, expired and foreign factors, code reuse and signed ticket replay rejected.")
+
+
+def run(package, root, vendor=None, totp=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("KEYFORGE_", "CELESTIA_"))}
     for path in ["credentials", "pki", "inbox"]:
         (root / path).mkdir(mode=0o700)
@@ -117,15 +203,15 @@ def run(package, root):
     name = action("protect", prepare)["envelope"]
     src.unlink()
     envelope = root / "envelopes" / name
-    if len(sys.argv) > 2:
-        database_roundtrip(root, Path(sys.argv[2]).resolve() / "vendor", envelope)
+    if vendor and not totp:
+        database_roundtrip(root, vendor, envelope)
     original = envelope.read_text()
     assert "PrivateKey" not in original
 
     second = root / "inbox/mail/carol/pc2.conf"
     other_profile = profile.replace(first_key, second_key).replace("1.2/32", "1.3/32")
     second.write_text(other_profile)
-    action("protect", dict(resource="mail", account="carol", device="pc2"))
+    second_name = action("protect", dict(resource="mail", account="carol", device="pc2"))["envelope"]
     second.unlink()
 
     def request(resource="mail", account="alice", device="pc1", **override):
@@ -142,6 +228,12 @@ def run(package, root):
         data = ".".join(b64(json.dumps(d).encode()) for d in (head, claims))
         sig = key.sign(data.encode(), padding.PSS(mgf=padding.MGF1(hashes.SHA512()), salt_length=64), hashes.SHA512())
         return dict(account=account, device=device, session="testsession", resource=resource, grant=data+"."+b64(sig))
+
+    if totp:
+        return personal_totp(root, vendor, [
+            ("alice", "pc1", envelope, profile),
+            ("carol", "pc2", root / "envelopes" / second_name, other_profile),
+        ], action, request)
 
     for invalid in [request("panel", "carol"), request("panel", "carol", role="network-admin"),
                     request("panel", amr="password"), request(network="third"), request(revision=2),
@@ -182,6 +274,15 @@ def run(package, root):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("package", type=Path)
+    parser.add_argument("auth_api", type=Path, nargs="?")
+    parser.add_argument("--totp", action="store_true", help="Run the independent personal TOTP scenario")
+    args = parser.parse_args()
+    if args.totp and not args.auth_api:
+        parser.error("--totp requires an Auth-API checkout with Composer dependencies")
+    if not __debug__:
+        parser.error("Tests require Python assertions")
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
-        run(Path(sys.argv[1]).resolve(), Path(tmp))
+        run(args.package.resolve(), Path(tmp), args.auth_api.resolve() / "vendor" if args.auth_api else None, args.totp)

@@ -180,12 +180,35 @@ with tempfile.TemporaryDirectory(prefix="celestia-hosting-") as tmp:
         assert cli("stalwart-prepare", "first", STALWART_MAIL_TLS="public", **provider)["hostname"] == host
     cli("stalwart-prepare", "first", fail=True, WIREGUARD_LISTEN_PORT="1212")
     cli("stalwart-prepare", "first", fail=True, STALWART_CLUSTER="team")
+    # Each device gets one distinct /32 in WireGuard and the private portal.
+    keys = [base64.b64encode(secrets.token_bytes(32)).decode() for _ in range(12)]
+    devices = ",".join(f"10.77.3.{i}:{key}" for i, key in enumerate(keys, 3))
+    settings = dict(WIREGUARD_ADDRESS="10.77.3.1/27", WIREGUARD_PEER_ADDRESS="10.77.3.2")
+    for bad in ("10.77.3.1", "10.77.3.2", "10.77.3.31", "10.77.3.0", "10.77.3.32", "10.77.3.3/32", "10.77.3.03"):
+        cli("stalwart-plan", "third", fail=True, WIREGUARD_ADDITIONAL_PEERS=f"{bad}:{keys[0]}", **settings)
+    for bad in ("x", devices + ",", "10.77.3.3:bad", "10.77.3.3:" + env["WIREGUARD_PEER_PUBLIC_KEY"],
+                f"10.77.3.3:{keys[0]},10.77.3.3:{keys[1]}", f"10.77.3.3:{keys[0]},10.77.3.4:{keys[0]}"):
+        cli("stalwart-plan", "third", fail=True, WIREGUARD_ADDITIONAL_PEERS=bad, **settings)
     for profile, number in (("second", 2), ("third", 3)):
         plan = cli("stalwart-prepare", profile, STALWART_CLUSTER="team", STALWART_ROLE="worker",
                    STALWART_PUSH_SHARD=str(number), WIREGUARD_LISTEN_PORT=str(51820 + number),
-                   WIREGUARD_ADDRESS=f"10.77.{number}.1/30", WIREGUARD_PEER_ADDRESS=f"10.77.{number}.2")
+                   WIREGUARD_ADDRESS=f"10.77.{number}.1/27", WIREGUARD_PEER_ADDRESS=f"10.77.{number}.2",
+                   WIREGUARD_ADDITIONAL_PEERS=devices if number == 3 else "")
         assert plan["hostname"] == f"mlsrv{number}.epicnova.net"
         assert plan["cluster"] == "team"
+    wg = (runtime / "wireguard/mail-third/wg0.conf").read_text()
+    proxy = (runtime / "stalwart/third/nginx.conf").read_text()
+    assert wg.count("[Peer]") == len(keys) + 1 and proxy.count("    allow ") == len(keys) + 1
+    assert "deny all;" in proxy
+    for i, key in enumerate(keys, 3):
+        assert f"PublicKey = {key}\nAllowedIPs = 10.77.3.{i}/32\n" in wg
+        assert f"allow 10.77.3.{i};" in proxy.split("deny all;")[0]
+    # Repeat preparation of a config over 1 KiB and refuse unnoticed peer changes.
+    for peers, fail in ((devices, False), ("", True)):
+        cli("stalwart-prepare", "third", STALWART_CLUSTER="team", STALWART_ROLE="worker",
+            STALWART_PUSH_SHARD="3", WIREGUARD_LISTEN_PORT="51823",
+            WIREGUARD_ADDITIONAL_PEERS=peers, fail=fail, **settings)
+    assert (runtime / "wireguard/mail-third/wg0.conf").read_text() == wg
     assert len(cli("stalwart-list")["nodes"]) == 3
     # Prepare a managed group without Docker. Later profiles join automatically.
     managed = cli("stalwart-prepare", "fourth", STALWART_REGISTRY="managed", STALWART_CLUSTER="west")

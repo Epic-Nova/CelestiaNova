@@ -18,7 +18,10 @@ const std::map<std::string, Fields> Required{
     {"domain-disable", {"id", "confirm"}}, {"domain-delete", {"id", "confirm"}},
     {"user-list", {}}, {"user-create", {"domainId", "name", "credential"}},
     {"user-rename", {"id", "name", "confirm"}}, {"user-quota", {"id", "quotaMiB"}},
-    {"user-delete", {"id", "confirm"}}
+    {"user-delete", {"id", "confirm"}}, {"user-lock", {"id", "confirm"}},
+    {"user-unlock", {"id", "confirm"}}, {"alias-list", {"id"}},
+    {"alias-create", {"id", "name", "confirm"}}, {"alias-delete", {"id", "name", "confirm"}},
+    {"alias-enable", {"id", "name", "confirm"}}, {"alias-disable", {"id", "name", "confirm"}}
 };
 
 void Require(bool ok, const char* message) {
@@ -95,10 +98,13 @@ public:
         Require(reply.at(0) == method && reply.at(2) == "manage", "Stalwart rejected this registry operation.");
         return reply.at(1);
     }
-    Json Get(const std::string& kind, const Json& ids) const {
+    Json Get(const std::string& kind, const Json& ids, bool aliases = false) const {
         Json fields = {"id", "name"};
         if (kind == "x:Domain") fields.push_back("enable");
-        else for (const auto* key : {"@type", "domainId", "roles", "quotas"}) fields.push_back(key);
+        else {
+            for (const auto* key : {"@type", "domainId", "roles", "quotas", "permissions"}) fields.push_back(key);
+            if (aliases) fields.push_back("aliases");
+        }
         const auto response = Call(kind + "/get", {{"ids", ids}, {"properties", fields}});
         auto entries = Json::array();
         for (const auto& item : response.at("list")) {
@@ -113,11 +119,48 @@ public:
     }
 };
 
+std::string LoginPolicy(const Json& row) {
+    if (!row.contains("permissions")) return "custom";
+    const auto& permissions = row.at("permissions");
+    const auto mode = permissions.value("@type", "");
+    if (mode == "Inherit") return "inherited";
+    if (mode != "Merge" || permissions.at("enabledPermissions").contains("authenticate")) return "custom";
+    return permissions.at("disabledPermissions").value("authenticate", false) ? "locked" : "inherited";
+}
+
+// x:Account aliases form a map with numeric keys. Patch only the matched slot.
+// Limit the basic editor to this mailbox's domain; tenant changes belong in Stalwart.
+Json AliasPatch(const std::string& op, const std::string& name, const Json& row) {
+    Require(row.at("name") != name, "An alias cannot be the primary mailbox name.");
+    const auto& aliases = row.at("aliases");
+    const auto& domain = row.at("domainId");
+    std::string slot;
+    for (const auto& entry : aliases.items()) {
+        if (entry.value().at("domainId") == domain && entry.value().at("name") == name) {
+            Require(slot.empty() && !entry.key().empty() && entry.key().find_first_not_of("0123456789") == std::string::npos,
+                    "Invalid or ambiguous mailbox alias.");
+            slot = entry.key();
+        }
+    }
+    if (op == "alias-create") {
+        Require(slot.empty(), "Alias already assigned.");
+        size_t index = 0;
+        while (aliases.contains(std::to_string(index))) ++index;
+        return {{"aliases/" + std::to_string(index), {{"name", name}, {"domainId", domain}, {"enable", true}}}};
+    }
+    Require(!slot.empty(), "Alias missing from this mailbox domain.");
+    const std::string key = "aliases/" + slot;
+    if (op == "alias-delete") return {{key, nullptr}};
+    Require(op == "alias-enable" || op == "alias-disable", "Unknown alias operation.");
+    return {{key + "/enable", op == "alias-enable"}};
+}
+
 Json Execute(const Json& request, const Credential& secret) {
     const auto profile = request.at("profile").get<std::string>();
     const auto& item = request.at("actions").front();
     const auto op = item.at("operation").get<std::string>();
-    const bool user = op.rfind("user-", 0) == 0;
+    const bool alias = op.rfind("alias-", 0) == 0;
+    const bool user = alias || op.rfind("user-", 0) == 0;
     const std::string kind = user ? "x:Account" : "x:Domain";
     const auto directory = Private::Require(Private::Require(Private::Root("CELESTIA_RUNTIME_ROOT") / "stalwart") / profile);
     const Private::Lock lock(directory);
@@ -126,7 +169,12 @@ Json Execute(const Json& request, const Credential& secret) {
     if (op == "domain-list" || op == "user-list") {
         const auto pos = item.value("position", 0u);
         auto ids = api.Call(kind + "/query", {{"position", pos}, {"limit", 50}}).at("ids");
-        return {{"status", "listed"}, {"position", pos}, {"count", ids.size()}, {"items", api.Get(kind, ids)}};
+        auto rows = api.Get(kind, ids);
+        if (user) for (auto& row : rows) {
+            row["loginPolicy"] = LoginPolicy(row);
+            row.erase("permissions");
+        }
+        return {{"status", "listed"}, {"position", pos}, {"count", ids.size()}, {"items", rows}};
     }
     if (op == "domain-create" || op == "user-create") {
         Json data{{"name", item.at("name")}};
@@ -145,7 +193,7 @@ Json Execute(const Json& request, const Credential& secret) {
         return {{"status", "created"}, {"id", result.at("created").at("entry").at("id")}, {"name", item.at("name")}};
     }
     const auto id = item.at("id").get<std::string>();
-    const auto records = api.Get(kind, Json::array({id}));
+    const auto records = api.Get(kind, Json::array({id}), alias);
     Require(records.size() == 1 && records.front().at("id") == id, "Registry object missing.");
     const auto& row = records.front();
     if (user) Require(row.value("@type", "") == "User" && row.at("roles").value("@type", "") == "User",
@@ -157,7 +205,30 @@ Json Execute(const Json& request, const Credential& secret) {
         return {{"status", "deleted"}, {"id", id}};
     }
     Json delta;
-    if (op == "user-rename") delta = {{"name", item.at("name")}};
+    if (alias) {
+        const auto& aliases = row.at("aliases");
+        Require(aliases.is_object(), "Unexpected mailbox aliases.");
+        if (op == "alias-list") {
+            Json entries = Json::array();
+            for (const auto& entry : aliases) {
+                if (entry.at("domainId") == row.at("domainId"))
+                    entries.push_back({{"name", entry.at("name")}, {"enable", entry.at("enable")}});
+            }
+            return {{"status", "listed"}, {"domainId", row.at("domainId")}, {"id", id},
+                    {"count", entries.size()}, {"items", entries}};
+        }
+        delta = AliasPatch(op, item.at("name"), row);
+    } else if (op == "user-lock" || op == "user-unlock") {
+        const bool lockLogin = op == "user-lock";
+        const auto policy = LoginPolicy(row);
+        Require(policy != "custom", "Edit custom login permissions in the private panel.");
+        if ((policy == "locked") == lockLogin) return {{"status", "unchanged"}, {"id", id}};
+        // Stalwart 1.4 models a login ban as an override of the authenticate permission.
+        // On unlock let the role determine access. Never grant a new permission.
+        if (row.at("permissions").at("@type") == "Inherit")
+            delta = {{"permissions", {{"@type", "Merge"}, {"disabledPermissions", {{"authenticate", true}}}}}};
+        else delta = {{"permissions/disabledPermissions/authenticate", lockLogin ? Json(true) : Json(nullptr)}};
+    } else if (op == "user-rename") delta = {{"name", item.at("name")}};
     else if (op == "user-quota") delta = {{"quotas/maxDiskQuota", item.at("quotaMiB").get<uint64_t>() * 1048576}};
     else delta = {{"enable", op == "domain-enable"}};
     const auto result = api.Call(kind + "/set", {{"update", {{id, delta}}}});

@@ -1,6 +1,6 @@
 # WireGuard Orchestrator
 
-Each profile describes two peers in a private IPv4 subnet. Provide the local
+Each profile starts with two peers in a private IPv4 subnet. Provide the local
 host and prefix in `WIREGUARD_ADDRESS` (for example `10.71.10.1/30`), the
 peer's distinct host in `WIREGUARD_PEER_ADDRESS`, the peer's public key in
 `WIREGUARD_PEER_PUBLIC_KEY` and the local UDP port in
@@ -12,6 +12,34 @@ authorized peer. With an endpoint, `WIREGUARD_KEEPALIVE_SECONDS` can also
 request keepalives. The default is zero. The generated configuration binds the
 peer to its tunnel address and uses `Table = off`. The interface creates its
 connected subnet route when the container starts.
+
+## Multiple incoming devices
+
+Choose a subnet with room for all devices before the first preparation.
+For instance, `10.77.1.1/29` leaves five client addresses. Configure the
+first device at `10.77.1.2` as above. For additional incoming devices, set
+`WIREGUARD_ADDITIONAL_PEERS` to comma-separated `IPv4:publicKey` pairs. Use
+canonical Base64 WireGuard public keys without whitespace. Each address and
+public key must be unique, including the first device. The extension accepts
+up to 252 additional entries on a `/24` and assigns only the matching `/32`
+to each peer. The endpoint and keepalive settings apply to the first peer.
+
+```sh
+export WIREGUARD_ADDRESS=10.77.1.1/29 WIREGUARD_PEER_ADDRESS=10.77.1.2
+export WIREGUARD_PEER_PUBLIC_KEY="$(cat /etc/celestianova/alice.pub)"
+export WIREGUARD_ADDITIONAL_PEERS="10.77.1.3:$(cat /etc/celestianova/carol.pub)"
+```
+
+The operator selects devices authorized for that service. Configure the list
+per server, never copy device keys between unrelated tunnels. The active
+WireGuard peer set and the KeyForge download policy have separate lifecycles.
+When access expires remove the peer from the running interface and the
+persistent configuration. Existing saved configurations are immutable during
+preparation. Stop the service and securely archive the old profile directory
+before rebuilding it with the revised list. Verify the new list before
+starting traffic again.
+
+## Commands
 
 From the root of the Celestia package:
 

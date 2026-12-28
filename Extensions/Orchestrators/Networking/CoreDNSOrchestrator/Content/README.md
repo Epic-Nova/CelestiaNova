@@ -62,16 +62,44 @@ and retry the probe before declaring a rollout successful.
 ```bash
 umask 077
 dns_action --coredns-import "$PWD/example.zone" --coredns-origin example.net > preview.json
-jq '{sourceSerial, normalizedTTL}' preview.json
+jq '{sourceSerial, normalizedTTL, normalizedTXT}' preview.json
 jq '.specification' preview.json > candidate.json
 dns_action --coredns-validate "$PWD/candidate.json"
 ```
 
-The native reader accepts the QuickStart single-line format with explicit
-owners, numeric TTLs or `$TTL`, uppercase `IN`, one apex SOA followed by its
-primary NS, absolute domain targets and matching `$ORIGIN`. File size is bounded
-at 1 MiB. Includes, multiline groups, unrecognized types and unrelated names
-are rejected. Mixed record-set TTLs use the lowest value and are reported.
+The native reader accepts QuickStart master files up to 1 MiB. Begin with
+one apex SOA. Include an apex NS pointing to the SOA primary. Owners may be
+relative, `@`, or absolute within the requested origin. Indentation with
+spaces or tabs inherits the preceding owner. Keep explicit owners in column
+one. Targets must be absolute. `IN` is the only supported class. It is the
+default and can appear before or after the TTL. A TTL may use seconds or
+duration units `w`, `d`, `h`, `m` and `s`, including combinations. Provide
+`$TTL` for records without a TTL. The SOA serial must remain numeric.
+
+```dns
+$ORIGIN example.net.
+$TTL 1h30m
+@ IN SOA ns.example.net. admin.example.net. (
+    2025010101  ; serial
+    2h 15m 1w 5m )
+  IN NS ns.example.net.
+ns 60 IN A 192.0.2.1
+      IN AAAA 2001:db8::1
+_dmarc IN TXT ( "v=DMARC1; "
+                "p=none" )
+```
+
+Use one non-nested pair of parentheses for continuation. Close each quoted
+string on the same line. A semicolon starts a comment outside quotes.
+Adjacent quoted TXT strings concatenate without an inserted separator.
+Each source string is limited to 255 printable ASCII bytes and the combined
+value to 4,096 bytes. The renderer splits at 255 bytes. `normalizedTXT`
+reports each record whose original string boundaries would change. Check
+those records before publishing if consumers rely on specific boundaries.
+A logical record accepts up to 128 fields. Only `$TTL` and a matching
+`$ORIGIN` are allowed as directives. `$INCLUDE` and `$GENERATE` are
+rejected. The importer only reads the requested zone file.
+
 The SOA serial is informational. Celestia manages new revisions. Preserve the
 active listener, other zones and plugins when merging the zone on the primary.
 Use [the publishing workflow](POSTGRES.md) for a database-backed primary. The

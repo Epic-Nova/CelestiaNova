@@ -86,6 +86,14 @@
         }
       },
       {
+        "key": "WIREGUARD_ADDITIONAL_PEERS",
+        "label": "Additional incoming devices",
+        "type": "string",
+        "description": "Comma-separated IPv4:publicKey pairs in the tunnel subnet. Each device gets one unique /32.",
+        "secret": false,
+        "injection": {"kind": "env-file", "target": "WIREGUARD_ADDITIONAL_PEERS"}
+      },
+      {
         "key": "WIREGUARD_PEER_ENDPOINT",
         "label": "Peer UDP endpoint",
         "type": "string",

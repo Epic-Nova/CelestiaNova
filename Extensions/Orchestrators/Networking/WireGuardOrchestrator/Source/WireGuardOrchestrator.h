@@ -11,12 +11,14 @@
 class WireGuardOrchestratorModule : public IExtensionInterface,
                                     public Core::IExtensionCliProvider,
                                     public WireGuard::ITunnelProvider,
-                                    public Core::INovaCapabilityProvider {
+                                    public Core::INovaCapabilityProvider,
+                                    public WireGuard::IAdditionalPeers {
 public:
     WireGuardOrchestratorModule();
     ~WireGuardOrchestratorModule() override;
 
     WireGuard::Tunnel TunnelFor(const std::string& profile, bool prepare) override;
+    std::vector<std::string> AdditionalPeerAddresses() const override;
     void StartupModule() override;
     void ShutdownModule() override;
 

@@ -6,13 +6,14 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 namespace NovaCoreDNS {
 namespace {
 using Json = nlohmann::json;
 
 void Require(bool ok) {
-    if (!ok) throw std::invalid_argument("Unsupported QuickStart zone. Use explicit IN records, a single SOA and absolute targets.");
+    if (!ok) throw std::invalid_argument("Unsupported QuickStart zone. Check owner, TTL, IN records, quoted values, apex SOA and absolute targets.");
 }
 
 std::string Canonical(std::string value) {
@@ -27,34 +28,92 @@ std::uint32_t Number(const std::string& value) {
     return n;
 }
 
-// This is the single-line QuickStart format. Never execute directives or
-// follow includes, and reject records that cannot be represented losslessly.
-std::vector<std::string> Fields(const std::string& line) {
-    std::vector<std::string> result;
-    std::istringstream input(line);
-    while (input >> std::ws && input.peek() != EOF && input.peek() != ';') {
-        std::string token;
-        if (input.peek() == '"') {
-            input.get();
-            char ch;
-            while (input.get(ch) && ch != '"') {
-                if (ch == '\\') Require(input.get(ch) && (ch == '\\' || ch == '"'));
-                token += ch;
-            }
-            Require(input.good() && (input.peek() == EOF || input.peek() == ';' ||
-                    std::isspace(static_cast<unsigned char>(input.peek()))));
-            token = '"' + token;
+// Master-file times accept raw seconds or a sequence such as 1w2d3h.
+// The SOA serial is a distinct unsigned integer, never a duration.
+std::uint32_t Duration(std::string_view text) {
+    std::uint64_t total = 0;
+    const auto* part = text.data();
+    const auto* end = part + text.size();
+    do {
+        std::uint32_t n = 0;
+        const auto parsed = std::from_chars(part, end, n);
+        Require(parsed.ec == std::errc{});
+        std::uint64_t factor = 1;
+        if (parsed.ptr == end) {
+            Require(part == text.data());
+            part = end;
         } else {
-            while (input.peek() != EOF && input.peek() != ';' && !std::isspace(static_cast<unsigned char>(input.peek()))) {
-                const auto ch = static_cast<char>(input.get());
-                Require(ch != '\\' && ch != '(' && ch != ')' && ch != '"');
-                token += ch;
+            switch (*parsed.ptr) {
+                case 'w': case 'W': factor = 604800; break;
+                case 'd': case 'D': factor = 86400; break;
+                case 'h': case 'H': factor = 3600; break;
+                case 'm': case 'M': factor = 60; break;
+                case 's': case 'S': break;
+                default: Require(false);
             }
+            part = parsed.ptr + 1;
         }
-        Require(!token.empty() && result.size() < 32);
-        result.emplace_back(std::move(token));
+        total += n * factor;
+        Require(total <= 2147483647);
+    } while (part < end);
+    return static_cast<std::uint32_t>(total);
+}
+
+struct Record {
+    bool inheritOwner = false;
+    std::vector<std::string> fields;
+};
+
+// Each parenthesized group belongs to one record. Quoted punctuation
+// and comments never affect grouping. No directives open other files.
+bool NextRecord(std::istream& source, Record& record) {
+    auto& fields = record.fields;
+    fields.clear();
+    bool grouped = false, open = false;
+    for (std::string line; std::getline(source, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        Require(line.find_first_of("\r\v\f") == std::string::npos);
+        if (fields.empty()) record.inheritOwner = line.find_first_of(" \t") == 0;
+        for (size_t pos = 0; pos < line.size();) {
+            const char ch = line[pos++];
+            if (ch == ';') break;
+            if (ch == ' ' || ch == '\t') continue;
+            if (ch == '(') {
+                Require(!grouped && !fields.empty());
+                grouped = open = true;
+                continue;
+            }
+            if (ch == ')') {
+                Require(open);
+                open = false;
+                continue;
+            }
+            Require(fields.size() < 128);
+            std::string field(1, ch);
+            if (ch == '"') {
+                // Keep the opening quote as the type marker for TXT and CAA.
+                while (pos < line.size() && line[pos] != '"') {
+                    if (line[pos] == '\\') {
+                        ++pos;
+                        Require(pos < line.size() && (line[pos] == '\\' || line[pos] == '"'));
+                    }
+                    field += line[pos++];
+                }
+                Require(pos < line.size());
+                ++pos;
+                Require(pos == line.size() || std::string_view(" \t();").find(line[pos]) != std::string_view::npos);
+            } else {
+                const auto stop = line.find_first_of(" \t();", pos);
+                field += line.substr(pos, stop - pos);
+                Require(field.find_first_of("\\\"") == std::string::npos);
+                pos = stop;
+            }
+            fields.emplace_back(std::move(field));
+        }
+        if (!open && !fields.empty()) return true;
     }
-    return result;
+    Require(!open);
+    return false;
 }
 }
 
@@ -75,40 +134,61 @@ Json ImportQuickStart(const std::filesystem::path& file, std::string origin) {
     const auto suffix = "." + origin + ".";
     Json changes = Json::array();
     bool primarySeen = false;
-    for (std::string line; std::getline(lines, line);) {
-        const auto f = Fields(line);
-        if (f.empty()) continue;
-        if (f[0] == "$ORIGIN") { Require(f.size() == 2 && Canonical(f[1]) == origin + "."); continue; }
-        if (f[0] == "$TTL") { Require(f.size() == 2); fallback = Number(f[1]); continue; }
-        Require(f.size() >= 4 && f[0][0] != '$');
-        auto owner = Canonical(f[0]);
-        if (owner == origin + ".") owner = "@";
-        else if (owner.back() == '.') {
-            Require(owner.size() > suffix.size() && owner.compare(owner.size()-suffix.size(), suffix.size(), suffix) == 0);
-            owner.resize(owner.size()-suffix.size());
+    Record record;
+    std::string owner;
+    Json normalizedText = Json::array();
+    while (NextRecord(lines, record)) {
+        const auto& f = record.fields;
+        if (f[0][0] == '$') {
+            Require(f.size() == 2);
+            const auto directive = Canonical(f[0]);
+            if (directive == "$ttl") fallback = Duration(f[1]);
+            else Require(directive == "$origin" && Canonical(f[1]) == origin + ".");
+            continue;
         }
-        const size_t pos = f[1] == "IN" ? 1 : 2;
-        Require(f.size() > pos + 2 && f[pos] == "IN" && (pos == 2 || fallback));
-        const auto lifetime = pos == 2 ? Number(f[1]) : *fallback;
-        Require(lifetime <= 2147483647);
-        const auto& type = f[pos+1];
-        const size_t r = pos+2;
+        size_t pos = 0;
+        if (!record.inheritOwner) {
+            owner = Canonical(f[pos++]);
+            if (owner == origin + ".") owner = "@";
+            else if (owner.back() == '.') {
+                Require(owner.size() > suffix.size() && owner.compare(owner.size()-suffix.size(), suffix.size(), suffix) == 0);
+                owner.resize(owner.size()-suffix.size());
+            }
+        }
+        Require(!owner.empty());
+        auto lifetime = fallback;
+        bool explicitTTL = false, explicitClass = false;
+        while (pos < f.size()) {
+            if (Canonical(f[pos]) == "in") {
+                Require(!explicitClass);
+                explicitClass = true;
+            } else if (f[pos][0] >= '0' && f[pos][0] <= '9') {
+                Require(!explicitTTL);
+                explicitTTL = true;
+                lifetime = Duration(f[pos]);
+            } else break;
+            ++pos;
+        }
+        Require(lifetime && pos + 1 < f.size());
+        auto type = f[pos];
+        for (auto& ch : type) if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        const size_t r = pos+1;
         if (type == "SOA") {
             Require(!serial && owner == "@" && f.size() == r+7 && f[r].back() == '.' && f[r+1].back() == '.');
             zone["primaryNameServer"] = Canonical(f[r]);
             zone["responsibleMailbox"] = Canonical(f[r+1]);
             serial = Number(f[r+2]);
-            zone["refresh"] = Number(f[r+3]);
-            zone["retry"] = Number(f[r+4]);
-            zone["expire"] = Number(f[r+5]);
-            zone["minimum"] = Number(f[r+6]);
+            zone["refresh"] = Duration(f[r+3]);
+            zone["retry"] = Duration(f[r+4]);
+            zone["expire"] = Duration(f[r+5]);
+            zone["minimum"] = Duration(f[r+6]);
             continue;
         }
         Require(serial.has_value() && zone["records"].size() < 4096);
         const auto set = owner + " " + type;
-        auto& current = ttl.emplace(set, lifetime).first->second;
-        if (current != lifetime) {
-            current = std::min(current, lifetime);
+        auto& current = ttl.emplace(set, *lifetime).first->second;
+        if (current != *lifetime) {
+            current = std::min(current, *lifetime);
             changes.push_back(set);
         }
         if (type == "NS" && owner == "@" && f.size() == r+1 && Canonical(f[r]) == zone.at("primaryNameServer")) {
@@ -118,10 +198,14 @@ Json ImportQuickStart(const std::filesystem::path& file, std::string origin) {
         }
         std::string value;
         if (type == "TXT") {
+            bool regroup = false;
             for (size_t i = r; i < f.size(); ++i) {
-                Require(f[i].front() == '"' && f[i].size() <= 256 && (i+1 == f.size() || f[i].size() == 256));
+                Require(f[i].front() == '"' && f[i].size() <= 256);
+                if (f[i].size() == 1 || (i+1 < f.size() && f[i].size() != 256)) regroup = true;
                 value += f[i].substr(1);
+                Require(value.size() <= 4096);
             }
+            if (regroup) normalizedText.push_back(set);
         } else {
             if (type == "NS" || type == "CNAME" || type == "PTR" || type == "DNAME" ||
                 type == "MX" || type == "SRV") Require(f.back().back() == '.');
@@ -143,6 +227,6 @@ Json ImportQuickStart(const std::filesystem::path& file, std::string origin) {
                     {"zones", Json::array({zone})}};
     auto plan = ParsePlan(spec.dump());
     return {{"status", "preview"}, {"sourceSerial", *serial}, {"normalizedTTL", changes},
-            {"specification", plan.specification}};
+            {"normalizedTXT", normalizedText}, {"specification", plan.specification}};
 }
 } // namespace NovaCoreDNS

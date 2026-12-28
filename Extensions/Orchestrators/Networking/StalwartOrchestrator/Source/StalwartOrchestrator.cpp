@@ -70,6 +70,7 @@ struct Node {
     std::string shard = Setting("STALWART_PUSH_SHARD");
     std::string mailTls = Setting("STALWART_MAIL_TLS");
     WireGuard::Tunnel tunnel;
+    std::vector<std::string> additionalPeers;
 
     void Validate() const {
         in_addr address{};
@@ -108,7 +109,8 @@ struct Node {
         return {{"profile", profile}, {"hostname", host}, {"cluster", cluster}, {"registry", registry},
             {"endpoints", endpoints}, {"role", role}, {"pushShard", shard},
             {"mailTls", mailTls.empty() ? "native" : mailTls}, {"mailAddress", bind}, {"mailPorts", MailPorts}, {"panel", "https://" + host + "/admin/"},
-            {"wireguard", {{"address", tunnel.address}, {"peer", tunnel.peer}, {"udpPort", tunnel.port}}}};
+            {"wireguard", {{"address", tunnel.address}, {"peer", tunnel.peer}, {"additionalPeers", additionalPeers},
+                           {"udpPort", tunnel.port}}}};
     }
 };
 
@@ -437,12 +439,14 @@ void ManagedRegistry(Node& node, const fs::path& directory, const fs::path& root
 
 std::string Proxy(const Node& node) {
     const auto& ip = node.tunnel.address;
+    std::string access = "    allow " + node.tunnel.peer + ";\n";
+    for (const auto& address : node.additionalPeers) access += "    allow " + address + ";\n";
     return "worker_processes 1;\npid /tmp/nginx.pid;\nevents {}\nhttp {\n"
         "  access_log off;\n  port_in_redirect off;\n  client_max_body_size 100m;\n"
         "  server { listen " + ip + ":80; return 308 https://" + node.host + "$request_uri; }\n"
         "  server {\n    listen " + ip + ":8443 ssl;\n    server_name " + node.host + ";\n"
         "    ssl_certificate /tls/chain.pem;\n    ssl_certificate_key /tls/key.pem;\n"
-        "    ssl_protocols TLSv1.2 TLSv1.3;\n    allow " + node.tunnel.peer + ";\n    deny all;\n"
+        "    ssl_protocols TLSv1.2 TLSv1.3;\n" + access + "    deny all;\n"
         "    location / {\n      proxy_pass http://127.0.0.1:8080;\n      proxy_http_version 1.1;\n"
         "      proxy_set_header Host " + node.host + ";\n      proxy_set_header X-Forwarded-Proto https;\n"
         "      proxy_set_header Forwarded \"\";\n      proxy_set_header X-Forwarded-For $remote_addr;\n"
@@ -580,6 +584,10 @@ Json Command(const std::string& flag, const std::string& profile) {
     Node node(profile);
     auto& vpn = Provider<WireGuard::ITunnelProvider>("wireguardorchestrator");
     node.tunnel = vpn.TunnelFor("mail-" + profile, false);
+    if (const auto* peers = dynamic_cast<const WireGuard::IAdditionalPeers*>(&vpn))
+        node.additionalPeers = peers->AdditionalPeerAddresses();
+    else if (!Setting("WIREGUARD_ADDITIONAL_PEERS").empty())
+        throw std::runtime_error("Additional devices require an updated WireGuard extension.");
     Allocate(inventory, mail, node, commit, flag == "stalwart-registry-up");
     if (!commit) return node.Describe();
 
@@ -627,7 +635,7 @@ std::vector<Core::FExtensionCliArgDescriptor> StalwartOrchestratorModule::GetCli
             {"stalwart-down", "Stop a profile, retaining data and identity.", true},
             {"stalwart-status", "Read profile, service health and WireGuard handshake state.", true},
 #ifdef __linux__
-            {"stalwart-admin", "Manage a domain or mailbox via a protected JSON request.", true},
+            {"stalwart-admin", "Manage domains, mailboxes, aliases and login locks via a protected JSON request.", true},
             {"stalwart-edit", "Open the schema-driven private administration form for a mail profile.", true},
 #endif
             {"stalwart-list", "Read the assigned mail server inventory.", false}};

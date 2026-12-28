@@ -12,7 +12,7 @@
         "required": ["operation"],
         "additionalProperties": false,
         "properties": {
-          "operation": {"type": "string", "enum": ["domain-list", "domain-create", "domain-enable", "domain-disable", "domain-delete", "user-list", "user-create", "user-rename", "user-quota", "user-delete"]},
+          "operation": {"type": "string", "enum": ["domain-list", "domain-create", "domain-enable", "domain-disable", "domain-delete", "user-list", "user-create", "user-rename", "user-quota", "user-delete", "user-lock", "user-unlock", "alias-list", "alias-create", "alias-disable", "alias-enable", "alias-delete"]},
           "name": {"type": "string", "maxLength": 253},
           "domainId": {"type": "string", "maxLength": 64},
           "id": {"type": "string", "maxLength": 64},

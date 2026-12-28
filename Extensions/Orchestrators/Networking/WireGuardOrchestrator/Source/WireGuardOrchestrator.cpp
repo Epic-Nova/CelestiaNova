@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <iostream>
 #include <optional>
+#include <set>
+#include <utility>
 #include <string_view>
 #include <stdexcept>
 
@@ -110,14 +112,15 @@ struct Plan {
     std::uint32_t listenPort = 0;
     std::string peerEndpoint;
     std::uint32_t keepalive = 0;
+    std::vector<std::pair<std::string, std::string>> additionalPeers;
 };
 
-bool HasValidTunnelAddresses(const Plan& plan) {
+bool HasValidTunnelAddresses(const Plan& plan, std::string_view peerAddress) {
     const auto slash = plan.localCidr.find('/');
     if (slash == std::string::npos) return false;
     const auto local = ParseIpv4(std::string_view(plan.localCidr).substr(0, slash));
     const auto prefix = ParseUnsigned(std::string_view(plan.localCidr).substr(slash + 1), 31);
-    const auto peer = ParseIpv4(plan.peerAddress);
+    const auto peer = ParseIpv4(peerAddress);
     if (!local || !peer || !prefix || *prefix < 24 || !IsPrivateIpv4(*local) || *local == *peer) return false;
     const auto mask = 0xffffffffu << (32 - *prefix);
     if ((*local & mask) != (*peer & mask)) return false;
@@ -145,10 +148,27 @@ std::optional<Plan> ReadPlan() {
     const auto port = ParseUnsigned(Environment("WIREGUARD_LISTEN_PORT"), 65535);
     const auto keepaliveText = Environment("WIREGUARD_KEEPALIVE_SECONDS");
     const auto keepalive = ParseUnsigned(keepaliveText.empty() ? "0" : keepaliveText, 65535);
-    if (!HasValidTunnelAddresses(plan) || !IsKeyForgeReference(plan.keyReference) ||
+    if (!HasValidTunnelAddresses(plan, plan.peerAddress) || !IsKeyForgeReference(plan.keyReference) ||
         !IsWireGuardKey(plan.peerKey) || !port || *port == 0 || !keepalive ||
         (!plan.peerEndpoint.empty() && !IsEndpoint(plan.peerEndpoint)) ||
         (plan.peerEndpoint.empty() && *keepalive != 0)) return {};
+    const auto extra = Environment("WIREGUARD_ADDITIONAL_PEERS");
+    if (extra.size() > 252 * 61 || (!extra.empty() && extra.back() == ',')) return {};
+    std::set<std::string> addresses{plan.peerAddress}, keys{plan.peerKey};
+    std::string_view remaining(extra);
+    while (!remaining.empty()) {
+        const auto end = remaining.find(',');
+        const auto item = remaining.substr(0, end);
+        const auto colon = item.find(':');
+        if (colon == std::string_view::npos || plan.additionalPeers.size() >= 252) return {};
+        const auto address = item.substr(0, colon);
+        const auto key = item.substr(colon + 1);
+        if (!HasValidTunnelAddresses(plan, address) || !IsWireGuardKey(key) ||
+            !addresses.emplace(address).second || !keys.emplace(key).second) return {};
+        plan.additionalPeers.emplace_back(address, key);
+        if (end == std::string_view::npos) break;
+        remaining.remove_prefix(end + 1);
+    }
     plan.listenPort = *port;
     plan.keepalive = *keepalive;
     return plan;
@@ -167,6 +187,9 @@ std::string Render(const Plan& plan, std::string_view privateKey) {
     output += "\n[Peer]\nPublicKey = " + plan.peerKey + "\nAllowedIPs = " + plan.peerAddress + "/32\n";
     if (!plan.peerEndpoint.empty()) output += "Endpoint = " + plan.peerEndpoint + '\n';
     if (plan.keepalive != 0) output += "PersistentKeepalive = " + std::to_string(plan.keepalive) + '\n';
+    for (const auto& [address, key] : plan.additionalPeers) {
+        output += "\n[Peer]\nPublicKey = " + key + "\nAllowedIPs = " + address + "/32\n";
+    }
     return output;
 }
 
@@ -226,7 +249,7 @@ private:
 std::string ReadPrivateFile(const fs::path& path) {
     if (!IsPrivate(path, S_IFREG)) throw std::runtime_error("Unsafe WireGuard configuration file.");
     std::ifstream file(path, std::ios::binary);
-    char bytes[1024];
+    char bytes[32768];
     file.read(bytes, sizeof(bytes));
     if (!file.eof() || file.bad()) throw std::runtime_error("Could not read WireGuard configuration file.");
     return {bytes, static_cast<std::size_t>(file.gcount())};
@@ -284,6 +307,14 @@ std::string UtcNow() {
 }
 #endif
 } // namespace
+
+std::vector<std::string> WireGuardOrchestratorModule::AdditionalPeerAddresses() const {
+    const auto plan = ReadPlan();
+    if (!plan) throw std::invalid_argument("Invalid WireGuard peer configuration.");
+    std::vector<std::string> addresses;
+    for (const auto& peer : plan->additionalPeers) addresses.push_back(peer.first);
+    return addresses;
+}
 
 WireGuard::Tunnel WireGuardOrchestratorModule::TunnelFor(const std::string& profile, bool prepare) {
 #ifndef _WIN32
