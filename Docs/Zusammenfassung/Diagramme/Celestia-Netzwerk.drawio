@@ -68,7 +68,7 @@
         <mxCell id="check" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#1A3048;strokeColor=#63809E;fontColor=#DAE8F7;fontSize=18;fontFamily=Arial;dashed=0;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#DAE8F7;font-size:22px&quot;&gt;09   Abnahme vorbereiten&lt;/b&gt;&lt;br/&gt;TLS, DNS, PTR, Postfach und Peer prüfen&lt;br/&gt;Verwaltung ausschließlich im VPN&lt;/div&gt;">
           <mxGeometry x="42" y="1381" width="438" height="112" as="geometry" />
         </mxCell>
-        <mxCell id="serverdata" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#442E1B;strokeColor=#FFB565;fontColor=#DAE8F7;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#FFC481;font-size:22px&quot;&gt;10   Serverdaten für DNS prüfen&lt;/b&gt;&lt;br/&gt;Heute eine geprüfte Exportdatei nutzen&lt;br/&gt;Server Registry in Celestia Nova geplant&lt;/div&gt;">
+        <mxCell id="serverdata" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#442E1B;strokeColor=#FFB565;fontColor=#DAE8F7;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#FFC481;font-size:22px&quot;&gt;10   Serverdaten für DNS prüfen&lt;/b&gt;&lt;br/&gt;Geprüfte DNS-Exportdatei nutzen&lt;br/&gt;Registry und DNS getrennt freigeben&lt;/div&gt;">
           <mxGeometry x="42" y="1535" width="438" height="112" as="geometry" />
         </mxCell>
         <mxCell id="export" vertex="1" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;strokeWidth=1.6;fillColor=#442E1B;strokeColor=#FFB565;fontColor=#DAE8F7;fontSize=18;fontFamily=Arial;dashed=1;dashPattern=6 4;" value="&lt;div style=&quot;line-height:1.35&quot;&gt;&lt;b style=&quot;color:#FFC481;font-size:22px&quot;&gt;CoreDNSOrchestrator&lt;/b&gt;&lt;br/&gt;--coredns-inventory zeigt die Vorschau&lt;br/&gt;Mailziele als direkte A- und AAAA-Records&lt;/div&gt;">
@@ -548,7 +548,7 @@
         <mxCell id="row1" parent="1" vertex="1" value="02  ·  Die Rolle kommt vom gewählten Primary" style="text;align=left;fontSize=23;fontStyle=1;fontColor=#96C6FF;">
           <mxGeometry x="50" y="380" width="1260" height="34" as="geometry" />
         </mxCell>
-        <mxCell id="node1-0" parent="1" vertex="1" value="&lt;b&gt;Client oder Zuweisung&lt;/b&gt;&lt;br&gt;&lt;br&gt;Windows und macOS verbinden&lt;br&gt;sich direkt mit dem Primary.&lt;br&gt;Die Auth-API bestätigt die Wahl." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#142539;strokeColor=#75B1FA;fontColor=#DAE8F7;fontSize=18;align=left;spacingLeft=16;">
+        <mxCell id="node1-0" parent="1" vertex="1" value="&lt;b&gt;Client oder Zuweisung&lt;/b&gt;&lt;br&gt;&lt;br&gt;Windows und macOS verbinden&lt;br&gt;sich direkt mit dem Primary.&lt;br&gt;Wahl per Lease oder Auth-API." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#142539;strokeColor=#75B1FA;fontColor=#DAE8F7;fontSize=18;align=left;spacingLeft=16;">
           <mxGeometry x="50" y="427" width="396" height="158" as="geometry" />
         </mxCell>
         <mxCell id="node1-1" parent="1" vertex="1" value="&lt;b&gt;Primary → Host-Daemon&lt;/b&gt;&lt;br&gt;&lt;br&gt;Der Primary prüft die Zuweisung&lt;br&gt;und gibt die Zielversion frei.&lt;br&gt;Der Host beauftragt die Base." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#142539;strokeColor=#75B1FA;fontColor=#DAE8F7;fontSize=18;align=left;spacingLeft=16;">
@@ -938,7 +938,7 @@
         <mxCell id="rect3" parent="1" value="" style="fillColor=#102D46;strokeColor=none;strokeWidth=2;rounded=0;" vertex="1">
           <mxGeometry x="0.0" y="0.0" width="1000.0" height="168.0" as="geometry" />
         </mxCell>
-        <mxCell id="text4" parent="1" value="CELESTIA NOVA     /     ARCHITEKTURPLAN" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96F5D7;fontStyle=1;" vertex="1">
+        <mxCell id="text4" parent="1" value="CELESTIA NOVA     /     LABOR UND ZIELBILD" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96F5D7;fontStyle=1;" vertex="1">
           <mxGeometry x="43.0" y="26.31" width="454.38" height="23.1" as="geometry" />
         </mxCell>
         <mxCell id="text5" parent="1" value="SERVER REGISTRY   /   09" style="text;html=0;fillColor=none;strokeColor=none;align=right;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=22;fontColor=#B9CFE6;fontStyle=1;" vertex="1">
@@ -947,16 +947,16 @@
         <mxCell id="text6" parent="1" value="Wer kennt welchen Server?" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=48;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="41.0" y="61.28" width="645.86" height="52.8" as="geometry" />
         </mxCell>
-        <mxCell id="text7" parent="1" value="Nur der Primary aktualisiert das Inventar. Aktuelle Kopien bedienen die Anfragen." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text7" parent="1" value="Der Primary schreibt. MeshCore lädt die Kopien auf den Celestia-Knoten." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="43.0" y="122.75" width="922.94" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="rect8" parent="1" value="" style="fillColor=#142539;strokeColor=#63809E;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=32.0;" vertex="1">
           <mxGeometry x="40.0" y="196.0" width="920.0" height="91.0" as="geometry" />
         </mxCell>
-        <mxCell id="text9" parent="1" value="Geplanter Start ohne Auth-API" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=28;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
+        <mxCell id="text9" parent="1" value="Wahl ohne laufende Auth-API" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=28;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="61.0" y="206.08" width="417.6" height="30.8" as="geometry" />
         </mxCell>
-        <mxCell id="text10" parent="1" value="Heute bestätigt die Auth-API die Wahl. Das neue Verfahren ist offen." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text10" parent="1" value="PostgreSQL vergibt die Lease. Der Wechsel braucht eine Übergabe." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="61.0" y="242.75" width="777.68" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="rect11" parent="1" value="" style="fillColor=#142539;strokeColor=#63809E;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=40.0;" vertex="1">
@@ -986,13 +986,13 @@
         <mxCell id="rect18" parent="1" value="" style="fillColor=#142539;strokeColor=#63809E;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=40.0;" vertex="1">
           <mxGeometry x="519.0" y="319.0" width="441.0" height="178.0" as="geometry" />
         </mxCell>
-        <mxCell id="text19" parent="1" value="GEPLANT AM GATEWAY" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96C6FF;fontStyle=1;" vertex="1">
+        <mxCell id="text19" parent="1" value="PRIVATER GATEWAY" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96C6FF;fontStyle=1;" vertex="1">
           <mxGeometry x="544.0" y="339.31" width="256.73" height="23.1" as="geometry" />
         </mxCell>
         <mxCell id="text20" parent="1" value="Fleet Registry" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=34;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="544.0" y="368.74" width="234.48" height="37.4" as="geometry" />
         </mxCell>
-        <mxCell id="text21" parent="1" value="Heute am Paketserver" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=27;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text21" parent="1" value="Eigener Celestia-Dienst" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=27;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="544.0" y="416.97" width="279.31" height="29.7" as="geometry" />
         </mxCell>
         <mxCell id="text22" parent="1" value="Rollen, Versionen und Fristen" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=27;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
@@ -1145,10 +1145,10 @@
         <mxCell id="rect63" parent="1" value="" style="fillColor=#16345A;strokeColor=#75B1FA;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=32.0;" vertex="1">
           <mxGeometry x="40.0" y="1102.0" width="920.0" height="94.0" as="geometry" />
         </mxCell>
-        <mxCell id="text64" parent="1" value="Load Balancer für Inventarabfragen" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#96C6FF;fontStyle=1;" vertex="1">
+        <mxCell id="text64" parent="1" value="Geplant · Verteilen der Inventarlesezugriffe" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#96C6FF;fontStyle=1;" vertex="1">
           <mxGeometry x="229.64" y="1112.41" width="540.72" height="34.1" as="geometry" />
         </mxCell>
-        <mxCell id="text65" parent="1" value="Leitet Anfragen nur an bestätigte, aktuelle Kopien weiter." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
+        <mxCell id="text65" parent="1" value="Für neue Anfragen nur aktuelle Kopien auswählen." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
           <mxGeometry x="177.39" y="1153.75" width="645.22" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="path66-0" parent="1" edge="1" style="edgeStyle=none;endArrow=none;startArrow=none;rounded=0;html=0;fillColor=none;strokeColor=#75B1FA;strokeWidth=4;">
@@ -1160,7 +1160,7 @@
         <mxCell id="path67-0" parent="1" value="" style="triangle;fillColor=#75B1FA;strokeColor=none;strokeWidth=1;direction=north;" vertex="1">
           <mxGeometry x="490.0" y="1199.0" width="20.0" height="15.0" as="geometry" />
         </mxCell>
-        <mxCell id="text68" parent="1" value="Dashboard über die Auth-API · Lesen" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=30;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
+        <mxCell id="text68" parent="1" value="Dashboard über die Auth-API · geplant" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=30;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="226.05" y="1247.3" width="547.89" height="33.0" as="geometry" />
         </mxCell>
         <mxCell id="text69" parent="1" value="First Party   ·   Second Party   ·   Third Party   /   je nach Leserecht" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
@@ -1177,7 +1177,7 @@
         <mxCell id="rect3" parent="1" value="" style="fillColor=#102D46;strokeColor=none;strokeWidth=2;rounded=0;" vertex="1">
           <mxGeometry x="0.0" y="0.0" width="1000.0" height="168.0" as="geometry" />
         </mxCell>
-        <mxCell id="text4" parent="1" value="CELESTIA NOVA     /     ARCHITEKTURPLAN" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96F5D7;fontStyle=1;" vertex="1">
+        <mxCell id="text4" parent="1" value="CELESTIA NOVA     /     LABOR" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=21;fontColor=#96F5D7;fontStyle=1;" vertex="1">
           <mxGeometry x="43.0" y="26.31" width="454.38" height="23.1" as="geometry" />
         </mxCell>
         <mxCell id="text5" parent="1" value="VERSIONSWECHSEL   /   10" style="text;html=0;fillColor=none;strokeColor=none;align=right;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=22;fontColor=#B9CFE6;fontStyle=1;" vertex="1">
@@ -1267,7 +1267,7 @@
         <mxCell id="rect29" parent="1" value="" style="fillColor=#142539;strokeColor=#63809E;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=40.0;" vertex="1">
           <mxGeometry x="40.0" y="557.0" width="920.0" height="467.0" as="geometry" />
         </mxCell>
-        <mxCell id="text30" parent="1" value="Geplant · Last schrittweise verlagern" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=32;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
+        <mxCell id="text30" parent="1" value="HTTP · Last schrittweise verlagern" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=32;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="68.0" y="574.52" width="578.19" height="35.2" as="geometry" />
         </mxCell>
         <mxCell id="circle31" parent="1" value="" style="ellipse;fillColor=#699CF5;strokeColor=none;strokeWidth=1;" vertex="1">
@@ -1360,7 +1360,7 @@
         <mxCell id="text58" parent="1" value="100 % neu" style="text;html=0;fillColor=none;strokeColor=none;align=right;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=23;fontColor=#73E6C7;fontStyle=1;" vertex="1">
           <mxGeometry x="804.67" y="944.53" width="119.33" height="25.3" as="geometry" />
         </mxCell>
-        <mxCell id="text59" parent="1" value="10 % und 50 % sind Beispiele. Die Freigabe hängt vom Dienst ab." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=23;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text59" parent="1" value="Die Gewichte ändern sich über 30 s. Die Lastanteile sind Beispiele." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=23;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="153.26" y="979.53" width="693.47" height="25.3" as="geometry" />
         </mxCell>
         <mxCell id="rect60" parent="1" value="" style="fillColor=#16345A;strokeColor=none;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=36.0;" vertex="1">
@@ -1399,10 +1399,10 @@
         <mxCell id="text71" parent="1" value="Wenn der Ersatz ausfällt" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=30;fontColor=#FFC481;fontStyle=1;" vertex="1">
           <mxGeometry x="68.0" y="1267.3" width="360.54" height="33.0" as="geometry" />
         </mxCell>
-        <mxCell id="text72" parent="1" value="Umschaltung abbrechen. Die letzte gesunde Instanz bleibt aktiv," style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=26;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
+        <mxCell id="text72" parent="1" value="Der Host wartet mit dem Stopp. Die alte Route endet zur Frist." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=26;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
           <mxGeometry x="68.0" y="1306.86" width="760.27" height="28.6" as="geometry" />
         </mxCell>
-        <mxCell id="text73" parent="1" value="auch wenn die Frist abgelaufen ist. Den Fehler melden." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=26;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
+        <mxCell id="text73" parent="1" value="Ohne freigegebenes Ziel antwortet das Gateway mit HTTP 503." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=26;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
           <mxGeometry x="68.0" y="1339.86" width="657.07" height="28.6" as="geometry" />
         </mxCell>
       </root>
@@ -1995,13 +1995,13 @@
         <mxCell id="text147" parent="1" value="Erst prüfen, dann umschalten" style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="74.0" y="2297.41" width="452.41" height="34.1" as="geometry" />
         </mxCell>
-        <mxCell id="text148" parent="1" value="Geplant ist die Lastverteilung nach bestandener Gesundheitsprüfung." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text148" parent="1" value="Das Gateway übernimmt geprüfte Ziele aus der Server Registry." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="74.0" y="2340.75" width="791.95" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="text149" parent="1" value="Der Host meldet den Stand und stoppt nur die freigegebene alte Instanz." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="74.0" y="2376.75" width="827.59" height="27.5" as="geometry" />
         </mxCell>
-        <mxCell id="text150" parent="1" value="Fehlt ein gesunder Ersatz, bleibt die letzte gesunde Version aktiv." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#96F5D7;fontStyle=1;" vertex="1">
+        <mxCell id="text150" parent="1" value="Ohne Ersatz kein Stopp. Nach Fristende gilt die alte Route nicht mehr." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#96F5D7;fontStyle=1;" vertex="1">
           <mxGeometry x="74.0" y="2411.75" width="798.23" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="text151" parent="1" value="Beispiel mit fiktiven Zeiten und Versionen. Versandfenster und Auslauffrist sind unabhängig." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=20;fontColor=#B9CFE6;fontStyle=0;" vertex="1">

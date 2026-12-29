@@ -1,0 +1,319 @@
+//! Only locally declared destinations can enter the pool. Snapshot addresses
+//! and role strings are never used as routing targets.
+use crate::{private_read, Config, Target};
+use serde::Deserialize;
+use std::{
+    collections::HashSet,
+    sync::atomic::{AtomicU64, AtomicUsize, Ordering::*},
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+#[derive(Deserialize)]
+struct Snapshot {
+    schema_version: u8,
+    environment: String,
+    deployment: String,
+    primary: String,
+    term: u64,
+    revision: u64,
+    valid_until: u64,
+    instances: Vec<Row>,
+}
+#[derive(Deserialize)]
+struct Row {
+    service: String,
+    id: String,
+    host_id: String,
+    state: String,
+    health: String,
+    observed: u64,
+    activated: u64,
+    due: u64,
+    weight: u64,
+    replacement: Option<String>,
+    boot_id: Option<String>,
+}
+pub struct Pool {
+    pub nodes: Vec<Node>,
+    // Independent sampling cycles keep a busy tenant from starving probes elsewhere.
+    cursors: std::collections::HashMap<String, AtomicUsize>,
+    pub total: AtomicU64,
+    pub rejected: AtomicU64,
+    pub failures: AtomicU64,
+}
+pub struct Node {
+    pub target: Target,
+    requests: AtomicUsize,
+    latency: AtomicU64,
+    probe_until: AtomicU64,
+    policy_until: AtomicU64,
+    retry_at: AtomicU64,
+    weight: AtomicU64,
+    errors: AtomicU64,
+}
+impl Node {
+    pub fn probe(&self, ready: bool) {
+        self.probe_until
+            .store(if ready { now() + 4 } else { 0 }, Release);
+    }
+    fn eligible(&self, at: u64) -> bool {
+        self.probe_until.load(Acquire) > at
+            && self.policy_until.load(Acquire) > at
+            && self.retry_at.load(Acquire) <= at
+    }
+    fn failed(&self) {
+        let n = self.errors.fetch_add(1, Relaxed).min(4);
+        self.retry_at.fetch_max(now() + (1 << n), Release);
+    }
+}
+pub struct Lease<'a> {
+    pub node: &'a Node,
+    pool: &'a Pool,
+    started: Instant,
+    done: bool,
+}
+impl Lease<'_> {
+    pub fn finish(mut self, failed: bool) {
+        self.done = true;
+        if failed {
+            self.pool.failures.fetch_add(1, Relaxed);
+            self.node.failed();
+            return;
+        }
+        self.node.errors.store(0, Relaxed);
+        let sample = self.started.elapsed().as_micros().clamp(100, 30_000_000) as u64;
+        let _ = self
+            .node
+            .latency
+            .fetch_update(Relaxed, Relaxed, |prev| Some((7 * prev + sample) / 8));
+    }
+}
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        self.node.requests.fetch_sub(1, Release);
+        // A cancelled client request must not open the backend circuit.
+        if !self.done {
+            self.pool.failures.fetch_add(1, Relaxed);
+        }
+    }
+}
+
+impl Pool {
+    pub fn new(cfg: &Config) -> Self {
+        Self {
+            nodes: cfg
+                .targets
+                .iter()
+                .cloned()
+                .map(|target| Node {
+                    target,
+                    requests: 0.into(),
+                    latency: 10_000.into(),
+                    probe_until: 0.into(),
+                    policy_until: 0.into(),
+                    retry_at: 0.into(),
+                    weight: 100.into(),
+                    errors: 0.into(),
+                })
+                .collect(),
+            cursors: cfg
+                .groups
+                .iter()
+                .map(|g| (g.name.clone(), 0.into()))
+                .collect(),
+            total: 0.into(),
+            rejected: 0.into(),
+            failures: 0.into(),
+        }
+    }
+    pub fn status(&self) -> (bool, String) {
+        let at = now();
+        let healthy = self.nodes.iter().filter(|n| n.eligible(at)).count();
+        let busy = self
+            .nodes
+            .iter()
+            .map(|n| n.requests.load(Relaxed))
+            .sum::<usize>();
+        let latency = self
+            .nodes
+            .iter()
+            .map(|n| n.latency.load(Relaxed))
+            .max()
+            .unwrap_or_default();
+        // A draining replica must not take its healthy siblings offline. Workload
+        // writes still require the one authorized primary of the selected group.
+        let available = self
+            .cursors
+            .keys()
+            .filter(|group| {
+                self.nodes
+                    .iter()
+                    .any(|node| node.target.group == group.as_str() && node.eligible(at))
+            })
+            .count();
+        (available == self.cursors.len(), format!(
+            "ready={healthy}/{} groups={available}/{} active={busy} admitted={} unavailable={} failed={} max_ewma_us={latency}",
+            self.nodes.len(), self.cursors.len(), self.total.load(Relaxed),
+            self.rejected.load(Relaxed), self.failures.load(Relaxed)
+        ))
+    }
+    pub fn select(&self, group: &str, primary_only: bool, max: usize) -> Option<Lease<'_>> {
+        let at = now();
+        let round = self.cursors.get(group)?.fetch_add(1, Relaxed);
+        // Periodically resample a recovered, idle node even if it used to be slow.
+        let explore = round % 32 == 31;
+        let offset = (if explore { round / 32 } else { round }) % self.nodes.len();
+        // Prefer expected completion time; rotate ties so idle nodes get samples.
+        for _ in 0..3 {
+            let node = self
+                .nodes
+                .iter()
+                .cycle()
+                .skip(offset)
+                .take(self.nodes.len())
+                .filter(|n| {
+                    n.target.group == group
+                        && (!primary_only || n.target.primary)
+                        && n.eligible(at)
+                        && n.requests.load(Relaxed) < max
+                })
+                .min_by_key(|n| {
+                    if explore && n.requests.load(Relaxed) == 0 {
+                        return 0;
+                    }
+                    n.latency.load(Relaxed).max(5000) * (1 + n.requests.load(Relaxed) as u64)
+                        / n.weight.load(Relaxed)
+                })?;
+            if node
+                .requests
+                .fetch_update(AcqRel, Relaxed, |v| (v < max).then_some(v + 1))
+                .is_ok()
+            {
+                if !node.eligible(now()) {
+                    node.requests.fetch_sub(1, Release);
+                    continue;
+                }
+                self.total.fetch_add(1, Relaxed);
+                return Some(Lease {
+                    node,
+                    pool: self,
+                    started: Instant::now(),
+                    done: false,
+                });
+            }
+        }
+        None
+    }
+    pub fn refresh(&self, group: &crate::Group, mark: &mut (u64, u64, String)) {
+        let apply = || -> Option<(Snapshot, Vec<(u64, u64)>)> {
+            let s: Snapshot =
+                serde_json::from_slice(&private_read(&group.snapshot, 262144).ok()?).ok()?;
+            let at = now();
+            if s.schema_version != 1
+                || s.primary.is_empty()
+                || s.term == 0
+                || s.revision == 0
+                || s.instances.len() > 128
+                || s.environment != group.environment
+                || s.deployment != group.deployment
+                || s.valid_until <= at
+                || s.valid_until > at + 15
+                || (s.term, s.revision) < (mark.0, mark.1)
+                || (s.term == mark.0 && s.primary != mark.2)
+            {
+                return None;
+            }
+            let mut ids = HashSet::new();
+            let mut by_boot = std::collections::HashMap::new();
+            for row in &s.instances {
+                if let Some(boot) = &row.boot_id {
+                    if boot.is_empty() || by_boot.insert(boot, row).is_some() {
+                        return None;
+                    }
+                }
+                if !ids.insert((&row.service, &row.id)) || !(1..=100).contains(&row.weight) {
+                    return None;
+                }
+            }
+            let entries = self
+                .nodes
+                .iter()
+                .filter(|n| n.target.group == group.name)
+                .map(|node| {
+                    let row = s.instances.iter().find(|r| {
+                        r.service == "novagatewayservice"
+                            && r.id == node.target.id
+                            && r.host_id == node.target.host_id
+                            && r.state == "ready"
+                            && r.health == "healthy"
+                            && r.observed <= at
+                            && at - r.observed < 15
+                    });
+                    let Some(r) = row else {
+                        return (0, 1);
+                    };
+                    let mut weight = r.weight;
+                    if r.activated > 0 {
+                        weight =
+                            (weight * (3 + at.saturating_sub(r.activated)).min(30) / 30).max(1);
+                    }
+                    let mut until = if r.due == 0 { u64::MAX } else { r.due };
+                    if r.replacement.is_some() {
+                        // Never split writes between two owners of the workload state.
+                        if node.target.primary || r.due == 0 {
+                            return (0, 1);
+                        }
+                        let mut next = r;
+                        for _ in 0..by_boot.len() {
+                            let Some(boot) = &next.replacement else { break };
+                            let Some(candidate) = by_boot.get(boot) else {
+                                return (0, 1);
+                            };
+                            if candidate.service != r.service {
+                                return (0, 1);
+                            }
+                            next = candidate;
+                        }
+                        if next.replacement.is_some() {
+                            return (0, 1);
+                        }
+                        if next.state == "ready"
+                            && next.health == "healthy"
+                            && next.observed <= at
+                            && at - next.observed < 15
+                        {
+                            until = until.min(next.activated.saturating_add(30));
+                        }
+                        weight = (weight * until.saturating_sub(at).min(30) / 30).max(1);
+                    }
+                    (s.valid_until.min(r.observed + 15).min(until), weight)
+                })
+                .collect();
+            Some((s, entries))
+        };
+        let entries = match apply() {
+            Some((s, entries)) => {
+                *mark = (s.term, s.revision, s.primary);
+                entries
+            }
+            None => Vec::new(),
+        };
+        for (i, node) in self
+            .nodes
+            .iter()
+            .filter(|n| n.target.group == group.name)
+            .enumerate()
+        {
+            let (until, weight) = entries.get(i).copied().unwrap_or((0, 1));
+            node.weight.store(weight, Relaxed);
+            node.policy_until.store(until, Release);
+        }
+    }
+}

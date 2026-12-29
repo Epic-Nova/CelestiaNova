@@ -281,7 +281,7 @@ std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliA
             {ShowFlag, "Read active or numbered DNS revision.", true},
             {ChangeFlag, "Apply a JSON Patch to the active zones.", true},
             {ServiceFlag, "Manage CoreDNS with bootstrap, install, update, up, down, status, probe, telemetry or sanitize.", true},
-            {InventoryFlag, "Preview gateway CNAMEs from a reviewed Auth inventory export.", true},
+            {InventoryFlag, "Preview gateway CNAMEs from a reviewed Celestia registry export.", true},
             {PrivateFlag, "Prepare a separate private resolver and Unbound from a JSON profile.", true},
             {ResolverFlag, "Manage private DNS with up, down or status.", true},
             {EditFlag, "Edit active zones and records in CanvasCore.", false},

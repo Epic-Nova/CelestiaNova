@@ -65,7 +65,7 @@ void ServiceStopSignalHandler(int) {
 struct ScopedModuleShutdown {
     ~ScopedModuleShutdown() noexcept {
         // Stop incoming snapshots before any provider can disappear.
-        for (const auto* id : {"novaapiservice", "novagatewayservice"}) {
+        for (const auto* id : {"novaloadbalancerservice", "novaapiservice", "novagatewayservice"}) {
             try {
                 if (auto* listener = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(id)) listener->ShutdownModule();
             } catch (...) { }

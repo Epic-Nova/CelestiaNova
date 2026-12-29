@@ -14,6 +14,41 @@ Für einzelne Deployments gilt `SER_ID.ENVIRONMENT.HOST_ID.DEPLOYMENT.epicnova.n
 
 Die Bezeichnungen stammen aus dem bestehenden Katalog und dem Topologieprüfer. C++-Katalog, Gateway, die mitgelieferte Infrastructure-Boot-Vorlage und der frühere Inventarexport der Auth-API verwenden diese Zuordnung. Gemeinsame Einstiegspunkte wie `auth.api.epicnova.net` sowie MX-Ziele wie `mlsrv1.epicnova.net` bleiben eigenständige Namen.
 
+## Token und Gateway-Pools
+
+Der [Rust-Eingang](../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) kann mehrere Deployments hinter `auth.api.epicnova.net` bedienen. Die Signaturprüfung übernimmt die private Auth-API. Der Eingang sendet den Bearer über verifiziertes HTTPS an ein festes Ziel. Er wertet nur dessen Freigabe aus. Ein URL-Parameter, ein Client-Header oder ein ausgelesener JWT-Inhalt allein legt kein Backend fest.
+
+### Ein Token erhalten
+
+In der Auth-API auf `feature/gateway-token-context` den Auth-Shard mit `PublicRoutePrefix=auth` einrichten und `php artisan nova:publish-api-schema` ausführen. Die Betriebsanleitung steht dort in `docs/ECOSYSTEM.md` im Abschnitt „Gateway deployment tokens“. Für einen Nova-ID-Portalzugang beim Codeaustausch `include_portal_access=true` setzen und `portal_access.access_token` verwenden. Eine reguläre Account-Sitzung mit Refresh-Zuordnung ist ebenfalls möglich. Der Austausch erfolgt mit dem ursprünglichen Bearer über die Standardgruppe.
+
+```http
+POST /api/auth/v1/authentication/deployment-token HTTP/1.1
+Host: auth.api.epicnova.net
+Authorization: Bearer <account-access-token>
+Content-Type: application/json
+Accept: application/json
+
+{"environment":"development","deployment":"testing","shard":"com.epicnova.shard.core","bMinimizeTokenSize":true}
+```
+
+Der neue Bearer gilt höchstens fünf Minuten und endet spätestens mit der Elternsitzung. Ein Portal-Token behält dessen Einschränkungen. Der Account braucht `com.epicnova.permissions.environments.development` und `com.epicnova.permissions.deployments.testing`. Für das Portal kommt `com.epicnova.permissions.shards.com.epicnova.shard.core` hinzu. Eine reguläre Account-Sitzung muss den Shard als Zielgruppe haben. Zusätzlich lassen sich je Umgebung und Deployment Rollen und Berechtigungen verlangen. Beispielwerte für die private Auth-Konfiguration sind `INFRA_GATEWAY_ENVIRONMENT_DEVELOPMENT_ROLES` und `INFRA_GATEWAY_DEPLOYMENT_TESTING_PERMISSIONS`. Alle konfigurierten Einträge müssen sowohl im signierten als auch im aktuellen Berechtigungsumfang vorliegen.
+
+| `bMinimizeTokenSize` | PS512-signierter JWT | Redis beim Ausstellen und Lesen |
+| --- | --- | --- |
+| `false` oder ausgelassen | Umgebung, Deployment, Shard, Rollen, Scopes, Berechtigungen und Sitzung | `gateway:token:<jti>` enthält die Konto-ID mit Ablaufzeit. Kein Kontextabruf zum Lesen. |
+| `true` | Sitzung und SHA-256-Prüfsumme des Kontextes | Derselbe Schlüssel enthält zusätzlich JTI und Kontext. Die signierte Prüfsumme bindet die Daten an das Token. Fehlt der Kontext oder weicht er ab, bleibt der Zugriff gesperrt. |
+
+Beide Modi erfordern beim Ausstellen einen erfolgreichen Redis-Schreibvorgang. Die signierten Freigaben können durch Entzug einer Rolle, Sperre des Kontos oder Widerruf der Elternsitzung ungültig werden. Verifier-Replikas brauchen gemeinsame Schlüssel, Berechtigungsdaten und IssuedToken-Register sowie für kurze Tokens denselben Redis-Namensraum. Separate Vertrauensbereiche erhalten getrennte Namensräume und Verifier.
+
+### Zielauswahl bei jeder Anfrage
+
+1. Der Rust-Dienst prüft TLS-Servername und HTTP-Host. Öffentliche Anfragen ohne Bearer gehen ausschließlich in die registrierte Standardgruppe und unterliegen weiter der veröffentlichten API-Operation. Der Tokenaustausch ist eine eigene POST-Route. Lokale Workload-Befehle laufen über die bisherige Workload-Prüfung beim Gateway-Primary.
+2. Für einen Deployment-Bearer sendet der Eingang `POST /api/v1/internal/deployment/context` mit `{}`, Bearer und `X-Infra-Authority` an die konfigurierte Auth-API. Die Auth-API prüft unter anderem Signatur, Sitzung, Ablauf, Client und aktuelle Rechte. Nur HTTP 200 und `allowed=true` geben die Kombination aus `environment`, `deployment` und `shard` frei.
+3. Der Host muss mit dieser exakten Kombination in der [lokalen Konfiguration](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/gateway-pool.example.json) stehen. Ein falscher oder unberechtigter Kontext führt zu 401 bzw. 403. Ein ausgefallener Verifier oder ein leerer Pool führt zu 503. Eine Überschreitung des gesamten Zeitbudgets kann 504 liefern.
+4. Der Eingang wählt nur freigegebene, frisch geprüfte Gateways. Der native Handler prüft die Veröffentlichung über `/api/v1/discovery/endpoints/resolve`. Die interne Identität sendet er hierfür nur an den exakten HTTPS-Ursprung des Verifiers. Die Ziel-API bleibt für die konkrete Operation verantwortlich. Direkte Instanznamen verlangen zusätzlich die Bypass-Berechtigung über `/api/v1/internal/deployment/verify`.
+5. Die [Server Registry](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) veröffentlicht die aktuelle Dienstfreigabe. Der Hintergrundabgleich berücksichtigt Versionswechsel, Gesundheit und Last. Ein Fehler führt zu keiner automatischen Wiederholung eines Schreibzugriffs.
+
 ## Öffentliche Kundendomains
 
 Das [Zielbild für die drei Netzbereiche](Zusammenfassung/14-Netzbereiche-und-Webhosting.md) unterscheidet den öffentlichen Namen einer Website vom technischen Instanznamen. Ein Kunde kann seinen eigenen Hostnamen auf eine von Epic Nova betriebene Gateway-Adresse führen. Die zugehörige Freigabe muss Domainnachweis, Projekt, Umgebung, Deployment, TLS-Zertifikat und genau das erlaubte Ziel verbinden. Der interne `cmd-`-Mechanismus bleibt Entwicklungsmaschinen vorbehalten.
@@ -42,7 +77,16 @@ Eine Entwicklungsmaschine meldet sich mit ihrer regulären Serveridentität an. 
 
 ## Vom Inventarexport zur DNS-Vorschau
 
-Der [Gegencommit](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) entfernt den Inventar-Endpunkt. Bis zur [Server Registry](Zusammenfassung/15-Serververwaltung.md) dient ein vorhandener geprüfter Export als Testeingabe. Die DNS-Zonen bleiben separat versioniert und werden allein am DNS-Primary geschrieben.
+Der [Gegencommit](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) entfernt den Inventar-Endpunkt. Der Celestia-Primary liefert jetzt einen eingeschränkten Export aus seiner [Server Registry](Zusammenfassung/15-Serververwaltung.md). Mit einem dedizierten mTLS-Zertifikat der Rolle `dns-reader` die bestätigten First-Party-Routen auf dem privaten Listener abrufen. Dafür `REGISTRY_ORIGIN` auf den vorab geprüften HTTPS-Ursprung des Celestia-Primary setzen. `REGISTRY_CA`, `DNS_READER_CERT` und `DNS_READER_KEY` bezeichnen geschützte lokale Dateien. Diese Abfrage ersetzt im folgenden Beispiel die Zeile mit `cp`.
+
+```bash
+curl --proto '=https' --tlsv1.3 --fail --silent --show-error --max-time 5 \
+  --cacert "$REGISTRY_CA" --cert "$DNS_READER_CERT" --key "$DNS_READER_KEY" \
+  "$REGISTRY_ORIGIN/v1/server-registry/dns-inventory" -o "$work/export.json"
+jq -e '{term,revision,instances}' "$work/export.json"
+```
+
+Vor dem Einspielen die Vorschau und den Stand der freigegebenen Namen prüfen. Die Vorschau ergänzt fehlende CNAMEs. Ein kurzzeitig nicht erreichbarer Server löst keine automatische DNS-Löschung aus. Die DNS-Zonen bleiben separat versioniert und werden allein am DNS-Primary geschrieben.
 
 Voraussetzungen sind ein [eingerichteter Primary](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md), eine bereits aktive Zone `epicnova.net` und ein unabhängig konfiguriertes Gateway-Ziel. Den Export als vertrauliche Datei behandeln. Der CLI-Befehl liest maximal 256 KiB. Zum isolierten Test kann die [Beispieldatei](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Examples/inventory.json) direkt als `export.json` verwendet werden.
 

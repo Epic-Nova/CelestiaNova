@@ -6,42 +6,49 @@
 
 **Direkt ansehen** · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
 
+[🦀 Gateway und Lastverteilung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) · [🔑 Token und Rollen](../NETWORK-ROUTING.md#token-und-gateway-pools) · [Rust-SDK](../../Source/Rust/README.md) · [Registry und Updateablauf](15-Serververwaltung.md)
+
 ## Stand der Umsetzung
 
-🟢 **Im Labor bestanden** · CoreDNS und PostgreSQL über WireGuard, zwei Geräte am privaten HTTPS-Proxy, doppelt verschlüsselte VPN-Profile mit persönlicher 2FA sowie Stalwart-Aliase und Anmeldesperren.
+🟢 **Im Labor bestanden** · Rust-Gateway-Pool, Token-Routing mit Laravel und Redis, Server Registry, MeshCore und getrennte Paket- und Fleet-Dienste.
 
-🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Die VM nutzte SQL-Testclients für Mail und eine Testseite am Proxy. Zwei echte Standorte, die Login-UI und der automatische Rollenabgleich stehen aus.
+🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Standortlast, Primary-Wechsel und der Umzug der Live-Daten stehen aus.
+
+Der mehrthreadige HTTPS-Eingang und die Zielauswahl laufen in Rust. Die nativen Gateway-Handler bleiben in C++. Die private Auth-API prüft die Token-Signatur und die aktuellen Rechte.
 
 [🔐 KeyForge-Freigabe und Testgrenzen](../KEYFORGE-DOWNLOADS.md) · [🧪 Netzlabor](../../Tools/NetworkLab/README.md) · [📋 Staging-Checkliste](../MAIL-DNS-STAGING.md)
 
 [🗄️ PostgreSQL und Dienst-VPN](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) · [🔑 KeyForge und APP_KEY](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) · [🔐 VPN-Explorer, Zertifikate und 2FA](04-Dashboard.md#keyforge-katalog-und-vpn-downloads)
 
-Die aktuelle Linux-Laborversion enthält den erweiterten QuickStart-Import, den PostgreSQL-Treiber, die KeyForge-Freigabe und die Verwaltung mehrerer Geräte am Mailportal. Die älteren Ubuntu-Rollenpakete 1.0.1 enthalten den früheren DNS-Stand. Sämtliche Laborpakete sind unsigniert.
+Die bisherige Linux-Laborversion enthält den erweiterten QuickStart-Import, den PostgreSQL-Treiber, die KeyForge-Freigabe und die Verwaltung mehrerer Geräte am Mailportal. Die älteren Ubuntu-Rollenpakete 1.0.1 enthalten den früheren DNS-Stand. Sämtliche Laborpakete sind unsigniert.
 
 - 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
 - 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und den Datenbankzugriff bei Redis-Ausfall prüfen.
-- 🔵 **Geplant** · [Server Registry und Lastverteilung](15-Serververwaltung.md), Fleet Registry am Gateway und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
+- 🔵 **Geplant** · Automatische Übernahme des Gateway-Schreibzustands, mandantenfähige Inventarsuche und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
 
 [📋 Nächste Schritte](07-Aktueller-Stand.md) · [✅ Abgeschlossene Arbeiten](../Done.md) · [🖥️ Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
 
 | Bereich | Ergebnis | Was noch aussteht |
 | --- | --- | --- |
 | [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
-| [Labor](../Done.md) | 32 Deployment-Kit-Tests, KeyForge-Zertifikate, WireGuard mit zwei Peers und ein Patchwechsel mit zwei Celestia-Prozessen wurden geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
+| [Labor](../Done.md) | 36 von 41 Deployment-Kit-Tests bestanden im aktuellen Lauf. Fünf Tests brauchen einen separaten RabbitMQ-Broker. Im vorherigen Lauf wurden KeyForge, WireGuard und ein Patchwechsel mit zwei Celestia-Prozessen geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
 | [DNS und Mail](../MAIL-DNS-STAGING.md) | CoreDNS, Stalwart und Laravel liefen als Ubuntu-Rollenpakete. Die aktuelle CLI und der Terminaleditor verwalten Aliase und sperren neue Anmeldungen. | DNS-Verteilung über zwei Standorte, Redis-Ausfall und gemeinsame Maildaten im Staging prüfen. |
 | [Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) | Mail und DNS nutzen getrennte Datenbanken, Rollen und WireGuard-Zugänge im selben PostgreSQL-Cluster. Der dritte Tunnel führt zu KeyForge. Die VM bestätigte vier Datenbankzugänge über TLS und WireGuard. Der KeyForge-Port wurde separat geprüft. | PostgreSQL, TLS und Tunnel zusammen über zwei Standorte prüfen. |
 | [Zertifikate und VPN](../KEYFORGE-DOWNLOADS.md) | Zwei Testkonten erhielten nach eigener TOTP-Bestätigung getrennte Geräteprofile. Ein Peer ließ sich einzeln am aktiven Tunnel entfernen. Geschützte Serverzertifikate erfordern `network-admin`. Zwei Laravel-Prozesse und eine temporäre MariaDB bestätigten die zusätzliche Verschlüsselung des KeyForge-Umschlags. | Den Testaussteller durch die Login-UI mit separatem Aussteller ersetzen. Rollen und Widerrufe synchronisieren, Auth-Profiltyp seeden und die Dateien im Dashboard ausgeben. |
-| [Serververwaltung](15-Serververwaltung.md) | Rollen, Zuständigkeiten und Ablauf des Versionswechsels sind beschrieben. Der Inventar-Commit der Auth-API wurde zurückgenommen. | Server Registry in Celestia Nova, Umzug der Fleet Registry zum Gateway und dynamische Lastverteilung umsetzen. |
+| [Gateway-Pool](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) | Rust-Eingang und Rust-Scheduler, TLS 1.3, Primary und Replikas. [Tokenkontext](../NETWORK-ROUTING.md#token-und-gateway-pools) mit optionalem Redis-Speicher. | Rollen veröffentlichen und die echte Auth-API über den Eingang unter WAN-Last prüfen. |
+| [Serververwaltung](15-Serververwaltung.md) | [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md), [MeshCore](../../Extensions/Core/MeshCore/README-SYNC.md) und [PostgreSQL-Wahl](../../Extensions/Core/MeshCore/Content/RegistryLease/README.md) sind verfügbar. Der Host meldet den Versionswechsel an den Primary. | Reale Netztrennung, Übergabe und standortspezifische Zuordnung der Dienste testen. |
+| [Paketdienst](../../Extensions/Services/Infrastructure/NovaPackageService/README.md) und [Fleet Registry](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) | Zwei private Celestia-Dienste mit mTLS, separatem SQLite-Speicher und Übernahmewerkzeug. | Altdaten nach Sicherung in Staging übernehmen und den gemeinsamen Brokerpfad freigeben. |
 | [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
 | [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
 
 ## Downloads
 
-GitHub enthält die [Quellen](../../), [Betriebsanleitungen](#betriebsanleitungen) und [Diagramme](#diagramme). Für die ausführbaren Laborpakete und die ZIP-Dateien gibt es im Cloud-Workspace einen eigenen Download-Index. Die Chat-Zusammenfassung verlinkt ihn direkt. Im Checkout liegt er unter `Artifacts/Releases/postgres-keyforge/DOWNLOADS.md`. Diese lokalen Dateien sind kein GitHub-Release.
+Die Versionsverwaltung enthält die [Quellen](../../), [Betriebsanleitungen](#betriebsanleitungen) und [Diagramme](#diagramme). Für die ausführbaren Laborpakete und die ZIP-Dateien gibt es im Cloud-Workspace einen eigenen Download-Index. Die Chat-Zusammenfassung verlinkt ihn direkt. Im Checkout liegt er unter `Artifacts/Releases/gateway-rust/DOWNLOADS.md`. Diese lokalen Dateien sind kein GitHub-Release.
 
 | Vorhaben | Im Cloud-Workspace | Einstieg auf GitHub |
 | --- | --- | --- |
-| Linux-Labor prüfen | `CelestiaNova-Linux-Labor.zip` mit Laufzeit und CoreDNS-Image für Linux amd64 | [Staging](../MAIL-DNS-STAGING.md) |
+| Gateway im Labor prüfen | `CelestiaNova-Gateway-Linux.tar.gz` und `Auth-API-Gateway.zip`, separat zu konfigurieren | [Betriebsanleitung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) |
+| Früheres Linux-Labor prüfen | `CelestiaNova-Linux-Labor.zip` mit Laufzeit und CoreDNS-Image für Linux amd64 | [Staging](../MAIL-DNS-STAGING.md) |
 | In einem neuen Chat fortsetzen | `CelestiaNova-Uebergabe.zip` mit Dokumenten und Diagrammen | [Übergabe](UEBERGABE.md) |
 | Lokal entwickeln | `CelestiaNova-Quellcode.zip` mit dem vollständigen versionierten Quellstand | [Build](../../README.md#mail-authoritative-dns-and-server-certificates) |
 | Grafiken öffnen | `CelestiaNova-Diagramme.zip` mit SVG, PNG, HTML und draw.io | [Diagramme](#diagramme) |
@@ -105,6 +112,8 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 ## Code und Tests
 
+- **Gateway und Replikation** · [Test mit Laravel und Redis](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_auth_exchange.py) · [Latenzmessung](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/benchmarks/GATEWAY-BENCHMARK.md) · [Rust-Eingang](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_ingress.py) · [Scheduler](../../Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/src/lib.rs) · [Hostereignisse](../../Tools/DeploymentKit/fleet_traffic.py) · [Migrationshelfer](../../Tools/DeploymentKit/split_registry.py) · [Nachweise](../Done.md#gateway-server-registry-und-paketdienste)
+
 - **Netzlabor** · [Aufbau und Grenzen](../../Tools/NetworkLab/README.md) · [VM-Ablauf](../../Tools/NetworkLab/guest.sh) · [Mehrere Geräte](../KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers)
 - **Mailverwaltung** · [Alias und Anmeldesperre](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#aliases-and-account-login) · [JMAP-Test](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests/MailAdminSmoke.py)
 - **DNS und Dienstzugänge** · [PostgreSQL-Plugin](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Plugins/postgres.go) · [Integrationstest](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests/PostgresSmoke.py) · [KeyForge-Seeds](../../Extensions/Core/KeyForge/Source/ServiceSeed.cpp) · [Firewall-Prüfer](../../Extensions/Core/KeyForge/Content/check-service-vpn-firewall)
@@ -120,6 +129,8 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 [Nach Zuständigkeit](../Ideen/README.md) · [Infrastruktur](../Ideen/CELESTIA.md) · [Portal und Dashboard](../Ideen/DASHBOARD-IDEEN.md) · [Gorgeous Things und Debug Assist](../Ideen/GORGEOUS-THINGS.md) · [FH, Ash, Studios und Web](../Ideen/PROJEKTE.md) · [Spätere Sichtung und Social Media](../Ideen/SICHTUNG.md)
 
 ## GitHub
+
+Die folgende Liste verweist auf frühere Veröffentlichungen. Neue lokale Änderungen für Celestia Nova und `Auth-API/feature/gateway-token-context` sind im Cloud-Paket enthalten.
 
 - [Geräteprofile, Mailverwaltung, DNS-Import und Netzlabor · `5055771`](https://github.com/Epic-Nova/CelestiaNova/commit/5055771bebdd2f2f96695a488607669cac02b6b4)
 - [PostgreSQL, WireGuard und KeyForge · `0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324)

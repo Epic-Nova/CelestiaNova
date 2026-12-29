@@ -569,6 +569,27 @@ if(NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
 		"{\n  \"schema_version\": 1,\n  \"requested\": [\"${_shipping_manifest_roots}\"],\n  \"extensions\": [\"${_shipping_manifest_ids}\"]\n}\n")
 	install(FILES "${CMAKE_BINARY_DIR}/shipping-extensions.json"
 		DESTINATION share/celestianova COMPONENT CelestiaRuntime)
+
+	# A build on a newer distribution can require symbols missing from the
+	# target image's OpenSSL 3.x. Bundle the exact linked pair only on request.
+	set(NOVA_OPENSSL_RUNTIME_LICENSE "" CACHE FILEPATH "Bundle shared OpenSSL 3 libraries with this license in a Linux role")
+	if(NOVA_OPENSSL_RUNTIME_LICENSE)
+		find_package(OpenSSL 3 REQUIRED COMPONENTS SSL Crypto)
+		if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT EXISTS "${NOVA_OPENSSL_RUNTIME_LICENSE}")
+			message(FATAL_ERROR "Bundled OpenSSL needs a Linux runtime and its license file")
+		endif()
+		foreach(component SSL Crypto)
+			get_target_property(library OpenSSL::${component} IMPORTED_LOCATION)
+			get_filename_component(library "${library}" REALPATH)
+			string(TOLOWER "${component}" stem)
+			if(NOT library MATCHES "/lib${stem}[.]so[.]3$" OR NOT EXISTS "${library}")
+				message(FATAL_ERROR "Expected shared OpenSSL 3 library, got ${library}")
+			endif()
+			install(FILES "${library}" DESTINATION lib COMPONENT CelestiaRuntime)
+		endforeach()
+		install(FILES "${NOVA_OPENSSL_RUNTIME_LICENSE}" DESTINATION share/licenses/celestianova
+		        RENAME OpenSSL.LICENSE COMPONENT CelestiaRuntime)
+	endif()
 endif()
 
 foreach(p ${PLUGIN_FOLDERS})

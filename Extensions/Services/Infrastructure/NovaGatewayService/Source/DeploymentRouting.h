@@ -3,6 +3,9 @@
 #include "ExtensionSpecific/PublicApiCatalog.h"
 
 #include <array>
+#include <cstdint>
+#include <optional>
+#include <set>
 #include <map>
 #include <regex>
 
@@ -196,8 +199,24 @@ inline Registry Load(const std::string& path, std::string_view environment,
     return result;
 }
 
-inline std::set<std::string, std::less<>> HealthyAuthorities(const Catalog::Json& document, const Registry& registry,
-                                                            std::string_view environment, std::string_view deployment) {
+struct Admission {
+    std::uint32_t weight;
+    std::uint64_t revision;
+};
+
+struct Eligibility {
+    std::optional<std::pair<std::uint64_t, std::uint64_t>> version;
+    std::uint64_t validUntil = 0;
+    std::map<std::string, Admission, std::less<>> healthy;
+};
+
+inline std::uint64_t UnsignedField(const Catalog::Json& value) {
+    if (!value.is_number_unsigned()) throw Catalog::InvalidCatalog();
+    return value.get<std::uint64_t>();
+}
+
+inline Eligibility ReadEligibility(const Catalog::Json& document, const Registry& registry,
+                                   std::string_view environment, std::string_view deployment) {
     const auto& instances = document.at("instances");
     if (!document.at("schema_version").is_number_integer() || document.at("schema_version") != 1 ||
         !document.at("environment").is_string() ||
@@ -207,7 +226,11 @@ inline std::set<std::string, std::less<>> HealthyAuthorities(const Catalog::Json
         !instances.is_array() || instances.size() > MaximumInstances) throw Catalog::InvalidCatalog();
 
     std::set<std::pair<std::string, std::string>> identities;
-    std::set<std::string, std::less<>> healthy;
+    Eligibility result;
+    if (document.contains("term") || document.contains("revision") || document.contains("valid_until")) {
+        result.version.emplace(UnsignedField(document.at("term")), UnsignedField(document.at("revision")));
+        result.validUntil = UnsignedField(document.at("valid_until"));
+    }
     for (const auto& entry : instances) {
         const auto& service = Catalog::Identifier(entry.at("service"));
         const auto& id = Catalog::Identifier(entry.at("id"));
@@ -218,10 +241,20 @@ inline std::set<std::string, std::less<>> HealthyAuthorities(const Catalog::Json
         const auto authority = std::string_view(origin).substr(Https.size());
         const auto instance = registry.instances.find(authority);
         if (instance != registry.instances.end() && instance->second.id == id && instance->second.service.id == service) {
-            healthy.emplace(authority);
+            Admission admission{100, 0};
+            if (result.version || entry.contains("weight") || entry.contains("update_phase") ||
+                entry.contains("instance_revision")) {
+                const auto& phase = entry.at("update_phase");
+                const auto weight = UnsignedField(entry.at("weight"));
+                if (weight == 0 || weight > 100) throw Catalog::InvalidCatalog();
+                admission = {static_cast<std::uint32_t>(weight), UnsignedField(entry.at("instance_revision"))};
+                if (phase == "warming" || phase == "draining" || phase == "offline") continue;
+                if (phase != "ready") throw Catalog::InvalidCatalog();
+            }
+            result.healthy.emplace(authority, admission);
         }
     }
-    return healthy;
+    return result;
 }
 
 } // namespace Gateway::DeploymentRouting

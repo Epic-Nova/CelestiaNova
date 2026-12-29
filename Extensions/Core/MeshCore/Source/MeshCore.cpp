@@ -12,6 +12,7 @@
 #include "KeyForgeDeploymentContracts.h"
 #include "LocalContainerClient.h"
 #include "MeshRegistrySnapshot.h"
+#include "MeshRegistrySync.h"
 #include "Utils/LocalAgentEndpointPolicy.h"
 #include "Utils/NetworkDashboardOrigin.h"
 #include <json.hpp>
@@ -544,7 +545,13 @@ void MeshCoreModule::StartupModule() {
         authOrigin && std::string_view(authOrigin).substr(0, 8) == "https://";
     const bool voting = privateAuth && voter && std::string_view(voter) == "1";
     const bool servingReplicas = privateAuth && replicaWorker && std::string_view(replicaWorker) == "1";
-    if ((voting || servingReplicas || (local && std::string_view(local) == "1")) && !(uiClient && std::string_view(uiClient) == "1")) {
+    const auto* syncConfig = std::getenv("CELESTIA_MESH_SYNC_CONFIG");
+    const auto* leaseSource = std::getenv("CELESTIA_MESH_LEASE_SOURCE");
+    const std::string source = leaseSource ? leaseSource : "";
+    const bool ui = uiClient && std::string_view(uiClient) == "1";
+    const bool useHeartbeat = !syncConfig || source == "heartbeat";
+    LocalRegistry_.reset();
+    if (useHeartbeat && !ui && (voting || servingReplicas || (local && std::string_view(local) == "1"))) {
         LocalRegistry_ = std::make_shared<LocalRegistryState>();
         if (voting || servingReplicas) {
             LocalRegistry_->instanceId = instance;
@@ -552,6 +559,23 @@ void MeshCoreModule::StartupModule() {
             LocalRegistry_->authOrigin = authOrigin;
             LocalRegistry_->voter = voting;
             LocalRegistry_->replicaWorker = servingReplicas;
+        }
+    }
+    if (syncConfig && !ui) {
+        MeshCore::HeartbeatSource heartbeat;
+        if (LocalRegistry_ && (voting || servingReplicas)) {
+            heartbeat = {instance, authOrigin, [state = LocalRegistry_] {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                return state->lastSucceeded && !state->stopping ? state->election : std::nullopt;
+            }};
+        }
+        std::lock_guard<std::mutex> lock(RegistrySyncMutex_);
+        RegistrySyncConfigured_ = true;
+        try {
+            RegistrySync_ = std::make_unique<MeshCore::MeshRegistrySync>(syncConfig, source, std::move(heartbeat));
+        } catch (const std::exception&) {
+            LocalRegistry_.reset();
+            NOVA_LOG("[MeshCore] Registry sync configuration or local lock unavailable.", LogType::Warning);
         }
     }
     TickerHandle_ = Core::FTSTicker::GetCoreTicker().AddTicker([this](float) -> bool {
@@ -564,6 +588,11 @@ void MeshCoreModule::StartupModule() {
 
 void MeshCoreModule::ShutdownModule() {
     Core::FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle_);
+    {
+        std::lock_guard<std::mutex> lock(RegistrySyncMutex_);
+        RegistrySync_.reset();
+        RegistrySyncConfigured_ = false;
+    }
     if (RegistryView_) {
         std::lock_guard<std::mutex> readLock(RegistryReadMutex_);
         {
@@ -775,6 +804,18 @@ Core::NovaCapabilityDescriptor MeshCoreModule::GetCapabilityDescriptor() const {
 
 Core::NovaHealthSnapshot MeshCoreModule::GetHealthSnapshot() const {
     Core::NovaHealthSnapshot health;
+    {
+        std::lock_guard<std::mutex> lock(RegistrySyncMutex_);
+        if (RegistrySyncConfigured_) {
+            using Status = MeshCore::MeshRegistrySync::Status;
+            const auto status = RegistrySync_ ? RegistrySync_->GetStatus() : Status::Unavailable;
+            health.status = status == Status::Primary || status == Status::Replica ? "healthy" : "degraded";
+            health.summary = status == Status::Primary ? "This node holds the server registry lease." :
+                status == Status::Replica ? "Received a server registry snapshot from the current primary." :
+                "Server registry lease or snapshot unavailable.";
+            return health;
+        }
+    }
     if (LocalRegistry_) {
         std::lock_guard<std::mutex> lock(LocalRegistry_->mutex);
         const bool fresh = LocalRegistry_->lastSucceeded && std::chrono::steady_clock::now() - LocalRegistry_->lastSuccess < std::chrono::seconds(45);

@@ -3,6 +3,8 @@ import hashlib
 from contextlib import nullcontext
 import http.client
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import ssl
@@ -106,10 +108,28 @@ def call(cfg, origin, path, body=None, token=None, mutual=False, target=None, ti
         conn.close()
 
 
+def local_lease(path):
+    if not Path(path).is_absolute():
+        raise ValueError("Lease file must be absolute")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        st = os.fstat(fd)
+        if (st.st_uid != os.geteuid() or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+                or stat.S_IMODE(st.st_mode) != 0o600 or st.st_size > 4096):
+            raise PermissionError("Untrusted lease file")
+        data = json.loads(source.read(4097))
+    if type(data["expires_at"]) is not int:
+        raise ValueError("Invalid lease expiry")
+    return data
+
+
 def elected(cfg):
-    from fleet_secrets import authorization
-    value = call(cfg, cfg["auth_origin"], "/api/v1/celestia-instances/election",
-                 timeout=8, **authorization(cfg, "election", "reader_bearer_file"))["election"]
+    if "lease_file" in cfg:
+        value = local_lease(cfg["lease_file"])
+    else:
+        from fleet_secrets import authorization
+        value = call(cfg, cfg["auth_origin"], "/api/v1/celestia-instances/election",
+                     timeout=8, **authorization(cfg, "election", "reader_bearer_file"))["election"]
     if (not value or type(value["term"]) is not int or value["term"] < 1
             or value["expires_at"] <= time.time() or value["primary"] not in cfg["primaries"]):
         raise RuntimeError("No current, enrolled primary")

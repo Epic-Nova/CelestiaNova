@@ -17,6 +17,12 @@
 
 Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [übrigen Portal-Ideen](Ideen/DASHBOARD-IDEEN.md) und die [kategorisierten Notizen](Ideen/README.md) ergänzen diese Liste. Die lokale Terminaloberfläche läuft schon in Celestia Nova.
 
+## Gateway-Pools und Freigaben
+
+- [ ] Die [kombinierten Zielwerte](NETWORK-ROUTING.md#token-und-gateway-pools) aus Shard, Umgebung und Deployment anzeigen. Nur autorisierte Kombinationen zur Auswahl anbieten. Das Formular beantragt ein Deployment-Token. Keine Tokenwerte oder internen Verifier-Schlüssel im Dashboard protokollieren.
+- [ ] Pro Gruppe Primary, Replikas, aktive Anfragen, Freigabestatus, Revision und letzte gültige Prüfung anzeigen. Für Änderungen am Gewicht und Stilllegungen die aktuelle Instanzrevision verlangen. Eine überfällige Route und den tatsächlichen Prozesszustand getrennt anzeigen.
+- [ ] Den Status veralteter Lesekopien, den Grund einer gesperrten Übernahme und die Freigabe der letzten Revision im Operator-Menü erklären. Die Leserechte je Netzwerk und Mandant serverseitig durchsetzen.
+
 ## Pakete und Serverrollen
 
 - [ ] [Anmeldung und Rollenwechsel](Zusammenfassung/Diagramme/Paketfluss.svg) als Zustandsansicht mit registriertem Host, letzter Bestätigung, aktuellem Primary und Wahlperiode anzeigen. Fehlende KeyForge-Rechte melden, ohne Zugangsdaten offenzulegen.

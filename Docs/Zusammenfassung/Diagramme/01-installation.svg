@@ -125,8 +125,8 @@
     <text x="261.0" y="1444" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">TLS, DNS, PTR, Postfach und Peer prüfen</text>
     <text x="261.0" y="1469" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Verwaltung ausschließlich im VPN</text>
     <text x="261.0" y="1569" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">10   Serverdaten für DNS prüfen</text>
-    <text x="261.0" y="1598" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Heute eine geprüfte Exportdatei nutzen</text>
-    <text x="261.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Server Registry in Celestia Nova geplant</text>
+    <text x="261.0" y="1598" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Geprüfte DNS-Exportdatei nutzen</text>
+    <text x="261.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Registry und DNS getrennt freigeben</text>
     <text x="779.0" y="1569" fill="#FFC481" font-size="22" font-weight="700" text-anchor="middle">CoreDNSOrchestrator</text>
     <text x="779.0" y="1598" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">--coredns-inventory zeigt die Vorschau</text>
     <text x="779.0" y="1623" fill="#DAE8F7" font-size="18" font-weight="400" text-anchor="middle">Mailziele als direkte A- und AAAA-Records</text>

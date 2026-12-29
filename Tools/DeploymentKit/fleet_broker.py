@@ -8,7 +8,6 @@ from fleet_common import WINDOWS, MAX_BATCH, call, check_job, digest, name, subm
 from fleet_secrets import credential
 from fleet_tls import transport
 from fleet_updates import select, subscriptions, validate_batch
-from fleet_registry import Registry
 
 PREFIX = "celestia.fleet."
 RELEASES = PREFIX + "releases"
@@ -168,13 +167,15 @@ def flush(ch, queue, now, dispatch):
     return more
 
 
-def watch(cfg, mode, installed=None):
-    registry = Registry(cfg["policy"], cfg["database"]) if mode == "publish" else None
+def watch(cfg, mode, installed=None, registry=None):
+    if mode == "publish" and registry is None:
+        from fleet_registry import Registry
+        registry = Registry(cfg["policy"], cfg["database"])
     while True:
         conn = None
         try:
             conn, ch = connect(cfg, listener=mode == "host")
-            if registry:
+            if registry and mode != "retire":
                 bind_subscribers(ch, registry.config())
             next_poll = {}
             # Refresh workload secrets regularly and immediately on reconnect.
@@ -185,7 +186,14 @@ def watch(cfg, mode, installed=None):
                     receive(cfg, ch, installed)
                     conn.sleep(1)
                 elif registry:
-                    announce(ch, registry, now)
+                    if mode == "retire":
+                        publish(ch, registry.notices(now, retirement_only=True))
+                    elif mode == "releases":
+                        for batch in registry.broadcasts(now):
+                            broadcast(ch, batch)
+                            registry.sent(batch, now)
+                    else:
+                        announce(ch, registry, now)
                     conn.sleep(2)
                 else:
                     ingress(ch, now)

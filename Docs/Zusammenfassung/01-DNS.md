@@ -119,6 +119,6 @@ Der Vergleich bezieht sich auf [QuickStart a54e803](https://github.com/Epic-Nova
 | etcd, Kubernetes und mehrere Cluster | 24 idetcd, 25 k8s_cache, 26 k8s_dns_chaos, 27 k8s_event, 28 k8s_gateway, 29 kubeforward, 30 kubenodes, 31 kubernetai, 32 lighthouse, 33 multicluster |
 | Diagnose, Labor und Mesh-Netze | 34 dump, 35 gravwell, 36 ebpf, 38 ipecho, 39 ipin, 40 meship, 41 meshname |
 
-**Zehn Plugins bleiben aus.** 07 docker, 08 netbox, 12 dynapi, 14 mysql und 37 on bleiben deaktiviert. Für das Inventar ist die Server Registry in Celestia geplant. DNS-Änderungen laufen über den Primary und PostgreSQL. Dynamische IP-Updates sind als eingeschränkte Primary-Aktion vorgemerkt. 15 pdsql, 18 amazondns, 42 ens, 43 demo und 44 example sind nicht vorgesehen. Die spätere Auswahl schließt damit auch die zunächst erwogene AWS-Anbindung aus.
+**Zehn Plugins bleiben aus.** 07 docker, 08 netbox, 12 dynapi, 14 mysql und 37 on bleiben deaktiviert. Die Server Registry läuft in Celestia. Ihr DNS-Export bleibt getrennt. DNS-Änderungen laufen über den Primary und PostgreSQL. Dynamische IP-Updates sind als eingeschränkte Primary-Aktion vorgemerkt. 15 pdsql, 18 amazondns, 42 ens, 43 demo und 44 example sind nicht vorgesehen. Die spätere Auswahl schließt damit auch die zunächst erwogene AWS-Anbindung aus.
 
 [Einzelbegründungen zu allen 44 Plugins](../COREDNS-PLUGINS.md) · [Privates DNS](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) · [Referenz CoreDNS-QuickStart](https://github.com/Epic-Nova/CoreDNS-QuickStart)

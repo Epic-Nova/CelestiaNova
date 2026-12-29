@@ -34,7 +34,9 @@ class Runtime:
     def hook(self, phase, role, instance):
         # A site-owned, synchronous traffic/health hook. Never sourced from the role.
         if self.cfg.get("traffic_hook"):
-            command(self.cfg["traffic_hook"], phase, role, instance["id"], instance["handle"])
+            slot = instance.get("routing")
+            extra = (slot["id"], slot["boot_id"]) if slot else ()
+            command(self.cfg["traffic_hook"], phase, role, instance["id"], instance["handle"], *extra)
 
     def start(self, item):
         uid = item["id"]

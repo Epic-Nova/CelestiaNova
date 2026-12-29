@@ -2,9 +2,15 @@ ARG CELESTIA_RUNTIME_IMAGE=ubuntu:24.04
 FROM ${CELESTIA_RUNTIME_IMAGE}
 ARG CELESTIA_SQLITE_RUNTIME=0
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && if [ "$CELESTIA_SQLITE_RUNTIME" = 1 ]; then apt-get install -y --no-install-recommends libsqlite3-0; fi \
+# Inspect the verified release without copying it into the dependency layer.
+RUN --mount=type=bind,from=celestia_release,target=/release,ro \
+    services=/release/Extensions/Services/Infrastructure \
+    && set -- ca-certificates curl \
+    && if [ "$CELESTIA_SQLITE_RUNTIME" = 1 ]; then set -- "$@" libsqlite3-0; fi \
+    && if [ -d "$services/NovaFleetRegistryService" ] || [ -d "$services/NovaPackageService" ]; then set -- "$@" python3 python3-pika; fi \
+    && if [ -d "$services/NovaPackageService" ]; then set -- "$@" gpgv; fi \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends "$@" \
     && rm -rf /var/lib/apt/lists/*
 
 ARG CELESTIA_CDN_STATE_UID=1000

@@ -11,10 +11,12 @@
 - **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die frühere Dark-Mode-Fassung ist in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
 
 - **CelestiaNova** auf `feature/mail-dns-keyforge`. [`5055771`](https://github.com/Epic-Nova/CelestiaNova/commit/5055771bebdd2f2f96695a488607669cac02b6b4) ergänzt mehrere Geräte am Portal, Aliasverwaltung, Anmeldesperren, mehrzeilige Zoneneinträge und das [isolierte Netzlabor](../../Tools/NetworkLab/README.md). [`0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324) enthält PostgreSQL für DNS, die Diensttunnel und die rollenbasierte KeyForge-Freigabe. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
-- **Auth-API** auf `feature/network-inventory` bei `1e66a51`. Der Inventar-Commit `7e438d8` wurde zurückgenommen. Die neue Server Registry ist noch in Planung.
+- **Auth-API** auf `feature/gateway-token-context` ab dem Inventar-Revert `1e66a51`. Die Token-Erweiterung liegt in `bfc7724`. Die Server Registry gehört jetzt zu Celestia. Im Auth-Checkout steht der Betriebsvertrag in `docs/ECOSYSTEM.md` unter „Gateway deployment tokens“.
 - **Abnahme** im lokalen Labor siehe [Done](../Done.md). 32 Deployment-Kit-Tests mit RabbitMQ, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
 
 ## Zuletzt nachgewiesen
+
+Der Rust-Eingang, die getrennten Dienste, die MeshCore-Replikation und die Auth-API sind in [Done](../Done.md) mit ihren Testgrenzen erfasst. Die aktuelle Fassung ersetzt keine vorhandenen Installationen automatisch.
 
 In einer Linux-VM erreichten vier Dienst-Peers denselben PostgreSQL-Server über getrennte WireGuard-Tunnel und TLS. Zwei CoreDNS-Prozesse prüften den Ausfall von Redis und PostgreSQL. Die Mail-Peers waren SQL-Clients. Zwei weitere Geräte nutzten denselben privaten HTTPS-Proxy mit einer Testseite. Nach dem Entfernen eines aktiven Peers funktionierte nur der zweite Zugang. Aliase und Anmeldesperren liefen separat gegen Stalwart 1.4.0 mit JMAP, CLI und CanvasCore.
 
@@ -32,7 +34,7 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 - **[Update-Kanal im Deployment Kit](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md)** · Alle berechtigten Hosts erhalten denselben RabbitMQ-Broadcast. Die Verbindung nutzt WireGuard, TLS 1.3, AES-256-GCM und gegenseitige ECDSA-P-256-Zertifikate von KeyForge. Der Host filtert lokal vor seinen Containern. Erst der Primary autorisiert die Ausführung.
 
-- **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** als neues Zielbild. Ausschließlich der Celestia-Primary aktualisiert das Inventar und verteilt es über MeshCore an die Lesekopien. Offline und Kill Instance sind getrennte Zustände. Die [Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) soll an den Gateway wechseln. Beides ist noch offen.
+- **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** und [Gateway-Pools](../NETWORK-ROUTING.md#token-und-gateway-pools) sind implementiert. Die Mesh-Replikas holen den Stand des Primary. Wahl und Datenübergabe getrennt testen. Die standortübergreifende Umschaltung und die verteilte Inventarsuche stehen aus.
 
 - **DNS** schreibt ausschließlich am Primary in PostgreSQL. Bei Cache-Miss fragt der jeweilige DNS-Dienst selbst die Datenbank ab. Bei Ausfall gibt es ohne Treffer `SERVFAIL`. Lokale Dateiprofile sind getrennte Altmodi.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.

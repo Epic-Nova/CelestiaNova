@@ -202,7 +202,7 @@ Das Dashboard benötigt zusätzlich zu Formularen und Tabellen einen Katalog zug
 
 ## 3. Netzwerk, Betrieb und Kontosicherheit
 
-- [ ] In der geplanten Server Registry von Celestia das Inventar mit Revisionen bearbeiten. Umgebung, Deployment und Host auswählen. Private Command-Ziele mit Ablauf und Widerruf freigeben.
+- [ ] In der Server Registry von Celestia das Inventar mit Revisionen bearbeiten. Umgebung, Deployment und Host auswählen. Private Command-Ziele mit Ablauf und Widerruf freigeben.
 - [ ] Interne und öffentliche Endpunkte einschließlich Ports, Protokollen und VPN-Pflicht getrennt anzeigen. Im Infrastrukturgraphen Erreichbarkeit, letzte Rückmeldung und Updates sichtbar machen.
 - [ ] Für Websites Dauerbetrieb, Ruhezustand, Aufwecken und Störungen darstellen. Öffentliche Statusseiten dürfen keine privaten Adressen zeigen.
 - [ ] Neue Anmeldungen melden, Geräte und Sitzungen verwalten sowie MFA und Kontowiederherstellung anbieten.

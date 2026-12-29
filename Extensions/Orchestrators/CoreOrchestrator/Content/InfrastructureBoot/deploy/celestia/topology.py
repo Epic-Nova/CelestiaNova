@@ -10,6 +10,7 @@ import time
 from urllib.parse import urlsplit
 
 from websites import website
+from server_registry import Registry, UNAVAILABLE, private_json
 
 
 PROBES = {
@@ -123,10 +124,15 @@ def validate_route(entry):
 class Topology:
     def __init__(self, observe_primary, environment, deployment, clock=time.monotonic):
         self.observe_primary = observe_primary
+        self.gateway_host = os.environ.get("CELESTIA_GATEWAY_PROBE_HOST")
+        if self.gateway_host is not None and (len(self.gateway_host) > 253 or not all(
+                DNS_LABEL.fullmatch(label) for label in self.gateway_host.split("."))):
+            raise ValueError("Invalid gateway probe hostname")
         self.selection = (environment, deployment)
         self.clock = clock
         self.instances = []
         self.observations = {}
+        self.completed = None
         self.lock = threading.Lock()
         self.stopping = threading.Event()
         self.tls = ssl.create_default_context()
@@ -185,6 +191,9 @@ class Topology:
                         continue
                 self.instances.append((entry, upstream))
 
+        config = os.environ.get("CELESTIA_SERVER_REGISTRY_CONFIG")
+        self.registry = Registry(private_json(config), self) if config else None
+
     def describe(self, entry, health, version=None):
         visible = {field: entry[field] for field in PUBLIC_FIELDS if field in entry}
         visible["health"] = health
@@ -198,6 +207,23 @@ class Topology:
 
     @property
     def current(self):
+        if self.registry:
+            data = self.registry.snapshot()
+            now = self.registry.now()
+            visible = []
+            for row in data["instances"]:
+                key = (row["service"], row["id"])
+                entry = self.registry.entries[key][0]
+                if row["state"] in {"empty", "retired"}:
+                    continue
+                if entry["probe"] in self.optional_services and (
+                        self.optional_services[entry["probe"]] is None or not row["last_contact"]):
+                    continue
+                health = row["health"] if 0 <= now - row["observed"] < PROBE_MAX_AGE_SECONDS else "unknown"
+                if row["state"] != "ready" or (row["due"] and row["due"] <= now):
+                    health = "unhealthy"
+                visible.append(self.describe(entry, health, row["version"]))
+            return visible
         with self.lock:
             now = self.clock()
             snapshot = []
@@ -216,6 +242,8 @@ class Topology:
             return snapshot
 
     def routing_eligibility(self):
+        if self.registry:
+            return self.registry.eligibility()
         with self.lock:
             now = self.clock()
             eligible = []
@@ -244,7 +272,10 @@ class Topology:
         else:
             connection = http.client.HTTPConnection(host, port, timeout=PROBE_TIMEOUT_SECONDS)
         try:
-            connection.request("GET", path, headers={"Accept": "application/json"})
+            headers = {"Accept": "application/json"}
+            if probe == "gateway" and self.gateway_host:
+                headers["Host"] = self.gateway_host
+            connection.request("GET", path, headers=headers)
             result = connection.getresponse()
             if result.status != 200:
                 raise ValueError("Instance probe unavailable")
@@ -268,11 +299,28 @@ class Topology:
 
     def refresh(self, entry, upstream):
         key = (entry["service"], entry["id"])
+        if self.registry:
+            try:
+                stamp = self.registry.observation(entry)
+                if stamp is None:
+                    return
+            except UNAVAILABLE:
+                return
         try:
             version = self.observe(entry["probe"], upstream)
             health = "healthy"
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, http.client.HTTPException):
             version, health = None, "unhealthy"
+        if self.registry:
+            try:
+                result = (key, stamp, health, version, self.registry.now())
+                if self.completed is not None:
+                    self.completed.put_nowait(result)
+                else:
+                    self.registry.commit_observations([result])
+            except UNAVAILABLE:
+                pass  # An expired lease or invalid snapshot can never become traffic authority.
+            return
         with self.lock:
             self.observations[key] = (self.clock(), health, version)
             if health == "healthy" and entry["probe"] in self.optional_services:
@@ -291,14 +339,22 @@ class Topology:
                     pending.remove((entry["service"], entry["id"]))
 
     def run(self):
-        if not self.instances:
+        if not self.instances and not self.registry:
             return
         assignments = queue.Queue(maxsize=len(self.instances))
         pending = set()
+        if self.registry:
+            self.completed = queue.Queue(maxsize=MAX_INSTANCES * 2)
         for _ in range(min(len(self.instances), PROBE_WORKERS)):
             worker = threading.Thread(target=self.observe_queued, args=(assignments, pending), daemon=True)
             worker.start()
         while not self.stopping.is_set():
+            if self.registry:
+                try:
+                    self.registry.renew()
+                except UNAVAILABLE:
+                    self.stopping.wait(1)
+                    continue
             with self.lock:
                 for entry, upstream in self.instances:
                     key = (entry["service"], entry["id"])
@@ -306,4 +362,17 @@ class Topology:
                     if key not in pending:
                         pending.add(key)
                         assignments.put_nowait((entry, upstream))
-            self.stopping.wait(PROBE_INTERVAL_SECONDS)
+            if self.registry:
+                # Coalesce observations into one durable write per burst, without
+                # waiting for all remote endpoints or another 5 s probe cycle.
+                end = time.monotonic() + PROBE_INTERVAL_SECONDS
+                while not self.stopping.is_set() and time.monotonic() < end:
+                    self.stopping.wait(0.1)
+                    results = [self.completed.get_nowait() for _ in range(self.completed.qsize())]
+                    if results:
+                        try:
+                            self.registry.commit_observations(results)
+                        except UNAVAILABLE:
+                            pass
+            else:
+                self.stopping.wait(PROBE_INTERVAL_SECONDS)

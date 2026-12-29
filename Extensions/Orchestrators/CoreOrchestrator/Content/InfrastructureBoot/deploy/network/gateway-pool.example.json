@@ -1,0 +1,33 @@
+{
+  "listen": "0.0.0.0:8443",
+  "hosts": ["gateway.api.epicnova.net", "auth.api.epicnova.net"],
+  "workers": 4,
+  "max_connections": 512,
+  "max_per_target": 48,
+  "timeout_ms": 4000,
+  "certificate": "/etc/ingress/edge-chain.pem",
+  "key": "/etc/ingress/edge-key.pem",
+  "ca": "/etc/ingress/internal-ca.pem",
+  "verifier": "https://auth-control.internal:8443",
+  "verifier_token_file": "/etc/ingress/verifier.token",
+  "groups": [
+    {
+      "name": "live", "environment": "production", "deployment": "release",
+      "shard": "com.epicnova.shard.core", "default": true,
+      "hosts": ["gateway.api.epicnova.net", "auth.api.epicnova.net"],
+      "snapshot": "/etc/ingress/live/replica.json"
+    },
+    {
+      "name": "dev", "environment": "development", "deployment": "testing",
+      "shard": "com.epicnova.shard.core", "default": false,
+      "hosts": ["auth.api.epicnova.net"],
+      "snapshot": "/etc/ingress/dev/replica.json"
+    }
+  ],
+  "targets": [
+    {"group":"live","id":"gateway-a","host_id":"host-a","origin":"https://gateway-a.internal","primary":true},
+    {"group":"live","id":"gateway-b","host_id":"host-b","origin":"https://gateway-b.internal","primary":false},
+    {"group":"live","id":"gateway-c","host_id":"host-c","origin":"https://gateway-c.internal","primary":false},
+    {"group":"dev","id":"gateway-d","host_id":"host-d","origin":"https://gateway-d.internal","primary":true}
+  ]
+}

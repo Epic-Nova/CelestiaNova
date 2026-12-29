@@ -1,16 +1,16 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1336" viewBox="0 0 1000 1336" font-family="Liberation Sans,Arial,sans-serif" role="img" aria-labelledby="title desc">
   <title id="title">Wer kennt welchen Server?</title>
-  <desc id="desc">Nur der Primary aktualisiert das Inventar. Aktuelle Kopien bedienen die Anfragen.</desc>
+  <desc id="desc">Der Primary schreibt. MeshCore lädt die Kopien auf den Celestia-Knoten.</desc>
   <rect x="0" y="0" width="1000" height="1336" fill="#081320" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
   <rect x="0" y="0" width="1000" height="168" fill="#102D46" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
+  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     LABOR UND ZIELBILD</text>
   <text x="955" y="45" fill="#B9CFE6" font-size="22" font-weight="700" text-anchor="end">SERVER REGISTRY   /   09</text>
   <text x="41" y="104" fill="#F1F7FF" font-size="48" font-weight="700" text-anchor="start">Wer kennt welchen Server?</text>
-  <text x="43" y="145" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Nur der Primary aktualisiert das Inventar. Aktuelle Kopien bedienen die Anfragen.</text>
+  <text x="43" y="145" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der Primary schreibt. MeshCore lädt die Kopien auf den Celestia-Knoten.</text>
   <rect x="40" y="196" width="920" height="91" fill="#142539" stroke="#63809E" rx="16" stroke-width="2" stroke-dasharray="none" />
-  <text x="61" y="231" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Geplanter Start ohne Auth-API</text>
-  <text x="61" y="265" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Heute bestätigt die Auth-API die Wahl. Das neue Verfahren ist offen.</text>
+  <text x="61" y="231" fill="#F1F7FF" font-size="28" font-weight="700" text-anchor="start">Wahl ohne laufende Auth-API</text>
+  <text x="61" y="265" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">PostgreSQL vergibt die Lease. Der Wechsel braucht eine Übergabe.</text>
   <rect x="40" y="319" width="441" height="178" fill="#142539" stroke="#63809E" rx="20" stroke-width="2" stroke-dasharray="none" />
   <text x="65" y="358" fill="#73E6C7" font-size="21" font-weight="700" text-anchor="start">HOST-DAEMONS</text>
   <text x="65" y="399" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Verwaltete Server</text>
@@ -19,9 +19,9 @@
   <path d="M260 499 V544" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M260 554 l-10 -15 h20 Z" fill="#66E0C1" />
   <rect x="519" y="319" width="441" height="178" fill="#142539" stroke="#63809E" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="544" y="358" fill="#96C6FF" font-size="21" font-weight="700" text-anchor="start">GEPLANT AM GATEWAY</text>
+  <text x="544" y="358" fill="#96C6FF" font-size="21" font-weight="700" text-anchor="start">PRIVATER GATEWAY</text>
   <text x="544" y="399" fill="#F1F7FF" font-size="34" font-weight="700" text-anchor="start">Fleet Registry</text>
-  <text x="544" y="441" fill="#B9CFE6" font-size="27" font-weight="400" text-anchor="start">Heute am Paketserver</text>
+  <text x="544" y="441" fill="#B9CFE6" font-size="27" font-weight="400" text-anchor="start">Eigener Celestia-Dienst</text>
   <text x="544" y="474" fill="#B9CFE6" font-size="27" font-weight="400" text-anchor="start">Rollen, Versionen und Fristen</text>
   <path d="M739 499 V544" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M739 554 l-10 -15 h20 Z" fill="#75B1FA" />
@@ -64,10 +64,10 @@
   <text x="818" y="1024" fill="#FFC481" font-size="24" font-weight="700" text-anchor="middle">Holt Stand nach</text>
   <text x="818" y="1086" fill="#FFC481" font-size="23" font-weight="700" text-anchor="middle">Pausiert</text>
   <rect x="40" y="1102" width="920" height="94" fill="#16345A" stroke="#75B1FA" rx="16" stroke-width="2" stroke-dasharray="none" />
-  <text x="500" y="1140" fill="#96C6FF" font-size="31" font-weight="700" text-anchor="middle">Load Balancer für Inventarabfragen</text>
-  <text x="500" y="1176" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="middle">Leitet Anfragen nur an bestätigte, aktuelle Kopien weiter.</text>
+  <text x="500" y="1140" fill="#96C6FF" font-size="31" font-weight="700" text-anchor="middle">Geplant · Verteilen der Inventarlesezugriffe</text>
+  <text x="500" y="1176" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="middle">Für neue Anfragen nur aktuelle Kopien auswählen.</text>
   <path d="M500 1241 V1209" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M500 1199 l-10 15 h20 Z" fill="#75B1FA" />
-  <text x="500" y="1274" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">Dashboard über die Auth-API · Lesen</text>
+  <text x="500" y="1274" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">Dashboard über die Auth-API · geplant</text>
   <text x="500" y="1310" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="middle">First Party   ·   Second Party   ·   Third Party   /   je nach Leserecht</text>
 </svg>

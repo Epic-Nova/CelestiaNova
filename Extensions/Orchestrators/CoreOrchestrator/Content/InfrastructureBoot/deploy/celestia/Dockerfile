@@ -2,12 +2,15 @@ ARG CELESTIA_RUNTIME_IMAGE=ubuntu:24.04
 FROM ${CELESTIA_RUNTIME_IMAGE}
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates openssl python3 \
+    && curl_runtime=libcurl4 \
+    && if apt-cache show libcurl4t64 >/dev/null 2>&1; then curl_runtime=libcurl4t64; fi \
+    && apt-get install -y --no-install-recommends ca-certificates openssl python3 "$curl_runtime" \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/celestianova/content /var/lib/celestianova/status
 
 COPY --from=celestia_release / /opt/celestianova/
 COPY daemon.py /opt/infrastructureboot/daemon.py
+COPY server_registry.py /opt/infrastructureboot/server_registry.py
 COPY topology.py /opt/infrastructureboot/topology.py
 COPY websites.py /opt/infrastructureboot/websites.py
 

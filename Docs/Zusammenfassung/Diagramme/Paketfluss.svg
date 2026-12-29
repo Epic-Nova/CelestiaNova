@@ -38,7 +38,7 @@
 <text x="68" y="459" font-size="20" fill="#96C6FF" font-weight="700">Client oder Zuweisung</text>
 <text x="68" y="499" font-size="18" fill="#DAE8F7" font-weight="400">Windows und macOS verbinden</text>
 <text x="68" y="529" font-size="18" fill="#DAE8F7" font-weight="400">sich direkt mit dem Primary.</text>
-<text x="68" y="559" font-size="18" fill="#DAE8F7" font-weight="400">Die Auth-API bestätigt die Wahl.</text>
+<text x="68" y="559" font-size="18" fill="#DAE8F7" font-weight="400">Wahl per Lease oder Auth-API.</text>
 <path d="M452,506 L475,506" stroke="#9BB6D3" stroke-width="2.6" marker-end="url(#arrow)"/>
 <rect x="482" y="427" width="396" height="158" rx="14" fill="#142539" stroke="#63809E" />
 <rect x="483" y="428" width="394" height="47" rx="12" fill="#16345A" stroke="none" />

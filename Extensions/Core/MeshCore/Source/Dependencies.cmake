@@ -1,0 +1,5 @@
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(CURL 7.84 REQUIRED)
+    find_package(Threads REQUIRED)
+    target_link_libraries(${NOVA_PLUGIN_TARGET_NAME} PRIVATE CURL::libcurl Threads::Threads)
+endif()

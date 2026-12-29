@@ -14,7 +14,7 @@
 | [6 · Ubuntu und Rollen](Diagramme/Paketfluss.svg) | Registrierung, Freigabe und Austausch von Diensten |
 | [7 · Zwiebelmodell](Diagramme/07-netzbereiche.svg) | Zuständigkeiten von Epic Nova, Communitys, Partnern und externen Kunden |
 | [8 · Zwei Websites](Diagramme/08-websites.svg) | Gemeinsames DNS und HTTPS mit getrennten Projektnetzen und optionalem Datenbankzugriff |
-| [9 · Server Registry](Diagramme/09-server-registry.png) | Geplante Verteilung im Celestia-Verbund |
+| [9 · Server Registry](Diagramme/09-server-registry.png) | MeshCore-Kopien im Celestia-Verbund und geplante Inventaransicht |
 | [10 · Versionswechsel](Diagramme/10-versionswechsel.png) | Bereitschaft, Lastverteilung und Fristen |
 | [11 · Update-Kanal](Diagramme/11-update-server-a.png) | Gemeinsamer Broadcast und lokaler Filter auf dem Host |
 | [12 · Dashboard](Diagramme/12-developer-dashboard.png) | Geplanter Ablauf vom Schema zur freigegebenen DNS-Änderung |
@@ -47,7 +47,7 @@ Im Beispiel nutzt das Panel intern `10.72.30.1` und HTTPS über WireGuard. Die F
 **Heute führt der Betreiber diese Übergabe durch.** Geplant ist ein wiederaufnehmbarer Auftrag von Infrastructure Boot mit getrennten Bestätigungen für Profil, Stalwart, Inventar und DNS.
 
 1. Mailprofil, Serverprofil-ID, Standort, Netz, Schnittstelle, IP und veröffentlichte Ports prüfen. Einträge aus `endpoints.local` bleiben lokal. Interne Panelziele ausschließlich im privaten Resolver führen. Den privaten Dienstnamen gemäß [Namensschema](03-Netzwerk.md) vom öffentlichen Mailnamen unterscheiden.
-2. Die Inventar-API ist seit dem Gegencommit nicht mehr verfügbar. Bis zur [Server Registry](15-Serververwaltung.md) für die Vorschau eine geprüfte Exportdatei verwenden. Die automatische Registrierung ist offen.
+2. Die Inventar-API ist seit dem Gegencommit nicht mehr verfügbar. Für die Vorschau weiterhin eine geprüfte Exportdatei verwenden. Die neue [Server Registry](15-Serververwaltung.md) erhält Zustandsmeldungen. Der automatische Stalwart- und DNS-Abgleich bleibt offen.
 3. `--coredns-inventory` erzeugt eine Vorschau für Gateway-Namen. Mailziele brauchen separat direkte A- und gegebenenfalls AAAA-Einträge. Ein MX muss auf einen Host mit Adress-Records zeigen. PTR beim IP-Anbieter setzen. DKIM im privaten Panel vorbereiten, SPF und DMARC am DNS-Primary prüfen. Für DNS-01 die benötigten TXT-Einträge bereits vor Zertifikatsanforderung über einen freigegebenen Primary-Weg ermöglichen. Eine automatische Certbot-Anbindung an diesen Primary fehlt.
 4. Über `--coredns-edit` oder `--coredns-publish` mit PostgreSQL-Bindung die geprüfte Zone am Primary veröffentlichen. Die PostgreSQL-Revision ist unabhängig von der Inventarrevision. Aktive Revision je Replica, öffentliches Mail-TLS, Empfang, Versand, VPN und private Auflösung prüfen. Erst dann MX freigeben. Änderungen bei Bedarf mit der vorherigen Zone als neuer Revision zurücknehmen.
 5. Scheitert ein Schritt, die letzte Bestätigung behalten. Keine zweite Hostnummer ziehen oder einen bereits initialisierten Cluster neu erzeugen. Bei unklarem PostgreSQL-Ergebnis `--coredns-sync show` prüfen. Wenn die neue Revision bereits gespeichert ist, `--coredns-sync refresh` ausführen. Andernfalls den Stand erneut vergleichen und die Änderung mit der aktuellen Revision bestätigen. Ein Entfernen aus dem Inventar beendet weder den Dienst noch bestehende Sitzungen.

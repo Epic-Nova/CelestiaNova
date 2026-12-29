@@ -57,11 +57,11 @@ class Node:
         host = job["host"]
         origin = self.cfg["workers"][host]
         if job["action"] == "assign":
-            return call(self.cfg, self.cfg["registry"], f"/v1/fleet/assign/{host}/{job['role']}",
-                        {}, **authorization(self.cfg, "controller", "controller_token_file"))
+            return call(self.cfg, self.cfg.get("fleet_registry", self.cfg["registry"]), f"/v1/fleet/assign/{host}/{job['role']}",
+                        {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "controller", "controller_token_file"))
         if job["action"] == "reconcile":
-            approval = call(self.cfg, self.cfg["registry"], f"/v1/fleet/approve/{host}/{job['role']}",
-                            {}, **authorization(self.cfg, "controller", "controller_token_file"))
+            approval = call(self.cfg, self.cfg.get("fleet_registry", self.cfg["registry"]), f"/v1/fleet/approve/{host}/{job['role']}",
+                            {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "controller", "controller_token_file"))
             job = dict(job, target=approval["target"])
             self.fence(self.cfg["instance"], term)
         return call(self.cfg, origin, "/execute", {"term": term, "job": job}, mutual=True, timeout=240)

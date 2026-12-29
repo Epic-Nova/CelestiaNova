@@ -4,7 +4,7 @@
   <desc id="desc">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</desc>
   <rect x="0" y="0" width="1000" height="1412" fill="#081320" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
   <rect x="0" y="0" width="1000" height="168" fill="#102D46" stroke="none" rx="0" stroke-width="2" stroke-dasharray="none" />
-  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     ARCHITEKTURPLAN</text>
+  <text x="43" y="45" fill="#96F5D7" font-size="21" font-weight="700" text-anchor="start">CELESTIA NOVA     /     LABOR</text>
   <text x="955" y="45" fill="#B9CFE6" font-size="22" font-weight="700" text-anchor="end">VERSIONSWECHSEL   /   10</text>
   <text x="41" y="104" fill="#F1F7FF" font-size="48" font-weight="700" text-anchor="start">Wann übernimmt die neue Version?</text>
   <text x="43" y="145" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Beispiel für einen Webdienst. Die Anteile zeigen neue Anfragen je Version.</text>
@@ -30,7 +30,7 @@
   <path d="M500 512 V544" stroke="#66E0C1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M500 554 l-10 -15 h20 Z" fill="#66E0C1" />
   <rect x="40" y="557" width="920" height="467" fill="#142539" stroke="#63809E" rx="20" stroke-width="2" stroke-dasharray="none" />
-  <text x="68" y="603" fill="#F1F7FF" font-size="32" font-weight="700" text-anchor="start">Geplant · Last schrittweise verlagern</text>
+  <text x="68" y="603" fill="#F1F7FF" font-size="32" font-weight="700" text-anchor="start">HTTP · Last schrittweise verlagern</text>
   <circle cx="727" cy="593" r="10" fill="#699CF5" />
   <text x="746" y="602" fill="#96C6FF" font-size="25" font-weight="700" text-anchor="start">Alt</text>
   <circle cx="841" cy="593" r="10" fill="#59D7B3" />
@@ -59,7 +59,7 @@
   <rect x="430" y="906" width="494" height="28" fill="#59D7B3" stroke="none" rx="8" stroke-width="2" stroke-dasharray="none" />
   <text x="430" y="965" fill="#96C6FF" font-size="23" font-weight="700" text-anchor="start">0 % alt</text>
   <text x="924" y="965" fill="#73E6C7" font-size="23" font-weight="700" text-anchor="end">100 % neu</text>
-  <text x="500" y="1000" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">10 % und 50 % sind Beispiele. Die Freigabe hängt vom Dienst ab.</text>
+  <text x="500" y="1000" fill="#B9CFE6" font-size="23" font-weight="400" text-anchor="middle">Die Gewichte ändern sich über 30 s. Die Lastanteile sind Beispiele.</text>
   <rect x="40" y="1050" width="441" height="178" fill="#16345A" stroke="none" rx="18" stroke-width="2" stroke-dasharray="none" />
   <text x="63" y="1088" fill="#96C6FF" font-size="24" font-weight="700" text-anchor="start">Patch</text>
   <text x="63" y="1130" fill="#96C6FF" font-size="34" font-weight="700" text-anchor="start">5 Minuten</text>
@@ -72,6 +72,6 @@
   <text x="542" y="1204" fill="#F1F7FF" font-size="24" font-weight="400" text-anchor="start">Alte Version gezielt stilllegen.</text>
   <rect x="40" y="1253" width="920" height="130" fill="#442E1B" stroke="#FFB565" rx="16" stroke-width="2" stroke-dasharray="none" />
   <text x="68" y="1294" fill="#FFC481" font-size="30" font-weight="700" text-anchor="start">Wenn der Ersatz ausfällt</text>
-  <text x="68" y="1330" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">Umschaltung abbrechen. Die letzte gesunde Instanz bleibt aktiv,</text>
-  <text x="68" y="1363" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">auch wenn die Frist abgelaufen ist. Den Fehler melden.</text>
+  <text x="68" y="1330" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">Der Host wartet mit dem Stopp. Die alte Route endet zur Frist.</text>
+  <text x="68" y="1363" fill="#F1F7FF" font-size="26" font-weight="400" text-anchor="start">Ohne freigegebenes Ziel antwortet das Gateway mit HTTP 503.</text>
 </svg>

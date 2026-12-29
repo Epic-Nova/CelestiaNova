@@ -1,0 +1,11 @@
+[package]
+name = "nova_gateway_scheduler"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[profile.release]
+codegen-units = 1

@@ -1,4 +1,5 @@
 #include "DeploymentRouting.h"
+#include "Rust/Scheduler.h"
 #include "GatewayListener.h"
 #include "CertificateProvider.h"
 #include "GatewayProtocol.h"
@@ -22,6 +23,7 @@
 #include <optional>
 #include <regex>
 #include <set>
+#include <shared_mutex>
 #include <thread>
 #include <vector>
 
@@ -33,6 +35,7 @@ using Gateway::Json;
 using HandlerResponse = httplib::Server::HandlerResponse;
 namespace Catalog = Core::PublicApiCatalog;
 namespace Deployments = Gateway::DeploymentRouting;
+namespace Routing = Gateway::Routing;
 namespace Infrastructure = Gateway::HostableInfrastructure;
 namespace PublishedAuth = Gateway::PublishedAuth;
 
@@ -156,32 +159,80 @@ Catalog::Json ParseCatalogResponse(const httplib::Result& response) {
     return Catalog::Parse(response->body);
 }
 
+int IntegerSetting(const char* name, const char* fallback, int minimum, int maximum);
+
 class DeploymentPool {
     using Clock = std::chrono::steady_clock;
+    using Millis = std::chrono::milliseconds;
+    using Version = std::pair<std::uint64_t, std::uint64_t>;
+    using Groups = std::array<std::vector<Routing::Candidate>, Deployments::Services.size()>;
 
 public:
     DeploymentPool(const Deployments::Registry& registry, const std::string& primaryOrigin, const CatalogSelection& selection)
-        : registry_(registry), primaryOrigin_(primaryOrigin), selection_(selection) {}
+        : registry_(registry), primaryOrigin_(primaryOrigin), selection_(selection) {
+        if (registry_.sharedRoutes.empty()) return;
+        if (refreshInterval_ + refreshBudget_ > maxAge_)
+            throw std::runtime_error("Gateway routing expiry is shorter than its refresh budget.");
+        std::size_t slot = 0;
+        for (const auto& entry : registry.instances) targets_.at(slot++) = &entry.second;
+        const auto limit = IntegerSetting("GATEWAY_ROUTING_MAX_INFLIGHT", "64", 1, 256);
+        for (auto& scheduler : schedulers_) scheduler = std::make_unique<Routing::Scheduler>(limit);
+        // Prime once before listening. The background owner alone performs
+        // subsequent network I/O, never on a request thread or under the gate.
+        Refresh();
+        worker_ = std::thread([this] {
+            std::unique_lock<std::mutex> wait(stopMutex_);
+            while (!stopCv_.wait_for(wait, refreshInterval_, [this] { return stopping_; })) {
+                wait.unlock();
+                Refresh();
+                wait.lock();
+            }
+        });
+    }
 
-    const Deployments::Instance* Select(const Deployments::SharedRoute& route) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (Clock::now() >= refreshAfter_) Refresh();
+    ~DeploymentPool() {
+        {
+            std::lock_guard<std::mutex> lock(stopMutex_);
+            stopping_ = true;
+        }
+        stopCv_.notify_one();
+        if (worker_.joinable()) worker_.join();
+    }
 
-        std::array<const Deployments::Instance*, Deployments::MaximumInstances> candidates{};
-        std::size_t count = 0;
-        for (const auto& authority : healthy_) {
-            const auto& instance = registry_.instances.at(authority);
-            if (instance.service.surface == route.surface) candidates[count++] = &instance;
+    struct Lease {
+        const Deployments::Instance& target;
+        Routing::Scheduler& scheduler;
+        Routing::Candidate row;
+        Clock::time_point started = Clock::now();
+        bool failed = true;
+
+        Lease(const Deployments::Instance& instance, Routing::Scheduler& owner, Routing::Candidate reservation)
+            : target(instance), scheduler(owner), row(reservation) {}
+        Lease(const Lease&) = delete;
+        Lease& operator=(const Lease&) = delete;
+        ~Lease() {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started);
+            scheduler.Finish(row, elapsed.count(), failed);
         }
-        if (count == 0) {
-            ++unavailable_;
-            return nullptr;
+    };
+
+    std::optional<Lease> Select(const Deployments::SharedRoute& route) {
+        std::shared_lock<std::shared_mutex> lock(gate_);
+        if (Clock::now() < expires_ && (!validUntil_ || validUntil_ > UnixSeconds())) {
+            const auto surface = static_cast<std::size_t>(route.surface);
+            const auto& group = groups_.at(surface);
+            auto& scheduler = *schedulers_.at(surface);
+            const auto slot = scheduler.Reserve(group);
+            // Validate the scheduler's answer against this exact allowlist.
+            for (const auto& row : group) {
+                if (row.slot == slot) {
+                    ++selected_;
+                    return std::optional<Lease>(std::in_place, *targets_[slot], scheduler, row);
+                }
+            }
         }
-        auto& cursor = cursors_[route.index];
-        cursor %= count;
-        const auto* instance = candidates[cursor++];
-        ++selected_;
-        return instance;
+        ++unavailable_;
+        return std::nullopt;
     }
 
     void RecordUpstreamFailure() { ++upstreamFailures_; }
@@ -189,39 +240,85 @@ public:
     Json Metrics() const {
         return {{"selected", selected_.load(std::memory_order_relaxed)},
                 {"unavailable", unavailable_.load(std::memory_order_relaxed)},
-                {"upstream_failures", upstreamFailures_.load(std::memory_order_relaxed)}};
+                {"upstream_failures", upstreamFailures_.load(std::memory_order_relaxed)},
+                {"refreshes", refreshes_.load(std::memory_order_relaxed)},
+                {"refresh_failures", refreshFailures_.load(std::memory_order_relaxed)}};
     }
 
 private:
+    static std::uint64_t UnixSeconds() {
+        return std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+    }
+
     void Refresh() {
-        healthy_.clear();
+        ++refreshes_;
         try {
-            constexpr auto refreshBudget = std::chrono::milliseconds(500);
-            httplib::Client client(primaryOrigin_);
-            ConfigureCatalogClient(client);
-            client.set_connection_timeout(refreshBudget);
-            client.set_read_timeout(refreshBudget);
-            client.set_write_timeout(refreshBudget);
-            client.set_max_timeout(refreshBudget);
-            const auto response = client.Get("/routing/eligibility", httplib::Headers{{"Accept", "application/json"}});
-            healthy_ = Deployments::HealthyAuthorities(ParseCatalogResponse(response), registry_, selection_.environment,
-                                                        selection_.deployment);
+            const auto sent = Clock::now();
+            if (!client_ || sent >= renewClient_) {
+                client_ = std::make_unique<httplib::Client>(primaryOrigin_);
+                ConfigureCatalogClient(*client_);
+                client_->set_connection_timeout(refreshBudget_);
+                client_->set_read_timeout(refreshBudget_);
+                client_->set_write_timeout(refreshBudget_);
+                client_->set_max_timeout(refreshBudget_);
+                client_->set_keep_alive(true);
+                renewClient_ = sent + std::chrono::seconds(30);
+            }
+            const auto response = client_->Get("/routing/eligibility", httplib::Headers{{"Accept", "application/json"}});
+            const auto next = Deployments::ReadEligibility(ParseCatalogResponse(response), registry_,
+                                                           selection_.environment, selection_.deployment);
+            const auto now = Clock::now();
+            const auto epoch = UnixSeconds();
+            if ((requireRevision_ && !next.version) || (version_ && next.version < version_) ||
+                (next.version && next.validUntil <= epoch) || now >= sent + maxAge_)
+                throw Catalog::InvalidCatalog();
+
+            Groups groups;
+            std::uint32_t slot = 0;
+            for (const auto& [authority, instance] : registry_.instances) {
+                if (const auto entry = next.healthy.find(authority); entry != next.healthy.end()) {
+                    auto& group = groups.at(static_cast<std::size_t>(instance.service.surface));
+                    group.push_back({next.version ? next.version->first : 0, entry->second.revision, slot, entry->second.weight});
+                }
+                ++slot;
+            }
+            std::unique_lock<std::shared_mutex> lock(gate_);
+            groups_.swap(groups);
+            version_ = next.version;
+            expires_ = sent + maxAge_;
+            validUntil_ = next.validUntil;
         } catch (...) {
-            // A failed refresh invalidates the previous pool.
+            // Invalid responses, missed deadlines and lost authority all fail
+            // closed. Keep the high-water mark to reject a replay on recovery.
+            ++refreshFailures_;
+            client_.reset();
+            std::unique_lock<std::shared_mutex> lock(gate_);
+            expires_ = Clock::time_point::min();
         }
-        refreshAfter_ = Clock::now() + std::chrono::milliseconds(500);
     }
 
     const Deployments::Registry& registry_;
     const std::string& primaryOrigin_;
     const CatalogSelection& selection_;
-    std::mutex mutex_;
-    Clock::time_point refreshAfter_ = Clock::time_point::min();
-    std::set<std::string, std::less<>> healthy_;
-    std::array<std::size_t, Deployments::MaximumInstances> cursors_{};
-    std::atomic<std::uint64_t> selected_{0};
-    std::atomic<std::uint64_t> unavailable_{0};
-    std::atomic<std::uint64_t> upstreamFailures_{0};
+    const Millis refreshInterval_{IntegerSetting("GATEWAY_ROUTING_REFRESH_MS", "250", 50, 2000)};
+    const Millis refreshBudget_{IntegerSetting("GATEWAY_ROUTING_TIMEOUT_MS", "1000", 100, 5000)};
+    const Millis maxAge_{IntegerSetting("GATEWAY_ROUTING_MAX_AGE_MS", "1500", 150, 10000)};
+    const bool requireRevision_ = IntegerSetting("GATEWAY_ROUTING_REQUIRE_REVISION", "0", 0, 1) != 0;
+    std::unique_ptr<httplib::Client> client_;
+    Clock::time_point renewClient_{};
+    std::optional<Version> version_;
+    std::shared_mutex gate_;
+    Clock::time_point expires_ = Clock::time_point::min();
+    std::uint64_t validUntil_ = 0;
+    Groups groups_;
+    std::array<const Deployments::Instance*, Deployments::MaximumInstances> targets_{};
+    std::array<std::unique_ptr<Routing::Scheduler>, Deployments::Services.size()> schedulers_{};
+    std::atomic<std::uint64_t> selected_{0}, unavailable_{0}, upstreamFailures_{0}, refreshes_{0}, refreshFailures_{0};
+    std::mutex stopMutex_;
+    std::condition_variable stopCv_;
+    bool stopping_ = false;
+    std::thread worker_;
 };
 
 Catalog::Json FetchPrimaryCatalog(const std::string& origin, const Catalog::Json& localEntry,
@@ -444,10 +541,18 @@ public:
         return true;
     }
 
+    void AuthorizeDiscovery(const std::string& origin, httplib::Headers& headers) const {
+        // Never disclose the verifier credential to a discovered replica or an HTTP endpoint.
+        if (origin == origin_ && origin.compare(0, 8, "https://") == 0)
+            headers.emplace("X-Infra-Authority", credential_);
+    }
+
     bool VerifyDeployment(std::string_view bearer, const Deployments::Instance& instance,
                           const CatalogSelection& selection) {
-        return PostDecision(DeploymentVerifyPath, bearer, {{"instance_id", instance.id},
-            {"environment", selection.environment}, {"deployment", selection.deployment}}).at("allowed").get<bool>();
+        Json input = {{"instance_id", instance.id},
+            {"environment", selection.environment}, {"deployment", selection.deployment}};
+        if (const auto shard = Environment("GATEWAY_SHARD"); !shard.empty()) input["shard"] = shard;
+        return PostDecision(DeploymentVerifyPath, bearer, input).at("allowed").get<bool>();
     }
 
 private:
@@ -748,8 +853,7 @@ HandlerResponse CheckRequest(const httplib::Request& request, httplib::Response&
 class Runtime final : public Gateway::WorkloadGatewayRuntime {
 public:
     Runtime(const std::string& descriptorPath, KeyForge::ICertificateProvider* certificates)
-        : state_(Environment("GATEWAY_STATE_DIRECTORY")),
-          authority_(Environment("GATEWAY_AUTHORITY_URL"),
+        : authority_(Environment("GATEWAY_AUTHORITY_URL"),
                      ReadCredential(Environment("INFRA_AUTHORITY_TOKEN_FILE")),
                      std::min(settings_.workers, std::size_t{32})),
           verify_([this](std::string_view bearer, std::string_view shard, std::string_view scope) {
@@ -764,6 +868,11 @@ public:
             Deployments::IsBranchAuthority(defaultHost_) || deploymentRoutes_.sharedRoutes.count(defaultHost_) != 0)) {
             throw std::runtime_error("Invalid Gateway default hostname.");
         }
+        if (shard_.size() > 128 || shard_.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-") != std::string::npos)
+            throw std::runtime_error("Invalid GATEWAY_SHARD.");
+        const auto role = Environment("GATEWAY_ROLE", "primary");
+        if (role == "primary") state_.emplace(Environment("GATEWAY_STATE_DIRECTORY"));
+        else if (role != "replica") throw std::runtime_error("Invalid GATEWAY_ROLE.");
         const auto workers = settings_.workers;
         const auto pending = settings_.pending;
         server_.new_task_queue = [workers, pending] {
@@ -959,19 +1068,20 @@ private:
             SendFault(response, Fault(404, "unknown_route", "The deployment has no published route at this host."));
             return;
         }
-        const auto* target = deploymentPool_.Select(route);
+        auto target = deploymentPool_.Select(route);
         if (!target) {
             SendFault(response, Fault(503, "instance_unavailable", "No healthy instance is available for this deployment."));
             return;
         }
         try {
-            DispatchDeployment(*target, request, response, nullptr);
+            DispatchDeployment(target->target, request, response, nullptr);
         } catch (const Fault& fault) {
             SendFault(response, fault);
         } catch (...) {
             SendFault(response, Fault(503, "instance_unavailable", "The selected deployment instance is unavailable."));
         }
-        if (response.status >= 500) deploymentPool_.RecordUpstreamFailure();
+        target->failed = response.status >= 500;
+        if (target->failed) deploymentPool_.RecordUpstreamFailure();
     }
 
     void DispatchDeployment(const Deployments::Instance& target, const httplib::Request& request,
@@ -1013,6 +1123,12 @@ private:
 
     void ServeGatewayRead(std::string_view path, httplib::Response& response) {
         if (path == "/gateway/v1/status") {
+            if (!shard_.empty()) {
+                response.set_header("X-Nova-Gateway-Role", state_ ? "primary" : "replica");
+                response.set_header("X-Nova-Environment", catalogSelection_.environment);
+                response.set_header("X-Nova-Deployment", catalogSelection_.deployment);
+                response.set_header("X-Nova-Shard", shard_);
+            }
             auto ready = Json{{"version", Gateway::Version}, {"schema_version", Gateway::SchemaVersion}, {"status", "ready"}};
             if (!deploymentRoutes_.sharedRoutes.empty()) ready["routing"] = deploymentPool_.Metrics();
             Send(response, 200, ready);
@@ -1038,6 +1154,7 @@ private:
             client.set_max_timeout(AuthorizedDiscoveryDeadline);
             httplib::Headers headers{{"Accept", "application/json"}};
             if (!bearer.empty()) headers.emplace("Authorization", "Bearer " + bearer);
+            authority_.AuthorizeDiscovery(origin, headers);
             const auto reply = client.Get(std::string(DiscoveryPath) + "/resolve",
                                           httplib::Params{{"method", request.method}, {"path", path}}, headers);
             if (reply && (reply->status == 401 || reply->status == 403 || reply->status == 404 || reply->status == 405)) {
@@ -1069,7 +1186,8 @@ private:
     void Execute(std::string_view surface, const httplib::Request& request, httplib::Response& response) {
         try {
             const auto token = Bearer(request);
-            Send(response, 200, Gateway::ExecuteCall(surface, ParseInput(request), token, verify_, state_));
+            if (!state_) throw Fault(503, "primary_required", "Workload state is served by the primary gateway.");
+            Send(response, 200, Gateway::ExecuteCall(surface, ParseInput(request), token, verify_, *state_));
         } catch (const Fault& fault) {
             SendFault(response, fault);
         } catch (...) {
@@ -1078,9 +1196,10 @@ private:
     }
 
     const HttpSettings settings_;
-    Gateway::StateStore state_;
+    std::optional<Gateway::StateStore> state_;
     AuthorityVerifier authority_;
     Gateway::WorkloadVerifier verify_;
+    const std::string shard_ = Environment("GATEWAY_SHARD");
     const CatalogSelection catalogSelection_ = ConfiguredCatalogSelection();
     const std::string instanceDevHttpPort_ = InstanceDevHttpPort(catalogSelection_);
     const std::string primaryCatalogOrigin_;

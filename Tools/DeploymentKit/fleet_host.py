@@ -12,8 +12,9 @@ from celestia_release import GpgPinnedVerifier, version_tuple
 from fleet_common import call, check_job, name
 from fleet_download import acquire, release_path
 from fleet_secrets import authorization
-from fleet_registry import patch
+from fleet_updates import patch
 from fleet_runtime import Runtime
+from fleet_traffic import for_role
 from role_bundle import unpack
 
 
@@ -63,14 +64,15 @@ class Host:
             (self.root / folder).chmod(0o700 if folder == "journal" else 0o755)
 
     def registry(self, action, role, data=None):
-        return call(self.cfg, self.cfg["registry"], f"/v1/fleet/{action}/{name(self.cfg['host'])}/{name(role)}",
-                    data or {}, **authorization(self.cfg, "host", "host_token_file"))
+        origin = self.cfg.get("fleet_registry", self.cfg["registry"])
+        return call(self.cfg, origin, f"/v1/fleet/{action}/{name(self.cfg['host'])}/{name(role)}",
+                    data or {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "host", "host_token_file"))
 
     def stage(self, plan):
         uid = uuid.uuid4().hex
         path = release_path(plan)
         origin = self.cfg["registry"]
-        meta = call(self.cfg, origin, path, **authorization(self.cfg, "package", "package_token_file"))
+        meta = call(self.cfg, origin, path, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "package", "package_token_file"))
         with tempfile.TemporaryDirectory(dir=self.root / "journal") as tmp:
             directory = Path(tmp)
             for key, file in (("manifest", "release.json"), ("signature", "release.asc")):
@@ -119,20 +121,38 @@ class Host:
                     raise RuntimeError("Assignment has changed")
                 fence()
 
+            traffic = for_role(self.cfg, role, state)
             if job["action"] == "retire":
-                return self.retire(path, state, job, plan, guard)
+                return self.retire(path, state, job, plan, guard, traffic)
+            if state.get("retired"):
+                raise PermissionError("Role instance permanently retired")
+            phase = traffic.phase(state["active"]) if traffic and state else None
+            if phase not in (None, "warming", "ready"):
+                raise PermissionError("Active role unavailable for update")
             if state.get("target") == plan["target"]:
                 active = state["active"]
-                if self.runtime.stopped(active):
+                stopped = self.runtime.stopped(active)
+                if stopped or phase == "warming":
                     guard()
-                    self.runtime.restart(active)
-                    save(path, state)
+                    if stopped:
+                        if traffic and phase != "warming":
+                            traffic.prepare(active, restart=True)
+                            save(path, state)
+                        self.runtime.restart(active)
+                        save(path, state)
                     self.runtime.wait_ready(active)
+                    if traffic:
+                        self.runtime.hook("probe", role, active)
                     guard()
                     self.runtime.hook("activate", role, active)
+                    if traffic:
+                        guard()
+                        traffic.activate(active)
                 if not self.runtime.healthy(active):
                     raise RuntimeError("Assigned role unhealthy")
                 return self.report(role, state)
+            if phase == "warming":
+                raise RuntimeError("Finish the previous restart before upgrading")
             if state:
                 old = state["active"]
                 if (old["packageId"] != plan["packageId"]
@@ -141,14 +161,24 @@ class Host:
             candidate = self.stage(plan)
             try:
                 guard()
+                if traffic:
+                    traffic.prepare(candidate)
                 self.runtime.start(candidate)
                 self.runtime.wait_ready(candidate)
                 self.runtime.hook("probe", role, candidate)
                 guard()
                 self.runtime.hook("activate", role, candidate)
                 updated = transition(state, plan, candidate, int(time.time()))
+                if traffic:
+                    guard()
+                    old = updated["pending"].get(state["active"]["id"]) if state else None
+                    traffic.activate(candidate, old)
                 save(path, updated)
             except Exception:
+                if traffic:
+                    # Do not stop a possibly live target on an ambiguous or unfenced rollback.
+                    guard()
+                    traffic.abort(candidate, state.get("active"))
                 if state:
                     self.runtime.hook("activate", role, state["active"])
                 if candidate.get("handle") and self.runtime.alive(candidate):
@@ -156,17 +186,42 @@ class Host:
                 raise
             return self.report(role, updated)
 
-    def retire(self, path, state, job, plan, guard):
+    def retire(self, path, state, job, plan, guard, traffic=None):
         if state.get("target") != plan["target"]:
             raise RuntimeError("Replacement no longer assigned")
+        active = state["active"]
+        if traffic and job["old"] == active["id"]:
+            # An active instance requires an independent operator request at the Primary.
+            phase = traffic.phase(active)
+            if (state["pending"] or phase not in {"retiring", "retired"}
+                    or active["sha256"] != plan["sha256"]):
+                raise PermissionError("Explicit shutdown authorization missing")
+            if phase == "retiring":
+                guard()
+                if not self.runtime.stopped(active):
+                    self.runtime.hook("drain", job["role"], active)
+                    guard()
+                    self.runtime.stop(active)
+                if not self.runtime.stopped(active):
+                    raise RuntimeError("Unconfirmed shutdown")
+                guard()
+                traffic.confirm_shutdown(active)
+            elif not self.runtime.stopped(active):
+                raise RuntimeError("Retired service still running")
+            state.update(retired=True, reported=False)
+            save(path, state)
+            return {"retired": active["id"]}
         old = state["pending"].get(job["old"])
         if old is None:
             return self.report(job["role"], state)
-        active = state["active"]
         if (old["id"] == active["id"] or old["id"] != job["old"] or old["due"] > time.time()
                 or active["sha256"] != plan["sha256"] or not self.runtime.healthy(active)):
             raise RuntimeError("Retirement precondition failed")
-        if not self.runtime.stopped(old):
+        stopped = self.runtime.stopped(old)
+        if traffic:
+            guard()
+            traffic.drain(old, active, stopped=stopped)
+        if not stopped:
             if not self.runtime.alive(old):
                 raise RuntimeError("Historical service replaced")
             guard()
@@ -176,6 +231,9 @@ class Host:
             self.runtime.hook("probe", job["role"], active)
             guard()
             self.runtime.stop(old)
+        if traffic:
+            guard()
+            traffic.stopped(old)
         del state["pending"][old["id"]]
         save(path, state)
         return self.report(job["role"], state)

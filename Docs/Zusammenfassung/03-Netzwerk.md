@@ -4,14 +4,14 @@
 
 ## Server Registry in Celestia Nova
 
-**Architekturentscheidung, Umsetzung offen.** Der Inventar-Commit in der Auth-API wurde zurückgenommen. Die zentrale Wahl hängt derzeit noch von der Auth-API ab. Künftig führt Celestia Nova das dauerhafte Inventar mit Standorten, Netzen, Hosts, Schnittstellen und Diensten selbst. MeshCore dient ausschließlich innerhalb des Celestia-Verbunds der Registrierung, Wahl und Verteilung. Verwaltete Dienste sind keine zusätzlichen Mesh-Teilnehmer. Für den Wiederanlauf bei ausgefallener Auth-API braucht Celestia eigene Startadressen, Identitäten, einen dauerhaften Inventarstand und eine unabhängige Primary-Wahl.
+**Laborstand.** Die [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) läuft in der Celestia-Bridge. Sie hält Dienst, Host, Standort, Netz, Zuordnung, IP, Version und Zustand in privaten Dateien. Nur der Primary schreibt. [MeshCore](../../Extensions/Core/MeshCore/README-SYNC.md) verbindet ausschließlich Celestia-Knoten. Die optionale [PostgreSQL-Wahl](../../Extensions/Core/MeshCore/Content/RegistryLease/README.md) funktioniert unabhängig von der Auth-API. Die bisherige Auth-Wahl bleibt als explizite Betriebsart verfügbar. Eine vollständige NetBox-Verwaltung mit freien Adresspools, VLANs und Schnittstellen bleibt ein eigenes Vorhaben.
 
 1. Nur der gewählte Celestia-Primary fragt neue Informationen ab, prüft authentifizierte Meldungen und schreibt Änderungen. Die Server-ID bleibt stabil. Bei einem IP-Wechsel wird die bisherige Zuordnung aufgehoben, bevor ein anderer Dienst diese Adresse nutzen darf.
-2. Der Primary verteilt den versionierten Stand über MeshCore an alle anderen Celestia-Instanzen. Jede hält eine lokale Lesekopie. Bei einer Lücke oder einem Neustart liefert der Primary den vollständigen Stand nach. Änderungen einer überholten Wahlperiode werden verworfen.
-3. Der Load Balancer verteilt berechtigte Leseanfragen auf Instanzen mit bestätigter aktueller Revision. Eine zurückliegende Kopie wird erst nach dem Abgleich wieder zugelassen. Bei fehlender Aktualitätsbestätigung muss der letzte bekannte Stand als solcher erkennbar bleiben.
-4. **Offline** erhält den Eintrag und den letzten Kontakt. **Kill Instance** ist eine ausdrückliche, autorisierte Stilllegung. Der Primary sperrt die Instanz, lässt sie vom zuständigen Host stoppen, entzieht ihre Berechtigungen und entfernt ihre Zuordnungen aus allen aktiven Listen. Solange der Host den Stopp nicht bestätigt, bleibt er als ausstehend vermerkt. Alte Meldungen dürfen die Instanz nicht wieder anlegen. Ein neuer Dienst auf derselben IP bleibt unberührt.
+2. Replikas holen über MeshCore per mTLS vollständige Revisionen beim Primary ab. Der Pull vermeidet offene Inbound-Ports auf den Leseknoten. Ein vorübergehender Ausfall wird nur bis zum Ablauf der Freigabe überbrückt.
+3. Der [Rust-Eingang](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) verteilt API-Aufrufe auf freigegebene Gateways. Jede Instanz kann die lokale Registry-Kopie für die Routingfreigabe der Dienste nutzen. Eine autorisierte verteilte Inventarsuche für das Dashboard ist weiter geplant.
+4. **Offline** erhält den Eintrag. **Kill Instance** erfordert bei verwalteten Instanzen die konkrete Startkennung und eine Stoppbestätigung des Hosts. Bis dahin steht die Instanz auf `retiring`. Ein Sperrvermerk verhindert die Wiederbelebung. Fleet-Zuweisung und Zugangsdaten müssen separat entzogen werden.
 
-Die [Fleet Registry](13-Paketserver-und-Updates.md) soll dieselben dauerhaften IDs für Rollen und Versionen verwenden. Das Dashboard soll über die Auth-API nur die erlaubte Sicht auf die Server Registry erhalten.
+Die [Fleet Registry](13-Paketserver-und-Updates.md) verwendet Host-IDs und Rollen für Zuweisungen und Versionen. Das Dashboard soll über die Auth-API nur die erlaubte Sicht auf die Server Registry erhalten.
 
 ## Drei Netzbereiche
 
@@ -45,10 +45,10 @@ Die Wahl von `cmd-<host_id>` hält den Namen vorhersehbar. Das Gateway-Manifest 
 
 ## Was die Auth-API übernimmt
 
-Der [Vorschlag für den ausfallsicheren Betrieb](08-Datenbanken-und-HA.md) sieht mehrere Gateways mit eigener Zustandsprüfung vor. Freigaben für private Ziele hängen weiter von der Auth-API ab. Eine fehlende Autorisierungsentscheidung sperrt den Zugriff.
+Der [Rust-Eingang](../NETWORK-ROUTING.md#token-und-gateway-pools) wählt anhand des verifizierten Tokens die passende Gruppe aus Umgebung, Deployment und Shard. Die Auth-API prüft Signatur und aktuelle Berechtigungen. Die Replikas verteilen die Last für veröffentlichte Routen. Änderungen des Workload-Zustands bleiben beim Gateway-Primary. Freigaben für private Ziele hängen weiter von der Auth-API ab. Eine fehlende Autorisierungsentscheidung sperrt den Zugriff.
 
 Der [frühere Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md) dient als Referenz für Versionskonflikte, Netzgrenzen, VRFs, VLANs sowie die Prüfung doppelter Adressen. Der Endpunkt wurde mit dem Gegencommit entfernt.
 
-Bis zur neuen Server Registry lässt sich die Vorschau mit einem geprüften Offline-Export testen. Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision. Im [PostgreSQL-Profil](01-DNS.md) publiziert der DNS-Primary direkt in die Zonendatenbank. Ein Ausfall der Auth-API blockiert die Auflösung veröffentlichter Namen nicht.
+Für die DNS-Vorschau liefert der Celestia-Primary den [geprüften Export über mTLS](../NETWORK-ROUTING.md#vom-inventarexport-zur-dns-vorschau). Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision. Im [PostgreSQL-Profil](01-DNS.md) publiziert der DNS-Primary direkt in die Zonendatenbank. Ein Ausfall der Auth-API blockiert die Auflösung veröffentlichter Namen nicht.
 
 **Noch offen** sind automatisierte Übernahme, Freigaben pro Gerät und Mandant, IP-Reservierungen, Suche und Filter sowie weitere NetBox-Funktionen für Geräte, VMs, Racks, Verkabelung, Strom und Provideranschlüsse.

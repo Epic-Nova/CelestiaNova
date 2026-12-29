@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "autostart": false,
   "startupDelayMs": 0,
-  "description": "Extension registration for the planned managed load balancer.",
-  "longDescription": "The managed load-balancer role needs a versioned backend and health policy before it can own routing.",
+  "description": "Multithreaded Rust TLS ingress for gateway pools.",
+  "longDescription": "Routes authorized short-lived contexts over pinned gateway pools, applies server registry revisions and drains unhealthy targets.",
   "dependencies": [
     "coreservice",
     "signalcore",

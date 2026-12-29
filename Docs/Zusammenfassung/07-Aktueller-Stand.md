@@ -4,6 +4,8 @@
 
 ## Was jetzt belastbar ist
 
+[Gateway-Token](../NETWORK-ROUTING.md#token-und-gateway-pools) sind zusammen mit dem Laravel-Kernel und Redis geprüft. [Registry und Versionswechsel](15-Serververwaltung.md) wurden separat getestet. Die Live-Umstellung steht aus.
+
 [PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der [gemeinsame Lauf von PostgreSQL und WireGuard](../../Tools/NetworkLab/README.md) war in einer VM erfolgreich. Es fehlen zwei echte Standorte mit laufenden Mailservern und der Nachweis der Wiederherstellung. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.
 
 ## Zwei externe Websites vorbereiten
@@ -24,7 +26,7 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 2. [KeyForge](../KEYFORGE.md) auf einer isolierten Maschine initialisieren und geschützte Zugangspakete erzeugen. Native Datenbankknoten und Redis auf privaten Adressen bereitstellen. SQL einmal auf dem jeweiligen Writer ausführen und Login über das Standort-VPN prüfen.
 3. [DNS](01-DNS.md) mit der Testzone auf dem Primary starten. Über WireGuard an PostgreSQL anbinden. Refresh, Cache und Ausfall am zweiten Standort prüfen.
 4. [Mail](09-Installation-und-Netzwerk.md) mit `STALWART_REGISTRY=native` einrichten. Eine gemeinsame Registry einmalig initialisieren. CLI und Terminaleditor mit beschränktem Dienstkonto verwenden. Zweiten Knoten vor MX-Freigabe prüfen.
-5. [Inventar und Gateway](03-Netzwerk.md) mit einem geprüften Offline-Export testen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
+5. [Inventar und Gateway](03-Netzwerk.md) mit dem mTLS-Export der Server Registry testen. Panel-Namen intern und extern abfragen. Die private IP darf nur im VPN erscheinen.
 6. [PIV](10-KeyForge-und-Hardware.md) mit zwei echten Testgeräten und eigener Test-CA abnehmen. Zugriff auf Altbestände vor jeder Rotation nachweisen.
 
 ## Als Nächstes in Staging
@@ -37,10 +39,10 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 
 [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md)
 
-- [Server Registry in Celestia Nova](03-Netzwerk.md#server-registry-in-celestia-nova) mit unabhängigem Start, exklusiver Aktualisierung durch den Primary, MeshCore-Verteilung und Lastverteilung für Lesezugriffe umsetzen. IP-Wiederverwendung, Offline-Rückkehr, Kill Instance, verpasste Revisionen und Primary-Wechsel testen.
-- [Paketserver und Fleet Registry](13-Paketserver-und-Updates.md#geplante-trennung-der-dienste) als Celestia-Services trennen und die Fleet Registry am Gateway mit eigenem CanvasCore-Menü verwalten.
+- [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) mit zwei Standorten und erzwungenem Primary-Wechsel abnehmen. Die letzte Revision sichern und den alten Writer sperren. Die verteilte Inventarsuche und das Operator-Dashboard bleiben offen.
+- [Fleet-Bestand](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) in Staging trennen und die privaten Endpunkte konfigurieren. Die [Gateway-Gruppe](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) mit echten Auth-Replikas, Rollen und WAN-Latenzen prüfen.
 
-- [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit der geplanten Fleet Registry und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
+- [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit dem getrennten Fleet-Dienst und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
 
 - Nativen Verbund mit Failover, WAL-Sicherung, Restore und Umschaltung mehrerer DB-Knoten automatisieren. PostgreSQL für Routing erst mit einer eigenen Integration anbinden. Authentisierte Übernahme von freigegebenen Setupwerten aus einem Live-Deployment ergänzen.
 - Mail-Aliase, Kontosperren und delegierte Rechte für die Verwaltung prüfen.

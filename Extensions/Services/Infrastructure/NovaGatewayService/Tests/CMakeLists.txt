@@ -49,3 +49,13 @@ if(UNIX)
         set_tests_properties(GatewayTlsTests PROPERTIES TIMEOUT 25)
     endif()
 endif()
+
+if(TARGET WorkloadGatewayHttpTestHost)
+    include("${CMAKE_CURRENT_LIST_DIR}/../Source/Rust/Scheduler.cmake")
+    nova_link_gateway_scheduler(WorkloadGatewayHttpTestHost)
+    if(NOVA_GATEWAY_RUST)
+        add_test(NAME GatewayRustSchedulerTests COMMAND "${NOVA_GATEWAY_CARGO}" test --release --offline --locked
+                 --manifest-path "${CMAKE_CURRENT_LIST_DIR}/../Source/Rust/Cargo.toml"
+                 --target-dir "${NOVA_GATEWAY_CARGO_TARGET_DIR}")
+    endif()
+endif()

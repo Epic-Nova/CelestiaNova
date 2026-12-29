@@ -13,6 +13,7 @@ import sys
 import threading
 
 from topology import Topology
+from server_registry import BoundedHTTPServer, serve_registry, UNAVAILABLE
 
 
 NATIVE_PORT = 9080
@@ -53,12 +54,12 @@ def observe_native():
     extensions = snapshot["extensions"]
     if isinstance(extensions, dict):
         extensions = extensions["extensions"]
-    ready = any(
-        extension["id"] == "novaapiservice" and extension["loaded"] is True
-        for extension in extensions
-    )
-    if not ready:
-        raise ValueError("native status extension is not loaded")
+    required = {"novaapiservice"}
+    if os.environ.get("CELESTIA_MESH_SYNC_CONFIG"):
+        required.add("meshcore")
+    loaded = {extension["id"] for extension in extensions if extension["loaded"] is True}
+    if not required <= loaded:
+        raise ValueError("required native extension is not loaded")
 
     return observed_at.astimezone(dt.timezone.utc).isoformat()
 
@@ -75,10 +76,13 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
             self.respond_catalog(body)
             return
         if self.path == "/routing/eligibility":
-            if self.server.worker.poll() is None and self.send_json(
-                200, self.server.topology.routing_eligibility(), body, CATALOG_LIMIT
-            ):
-                return
+            try:
+                if self.server.worker.poll() is None and self.send_json(
+                    200, self.server.topology.routing_eligibility(), body, CATALOG_LIMIT
+                ):
+                    return
+            except UNAVAILABLE:
+                pass
             self.send_json(503, {"error": "routing_eligibility_unavailable"}, body)
             return
         if self.path != "/status":
@@ -89,6 +93,11 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
         code = 503
         try:
             if self.server.worker.poll() is None:
+                topology = self.server.topology
+                if isinstance(topology, Topology) and topology.registry:
+                    status["role"] = "unavailable"
+                    snapshot = topology.registry.snapshot()
+                    status["role"] = "primary" if snapshot["primary"] == topology.registry.node else "replica"
                 status["observed_at"] = observe_native()
                 status["status"] = "ready"
                 code = 200
@@ -183,26 +192,9 @@ def project_runtime_health(services, instances, *optional_services):
                 service["health"] = value
 
 
-class StatusServer(http.server.HTTPServer):
+class StatusServer(BoundedHTTPServer):
     timeout = 0.3
-
-    def __init__(self, address, handler, tls_context=None):
-        self.tls_context = tls_context
-        super().__init__(address, handler)
-
-    def get_request(self):
-        client, address = super().get_request()
-        client.settimeout(2)
-        if self.tls_context:
-            try:
-                client = self.tls_context.wrap_socket(client, server_side=True)
-            except OSError:
-                client.close()
-                raise
-        return client, address
-
-    def handle_error(self, request, client_address):
-        pass
+    client_timeout = 2
 
 
 def bridge_tls_context():
@@ -236,6 +228,18 @@ def healthcheck():
         connection.close()
 
 
+def native_command():
+    command = [
+        NATIVE_BINARY, "--service-mode", "--status-file", STATUS_FILE,
+        "--status-interval-seconds", "15", "--load-extension", "novaapiservice",
+    ]
+    if os.environ.get("CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED") == "1":
+        command.extend(["--load-extension", "novaauthenticationproviderservice"])
+    if os.environ.get("CELESTIA_MESH_SYNC_CONFIG"):
+        command.extend(["--load-extension", "meshcore"])
+    return command
+
+
 def run_daemon():
     pathlib.Path(STATUS_FILE).parent.mkdir(parents=True, exist_ok=True)
     stopping = threading.Event()
@@ -250,14 +254,9 @@ def run_daemon():
         raise ValueError("Invalid configured Auth route prefix")
     topology = Topology(observe_native, environment, deployment)
 
-    with StatusServer(("0.0.0.0", BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
-        command = [
-            NATIVE_BINARY, "--service-mode", "--status-file", STATUS_FILE,
-            "--status-interval-seconds", "15", "--load-extension", "novaapiservice",
-        ]
-        if os.environ.get("CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED") == "1":
-            command.extend(["--load-extension", "novaauthenticationproviderservice"])
-        worker = subprocess.Popen(command)
+    with serve_registry(topology.registry), StatusServer(
+            ("0.0.0.0", BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
+        worker = subprocess.Popen(native_command())
         server.worker = worker
         server.topology = topology
         server.selection = (environment, deployment)

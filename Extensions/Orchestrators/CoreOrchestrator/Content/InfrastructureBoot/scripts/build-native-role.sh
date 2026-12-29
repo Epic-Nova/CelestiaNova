@@ -5,6 +5,9 @@ assets=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 role=${1:-}
 case "$role" in
     gateway) extensions=(novagatewayservice) ;;
+    ingress) extensions=(novaloadbalancerservice) ;;
+    fleet) extensions=(novafleetregistryservice) ;;
+    packages) extensions=(novapackageservice) ;;
     keyforge) extensions=(keyforge) ;;
     primary) extensions=(novaapiservice novaauthenticationproviderservice meshcore pulsecore) ;;
     storage) extensions=(novastorageservice) ;;
@@ -12,7 +15,7 @@ case "$role" in
     coredns) extensions=(corednsorchestrator) ;;
     planner) extensions=(coreorchestrator novagatewayservice novaapiservice novaauthenticationproviderservice mariadborchestrator
         redisorchestrator rabbitmqorchestrator novacdnservice wireguardorchestrator) ;;
-    *) printf 'Usage: build-native-role.sh gateway|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
+    *) printf 'Usage: build-native-role.sh gateway|ingress|fleet|packages|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
 esac
 extension_roots=$(IFS=';'; printf '%s' "${extensions[*]}")
 
@@ -38,6 +41,14 @@ rsync -a --exclude=Binaries --exclude=Intermediate --exclude=.git --exclude='._*
     "$checkout/Utilities" "$checkout/Content" "$checkout/Docs" "$work/source/"
 
 declare -a cache_args=()
+if [[ "$role" == gateway ]]; then
+    cache_args+=("-DNOVA_GATEWAY_RUST=ON")
+elif [[ "$role" == ingress ]]; then
+    cache_args+=("-DNOVA_RUST_SERVICES=ON")
+fi
+if [[ -n "${NOVA_OPENSSL_RUNTIME_LICENSE:-}" ]]; then
+    cache_args+=("-DNOVA_OPENSSL_RUNTIME_LICENSE=$NOVA_OPENSSL_RUNTIME_LICENSE")
+fi
 if [[ -n "${CELESTIA_DEPENDENCY_CACHE:-}" ]]; then
     cp -a --reflink=auto -- "$CELESTIA_DEPENDENCY_CACHE" "$work/dependencies"
     for dependency in cpptrace ftxui libdwarf zstd; do

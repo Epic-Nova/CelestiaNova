@@ -4,6 +4,17 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Gateway, Server Registry und Paketdienste
+
+| Lokal nachgewiesen | Grenze der Prüfung |
+| --- | --- |
+| [Auth-API und Routing](NETWORK-ROUTING.md#token-und-gateway-pools) auf `feature/gateway-token-context` bei `bfc7724`. 154 Tests mit 2.142 Assertions, PHP 8.4, SQLite und Redis. PS512, Nova-ID-Portal, vollständiges und minimiertes Token, Veröffentlichung, Widerruf und Rollenentzug geprüft. | Der [gemeinsame Test](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_auth_exchange.py) nutzte zwei native Gruppen und den Laravel-HTTP-Kernel über einen lokalen TLS-Testadapter. Beide Tokenvarianten funktionierten bei gesperrter Standardgruppe. Widerruf ergab 401, ein fehlendes Ziel 503. Kein produktiver MariaDB-Cluster oder öffentliches Login. |
+| [Rust-Eingang](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_ingress.py) mit TLS 1.3, zwei parallelen Anfragen, Sperre einer älteren Revision und nativem Primary und Replica. [Gateway-Tests](../Extensions/Services/Infrastructure/NovaGatewayService/Tests/CMakeLists.txt) einschließlich Rust-Scheduler bestanden. | Status und Drain wurden mit nativen Testprozessen geprüft. Gemessene Standortkapazität, gemeinsame Live-Anmeldung und ein automatischer Wechsel des zustandsführenden Gateways stehen aus. |
+| [Registry und Hostereignisse](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) mit 128 Zieleinträgen, [MeshCore über mTLS](../Extensions/Core/MeshCore/README-SYNC.md) mit echten Zertifikaten und [PostgreSQL-Wahl](../Extensions/Core/MeshCore/Content/RegistryLease/README.md) mit konkurrierenden Kandidaten geprüft. | Separate Laborläufe. Ein echter Primary-Wechsel braucht eine geprüfte Übernahme der letzten Revision. |
+| [Getrennte Dienste und Übernahme](../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) mit privater TLS-Verbindung, signiertem Testpaket, Freigabe, Download, Rückmeldung und Offline-Split. Drei native Erweiterungen wurden im schreibgeschützten Ubuntu-Container geladen. Freigabe und Download liefen auch mit zwei getrennten Celestia-Daemons. | Die Hosttests für die neuen Routingereignisse verwenden simulierte Docker- und systemd-Laufzeiten. Beim zweiten Durchlauf wurde libcurl für MeshCore schreibgeschützt in das alte Ubuntu-Testimage eingebunden. Die neue Dockerfile für die Rollen wurde mit BuildKit statisch geprüft. Kein Live-Datenumzug, keine automatische SQLite-Replikation und kein Test der interaktiven Menüs im Zielnetz. |
+
+Der [DNS-Inventarexport](NETWORK-ROUTING.md#vom-inventarexport-zur-dns-vorschau) aus dem Registry-Test erzeugte in der nativen CoreDNS-CLI genau einen neuen Eintrag. Nach dem lokalen Einspielen erzeugte dieselbe Vorschau keinen weiteren. 30 Tests der Registry und der Bridge bestanden. Die Leserrechte und der Datenpfad wurden lokal geprüft. Eine öffentliche DNS-Zone wurde dabei nicht geändert.
+
 ## PostgreSQL, Diensttunnel und Benutzerdownloads
 
 | Im Labor nachgewiesen | Grenze des Nachweises |

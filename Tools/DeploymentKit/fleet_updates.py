@@ -7,6 +7,10 @@ from celestia_release import SAFE_ID, SAFE_VERSION, ALLOWED_CHANNELS, version_tu
 from fleet_common import MAX_BATCH, WINDOWS, name
 
 
+def patch(old, new):
+    return version_tuple(old)[:2] == version_tuple(new)[:2]
+
+
 def eligible(db, spec, now):
     """Use the same UTC gate for announcements, plans and protected downloads."""
     window = spec.get("update_window", "1h")

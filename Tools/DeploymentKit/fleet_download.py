@@ -24,7 +24,7 @@ def download(cfg, plan, target):
     source = plan.get("DownloadType", "PackageServer")
     if source == "PackageServer":
         call(cfg, cfg["registry"], release_path(plan) + "/package",
-             target=target, timeout=120, **authorization(cfg, "package", "package_token_file"))
+             target=target, timeout=120, mutual="fleet_registry" in cfg, **authorization(cfg, "package", "package_token_file"))
     elif source == "CDN":
         cdn = cfg["cdn"]
         reference = f"cdn:Protected:Application/{cdn['application']}/packages/{package}.zip"

@@ -1,0 +1,30 @@
+{
+  "id": "novafleetregistryservice",
+  "name": "NovaFleetRegistryService",
+  "file": "libNovaFleetRegistryService.so",
+  "version": "0.1.0",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "description": "Private fleet registry and assignment controls.",
+  "extensionKind": "service",
+  "dependencies": [
+    "canvascore"
+  ],
+  "publicIncludePaths": [
+    "Source"
+  ],
+  "targetName": "NovaFleetRegistryService",
+  "projectName": "NovaFleetRegistryService",
+  "outputName": "NovaFleetRegistryService",
+  "linkNovaCore": true,
+  "optional": {
+    "contentRoots": [
+      "Content"
+    ],
+    "serviceCapabilities": [
+      "fleet.serve",
+      "fleet.admin",
+      "fleet.edit"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "novapackageservice",
+  "name": "NovaPackageService",
+  "file": "libNovaPackageService.so",
+  "version": "0.1.0",
+  "autostart": false,
+  "startupDelayMs": 0,
+  "description": "Private signed package storage and update publication.",
+  "extensionKind": "service",
+  "dependencies": [
+    "canvascore"
+  ],
+  "publicIncludePaths": [
+    "Source"
+  ],
+  "targetName": "NovaPackageService",
+  "projectName": "NovaPackageService",
+  "outputName": "NovaPackageService",
+  "linkNovaCore": true,
+  "optional": {
+    "contentRoots": [
+      "Content"
+    ],
+    "serviceCapabilities": [
+      "package.serve",
+      "package.admin",
+      "package.edit"
+    ]
+  }
+}

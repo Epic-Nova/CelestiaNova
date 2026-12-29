@@ -148,8 +148,8 @@
   <text x="621" y="2232" fill="#73E6C7" font-size="24" font-weight="700" text-anchor="start">Fristende um 15:04 Uhr</text>
   <rect x="44" y="2281" width="1052" height="173" fill="#102D46" stroke="none" rx="20" stroke-width="2" stroke-dasharray="none" />
   <text x="74" y="2325" fill="#F1F7FF" font-size="31" font-weight="700" text-anchor="start">Erst prüfen, dann umschalten</text>
-  <text x="74" y="2363" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Geplant ist die Lastverteilung nach bestandener Gesundheitsprüfung.</text>
+  <text x="74" y="2363" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Das Gateway übernimmt geprüfte Ziele aus der Server Registry.</text>
   <text x="74" y="2399" fill="#B9CFE6" font-size="25" font-weight="400" text-anchor="start">Der Host meldet den Stand und stoppt nur die freigegebene alte Instanz.</text>
-  <text x="74" y="2434" fill="#96F5D7" font-size="25" font-weight="700" text-anchor="start">Fehlt ein gesunder Ersatz, bleibt die letzte gesunde Version aktiv.</text>
+  <text x="74" y="2434" fill="#96F5D7" font-size="25" font-weight="700" text-anchor="start">Ohne Ersatz kein Stopp. Nach Fristende gilt die alte Route nicht mehr.</text>
   <text x="570" y="2483" fill="#B9CFE6" font-size="20" font-weight="400" text-anchor="middle">Beispiel mit fiktiven Zeiten und Versionen. Versandfenster und Auslauffrist sind unabhängig.</text>
 </svg>

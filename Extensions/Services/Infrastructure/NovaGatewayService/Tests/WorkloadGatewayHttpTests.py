@@ -47,6 +47,10 @@ class Auth(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/routing/eligibility':
             assert self.headers.get('Authorization') is None and self.headers.get('X-Infra-Authority') is None
+            hold = getattr(self.server, 'eligibility_hold', None)
+            if hold:
+                hold[0].set()
+                hold[1].wait(timeout=3)
             status, document = self.server.eligibility
             self.send_json(status, document)
             return
@@ -58,6 +62,7 @@ class Auth(http.server.BaseHTTPRequestHandler):
         if self.handle_dispatched_auth():
             return
         if self.path.startswith('/api/v1/discovery/endpoints/resolve?'):
+            assert self.headers.get('X-Infra-Authority') == secret
             self.resolve_contract(self.server.discovery_endpoints, self.server.authorized_endpoints)
             return
         bearer = self.headers.get('Authorization')
@@ -353,6 +358,7 @@ class AuthReplica(Auth):
                 {**auth_endpoint('shards.update', '/api/auth/v1/shards/{id}'), 'method': 'PATCH'},
             ]
             if self.path.startswith('/api/v1/discovery/endpoints/resolve?'):
+                assert 'X-Infra-Authority' not in self.headers
                 self.resolve_contract(operations[:1], operations)
                 return
             self.send_json(200, {'schema_version': 1, 'route_binding': 1, 'data': operations,
@@ -468,9 +474,72 @@ def test_shared_routes(port, location, environment, authority, tls):
                 assert exchange(port, shard_list, token='', host=shared)[0] == 200
 
             metrics = exchange(port, 'status', token='', host=gateway_host)[1]['routing']
-            assert set(metrics) == {'selected', 'unavailable', 'upstream_failures'}
+            assert set(metrics) == {'selected', 'unavailable', 'upstream_failures', 'refreshes', 'refresh_failures'}
+            assert metrics['refreshes'] > metrics['refresh_failures'] >= 3
             assert metrics['unavailable'] == 4 and metrics['upstream_failures'] == 1
 
+        # Exercise the rollout contract against live HTTPS backends. The
+        # fixture changes in place, there is no restart or client-triggered refresh.
+        def update(revision, rows, term=1, until=None):
+            advertise(rows, term=term, revision=revision, valid_until=int(time.time()) + 30 if until is None else until)
+
+        def expect(label):
+            latest = time.monotonic() + 2
+            while True:
+                code, payload = exchange(port, shard_list, token='', host=shared)
+                if (code == 503 if label is None else code == 200 and payload.get('replica') == label):
+                    return
+                assert time.monotonic() < latest, (label, code, payload)
+                time.sleep(0.03)
+
+        advertise(eligible)
+        with running_gateway({**environment, 'GATEWAY_INSTANCE_ROUTES_FILE': str(registry),
+                              'GATEWAY_DEFAULT_HOST': gateway_host, 'GATEWAY_ROUTING_REQUIRE_REVISION': '1',
+                              'GATEWAY_ROUTING_REFRESH_MS': '75', 'GATEWAY_ROUTING_TIMEOUT_MS': '2000',
+                              'GATEWAY_ROUTING_MAX_AGE_MS': '2500'}):
+            expect(None)
+            a, b = [dict(entry, update_phase='ready', weight=100, instance_revision=5) for entry in eligible]
+            update(10, [a, dict(b, update_phase='warming')])
+            expect('a')
+            # The primary may be slow. Reservations must still use the
+            # unexpired snapshot during the refresh, without a network lock.
+            started, release = threading.Event(), threading.Event()
+            authority.eligibility_hold = (started, release)
+            try:
+                assert started.wait(timeout=2)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
+                    reads = [executor.submit(exchange, port, shard_list, token='', host=shared) for _ in range(3)]
+                    assert all(job.result(timeout=1) == (200, {'replica': 'a'}) for job in reads)
+            finally:
+                release.set()
+                authority.eligibility_hold = None
+
+            update(11, [dict(a, update_phase='draining'), b])
+            expect('b')
+            for _ in range(3):
+                assert exchange(port, shard_list, token='', host=shared) == (200, {'replica': 'b'})
+            update(9, [a])
+            expect(None)
+            update(12, [b])
+            expect('b')
+            update(13, [], until=int(time.time()) - 1)
+            expect(None)
+            update(1, [a], term=2)
+            expect('a')
+            update(15, [b], term=1)
+            expect(None)
+            update(2, [a], term=2)
+            expect('a')
+            update(3, [dict(b, weight=0)], term=2)
+            expect(None)
+            update(4, [b], term=2)
+            expect('b')
+            update(5, [a], term=2, until=int(time.time()) - 1)
+            expect(None)
+            update(6, [b], term=2)
+            expect('b')
+            advertise(eligible)
+            expect(None)
         for hostname, upstream in ((eligible[0]['public_origin'][8:], None), (shared, f'https://{shared}')):
             document['shared_routes'][0]['hostname'] = hostname
             if upstream:
@@ -1000,6 +1069,17 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
             'GATEWAY_HTTP_PENDING_CONNECTIONS': '16',
         }
         environment.pop('GATEWAY_HTTP_KEEP_ALIVE_SECONDS', None)
+        replica_state = root / 'replica-state'
+        with running_gateway({**environment, 'GATEWAY_ROLE': 'replica', 'GATEWAY_STATE_DIRECTORY': str(replica_state)}):
+            assert exchange(port, 'status', token='')[0] == 200
+            assert exchange(port, 'query', envelope('workload.config.get', {}), token='')[0] == 401
+            for operation, action in [('query', 'get'), ('command', 'set')]:
+                code, response = exchange(port, operation, envelope('workload.config.' + action, {}))
+                assert code == 503 and 'primary_required' in json.dumps(response)
+            assert not replica_state.exists() and not authority.requests
+        invalid = subprocess.run([sys.argv[1], sys.argv[3]], input='', capture_output=True, text=True,
+                                 timeout=5, env={**environment, 'GATEWAY_ROLE': 'typo'})
+        assert invalid.returncode == 1 and not invalid.stdout
         with running_gateway(environment):
             test_default_keep_alive(port)
             test_hostable_catalog(port)

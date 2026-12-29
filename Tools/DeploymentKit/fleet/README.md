@@ -4,6 +4,10 @@
 
 Die folgenden Befehle laufen ab `Tools/DeploymentKit`. Die Rollen benötigen Linux amd64. Für die portable Batch-CLI genügt Python 3.10 oder neuer. Der Host benötigt zusätzlich `gpgv`. RabbitMQ-Prozesse verwenden die in [requirements.txt](requirements.txt) festgelegte Pika-Version. Beim Start sind alle Netzziele und Zertifikate bereits für die jeweilige Umgebung eingetragen. Die Beispielwerte sind Platzhalter.
 
+## Getrennte private Dienste
+
+Für Neuinstallationen stehen [NovaFleetRegistryService](../../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) und [NovaPackageService](../../../Extensions/Services/Infrastructure/NovaPackageService/README.md) mit mTLS, CLI und CanvasCore bereit. Dort sind der Offline-Umzug und die Konfiguration der beiden URL-Felder beschrieben. Die folgenden Aufrufe mit nur `registry`, `release_server.py` und kombiniertem Publisher betreffen den Kompatibilitätsbetrieb aus einem vollständigen Checkout.
+
 ## 1. Image und Rollen bauen
 
 Auf einem Build-Host mit Docker BuildKit, Python, C++17 und den OpenSSL-Entwicklungsdateien der Zielplattform ausführen. Für die C++-Rollen die Build-Abhängigkeiten des Hauptprojekts bereitstellen. Auf Ubuntu 24.04 die Extensions gegen die dort verfügbare OpenSSL-3.0-API bauen. Gegen neuere APIs übersetzte Bibliotheken können dort beim Laden scheitern.

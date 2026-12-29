@@ -19,6 +19,7 @@ import os
 import pathlib
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -454,7 +455,16 @@ class NoReleaseRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def release_request(request, timeout):
-    return urllib.request.build_opener(NoReleaseRedirect()).open(request, timeout=timeout)
+    handlers = [NoReleaseRedirect()]
+    cert, key = os.getenv("CELESTIA_RELEASE_CERT"), os.getenv("CELESTIA_RELEASE_KEY")
+    if cert or key:
+        if not cert or not key:
+            raise ReleaseError("Both certificate and key are required for mTLS")
+        context = ssl.create_default_context(cafile=os.getenv("CELESTIA_RELEASE_CA"))
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        context.load_cert_chain(cert, key)
+        handlers.append(urllib.request.HTTPSHandler(context=context))
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
 
 
 def upload(server: str, token_env: str, release: pathlib.Path, signature: pathlib.Path, package: pathlib.Path, timeout: int) -> dict[str, Any]:

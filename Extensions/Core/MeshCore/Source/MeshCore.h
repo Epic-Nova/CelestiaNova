@@ -25,6 +25,7 @@
 
 namespace MeshCore {
 class MeshClientDelegateImpl;
+class MeshRegistrySync;
 }
 
 class MESHCORE_API MeshCoreModule : public IExtensionInterface,
@@ -60,6 +61,9 @@ private:
     struct LocalRegistryState;
     std::shared_ptr<LocalRegistryState> LocalRegistry_;
     void PublishLocalHeartbeat();
+    mutable std::mutex RegistrySyncMutex_;
+    bool RegistrySyncConfigured_ = false;
+    std::unique_ptr<MeshCore::MeshRegistrySync> RegistrySync_;
     struct RegistryViewState;
     std::shared_ptr<RegistryViewState> RegistryView_;
     std::thread RegistryRead_;

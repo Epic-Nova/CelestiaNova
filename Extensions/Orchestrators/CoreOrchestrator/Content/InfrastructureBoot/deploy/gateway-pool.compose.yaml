@@ -1,0 +1,38 @@
+# Run separately from gateway-direct on an edge node. Only this listener has a public port.
+services:
+  gateway-pool:
+    image: infrastructureboot/celestia-gateway-pool:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      additional_contexts:
+        celestia_release: ${CELESTIA_INGRESS_RELEASE_DIRECTORY:?Select the verified Rust ingress runtime}
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, novaloadbalancerservice, --status-file, /run/celestia/status.json]
+    environment:
+      NOVA_INGRESS_CONFIG: /etc/ingress/pool.json
+    ports:
+      - target: 8443
+        published: "443"
+        host_ip: "${CELESTIA_GATEWAY_INGRESS_ADDRESS:?Select the edge address}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: "${CELESTIA_INGRESS_CONFIG_DIRECTORY:?Select the private ingress directory}"
+        target: /etc/ingress
+        read_only: true
+        bind:
+          create_host_path: false
+    init: true
+    read_only: true
+    tmpfs:
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "3", --output, /dev/null, --cacert, /etc/ingress/listener-ca.pem, --connect-to, "${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set ingress hostname}:443:127.0.0.1:8443", "https://${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set ingress hostname}/gateway/v1/status"]
+      interval: 5s
+      timeout: 4s
+      retries: 3

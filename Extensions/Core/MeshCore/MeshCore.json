@@ -1,6 +1,7 @@
 {
   "id": "meshcore",
   "name": "MeshCore",
+  "extensionKind": "service",
   "file": "libMeshCore.so",
   "version": "0.2.0",
   "autostart": true,
