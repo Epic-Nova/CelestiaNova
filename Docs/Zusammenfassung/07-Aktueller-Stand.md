@@ -4,7 +4,7 @@
 
 ## Was jetzt belastbar ist
 
-[Gateway-Token](../NETWORK-ROUTING.md#token-und-gateway-pools) sind zusammen mit dem Laravel-Kernel und Redis geprüft. [Registry und Versionswechsel](15-Serververwaltung.md) wurden separat getestet. Die Live-Umstellung steht aus.
+[Gateway-Token](../NETWORK-ROUTING.md#token-und-gateway-pools) sind zusammen mit dem Laravel-Kernel und Redis geprüft. Der [Versionswechsel](15-Serververwaltung.md) lief vom Fleet-Ereignis über die Registry bis zur Antwort einer neuen Replika. Eine weitere Prüfung bestätigte die Übergabe der Server Registry mit PostgreSQL und MeshCore. Die Gateways wählen ihren Richtlinienkoordinator nach CPU und RAM. Die Übergabe des lokalen Workload-Zustands bleibt manuell. [Architektur](../Abbildungen/gateway-routing.png) Die Live-Umstellung steht aus.
 
 [PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der [gemeinsame Lauf von PostgreSQL und WireGuard](../../Tools/NetworkLab/README.md) war in einer VM erfolgreich. Es fehlen zwei echte Standorte mit laufenden Mailservern und der Nachweis der Wiederherstellung. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline, non-destructive split of a DeploymentKit registry into private services."""
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -26,8 +27,12 @@ def split(source, policy, output):
     # Copy only whitelisted columns into newly created tables. Deleting Fleet
     # from a full copy would still leave sensitive rows in SQLite free pages.
     counts = {}
-    with sqlite3.connect(source.resolve(strict=True).as_uri() + "?mode=ro", uri=True) as db, \
-            sqlite3.connect(fleet_db) as fleet, sqlite3.connect(package_db) as packages:
+    with (
+        closing(sqlite3.connect(source.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db,
+        closing(sqlite3.connect(fleet_db)) as fleet,
+        closing(sqlite3.connect(package_db)) as packages,
+        db, fleet, packages,
+    ):
         db.execute("PRAGMA trusted_schema = OFF")
         db.execute("BEGIN")
         db_names = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}

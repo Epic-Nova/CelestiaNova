@@ -1,0 +1,45 @@
+# Linux. The service binds one private host IP and can verify the host VPN route.
+services:
+  package-service:
+    image: infrastructureboot/celestia-packages:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      additional_contexts:
+        celestia_release: ${CELESTIA_PACKAGES_RELEASE_DIRECTORY:?Select the verified packages runtime}
+    network_mode: host
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, novapackageservice, --status-file, /run/celestia/status.json, --package-serve]
+    environment:
+      CELESTIA_PACKAGE_CONFIG: /etc/nova-packages/service.json
+      CELESTIA_HEALTH_HOST: "${CELESTIA_PACKAGES_HEALTH_HOST:-}"
+    volumes:
+      - type: bind
+        source: ${CELESTIA_PACKAGES_DIRECTORY:?Provide a private packages root}/config
+        target: /etc/nova-packages
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_PACKAGES_DIRECTORY:?Provide a private packages root}/credentials
+        target: /run/packages
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_PACKAGES_DIRECTORY:?Provide a private packages root}/state
+        target: /var/lib/nova-packages
+        bind: {create_host_path: false}
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python3, -IB, /opt/private_health.py, /etc/nova-packages/service.json]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

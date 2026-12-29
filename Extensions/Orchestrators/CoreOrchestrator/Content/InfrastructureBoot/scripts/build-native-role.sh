@@ -41,9 +41,7 @@ rsync -a --exclude=Binaries --exclude=Intermediate --exclude=.git --exclude='._*
     "$checkout/Utilities" "$checkout/Content" "$checkout/Docs" "$work/source/"
 
 declare -a cache_args=()
-if [[ "$role" == gateway ]]; then
-    cache_args+=("-DNOVA_GATEWAY_RUST=ON")
-elif [[ "$role" == ingress ]]; then
+if [[ "$role" == gateway || "$role" == ingress || "$role" == planner ]]; then
     cache_args+=("-DNOVA_RUST_SERVICES=ON")
 fi
 if [[ -n "${NOVA_OPENSSL_RUNTIME_LICENSE:-}" ]]; then

@@ -59,6 +59,31 @@
       "requires": ["auth-api"],
       "legacy": true
     },
+    "mesh-registry": {
+      "extension_id": "meshcore",
+      "services": ["mesh-registry"],
+      "overlay": "deploy/mesh-registry.compose.yaml",
+      "release": { "environment": "CELESTIA_MESH_RELEASE_DIRECTORY", "directory": ".runtime/celestia-primary-shipping" }
+    },
+    "fleet-registry": {
+      "extension_id": "novafleetregistryservice",
+      "services": ["fleet-registry"],
+      "overlay": "deploy/fleet-registry.compose.yaml",
+      "release": { "environment": "CELESTIA_FLEET_RELEASE_DIRECTORY", "directory": ".runtime/celestia-fleet-shipping" }
+    },
+    "package-service": {
+      "extension_id": "novapackageservice",
+      "services": ["package-service"],
+      "requires": ["fleet-registry"],
+      "overlay": "deploy/package-service.compose.yaml",
+      "release": { "environment": "CELESTIA_PACKAGES_RELEASE_DIRECTORY", "directory": ".runtime/celestia-packages-shipping" }
+    },
+    "gateway-pool": {
+      "extension_id": "novaloadbalancerservice",
+      "services": ["gateway-pool"],
+      "overlay": "deploy/gateway-pool.compose.yaml",
+      "release": { "environment": "CELESTIA_INGRESS_RELEASE_DIRECTORY", "directory": ".runtime/celestia-ingress-shipping" }
+    },
     "registry": {
       "extension_id": "novacdnservice",
       "services": ["registry"],

@@ -178,13 +178,13 @@ file(GLOB_RECURSE NOVA_PLUGIN_SOURCES CONFIGURE_DEPENDS
   "${NOVA_PLUGIN_SOURCE_DIR}/*.c"
 )
 
-if(NOT NOVA_PLUGIN_SOURCES)
+@RUST_FACTORY@if(NOT NOVA_PLUGIN_SOURCES)
   message(STATUS "${NOVA_PLUGIN_TARGET_NAME}: no source files found under '${NOVA_PLUGIN_SOURCE_DIR}', skipping target generation.")
   return()
 endif()
 
 # Mirror the disk hierarchy in Visual Studio (Solution Explorer)
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${NOVA_PLUGIN_SOURCES})
+source_group(TREE "${@SOURCE_TREE@}" FILES ${NOVA_PLUGIN_SOURCES})
 
 add_library(${NOVA_PLUGIN_TARGET_NAME} SHARED ${NOVA_PLUGIN_SOURCES})
 

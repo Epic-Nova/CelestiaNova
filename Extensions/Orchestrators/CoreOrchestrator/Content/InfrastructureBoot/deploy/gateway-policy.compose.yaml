@@ -1,0 +1,12 @@
+# Apply after gateway-production. Only the local policy folder is visible here.
+services:
+  gateway-runtime:
+    environment:
+      NOVA_GATEWAY_CLUSTER: "${NOVA_GATEWAY_CLUSTER:?Select the private gateway cluster}"
+      NOVA_GATEWAY_POLICY_FILE: /run/gateway-policy/policy.json
+    volumes:
+      - type: bind
+        source: "${CELESTIA_GATEWAY_POLICY_DIRECTORY:?Select the approved gateway policy folder}"
+        target: /run/gateway-policy
+        read_only: true
+        bind: {create_host_path: false}

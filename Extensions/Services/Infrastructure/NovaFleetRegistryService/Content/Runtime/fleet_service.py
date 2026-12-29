@@ -1,4 +1,5 @@
 """Private fleet policy, version approval, status and retirement authority."""
+from contextlib import closing
 import json
 from pathlib import Path
 import re
@@ -70,7 +71,7 @@ class Fleet(Registry):
         policy = self.config()
         hosts = [name(item["host"])] if "host" in item else sorted(policy["hosts"])
         rows = []
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             for host in hosts:
                 node = policy["hosts"][host]
                 for role in sorted(node["allowed"]):

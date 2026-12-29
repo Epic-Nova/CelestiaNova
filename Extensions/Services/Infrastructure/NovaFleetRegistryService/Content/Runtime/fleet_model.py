@@ -1,4 +1,5 @@
 """Fleet assignments, durable release clocks and due work."""
+from contextlib import closing
 import hmac
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ class Registry:
     def __init__(self, path, database, catalog=None):
         self.catalog = catalog
         self.path, self.database = Path(path), database
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS fleet (
                     host TEXT, role TEXT, assigned INTEGER DEFAULT 0, target TEXT, released INTEGER,
@@ -30,11 +31,11 @@ class Registry:
             """)
 
     def broadcasts(self, now):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             return list(pending(db, self.config()["roles"], now))
 
     def sent(self, batch, now):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.executemany("INSERT OR REPLACE INTO fleet_broadcast VALUES(?,?,?,?,?)",
                            [(*validate(item), item["version"], now) for item in batch["releases"]])
 
@@ -51,7 +52,7 @@ class Registry:
             raise PermissionError()
         # No network wait while a SQLite write transaction is open.
         release = self.catalog(role, config["roles"][role]) if self.catalog and action != "assign" else None
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if action == "assign":
                 db.execute("""INSERT INTO fleet (host,role,assigned) VALUES (?,?,1)
@@ -80,7 +81,7 @@ class Registry:
         token = cfg["hosts"][name(host)]["package_token_file"]
         if not hmac.compare_digest(secret(token), bearer):
             raise PermissionError()
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if self.catalog:
                 # The authenticated package service supplies its current release.
@@ -145,7 +146,7 @@ class Registry:
         # One catalog lookup per role, never per host. Unassigned roles with
         # no published release do not block other retirement notices.
         releases = {role: self.catalog(role, spec) for role, spec in config["roles"].items()} if self.catalog else {}
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for host, node in config["hosts"].items():
                 assigned = {r[0] for r in db.execute(
@@ -177,6 +178,6 @@ class Registry:
         return jobs
 
     def confirmed(self, jobs, now):
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.executemany("UPDATE fleet SET last_notice=? WHERE host=? AND role=?",
                            [(now, job["host"], job["role"]) for job in jobs if job["action"] == "reconcile"])

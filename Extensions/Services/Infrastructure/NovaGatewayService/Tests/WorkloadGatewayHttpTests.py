@@ -347,6 +347,10 @@ def test_cdn_instance_status(port, auth):
 
 class AuthReplica(Auth):
     def do_GET(self):
+        if self.path == '/routing/eligibility':
+            self.server.reads += 1
+            time.sleep(getattr(self.server, 'delay', 0))
+            return super().do_GET()
         if self.path == '/api/v1/shards/list':
             assert self.headers['X-Epic-Nova-Auth-Operation'] == 'shards.list'
             assert self.headers.get('Authorization') is None
@@ -540,6 +544,59 @@ def test_shared_routes(port, location, environment, authority, tls):
             expect('b')
             advertise(eligible)
             expect(None)
+        # Pool reads are authenticated by TLS. Only one origin is needed
+        # on a normal refresh, and only the approved context may answer.
+        with running_auth_replica('r1', tls) as r1, running_auth_replica('r2', tls) as r2:
+            def snapshot(revision, row, primary='p1', term=10):
+                return 200, dict(schema_version=1, **scope, primary=primary, term=term, revision=revision,
+                                 valid_until=int(time.time())+12, instances=[row])
+
+            r1.reads = r2.reads = 0
+            r1.eligibility = r2.eligibility = snapshot(11, a)
+            urls = [f'https://127.0.0.1:{reader.server_port}' for reader in (r1, r2)]
+            pooled = {**environment, 'GATEWAY_INSTANCE_ROUTES_FILE': str(registry),
+                      'GATEWAY_ROUTING_READERS': ','.join(urls), 'GATEWAY_DEFAULT_HOST': gateway_host,
+                      'GATEWAY_ROUTING_REFRESH_MS': '75', 'GATEWAY_ROUTING_TIMEOUT_MS': '600'}
+            with running_gateway(pooled):
+                expect('a')
+                time.sleep(0.35)
+                assert min(r1.reads, r2.reads) >= 1
+                r1.eligibility = snapshot(10, a)  # behind the local high-water mark
+                r2.eligibility = snapshot(12, b)
+                expect('b')
+                for _ in range(6):
+                    time.sleep(0.07)
+                    assert exchange(port, shard_list, token='', host=shared) == (200, {'replica': 'b'})
+                r2.eligibility = snapshot(13, a, primary='other')
+                expect(None)  # conflicting owner, second copy too old
+                r1.eligibility = snapshot(1, a, primary='p2', term=11)
+                expect('a')
+                r1.eligibility = (503, {})
+                r2.eligibility = snapshot(2, b, primary='p2', term=11)
+                expect('b')
+                r2.eligibility = (503, {})
+                expect(None)
+            with running_auth_replica('r3', tls) as r3:
+                r3.reads = 0
+                r3.eligibility = snapshot(4, b)
+                readers = ','.join(urls + [f'https://127.0.0.1:{r3.server_port}'])
+                with running_gateway({**pooled, 'GATEWAY_ROUTING_READERS': readers}):
+                    expect('b')
+                    for _ in range(16):
+                        time.sleep(0.055)
+                        assert exchange(port, shard_list, token='', host=shared) == (200, {'replica': 'b'})
+                r3.delay = 0.32
+                with running_gateway({**pooled, 'GATEWAY_ROUTING_READERS': readers.split(',')[-1],
+                                      'GATEWAY_ROUTING_MAX_AGE_MS': '690'}):
+                    expect('b')
+                    for _ in range(15):
+                        time.sleep(0.06)
+                        assert exchange(port, shard_list, token='', host=shared) == (200, {'replica': 'b'})
+            for invalid in (urls[0]+','+urls[0], 'http://127.0.0.1:8080', urls[1]+'/catalog',
+                            'https://reader.local,https://READER.local:443'):
+                result = subprocess.run([sys.argv[1], sys.argv[3]], input='', capture_output=True, text=True,
+                                        timeout=5, env={**pooled, 'GATEWAY_ROUTING_READERS': invalid})
+                assert result.returncode == 1 and not result.stdout
         for hostname, upstream in ((eligible[0]['public_origin'][8:], None), (shared, f'https://{shared}')):
             document['shared_routes'][0]['hostname'] = hostname
             if upstream:
@@ -643,8 +700,8 @@ def test_hostable_catalog(port):
     assert by_id['mariadb']['ring'] == 0 and by_id['auth-api']['ring'] == by_id['wireguard']['ring'] == 1
     assert by_id['cdn']['ring'] == by_id['gateway']['ring'] == len(rings) - 1
     assert minimum == {
-        'gateway': ['gateway'], 'broker': ['rabbitmq'], 'packages': ['registry'], 'identity': ['auth-api'],
-        'primary': ['celestia'], 'keys': ['keyforge'], 'database': ['mariadb'],
+        'gateway': ['gateway'], 'broker': ['rabbitmq'], 'packages': ['registry', 'package-service'], 'identity': ['auth-api'],
+        'primary': ['celestia', 'mesh-registry'], 'keys': ['keyforge'], 'database': ['mariadb'],
     }
     assert rings[1]['label'] == 'Identity, networking and control' and by_id['registry']['label'] == 'Package Registry'
     assert by_id['coredns']['ring'] == 1 and by_id['stalwart']['requires'] == ['wireguard', 'keyforge']
@@ -1023,7 +1080,7 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
     root = Path(location)
     certificate, key = root / 'gateway-test.crt', root / 'gateway-test.key'
     subprocess.run([sys.argv[2], 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+                    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-addext', 'basicConstraints=critical,CA:FALSE',
                     '-keyout', key, '-out', certificate], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     credential = root / 'auth.token'
     credential.write_text(secret)

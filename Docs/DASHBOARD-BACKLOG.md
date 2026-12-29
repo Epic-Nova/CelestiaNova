@@ -19,6 +19,10 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## Gateway-Pools und Freigaben
 
+- [ ] [Richtlinien und Wahl](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) nach Umgebung, Deployment und Pool anzeigen. Koordinator, Wahlperiode, Stimmen, CPU, RAM und bestätigte Revision von den lokalen Workload-Schreibrechten unterscheiden.
+- [ ] Grenzen für Parallelität und Zielzeit als Schema anbieten. Nur autorisierte Pool-Administratoren dürfen Änderungen mit erwarteter Revision einreichen. Bei Konflikten neu laden und erneut bestätigen. Die Datenbank-Identität bleibt im Backend. Persönliche Freigabe und Zeitpunkt protokollieren.
+- [ ] Pro Eingang aktuelle Auslastung, Wartezeiten, Ablehnungen und Richtlinienfehler anzeigen. Neustartpflichtige Threadzahl getrennt von laufend wirksamen Grenzen darstellen. [Architektur](Abbildungen/gateway-routing.png)
+
 - [ ] Die [kombinierten Zielwerte](NETWORK-ROUTING.md#token-und-gateway-pools) aus Shard, Umgebung und Deployment anzeigen. Nur autorisierte Kombinationen zur Auswahl anbieten. Das Formular beantragt ein Deployment-Token. Keine Tokenwerte oder internen Verifier-Schlüssel im Dashboard protokollieren.
 - [ ] Pro Gruppe Primary, Replikas, aktive Anfragen, Freigabestatus, Revision und letzte gültige Prüfung anzeigen. Für Änderungen am Gewicht und Stilllegungen die aktuelle Instanzrevision verlangen. Eine überfällige Route und den tatsächlichen Prozesszustand getrennt anzeigen.
 - [ ] Den Status veralteter Lesekopien, den Grund einer gesperrten Übernahme und die Freigabe der letzten Revision im Operator-Menü erklären. Die Leserechte je Netzwerk und Mandant serverseitig durchsetzen.

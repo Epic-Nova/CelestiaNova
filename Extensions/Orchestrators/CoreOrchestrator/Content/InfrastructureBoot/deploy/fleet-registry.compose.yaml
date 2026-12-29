@@ -1,0 +1,45 @@
+# Linux. The service binds one private host IP and can verify the host VPN route.
+services:
+  fleet-registry:
+    image: infrastructureboot/celestia-fleet:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Role.Dockerfile
+      additional_contexts:
+        celestia_release: ${CELESTIA_FLEET_RELEASE_DIRECTORY:?Select the verified fleet runtime}
+    network_mode: host
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: [--service-mode, --load-extension, novafleetregistryservice, --status-file, /run/celestia/status.json, --fleet-serve]
+    environment:
+      CELESTIA_FLEET_REGISTRY_CONFIG: /etc/nova-fleet/service.json
+      CELESTIA_HEALTH_HOST: "${CELESTIA_FLEET_HEALTH_HOST:-}"
+    volumes:
+      - type: bind
+        source: ${CELESTIA_FLEET_DIRECTORY:?Provide a private fleet root}/config
+        target: /etc/nova-fleet
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_FLEET_DIRECTORY:?Provide a private fleet root}/credentials
+        target: /run/fleet
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_FLEET_DIRECTORY:?Provide a private fleet root}/state
+        target: /var/lib/nova-fleet
+        bind: {create_host_path: false}
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777
+      - /run/celestia:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+      - /opt/celestianova/Content/Logs:rw,noexec,nosuid,nodev,mode=0700,uid=${INFRA_RUN_UID:-1000},gid=${INFRA_RUN_GID:-1000}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python3, -IB, /opt/private_health.py, /etc/nova-fleet/service.json]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

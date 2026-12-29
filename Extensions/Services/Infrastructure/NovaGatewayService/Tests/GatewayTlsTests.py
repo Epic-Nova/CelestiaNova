@@ -1,4 +1,5 @@
 import http.client
+from contextlib import ExitStack
 import json
 import os
 import socket
@@ -27,6 +28,8 @@ with tempfile.TemporaryDirectory(prefix="gateway-tls-") as directory:
         "GATEWAY_STATE_DIRECTORY": str(root / "state"),
         "INFRA_AUTHORITY_TOKEN_FILE": str(credential),
         "GATEWAY_AUTHORITY_URL": "https://127.0.0.1:1",
+        "GATEWAY_HTTP_MAX_WORKERS": "8",
+        "GATEWAY_HTTP_PENDING_CONNECTIONS": "16",
         "GATEWAY_BIND_ADDRESS": "127.0.0.1",
         "GATEWAY_PORT": str(port),
         "GATEWAY_DEFAULT_HOST": "gateway.example.test",
@@ -59,7 +62,13 @@ with tempfile.TemporaryDirectory(prefix="gateway-tls-") as directory:
             try:
                 plaintext.request("GET", "/gateway/v1/status")
                 plaintext.getresponse()
-            except OSError:
+            except http.client.RemoteDisconnected:
+                pass
+            except http.client.BadStatusLine as alert:
+                # A TLS stack can reject plaintext with a fatal TLS alert.
+                # Any HTTP status line, partial HTTP response or other frame fails.
+                assert alert.line.startswith("\x15\x03\x03\x00\x02\x02")
+            except ConnectionResetError:
                 pass
             else:
                 raise AssertionError("The TLS listener answered a plaintext request")
@@ -67,6 +76,26 @@ with tempfile.TemporaryDirectory(prefix="gateway-tls-") as directory:
                 plaintext.close()
 
             context = ssl.create_default_context(cafile=str(certificate))
+            if os.environ.get("NOVA_TEST_RUST_LISTENER") == "1":
+                legacy = ssl.create_default_context(cafile=str(certificate))
+                legacy.maximum_version = ssl.TLSVersion.TLSv1_2
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as raw:
+                    try:
+                        legacy.wrap_socket(raw, server_hostname="127.0.0.1")
+                    except ssl.SSLError:
+                        pass
+                    else:
+                        raise AssertionError("Native Rust listener accepted TLS 1.2")
+                # Incomplete handshakes must not consume application workers.
+                with ExitStack() as pending:
+                    for _ in range(8):
+                        pending.enter_context(socket.create_connection(("127.0.0.1", port), timeout=2))
+                    test = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=2)
+                    pending.callback(test.close)
+                    test.request("GET", "/gateway/v1/status", headers={"Host": "gateway.example.test"})
+                    assert test.sock.version() == "TLSv1.3"
+                    reply = test.getresponse()
+                    assert reply.status == 200 and json.load(reply)["status"] == "ready"
             connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=3)
             try:
                 connection.request("GET", "/gateway/v1/status", headers={"Host": "retired.example.test"})

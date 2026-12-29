@@ -54,3 +54,5 @@ cmake -S Tests -B /tmp/mesh-tests
 cmake --build /tmp/mesh-tests
 ctest --test-dir /tmp/mesh-tests --output-on-failure
 ```
+
+Für den gemeinsamen Übergabetest als unprivilegierter Benutzer `initdb`, `pg_ctl` und `psql` im PATH bereitstellen. Andernfalls überspringt Python diesen Fall. Der Test startet PostgreSQL über einen temporären Unix-Socket, wartet auf den Ablauf der ersten Lease und prüft die Übernahme der Revision über zwei getrennte Identitäten.

@@ -7,7 +7,7 @@
   "startupDelayMs": 0,
   "description": "Service extension for gateway routing, API edge policy, and ingress management.",
   "longDescription": "NovaGatewayService provides gateway-level routing control, policy-aware ingress management, and status reporting for multi-service edge exposure.",
-  "dependencies": ["keyforge"],
+  "dependencies": ["keyforge", "novafirewallservice"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -15,8 +15,12 @@
   "projectName": "NovaGatewayService",
   "outputName": "NovaGatewayService",
   "linkNovaCore": true,
-  "windowsSystemLibraries": ["Ws2_32", "Winhttp", "Crypt32"],
+  "windowsSystemLibraries": ["Ws2_32", "Crypt32"],
   "optional": {
+    "rustService": {
+      "capabilities": ["gateway.local.proxy", "gateway.local.health", "gateway.ratelimit.loopback", "gateway.config.read", "gateway.config.write"],
+      "healthEndpoints": ["/_celestia/health", "/gateway/v1/status"]
+    },
     "hostableInfrastructure": {
       "schema_version": 2,
       "rings": [
@@ -32,21 +36,25 @@
         {"id": "auth-api", "label": "Auth API", "description": "Manages identities, permissions, application profiles and tokens.", "ring": 1, "availability": "local", "requires": ["mariadb", "redis", "keyforge"]},
         {"id": "celestia", "label": "Celestia Primary", "description": "Coordinates the local installation and reports service status.", "ring": 1, "availability": "local", "requires": ["auth-api"]},
         {"id": "celestia-cluster", "label": "Celestia Cluster", "description": "Plans a shared Primary election across separate hosts.", "ring": 1, "availability": "planning", "requires": ["celestia"]},
+        {"id": "mesh-registry", "label": "MeshCore Server Registry", "description": "Private server registry with PostgreSQL election, independent of the Auth API.", "ring": 1, "availability": "local", "requires": []},
         {"id": "wireguard", "label": "WireGuard", "description": "Private networking for internal services. Requires a prepared interface configuration and WireGuard support on the host.", "ring": 1, "availability": "local", "requires": []},
         {"id": "coredns", "label": "CoreDNS", "description": "Serve authoritative DNS zones with revisioned configuration.", "ring": 1, "availability": "local", "requires": []},
         {"id": "stalwart", "label": "Stalwart", "description": "Serve mail with a private administration panel and internal HTTPS certificate.", "ring": 2, "availability": "local", "requires": ["wireguard", "keyforge"]},
         {"id": "rabbitmq", "label": "RabbitMQ", "description": "Message broker with a topic exchange for internal services.", "ring": 2, "availability": "local", "requires": []},
         {"id": "registry", "label": "Package Registry", "description": "Private registry for versioned packages and runtime artifacts.", "ring": 2, "availability": "local", "requires": []},
+        {"id": "fleet-registry", "label": "Fleet Registry", "description": "Private host and release assignments on the gateway.", "ring": 2, "availability": "local", "requires": []},
+        {"id": "package-service", "label": "Package Service", "description": "Signed package storage and update distribution with separate Fleet authorization.", "ring": 2, "availability": "local", "requires": ["fleet-registry"]},
         {"id": "storage-api", "label": "Storage API", "description": "Persistent application data. Requires a native release and published item definitions.", "ring": 2, "availability": "local", "requires": ["auth-api", "cdn"]},
         {"id": "gateway", "label": "Gateway", "description": "Public HTTP entry point and routing for published API operations.", "ring": 3, "availability": "local", "requires": ["auth-api"]},
+        {"id": "gateway-pool", "label": "Gateway Pool", "description": "Rust TLS ingress for a verified private pool of gateways and authorized deployments.", "ring": 3, "availability": "local", "requires": []},
         {"id": "cdn", "label": "CDN", "description": "File delivery and an access-controlled directory. Requires a native release and an approved publication pinned by hash.", "ring": 3, "availability": "local", "requires": ["auth-api"]}
       ],
       "minimum_groups": [
         {"id": "gateway", "label": "Gateway", "options": ["gateway"]},
         {"id": "broker", "label": "Message broker", "options": ["rabbitmq"]},
-        {"id": "packages", "label": "Package registry", "options": ["registry"]},
+        {"id": "packages", "label": "Package registry", "options": ["registry", "package-service"]},
         {"id": "identity", "label": "Auth API", "options": ["auth-api"]},
-        {"id": "primary", "label": "Celestia Primary", "options": ["celestia"]},
+        {"id": "primary", "label": "Celestia Primary", "options": ["celestia", "mesh-registry"]},
         {"id": "keys", "label": "Key management", "options": ["keyforge"]},
         {"id": "database", "label": "Database", "options": ["mariadb"]}
       ]

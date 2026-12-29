@@ -23,6 +23,10 @@
 
 Die optionale [PostgreSQL-Wahl](../../Extensions/Core/MeshCore/Content/RegistryLease/README.md) nutzt einen einzelnen abgesicherten Writer. Der [MeshCore-Abgleich](../../Extensions/Core/MeshCore/README-SYNC.md) lädt auf Replikas regelmäßig eine vollständige Kopie per mTLS. Die lokale Wahl bleibt beim Ausfall der Auth-API nutzbar. Neue Epochen verlangen eine bestätigte Übergabe. Ohne gesicherten Stand sperrt Celestia den Schreibweg. Die Auth-API wird weiter für private Benutzeranfragen benötigt.
 
+Im [Übergabetest](../../Extensions/Core/MeshCore/Tests/test_registry_sync.py) mit PostgreSQL und mTLS verlor der bisherige Celestia-Primary seine Schreibrechte. Sein Nachfolger übernahm erst nach Bestätigung der letzten Revision und erneuter Prüfung der Ziele. Das ist eine eigene Wahl. Wer die lokalen Workload-Befehle des Gateways ausführt, bestimmt weiterhin die freigegebene Gateway-Konfiguration.
+
+Die [Gateway-Listener](../../Extensions/Services/Infrastructure/NovaGatewayService/README.md) können ihre Leseanfragen für Routingdaten auf mehrere aktuelle Registry-Kopien verteilen. Die allgemeine Suche nach Hosts und Netzen im Dashboard bleibt geplant. [Ablauf im Detail](../Abbildungen/gateway-routing.png)
+
 - Bei **IP-Wechsel** bleibt die Server-ID erhalten. Die alte Zuordnung endet vor einer Neuzuweisung. Befehle adressieren die bestätigte Instanz und ihre Startkennung. Eine wiederverwendete IP genügt dafür nie.
 - Bei **Offline** bleiben Identität und letzter Kontakt erhalten. Der Load Balancer nimmt den ausgefallenen Dienst aus der Verteilung.
 - Bei **Kill Instance** entzieht der Primary die Freigabe und lässt den zuständigen Host die konkrete Instanz stoppen. Ein unerreichbarer Host bleibt als unbestätigt vermerkt. Alte Statusmeldungen dürfen die entfernte Instanz nicht wiederbeleben.

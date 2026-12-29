@@ -49,6 +49,10 @@ Der [Rust-Eingang](../NETWORK-ROUTING.md#token-und-gateway-pools) wählt anhand 
 
 Der [frühere Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md) dient als Referenz für Versionskonflikte, Netzgrenzen, VRFs, VLANs sowie die Prüfung doppelter Adressen. Der Endpunkt wurde mit dem Gegencommit entfernt.
 
+[Diagramm der Eingänge und der Wahl](../Abbildungen/gateway-routing.png) · [PostgreSQL-Konfiguration](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md)
+
+Zwei vorgeschaltete L4-Adressen verteilen TLS-Verbindungen auf die Eingänge. Alle freigegebenen Gateways bedienen veröffentlichte API-Routen. Der gewählte Koordinator veröffentlicht die Grenzen der Parallelverarbeitung. Der zuständige Writer für lokale Workload-Befehle wird getrennt festgelegt. Eine dritte Zuständigkeit hat der Celestia-Primary für die Server Registry.
+
 Für die DNS-Vorschau liefert der Celestia-Primary den [geprüften Export über mTLS](../NETWORK-ROUTING.md#vom-inventarexport-zur-dns-vorschau). Die DNS-Vorschau ergänzt CNAMEs zum Gateway ohne private IP-Adressen oder Command-Ziele. Veröffentlichung, Änderungen am Gateway und Entfernung alter Einträge bleiben separate Schritte. Die Inventarrevision ist unabhängig von der DNS-Revision. Im [PostgreSQL-Profil](01-DNS.md) publiziert der DNS-Primary direkt in die Zonendatenbank. Ein Ausfall der Auth-API blockiert die Auflösung veröffentlichter Namen nicht.
 
 **Noch offen** sind automatisierte Übernahme, Freigaben pro Gerät und Mandant, IP-Reservierungen, Suche und Filter sowie weitere NetBox-Funktionen für Geräte, VMs, Racks, Verkabelung, Strom und Provideranschlüsse.

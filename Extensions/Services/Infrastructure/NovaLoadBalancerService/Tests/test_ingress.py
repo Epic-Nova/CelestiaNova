@@ -44,13 +44,21 @@ class Backend(BaseHTTPRequestHandler):
         node = self.server.node
         code, result, headers = 200, node, {}
         raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if node == "verifier":
+        if node in ("verifier", "standby"):
             assert self.command == "POST" and self.path == "/api/v1/internal/deployment/context"
             assert raw == b"{}" and self.headers["X-Infra-Authority"] == "z"*43
             token = self.headers["Authorization"]
-            code = {"Bearer bad": 401, "Bearer denied": 403, "Bearer down": 503}.get(token, 200)
+            self.server.checked.append(token)
+            if token == "Bearer slow" and node == "verifier":
+                time.sleep(0.7)
+                self.close_connection = True
+                return
+            code = {"Bearer bad": 401, "Bearer denied": 403, "Bearer down": 503,
+                    "Bearer limited": 429}.get(token, 200)
             result = dict(allowed=True, environment="development", deployment="testing",
                           shard="other" if token == "Bearer wrong" else "core")
+            if token == "Bearer malformed":
+                result = {"allowed": True}
         elif self.path == "/gateway/v1/status":
             dev = node == "dev"
             headers = {"X-Nova-Shard": self.server.shard, "X-Nova-Gateway-Role": "replica" if node == "replica" else "primary",
@@ -88,9 +96,10 @@ def run(root, resources):
     client = ssl.create_default_context(cafile=cert)
     servers = {}
     origins = {}
-    for name in ("primary", "replica", "dev", "verifier"):
+    for name in ("primary", "replica", "dev", "verifier", "standby"):
         server = resources.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Backend))
         server.node, server.shard = name, "core"
+        server.checked = []
         server.socket = tls.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         resources.callback(server.shutdown)
@@ -106,7 +115,7 @@ def run(root, resources):
                    hosts=hosts, default=g == "live") for g, e, d in
               [("live", "production", "release"), ("lab", "development", "testing")]]
     targets = [dict(group="lab" if n == "dev" else "live", host_id=n, id=n, origin=o,
-                    primary=n != "replica") for n, o in origins.items() if n != "verifier"]
+                    primary=n != "replica") for n, o in origins.items() if n not in ("verifier", "standby")]
 
     def publish(rev, drain=(), due=(), valid=14):
         now = int(time.time())
@@ -130,8 +139,8 @@ def run(root, resources):
     proc = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
     assert proc.stdout.readline() == b"started\n"
 
-    def request(path="/", bearer=None, method="GET", host="localhost"):
-        conn = http.client.HTTPSConnection("localhost", port, context=client, timeout=5)
+    def request(path="/", bearer=None, method="GET", host="localhost", entry=port):
+        conn = http.client.HTTPSConnection("localhost", entry, context=client, timeout=5)
         with contextlib.closing(conn):
             headers = {"Host": host, "X-Infra-Authority": "drop", "X-Nova-Shard": "drop", "X-Forwarded-Host": "drop"}
             if bearer:
@@ -216,6 +225,103 @@ def run(root, resources):
         resume.set()
         proc.stdin.close()
         assert proc.wait(timeout=6) == 0
+    # Check that authorization failover is restricted to transient failures.
+    for bad in (origins["verifier"], origins["primary"], "http://localhost:8090",
+                origins["primary"].replace("localhost", "LOCALHOST"),
+                "https://auth.test:65536", "https://auth.test:bad", "https://auth.test:"):
+        write(config, dict(cfg, verifier_replicas=[bad]))
+        assert subprocess.run(sys.argv[1:3], input=b"", timeout=5).returncode == 5, bad
+    for first, alias in (("https://AUTH.test", "https://auth.test:443"),
+                         ("https://[::1]", "https://[0:0:0:0:0:0:0:1]:443")):
+        write(config, dict(cfg, verifier=first, verifier_replicas=[alias]))
+        assert subprocess.run(sys.argv[1:3], input=b"", timeout=5).returncode == 5, alias
+    write(config, dict(cfg, verifier_replicas=[origins["standby"]], verifier_timeout_ms=cfg["timeout_ms"]//3 + 1))
+    assert subprocess.run(sys.argv[1:3], input=b"", timeout=5).returncode == 5
+    publish(9)
+    write(config, dict(cfg, verifier_replicas=[origins["standby"]], verifier_timeout_ms=250))
+    proxy = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    try:
+        assert proxy.stdout.readline() == b"started\n"
+        eventually(lambda: request()[0] == 200)
+        for node in servers.values():
+            node.checked.clear()
+        assert request(bearer="slow") == (200, "dev")
+        assert servers["verifier"].checked == servers["standby"].checked == ["Bearer slow"]
+        assert request(bearer="valid") == (200, "dev")
+        assert servers["verifier"].checked == ["Bearer slow"]
+        time.sleep(1.05)
+        for token_name, expected in (("bad", 401), ("denied", 403), ("limited", 429),
+                                     ("malformed", 503), ("wrong", 403), ("down", 503)):
+            assert request(bearer=token_name)[0] == expected
+            checked = sum(node.checked.count("Bearer " + token_name) for node in servers.values())
+            assert checked == (2 if token_name == "down" else 1), token_name
+        assert request(bearer="valid")[0] == 503  # both authorities cooling down
+        assert request()[0] == 200  # public routes independent
+        eventually(lambda: request(bearer="valid") == (200, "dev"))
+        print("PASS verifier time budget, failover, cooldown and final denials")
+        # Shutdown must complete an admitted request, without waiting for
+        # handshakes or accepting a new connection during the drain.
+        slow.clear()
+        resume.clear()
+        with socket.create_connection(("127.0.0.1", port), timeout=1), concurrent.futures.ThreadPoolExecutor(1) as pool:
+            delayed = pool.submit(request, "/slow")
+            try:
+                assert slow.wait(1)
+                proxy.stdin.close()
+                def stopped_listening():
+                    try:
+                        with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                            return False
+                    except ConnectionResetError:
+                        return False  # shutdown raced the connect, confirm refusal on the next poll
+                    except ConnectionRefusedError:
+                        return True
+                eventually(stopped_listening)
+                assert proxy.poll() is None and not delayed.done()
+            finally:
+                resume.set()
+            assert delayed.result(timeout=2)[0] == 200
+            assert proxy.wait(timeout=2) == 0
+        print("PASS graceful shutdown with in-flight request and pending TLS handshake")
+    finally:
+        proxy.stdin.close()
+        assert proxy.wait(timeout=6) == 0
+    # Two independent ingress processes share the authorized policy, not
+    # their permit counters. No live coordinator is needed to serve traffic.
+    policy = root/"policy.json"
+    rules = dict(schema_version=1, cluster="eu1", term=1, revision=1,
+                 min_inflight=1, max_inflight=1, target_ms=250)
+    write(policy, rules)
+    publish(10)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port2 = sock.getsockname()[1]
+    with contextlib.ExitStack() as peers:
+        for index, endpoint in enumerate((port, port2)):
+            settings = root/f"entry{index}.json"
+            write(settings, dict(cfg, listen=f"127.0.0.1:{endpoint}"))
+            env = dict(os.environ, NOVA_INGRESS_CONFIG=str(settings),
+                       NOVA_GATEWAY_POLICY_FILE=str(policy), NOVA_GATEWAY_CLUSTER="eu1")
+            proxy = peers.enter_context(subprocess.Popen(
+                sys.argv[1:3], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+            peers.callback(proxy.stdin.close)
+            assert proxy.stdout.readline() == b"started\n"
+            eventually(lambda: request(entry=endpoint)[0] == 200)
+        slow.clear()
+        resume.clear()
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            delayed = pool.submit(request, "/slow")
+            try:
+                assert slow.wait(1)
+                assert request()[0] == 503
+                assert request(entry=port2, bearer="valid") == (200, "dev")
+                write(policy, dict(rules, revision=2, min_inflight=2, max_inflight=2))
+                eventually(lambda: request()[0] == 200)
+                assert not delayed.done()
+            finally:
+                resume.set()
+            assert delayed.result(timeout=2)[0] == 200
+        print("PASS independent TLS entries, local shedding and live policy activation")
     if len(sys.argv) > 3:
         # Keep the real HTTP parser, TLS handshake, workload exclusions and probes
         # on both sides. No external API or DNS names are needed for this test.

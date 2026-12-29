@@ -44,6 +44,7 @@ pub struct Pool {
     pub nodes: Vec<Node>,
     // Independent sampling cycles keep a busy tenant from starving probes elsewhere.
     cursors: std::collections::HashMap<String, AtomicUsize>,
+    pub reload_events: AtomicU64,
     pub total: AtomicU64,
     pub rejected: AtomicU64,
     pub failures: AtomicU64,
@@ -128,6 +129,7 @@ impl Pool {
                 .iter()
                 .map(|g| (g.name.clone(), 0.into()))
                 .collect(),
+            reload_events: 0.into(),
             total: 0.into(),
             rejected: 0.into(),
             failures: 0.into(),
@@ -159,9 +161,9 @@ impl Pool {
             })
             .count();
         (available == self.cursors.len(), format!(
-            "ready={healthy}/{} groups={available}/{} active={busy} admitted={} unavailable={} failed={} max_ewma_us={latency}",
+            "ready={healthy}/{} groups={available}/{} active={busy} admitted={} unavailable={} failed={} max_ewma_us={latency} updates={}",
             self.nodes.len(), self.cursors.len(), self.total.load(Relaxed),
-            self.rejected.load(Relaxed), self.failures.load(Relaxed)
+            self.rejected.load(Relaxed), self.failures.load(Relaxed), self.reload_events.load(Relaxed)
         ))
     }
     pub fn select(&self, group: &str, primary_only: bool, max: usize) -> Option<Lease<'_>> {

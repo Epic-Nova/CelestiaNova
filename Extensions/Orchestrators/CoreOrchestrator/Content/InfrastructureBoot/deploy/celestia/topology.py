@@ -193,6 +193,17 @@ class Topology:
 
         config = os.environ.get("CELESTIA_SERVER_REGISTRY_CONFIG")
         self.registry = Registry(private_json(config), self) if config else None
+        sync = os.environ.get("CELESTIA_MESH_SYNC_CONFIG")
+        if self.registry and sync:
+            mesh = private_json(sync)
+            for key in ("node", "environment", "deployment", "state_dir", "lease_file"):
+                if mesh.get(key) != self.registry.config[key]:
+                    raise ValueError(f"Mesh and registry disagree on {key}")
+        if self.registry and any("gateway" in entry for entry, _ in self.instances):
+            # Require the same transport as the ingress, without changing
+            # probes of other services that may still permit TLS 1.2.
+            self.gateway_tls = ssl.create_default_context()
+            self.gateway_tls.minimum_version = ssl.TLSVersion.TLSv1_3
 
     def describe(self, entry, health, version=None):
         visible = {field: entry[field] for field in PUBLIC_FIELDS if field in entry}
@@ -256,7 +267,12 @@ class Topology:
         environment, deployment = self.selection
         return {"schema_version": 1, "environment": environment, "deployment": deployment, "instances": eligible}
 
-    def observe(self, probe, upstream):
+    def observe_instance(self, entry, upstream):
+        if self.registry and "gateway" in entry:
+            return self.observe(entry["probe"], upstream, gateway=entry["gateway"])
+        return self.observe(entry["probe"], upstream)
+
+    def observe(self, probe, upstream, *, gateway=None):
         if probe == "primary" and (upstream is None or upstream.scheme == "http"):
             self.observe_primary()
             return None
@@ -268,7 +284,8 @@ class Topology:
             if upstream is not None:
                 host, port = upstream.hostname, upstream.port
         if upstream is not None and upstream.scheme == "https":
-            connection = http.client.HTTPSConnection(host, port, timeout=PROBE_TIMEOUT_SECONDS, context=self.tls)
+            context = self.gateway_tls if gateway is not None else self.tls
+            connection = http.client.HTTPSConnection(host, port, timeout=PROBE_TIMEOUT_SECONDS, context=context)
         else:
             connection = http.client.HTTPConnection(host, port, timeout=PROBE_TIMEOUT_SECONDS)
         try:
@@ -293,6 +310,14 @@ class Topology:
                 document = document["data"]
             if document.get("status") != expected:
                 raise ValueError("Instance is not healthy")
+            if gateway is not None:
+                # Match the independent Rust ingress gate before changing
+                # traffic or authorizing a drain. Reject ambiguous identities.
+                required = {"X-Nova-Gateway-Role": gateway["role"], "X-Nova-Shard": gateway["shard"],
+                            "X-Nova-Environment": self.selection[0], "X-Nova-Deployment": self.selection[1]}
+                if (type(document.get("schema_version")) is not int or document["schema_version"] != 1
+                        or any(result.headers.get_all(k) != [v] for k, v in required.items())):
+                    raise ValueError("Gateway identity does not match the enrolled target")
             return document.get("version")
         finally:
             connection.close()
@@ -307,7 +332,7 @@ class Topology:
             except UNAVAILABLE:
                 return
         try:
-            version = self.observe(entry["probe"], upstream)
+            version = self.observe_instance(entry, upstream)
             health = "healthy"
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, http.client.HTTPException):
             version, health = None, "unhealthy"

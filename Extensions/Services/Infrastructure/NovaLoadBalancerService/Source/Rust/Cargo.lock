@@ -224,11 +224,22 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "libc",
+ "nova_admission",
  "rustls-pemfile",
  "serde",
  "serde_json",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "nova_admission"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

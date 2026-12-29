@@ -1,4 +1,5 @@
 """Loopback mTLS integration, optionally with both installed Celestia extensions."""
+from contextlib import closing
 import datetime
 import json
 import os
@@ -55,7 +56,7 @@ class SplitTests(unittest.TestCase):
         source = self.root / "legacy.sqlite"
         State(self.root, source, "", "", None, 0)
         registry = Registry(self.policy, source)
-        with sqlite3.connect(source) as db:
+        with closing(sqlite3.connect(source)) as db, db:
             db.execute("INSERT INTO releases VALUES(?,?,?,?,?)", ("net.epicnova.test", "1.1.0", "stable",
                        "a" * 64, datetime.datetime.now(datetime.timezone.utc).isoformat()))
             db.execute("DROP TABLE fleet_latest")  # old layout
@@ -68,11 +69,11 @@ class SplitTests(unittest.TestCase):
         self.assertTrue((copy / "COMPLETE.json").exists())
         self.assertEqual(json.loads((copy / "packages.json").read_bytes()),
                          {"roles": self.roles, "subscribers": ["mirai"]})
-        with sqlite3.connect(copy / "fleet.sqlite") as db:
+        with closing(sqlite3.connect(copy / "fleet.sqlite")) as db, db:
             self.assertEqual(db.execute("SELECT target FROM fleet").fetchone(), (plan["target"],))
             self.assertEqual(db.execute("SELECT version FROM fleet_latest").fetchone(), ("1.1.0",))
             self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name='releases'").fetchone())
-        with sqlite3.connect(copy / "packages.sqlite") as db:
+        with closing(sqlite3.connect(copy / "packages.sqlite")) as db, db:
             self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name='fleet'").fetchone())
             self.assertEqual(db.execute("SELECT version FROM releases").fetchone(), ("1.1.0",))
         with self.assertRaises(FileExistsError):

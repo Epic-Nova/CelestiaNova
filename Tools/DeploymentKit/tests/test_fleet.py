@@ -1,3 +1,4 @@
+from contextlib import closing
 from pathlib import Path
 import json
 import os
@@ -66,7 +67,7 @@ class Timing(unittest.TestCase):
             (root / "roles").write_text(json.dumps(cfg))
             db = root / "db"
             service = Registry(root / "roles", db)
-            with sqlite3.connect(db) as con:
+            with closing(sqlite3.connect(db)) as con, con:
                 con.execute("CREATE TABLE releases(package_id,channel,version,sha256,accepted_at)")
                 con.executemany("INSERT INTO releases VALUES(?,?,?,?,?)",
                                 [(pkg, "stable", "1.0.1", NEW["sha256"], 800)

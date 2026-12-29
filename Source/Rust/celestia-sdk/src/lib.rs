@@ -70,6 +70,13 @@ macro_rules! export_service {
         ) -> *mut std::ffi::c_void {
             unsafe { $crate::create::<$service>(host) }
         }
+        $crate::export_lifecycle!($service, $crate::Service);
+    };
+}
+pub mod dependencies;
+#[macro_export]
+macro_rules! export_lifecycle {
+    ($service:ty,$contract:path) => {
         /// # Safety
         /// The handle is live and dst is a writable region of len bytes.
         #[no_mangle]
@@ -83,7 +90,7 @@ macro_rules! export_service {
             }
             std::panic::catch_unwind(|| {
                 let (ready, msg) =
-                    <$service as $crate::Service>::health(unsafe { &*ptr.cast::<$service>() });
+                    <$service as $contract>::health(unsafe { &*ptr.cast::<$service>() });
                 if msg.len() >= len {
                     return -1;
                 }

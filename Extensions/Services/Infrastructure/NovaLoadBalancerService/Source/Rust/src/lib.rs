@@ -2,6 +2,8 @@
 //! stay in the selected gateway. No client input supplies an upstream URL.
 mod pool;
 mod proxy;
+mod verifier;
+mod watch;
 
 use celestia_sdk::{Host, Service};
 use http_body_util::Full;
@@ -48,6 +50,9 @@ struct Config {
     certificate: Option<String>,
     key: Option<String>,
     verifier: String,
+    #[serde(default)]
+    verifier_replicas: Vec<String>,
+    verifier_timeout_ms: Option<u64>,
     verifier_token_file: String,
     groups: Vec<Group>,
     targets: Vec<Target>,
@@ -107,13 +112,52 @@ fn private_read(path: &str, limit: usize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn origin(s: &str) -> bool {
-    s.parse::<Uri>().is_ok_and(|u| {
-        u.scheme_str() == Some("https")
-            && u.authority().is_some_and(|a| {
-                !a.as_str().contains('@') && format!("https://{a}") == s && a.port_u16() != Some(0)
+// Compare TLS origins by network endpoint rather than text. In particular,
+// Authority::port_u16() alone cannot distinguish absent and malformed ports.
+fn origin(s: &str) -> Result<(String, u16), String> {
+    let uri = s.parse::<Uri>().map_err(|_| INVALID)?;
+    let a = uri.authority().ok_or(INVALID)?;
+    if a.as_str().contains('@') || s.strip_prefix("https://") != Some(a.as_str()) {
+        return Err(INVALID.into());
+    }
+    let raw = a.host();
+    let port = if raw == a.as_str() {
+        443
+    } else {
+        let digits = a
+            .as_str()
+            .strip_prefix(raw)
+            .and_then(|v| v.strip_prefix(':'))
+            .ok_or(INVALID)?;
+        if !digits.bytes().all(|v| v.is_ascii_digit()) {
+            return Err(INVALID.into());
+        }
+        a.port_u16().filter(|p| *p != 0).ok_or(INVALID)?
+    };
+    let name = if let Some(ip) = raw.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+        let ip = ip.parse::<std::net::Ipv6Addr>().map_err(|_| INVALID)?;
+        std::net::IpAddr::V6(ip).to_canonical().to_string()
+    } else {
+        let host = raw.strip_suffix('.').unwrap_or(raw);
+        if host.len() > 253
+            || host.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|c| c == b'-' || c.is_ascii_alphanumeric())
             })
-    })
+        {
+            return Err(INVALID.into());
+        }
+        if host.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
+            host.parse::<std::net::Ipv4Addr>().map_err(|_| INVALID)?;
+        }
+        host.to_ascii_lowercase()
+    };
+    Ok((name, port))
 }
 
 impl Config {
@@ -140,7 +184,13 @@ impl Config {
                                 .all(|c| c == b'-' || c.is_ascii_lowercase() || c.is_ascii_digit())
                     })
             })
-            || !origin(&self.verifier)
+            || self.verifier_replicas.len() > 7
+            // With a standby, reserve one share of the overall deadline
+            // for each verifier attempt and one for the selected gateway.
+            || self.verifier_timeout_ms.is_some_and(|ms| {
+                !(25..=self.timeout_ms).contains(&ms)
+                    || (!self.verifier_replicas.is_empty() && ms > self.timeout_ms / 3)
+            })
             || self.groups.is_empty()
             || self.targets.len() > 128
             || self.groups.len() > 32
@@ -189,13 +239,19 @@ impl Config {
         }
         let mut ids = HashSet::new();
         let mut origins = HashSet::new();
+        // Authority credentials may only travel to explicitly trusted TLS
+        // origins. A gateway cannot double as an authorization oracle.
+        for endpoint in std::iter::once(&self.verifier).chain(&self.verifier_replicas) {
+            if !origins.insert(origin(endpoint)?) {
+                return Err(INVALID.into());
+            }
+        }
         for t in &self.targets {
             if !ok(&t.id)
                 || !ok(&t.host_id)
-                || !origin(&t.origin)
                 || !names.contains(&t.group)
                 || !ids.insert((&t.group, &t.id))
-                || !origins.insert(&t.origin)
+                || !origins.insert(origin(&t.origin)?)
             {
                 return Err(INVALID.into());
             }
@@ -208,12 +264,14 @@ struct Runtime {
     cfg: Config,
     client: Http,
     auth: hyper::header::HeaderValue,
-    verifier_slots: Semaphore,
+    verifiers: verifier::Verifiers,
+    admission: Arc<nova_admission::Controller>,
     pool: Arc<Pool>,
 }
 struct Ingress {
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    admission: Arc<nova_admission::Controller>,
     pool: Arc<Pool>,
     live: Arc<AtomicBool>,
 }
@@ -295,6 +353,7 @@ impl Service for Ingress {
         }
         let mut auth = hyper::header::HeaderValue::from_str(token).map_err(|_| INVALID)?;
         auth.set_sensitive(true);
+        let admission = nova_admission::Controller::from_env(cfg.max_connections)?;
         let pool = Arc::new(Pool::new(&cfg));
         let listener = std::net::TcpListener::bind(cfg.listen).map_err(|_| INVALID)?;
         listener.set_nonblocking(true).map_err(|_| INVALID)?;
@@ -305,7 +364,8 @@ impl Service for Ingress {
             .build()
             .map_err(|_| INVALID)?;
         let runtime = Arc::new(Runtime {
-            verifier_slots: Semaphore::new((cfg.max_connections / 2).max(1)),
+            admission: admission.clone(),
+            verifiers: verifier::Verifiers::new(&cfg),
             cfg,
             client,
             auth,
@@ -331,6 +391,7 @@ impl Service for Ingress {
         Ok(Self {
             stop: Some(stop),
             thread: Some(thread),
+            admission,
             pool,
             live,
         })
@@ -339,7 +400,21 @@ impl Service for Ingress {
         if !self.live.load(Acquire) || self.thread.as_ref().is_none_or(|t| t.is_finished()) {
             return (false, "Listener stopped".into());
         }
-        self.pool.status()
+        let (healthy, status) = self.pool.status();
+        let stats = self.admission.snapshot();
+        (
+            healthy,
+            format!(
+                "{status} policy={}/{} permits={}/{} shed={} policy_errors={} stale={}",
+                stats.term,
+                stats.revision,
+                stats.active,
+                stats.limit,
+                stats.rejected,
+                stats.reload_errors,
+                stats.stale
+            ),
+        )
     }
 }
 impl Drop for Ingress {
@@ -362,10 +437,12 @@ async fn serve(
     let Ok(listener) = tokio::net::TcpListener::from_std(socket) else {
         return;
     };
+    let _policy = app.admission.watch();
     let slots = Arc::new(Semaphore::new(app.cfg.max_connections));
     for i in 0..app.cfg.groups.len() {
         let state = app.clone();
         tokio::spawn(async move {
+            let mut changes = watch::Changes::new(&state.cfg.groups[i].snapshot);
             let mut mark = Default::default();
             loop {
                 let reader = state.clone();
@@ -378,7 +455,9 @@ async fn serve(
                     return;
                 };
                 mark = next;
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                if changes.wait().await {
+                    state.pool.reload_events.fetch_add(1, Relaxed);
+                }
             }
         });
     }
@@ -391,26 +470,71 @@ async fn serve(
             }
         });
     }
+    let (drain, _) = tokio::sync::watch::channel(());
     loop {
-        tokio::select! {
-            _=&mut shutdown => break,
-            accepted=listener.accept()=>{
-                let Ok((stream,_))=accepted else{tokio::time::sleep(Duration::from_millis(20)).await;continue};
-                let Ok(slot)=slots.clone().try_acquire_owned() else{app.pool.rejected.fetch_add(1,Relaxed);continue};
-                let _=stream.set_nodelay(true);
-                let tls=tls.clone();
-                let state=app.clone();
-                tokio::spawn(async move{
-                    let _slot=slot;
-                    let Ok(Ok(stream))=timeout(Duration::from_secs(4),tls.accept(stream)).await else{return};
-                    let Some(name)=stream.get_ref().1.server_name().map(str::to_owned) else{return};
-                    if !state.cfg.hosts.contains(&name){return;}
-                    let svc=hyper::service::service_fn(move|req|proxy::handle(req,name.clone(),state.clone()));
-                    let mut server=http1::Builder::new();
-                    server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(6)).max_headers(64).max_buf_size(32768).half_close(false);
-                    let _=timeout(Duration::from_secs(120),server.serve_connection(TokioIo::new(stream),svc)).await;
-                });
+        let accepted = tokio::select! {
+            biased;
+            _ = &mut shutdown => break,
+            accepted = listener.accept() => accepted,
+        };
+        let Ok((stream, _)) = accepted else {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            continue;
+        };
+        let Ok(slot) = slots.clone().try_acquire_owned() else {
+            app.pool.rejected.fetch_add(1, Relaxed);
+            continue;
+        };
+        let _ = stream.set_nodelay(true);
+        let tls = tls.clone();
+        let state = app.clone();
+        let mut stop = drain.subscribe();
+        tokio::spawn(async move {
+            let _slot = slot;
+            let Ok(Ok(stream)) = (tokio::select! {
+                biased;
+                _ = stop.changed() => return,
+                result = timeout(Duration::from_secs(4), tls.accept(stream)) => result,
+            }) else {
+                return;
+            };
+            let Some(name) = stream.get_ref().1.server_name().map(str::to_owned) else {
+                return;
+            };
+            if !state.cfg.hosts.contains(&name) {
+                return;
             }
-        }
+            let budget = Duration::from_millis(state.cfg.timeout_ms);
+            let svc = hyper::service::service_fn(move |req| {
+                proxy::handle(req, name.clone(), state.clone())
+            });
+            let mut server = http1::Builder::new();
+            server
+                .timer(TokioTimer::new())
+                .header_read_timeout(Duration::from_secs(6))
+                .max_headers(64)
+                .max_buf_size(32768)
+                .half_close(false);
+            let http = server.serve_connection(TokioIo::new(stream), svc);
+            tokio::pin!(http);
+            tokio::select! {
+                biased;
+                _ = stop.changed() => {},
+                _ = &mut http => return,
+                _ = tokio::time::sleep(Duration::from_secs(120)) => {},
+            }
+            http.as_mut().graceful_shutdown();
+            let _ = timeout(budget, &mut http).await;
+        });
     }
+    // Stop accepting first. Closing the channel interrupts incomplete handshakes
+    // and prevents keep-alive connections from starting another request.
+    // Reclaiming every permit waits for accepted work, including response writes.
+    drop(listener);
+    drop(drain);
+    let _ = timeout(
+        Duration::from_millis(app.cfg.timeout_ms),
+        slots.acquire_many(app.cfg.max_connections as u32),
+    )
+    .await;
 }

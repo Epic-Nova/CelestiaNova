@@ -58,6 +58,25 @@ Beispiel für einen Eintrag in `{"schema_version":1,"instances":[...]}` mit eine
 }
 ```
 
+Für einen per Fleet verwalteten Gateway muss der Eintrag zusätzlich die erwartete Rolle im Pool und den Shard festlegen. Diese Felder müssen zum Ziel der [Pool-Konfiguration](../network/gateway-pool.example.json) passen. Beispiel für eine Replika im Entwicklungslabor in einem eigenen Pool.
+
+```json
+{
+  "service": "novagatewayservice", "id": "green", "name": "Gateway Green", "host_id": "green",
+  "probe": "gateway",
+  "registry": {"manager":"server-a","role":"edge","network":"first","site":"west"},
+  "gateway": {"role":"replica","shard":"com.epicnova.shard.core"},
+  "route": {
+    "environment": "development",
+    "deployment": "testing",
+    "public_origin": "https://novagatewayservice.sakuras-playtime.green.satorus-laboratory.epicnova.net",
+    "upstream": "https://green.gateway.internal"
+  }
+}
+```
+
+`registry.role` benennt das installierte Softwarepaket des Hosts. Für `gateway.role` sind `primary` und `replica` zulässig. Auf dem Zielprozess müssen `GATEWAY_ROLE`, `GATEWAY_SHARD` und der Katalog zur Registrierung passen. Der Primary prüft den privaten HTTPS-Ursprung über TLS 1.3. Er verlangt HTTP 200, Schema 1, den Status `ready` sowie genau einen passenden Wert für jeden Header `X-Nova-Gateway-Role`, `X-Nova-Environment`, `X-Nova-Deployment` und `X-Nova-Shard`. Diese Prüfung gilt bei der Aktivierung, den periodischen Probes und vor der Stilllegung des Vorgängers. Ein Wechsel zu einer anderen Rolle oder einem anderen Shard ist als Versionswechsel gesperrt. Die zusätzliche Bindung ändert den Fingerabdruck der Deklaration. Für ältere verwaltete Gateways neue Slots mit neuer ID aufnehmen und nach der Umstellung die alten kontrolliert stilllegen.
+
 Die Kombination `service` und `id` bleibt stabil. `manager` benennt den zuständigen Host-Daemon. Jede neue Ausführung erhält eine neue `boot_id`. Eine geänderte IP ändert weder die Identität noch die freigegebene Route. Bei Start oder Neustart kann der Host die Adresse aus seiner lokalen Konfiguration melden. Die Registry begrenzt diese Angaben auf die freigegebenen Netze im Zertifikatseintrag. Eine bereits vergebene Adresse ist im selben Netzwerk für eine andere Host-ID gesperrt. Vor einer Neuzuweisung die alte Bindung aufheben. Netzwerk und Standort sind Inventarfelder. Den Netzzugang selbst regeln VPN, Firewall und Zertifikate.
 
 Ohne `registry.role` genügen erfolgreiche Probes. Mit Rolle startet ein Slot als `empty` und benötigt den expliziten Rollout. Die Konfiguration unterstützt bis zu 128 Einträge pro Scope im vorhandenen 64-KiB-Inventar. Die private Kopie bleibt auf 256 KiB begrenzt. Änderungen an bestehenden Zielen oder die Wiederverwendung einer stillgelegten ID sind gesperrt. Für ein neues Ziel den alten Primary anhalten, den letzten Stand sichern und das erweiterte Inventar auf allen Knoten bereitstellen. In `state_dir/admission.json` die exakten Ergänzungen, sortiert nach Dienst und ID, zusammen mit der letzten bestätigten Revision freigeben. Beim Wiederanlauf in derselben Amtszeit bleiben bestehende Einträge erhalten.
@@ -115,3 +134,14 @@ Vor dem Wechsel den alten Writer sperren. Seine letzte bestätigte Kopie sichern
 Eine Übergabe ist auch nach Ablauf und Neuwahl desselben Knotens nötig. Der neue Primary verwirft die bisherigen Health-Ergebnisse und prüft die Ziele selbst. Ist der letzte bestätigte Stand unbekannt, bleibt die Übergabe gesperrt. Das ist eine kontrollierte Übernahme. Automatische verlustfreie Übernahme ohne nachweislich vollständige Kopie bleibt offen.
 
 `python3 -B -m unittest -q test_server_registry test_daemon test_primary_tls test_topology` in diesem Verzeichnis prüft die Wahlgrenzen, Revisionsschutz, Aufnahme, Offline-/Entfernungszustände, IP-Wechsel und parallele Bridge. [test_fleet_traffic.py](../../../../../../../Tools/DeploymentKit/tests/test_fleet_traffic.py) nutzt echte lokale TLS-Verbindungen, eine temporäre Hook-Datei und zwei HTTPS-Probeziele. Paketbereitstellung und Runtime sind dabei simuliert. Abnahmen mit echten Ziel-Hooks, Docker und systemd, WAN-Störungen und einem echten Wechsel des Datenbank-Writers bleiben erforderlich.
+
+
+Der [Test des Updatewegs](../../../../../../Services/Infrastructure/NovaLoadBalancerService/Tests/test_update_flow.py) sendet echte Meldungen des Fleet-Clients per mTLS an die Server Registry. Der Rust-Eingang liest deren atomar ersetzten Snapshot. Drei lokale HTTPS-Testdienste bilden einen Primary und zwei Replikas nach. Der Test blockiert zwei laufende Anfragen, verweigert einem falsch konfigurierten Nachfolger die Freigabe und misst die Dauer von der Aktivierungsanforderung bis zur ersten Antwort der neuen Replika. Er prüft die Auslauffrist mit einer verkürzten Testzeit und bestätigt, dass die laufende Anfrage am alten Ziel abgeschlossen wird. Die Hostprozesse sind bereits gestartet. Ein Paketdownload, ein echter Prozessstopp und Netzlaufzeiten zwischen Standorten gehören zu separaten Abnahmen.
+
+Nach dem [Linux-Build des Eingangs](../../../../../../Services/Infrastructure/NovaLoadBalancerService/README.md#linux-test-im-repository) aus dem Projektstamm ausführen.
+
+```sh
+service=Extensions/Services/Infrastructure/NovaLoadBalancerService
+LD_LIBRARY_PATH="$PWD/Binaries/Libraries" python3 -B "$service/Tests/test_update_flow.py" \
+  /tmp/nova-ingress-test "$PWD/Binaries/Libraries/libNovaLoadBalancerService-Production.so"
+```

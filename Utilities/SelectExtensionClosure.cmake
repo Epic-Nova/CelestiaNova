@@ -1,3 +1,5 @@
+include("${CMAKE_CURRENT_LIST_DIR}/RustModule.cmake")
+
 function(_nova_descriptor_ids descriptor file output)
 	string(JSON type ERROR_VARIABLE missing TYPE "${descriptor}" ${ARGN})
 	if(missing)
@@ -51,7 +53,8 @@ function(nova_select_extension_closure extension_root candidates roots out_ids o
 			"${extension_root}/${folder}/Source/*.cpp" "${extension_root}/${folder}/Source/*.cc"
 			"${extension_root}/${folder}/Source/*.cxx" "${extension_root}/${folder}/Source/*.c"
 		)
-		if(NOT sources)
+		nova_rust_module("${extension_root}/${folder}/Source" rust_module)
+		if(NOT sources AND NOT rust_module)
 			continue()
 		endif()
 		file(GLOB descriptors CONFIGURE_DEPENDS "${extension_root}/${folder}/*.json")

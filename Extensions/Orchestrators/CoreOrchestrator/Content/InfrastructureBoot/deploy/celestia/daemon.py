@@ -254,8 +254,10 @@ def run_daemon():
         raise ValueError("Invalid configured Auth route prefix")
     topology = Topology(observe_native, environment, deployment)
 
+    # The independent voter uses the host VPN. Keep the unprivileged bridge local there.
+    bridge = "127.0.0.1" if os.environ.get("CELESTIA_PRIMARY_BRIDGE_LOCAL_ONLY") == "1" else "0.0.0.0"
     with serve_registry(topology.registry), StatusServer(
-            ("0.0.0.0", BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
+            (bridge, BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
         worker = subprocess.Popen(native_command())
         server.worker = worker
         server.topology = topology

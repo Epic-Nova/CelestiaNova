@@ -1,5 +1,6 @@
 """Private release storage, signed publication and role-independent fanout."""
 import base64
+from contextlib import closing
 import http.client
 import json
 import os
@@ -38,7 +39,7 @@ class Releases:
             route_key(dict(role=role, **spec))
         for subscriber in policy["subscribers"]:
             name(subscriber)
-        with sqlite3.connect(cfg["database"]) as db:
+        with closing(sqlite3.connect(cfg["database"])) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS fleet_broadcast (
                     role TEXT, package TEXT, channel TEXT, version TEXT, sent INTEGER,
                     PRIMARY KEY(role,package,channel))""")
@@ -47,17 +48,17 @@ class Releases:
         return private_config(self.cfg["policy"])
 
     def broadcasts(self, now):
-        with sqlite3.connect(self.cfg["database"]) as db:
+        with closing(sqlite3.connect(self.cfg["database"])) as db, db:
             return list(pending(db, self.config()["roles"], now))
 
     def sent(self, batch, now):
-        with sqlite3.connect(self.cfg["database"]) as db:
+        with closing(sqlite3.connect(self.cfg["database"])) as db, db:
             db.executemany("INSERT OR REPLACE INTO fleet_broadcast VALUES(?,?,?,?,?)",
                            [(*validate(item), item["version"], now) for item in batch["releases"]])
 
     def selected(self, role):
         spec = self.config()["roles"][name(role)]
-        with sqlite3.connect(self.cfg["database"]) as db:
+        with closing(sqlite3.connect(self.cfg["database"])) as db, db:
             try:
                 version, sha = eligible(db, spec, int(time.time()))[:2]
             except LookupError:
@@ -95,7 +96,7 @@ class PackageHandler(ControlHandler, Handler):
                 return Handler.do_GET(self)
             package = PACKAGE_ROUTE.fullmatch(self.path)
             if package and package[1] == base:
-                with sqlite3.connect(self.state.database) as db:
+                with closing(sqlite3.connect(self.state.database)) as db, db:
                     current = db.execute("""SELECT version FROM releases WHERE package_id=? AND channel='stable'
                                             ORDER BY accepted_at DESC, rowid DESC LIMIT 1""", (base,)).fetchone()
                 if current == (package[2],):

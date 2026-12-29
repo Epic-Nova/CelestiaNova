@@ -16,6 +16,12 @@ Ein zweiter Lauf nach der Trennung der Auswahlzähler je Gruppe ergab 125,76 ms 
 
 In beiden Läufen übernahm die Replika 62 von 64 seriellen Anfragen. Der Eingang prüfte weiter stichprobenartig das langsamere Ziel. Bei vier gleichzeitigen Clients und zwei Plätzen wurden im ersten Lauf 19 Anfragen abgewiesen. Das ist der Preis des hier gewählten Überlastschutzes. Die Dienstverzögerungen sind künstlich. Diese Messung enthält weder eine Fernverbindung noch eine Tokenprüfung und sagt nichts über die Produktionskapazität aus.
 
+## Stand nach der Rust-Migration
+
+Im Wiederholungslauf standen am Primary p50 bei 124,93 ms und p95 bei 127,68 ms. Mit Replika sanken diese Werte auf 6,90 und 8,76 ms. Die Replika erhielt erneut 62 der 64 seriellen Anfragen. Bei vier gleichzeitigen Clients und zwei verfügbaren Plätzen erhielten 18 von 32 Anfragen HTTP 503. Die erfolgreiche Verteilung bei unterschiedlicher Latenz garantiert keine Kapazität bei dauerhafter Überlast.
+
+Der [Rollout-Test](../../../../../Services/Infrastructure/NovaLoadBalancerService/Tests/test_update_flow.py) maß im selben Labor 157,9 ms von der Aktivierung bis zur ersten Antwort des neuen TLS-Ziels. Die Zeit umfasst das lokale Fleet-Ereignis, den mTLS-Abruf und das Einlesen der Revision. Sie enthält weder das Sammelintervall des Brokers noch den Paketdownload oder einen Standortwechsel. Ein einzelner Messwert ist kein zugesichertes Zeitlimit.
+
 ## Wiederholen
 
 Den [Linux-Test](../../../../../Services/Infrastructure/NovaLoadBalancerService/README.md#linux-test-im-repository) mit der zusätzlichen Umgebungsvariable `NOVA_INGRESS_BENCH=1` ausführen. Die Messung läuft im lokalen Testprozess ohne externe Dienste. Die abschließende Prüfung mit zwei nativen Gateways läuft separat, wenn das dritte Argument angegeben ist.

@@ -64,8 +64,8 @@
   <text x="818" y="1024" fill="#FFC481" font-size="24" font-weight="700" text-anchor="middle">Holt Stand nach</text>
   <text x="818" y="1086" fill="#FFC481" font-size="23" font-weight="700" text-anchor="middle">Pausiert</text>
   <rect x="40" y="1102" width="920" height="94" fill="#16345A" stroke="#75B1FA" rx="16" stroke-width="2" stroke-dasharray="none" />
-  <text x="500" y="1140" fill="#96C6FF" font-size="31" font-weight="700" text-anchor="middle">Geplant · Verteilen der Inventarlesezugriffe</text>
-  <text x="500" y="1176" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="middle">Für neue Anfragen nur aktuelle Kopien auswählen.</text>
+  <text x="500" y="1140" fill="#96C6FF" font-size="31" font-weight="700" text-anchor="middle">Routingdaten aus aktuellen Lesekopien</text>
+  <text x="500" y="1176" fill="#F1F7FF" font-size="25" font-weight="400" text-anchor="middle">Amtszeit, Primary und Revision bei jedem Abruf prüfen.</text>
   <path d="M500 1241 V1209" stroke="#75B1FA" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M500 1199 l-10 15 h20 Z" fill="#75B1FA" />
   <text x="500" y="1274" fill="#F1F7FF" font-size="30" font-weight="700" text-anchor="middle">Dashboard über die Auth-API · geplant</text>

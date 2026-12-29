@@ -228,6 +228,16 @@ class RegistryTests(unittest.TestCase):
         worker.join(timeout=3)
         self.assertEqual(errors, ["fenced"])
 
+    def test_mesh_and_registry_must_share_identity_and_lease(self):
+        path = self.root / "sync.json"
+        with patch.dict(os.environ, CELESTIA_MESH_SYNC_CONFIG=str(path)):
+            write_json(path, self.r.config)
+            self.assertEqual(self.topology("p1").registry.node, "p1")
+            for key in ("node", "environment", "deployment", "state_dir", "lease_file"):
+                write_json(path, {**self.r.config, key: "different"})
+                with self.assertRaisesRegex(ValueError, key):
+                    self.topology("p1")
+
     def test_mesh_is_required_for_native_readiness_when_configured(self):
         health = {"status": "ok", "service": "celestianova-daemon"}
         extensions = [{"id": "novaapiservice", "loaded": True}, {"id": "meshcore", "loaded": False}]
@@ -238,6 +248,29 @@ class RegistryTests(unittest.TestCase):
                     observe_native()
                 extensions[1]["loaded"] = True
                 self.assertEqual(observe_native(), snapshot["generatedAtUtc"])
+
+    def test_managed_gateway_requires_enrolled_tls_role_and_shard(self):
+        target = instance("blue")
+        target.update(probe="gateway", service="novagatewayservice")
+        route = target["route"]
+        route["public_origin"] = route["public_origin"].replace("auth-api.", "novagatewayservice.")
+        identity = {"role": "replica", "shard": "com.epicnova.shard.core"}
+        for update in ({}, {"gateway": {"role": "replica"}}, {"gateway": dict(identity, role="unknown")},
+                       {"gateway": dict(identity, shard="bad/name")},
+                       {"gateway": identity, "route": dict(route, upstream="http://gateway-runtime:8090")}):
+            self.inventory.write_text(json.dumps({"schema_version": 1, "instances": [dict(target, **update)]}))
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                self.topology("p1")
+        for role in ("replica", "primary"):
+            target["gateway"] = dict(identity, role=role)
+            self.inventory.write_text(json.dumps({"schema_version": 1, "instances": [target]}))
+            registry = self.topology("p1").registry
+            if role == "replica":
+                registry.snapshot()
+            else:
+                # The same inventory slot cannot silently change its authority.
+                with self.assertRaises(ValueError):
+                    registry.snapshot()
 
     def test_gateway_probe_override_and_optional_meshcore(self):
         with patch.dict(os.environ, {}, clear=True):

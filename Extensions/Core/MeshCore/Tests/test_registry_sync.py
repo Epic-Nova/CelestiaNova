@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import ssl
 import subprocess
 import sys
@@ -90,6 +91,62 @@ class RegistrySync(unittest.TestCase):
         with patch.object(self.primary, "snapshot", return_value=data):
             self.sync("unavailable")
         self.assertFalse(self.copy.exists(), "accepted.json must protect against replay after restart")
+
+    @unittest.skipUnless(os.geteuid() and all(shutil.which(x) for x in ("initdb", "pg_ctl", "psql")),
+                         "Use a non-root account and add the PostgreSQL tools to PATH")
+    def test_confirmed_handoff_with_postgres(self):
+        # Exercise the actual lease clock, the TLS listener and the native client.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Content/RegistryLease"))
+        try:
+            from test_postgres import PostgreSQLTest
+        finally:
+            sys.path.pop(0)
+        db = PostgreSQLTest("test_leadership")
+        self.addCleanup(db.doCleanups)
+        db.setUp()
+        db.sql("UPDATE mesh_lease.member SET node = CASE WHEN node='a' THEN 'p1' ELSE 'p2' END "
+               "WHERE node IN ('a','b')")
+        first = db.tick("p1", override={"user": "mesh_a"})
+        self.assertEqual(first["primary"], "p1")
+        self.assertEqual(db.tick("p2", override={"user": "mesh_b"})["primary"], "p1")
+        self.primary.config.update(bootstrap_term=first["term"], lease_file=str(db.root / "p1.json"))
+        self.cfg["lease_file"] = str(db.root / "p2.json")
+        write_json(self.registry, self.cfg)
+        self.primary.commit_observations([(("cdn", "blue"), (first["term"], 1), "healthy",
+                                           "1.0.0", int(time.time()))])
+        self.sync("replica")
+        second = Registry(self.cfg, self.topology)
+        old = second.snapshot()
+        self.assertEqual(old["instances"][0]["health"], "healthy")
+        self.assertEqual(old["revision"], 2)
+
+        # Stop renewing the first writer. The local safety margin expires before
+        # PostgreSQL may reassign the lease, even with no new messages to p1.
+        until = int(db.sql("SELECT expires_at FROM mesh_lease.authority"))
+        self.assertLessEqual(until, time.time() + 16)
+        time.sleep(max(0, until - time.time() + 0.1))
+        with self.assertRaises(PermissionError):
+            self.primary.snapshot(primary=True)
+        elected = db.tick("p2", override={"user": "mesh_b"})
+        self.assertEqual((elected["primary"], elected["term"]), ("p2", first["term"] + 1))
+        self.sync("primary")
+        with self.assertRaises(FileNotFoundError):
+            second.snapshot(primary=True)
+        approval = dict(term=old["term"], revision=old["revision"], to="p2", next_term=elected["term"])
+        approval["from"] = old["primary"]
+        handoff = self.root / "p2/handoff.json"
+        write_json(handoff, {**approval, "revision": old["revision"] - 1})
+        with self.assertRaises(ValueError):
+            second.snapshot(primary=True)
+        write_json(handoff, approval)
+        new = second.snapshot(primary=True)
+        self.assertEqual((new["term"], new["primary"], new["revision"]), (2, "p2", 3))
+        self.assertEqual(new["instances"][0]["health"], "unknown")
+        self.assertEqual(db.tick("p1", override={"user": "mesh_a"})["primary"], "p2")
+        with self.assertRaises(PermissionError):
+            self.primary.snapshot(primary=True)
+        second.commit_observations([(("cdn", "blue"), (2, 1), "healthy", "1.0.0", int(time.time()))])
+        self.assertEqual(second.snapshot()["instances"][0]["health"], "healthy")
 
     def test_worker_retries_after_temporary_outage(self):
         data = self.primary.snapshot()

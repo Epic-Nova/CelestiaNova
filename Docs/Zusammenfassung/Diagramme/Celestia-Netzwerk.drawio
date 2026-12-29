@@ -1145,10 +1145,10 @@
         <mxCell id="rect63" parent="1" value="" style="fillColor=#16345A;strokeColor=#75B1FA;strokeWidth=2;rounded=1;absoluteArcSize=1;arcSize=32.0;" vertex="1">
           <mxGeometry x="40.0" y="1102.0" width="920.0" height="94.0" as="geometry" />
         </mxCell>
-        <mxCell id="text64" parent="1" value="Geplant · Verteilen der Inventarlesezugriffe" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#96C6FF;fontStyle=1;" vertex="1">
+        <mxCell id="text64" parent="1" value="Routingdaten aus aktuellen Lesekopien" style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#96C6FF;fontStyle=1;" vertex="1">
           <mxGeometry x="229.64" y="1112.41" width="540.72" height="34.1" as="geometry" />
         </mxCell>
-        <mxCell id="text65" parent="1" value="Für neue Anfragen nur aktuelle Kopien auswählen." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
+        <mxCell id="text65" parent="1" value="Amtszeit, Primary und Revision bei jedem Abruf prüfen." style="text;html=0;fillColor=none;strokeColor=none;align=center;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#F1F7FF;fontStyle=0;" vertex="1">
           <mxGeometry x="177.39" y="1153.75" width="645.22" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="path66-0" parent="1" edge="1" style="edgeStyle=none;endArrow=none;startArrow=none;rounded=0;html=0;fillColor=none;strokeColor=#75B1FA;strokeWidth=4;">

@@ -1,0 +1,84 @@
+# Linux. One independent PostgreSQL voter/reader per node, with its own DB credentials.
+x-private: &private
+  network_mode: host
+  user: "10001:10001"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+
+services:
+  mesh-lease:
+    <<: *private
+    image: infrastructureboot/mesh-lease:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      dockerfile: Lease.Dockerfile
+      additional_contexts:
+        mesh_lease: ${CELESTIA_EXTENSIONS_DIRECTORY:?Select the staged Celestia Extensions}/Core/MeshCore/Content/RegistryLease
+    volumes:
+      - type: bind
+        source: ${CELESTIA_MESH_DIRECTORY:?Provide a private MeshCore root}/voter
+        target: /etc/voter
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_MESH_DIRECTORY:?Provide a private MeshCore root}/lease
+        target: /var/lib/celestia/mesh
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python3", "-Ic", "import json,time,sys; sys.exit(0 if time.time() < json.load(open('/var/lib/celestia/mesh/lease.json'))['expires_at'] else 1)"]
+      interval: 3s
+      timeout: 2s
+      retries: 3
+
+  mesh-registry:
+    <<: *private
+    image: infrastructureboot/celestia-mesh-registry:local
+    build:
+      context: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/celestia
+      additional_contexts:
+        celestia_release: ${CELESTIA_MESH_RELEASE_DIRECTORY:?Select the verified primary runtime}
+    depends_on:
+      mesh-lease: {condition: service_healthy}
+    environment:
+      CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED: "0"
+      CELESTIA_PRIMARY_BRIDGE_LOCAL_ONLY: "1"
+      CELESTIA_MESH_LEASE_SOURCE: postgres
+      CELESTIA_MESH_SYNC_CONFIG: /etc/celestia/mesh-sync.json
+      CELESTIA_SERVER_REGISTRY_CONFIG: /etc/celestia/server-registry.json
+      CELESTIA_STATUS_INSTANCES_FILE: /etc/celestia/instances.json
+      CELESTIA_CATALOG_ENVIRONMENT: ${CELESTIA_CATALOG_ENVIRONMENT:?Set the election environment}
+      CELESTIA_CATALOG_DEPLOYMENT: ${CELESTIA_CATALOG_DEPLOYMENT:?Set the election deployment}
+      CELESTIA_GATEWAY_PROBE_HOST: ${CELESTIA_GATEWAY_PROBE_HOST:?Set the gateway health hostname}
+      SSL_CERT_FILE: /etc/celestia/internal-ca.pem
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777
+      - /opt/celestianova/Content/Logs:noexec,nosuid,nodev,mode=0700,uid=10001,gid=10001
+    volumes:
+      - mesh-runtime:/var/lib/celestianova
+      - type: bind
+        source: ${CELESTIA_MESH_DIRECTORY:?Provide a private MeshCore root}/node
+        target: /etc/celestia
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_MESH_DIRECTORY:?Provide a private MeshCore root}/lease
+        target: /var/lib/celestia/mesh
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_MESH_DIRECTORY:?Provide a private MeshCore root}/registry
+        target: /var/lib/celestia/registry
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD, python3, /opt/infrastructureboot/daemon.py, --healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  mesh-runtime: {}

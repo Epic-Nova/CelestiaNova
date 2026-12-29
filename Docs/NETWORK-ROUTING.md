@@ -16,7 +16,11 @@ Die Bezeichnungen stammen aus dem bestehenden Katalog und dem Topologieprüfer. 
 
 ## Token und Gateway-Pools
 
-Der [Rust-Eingang](../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) kann mehrere Deployments hinter `auth.api.epicnova.net` bedienen. Die Signaturprüfung übernimmt die private Auth-API. Der Eingang sendet den Bearer über verifiziertes HTTPS an ein festes Ziel. Er wertet nur dessen Freigabe aus. Ein URL-Parameter, ein Client-Header oder ein ausgelesener JWT-Inhalt allein legt kein Backend fest.
+Der [Rust-Eingang](../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) kann mehrere Deployments hinter `auth.api.epicnova.net` bedienen. Die Signaturprüfung übernimmt die private Auth-API. Der Eingang sendet den Bearer über verifiziertes HTTPS an eine vorab eingetragene Prüfstelle. Er wertet nur dessen Freigabe aus. Ein URL-Parameter, ein Client-Header oder ein ausgelesener JWT-Inhalt allein legt kein Backend fest.
+
+[Gateway im Detail](Abbildungen/gateway-routing.png) · [Serverbetrieb](../Extensions/Services/Infrastructure/NovaGatewayService/README.md) · [Auth-API und Rollenregeln](https://github.com/Epic-Nova/Auth-API/blob/feature/gateway-token-context/docs/ECOSYSTEM.md#gateway-deployment-tokens)
+
+Über `verifier_replicas` sind weitere private Auth-API-Instanzen möglich. Eine zweite Anfrage ist nur für die Kontextprüfung bei einem vorübergehenden Verbindungsfehler, einem Timeout oder HTTP 502, 503 oder 504 vorgesehen. Eine Ablehnung bleibt endgültig. Alle Prüfstellen müssen dieselben Schlüssel, Daten, Regeln und Redis-Sitzungen verwenden.
 
 ### Ein Token erhalten
 

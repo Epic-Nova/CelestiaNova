@@ -1,9 +1,10 @@
-//! Scheduler for a single authorized service pool. The gateway owns all
-//! identities and HTTP, TLS and token decisions. Only slot numbers reach Rust.
+//! Async HTTP transport and scheduler for NovaGatewayService.
+//! The scheduler below only receives slots from authorized service pools.
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Mutex;
+mod transport;
+
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const CAPACITY: usize = 128;
@@ -117,86 +118,9 @@ impl Pool {
     }
 }
 
-pub struct Scheduler(Mutex<Pool>);
-
-#[no_mangle]
-pub extern "C" fn nova_gateway_scheduler_new(limit: u32) -> *mut Scheduler {
-    if !(1..=256).contains(&limit) {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(|| Box::into_raw(Box::new(Scheduler(Mutex::new(Pool::new(limit))))))
-        .unwrap_or(std::ptr::null_mut())
-}
-
-/// # Safety
-/// `ptr` must denote a live scheduler created here. `rows` is an immutable
-/// contiguous C array of `len` initialized records for the duration of this call.
-#[no_mangle]
-pub unsafe extern "C" fn nova_gateway_reserve(
-    ptr: *const Scheduler,
-    rows: *const Candidate,
-    len: usize,
-) -> u32 {
-    if ptr.is_null() || rows.is_null() || !(1..=CAPACITY).contains(&len) {
-        return UNAVAILABLE;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: See the C ABI contract above. Neither reference escapes.
-        let state = unsafe { &*ptr };
-        let rows = unsafe { std::slice::from_raw_parts(rows, len) };
-        let mut seen = 0u128;
-        for row in rows {
-            if row.slot >= CAPACITY as u32
-                || !(1..=100).contains(&row.weight)
-                || seen & (1u128 << row.slot) != 0
-            {
-                return UNAVAILABLE;
-            }
-            seen |= 1u128 << row.slot;
-        }
-        state
-            .0
-            .lock()
-            .map_or(UNAVAILABLE, |mut pool| pool.reserve(rows, Instant::now()))
-    }))
-    .unwrap_or(UNAVAILABLE)
-}
-
-/// # Safety
-/// `ptr` is a live scheduler. Finish exactly once per successful reservation.
-#[no_mangle]
-pub unsafe extern "C" fn nova_gateway_finish(
-    ptr: *const Scheduler,
-    row: Candidate,
-    latency_us: u64,
-    failed: u32,
-) {
-    if ptr.is_null() || row.slot >= CAPACITY as u32 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: The gateway destroys the scheduler after its workers join.
-        let state = unsafe { &*ptr };
-        if let Ok(mut pool) = state.0.lock() {
-            pool.finish(row, latency_us, failed != 0, Instant::now());
-        }
-    }));
-}
-
-/// # Safety
-/// Exactly once for each successful constructor, after all workers have joined.
-#[no_mangle]
-pub unsafe extern "C" fn nova_gateway_scheduler_free(ptr: *mut Scheduler) {
-    if !ptr.is_null() {
-        // SAFETY: Unique ownership returns to Rust for destruction.
-        drop(unsafe { Box::from_raw(ptr) });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Barrier};
 
     fn row(slot: u32) -> Candidate {
         Candidate {
@@ -273,46 +197,361 @@ mod tests {
         pool.finish(new, 1, false, now);
         assert_eq!(pool.reserve(&[new], now), 0);
     }
+}
 
-    #[test]
-    fn ffi_rejects_malformed_rows_and_obeys_concurrent_limits() {
-        let scheduler = Arc::new(Scheduler(Mutex::new(Pool::new(2))));
-        let ready = Arc::new(Barrier::new(16));
-        for rows in [
-            [row(1), row(1)],
-            [row(0), row(128)],
-            [
-                row(0),
-                Candidate {
-                    weight: 0,
-                    ..row(1)
-                },
-            ],
-        ] {
-            let reject = unsafe { nova_gateway_reserve(&*scheduler, rows.as_ptr(), rows.len()) };
-            assert_eq!(reject, UNAVAILABLE);
-        }
-        let workers: Vec<_> = (0..16)
-            .map(|_| {
-                let pool = scheduler.clone();
-                let ready = ready.clone();
-                std::thread::spawn(move || {
-                    let rows = [row(0), row(1)];
-                    let slot = unsafe { nova_gateway_reserve(&*pool, rows.as_ptr(), rows.len()) };
-                    ready.wait();
-                    if slot != UNAVAILABLE {
-                        unsafe { nova_gateway_finish(&*pool, rows[slot as usize], 1000, 0) };
-                    }
-                    slot
-                })
-            })
-            .collect();
-        let slots: Vec<_> = workers
-            .into_iter()
-            .map(|worker| worker.join().unwrap())
-            .collect();
-        for n in 0..2 {
-            assert_eq!(slots.iter().filter(|&&slot| slot == n).count(), 2);
+mod catalog;
+mod deployment;
+mod http;
+mod input;
+mod local;
+mod provider;
+mod workload;
+
+use celestia_sdk::dependencies::{Dependencies, Extension};
+use http::{origin_ok, send, send_with_ca};
+use hyper::{header, HeaderMap};
+use input::{bearer, parse_input, read_json};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Mutex;
+type Req = hyper::Request<Vec<u8>>;
+type Reply = hyper::Response<Vec<u8>>;
+type Result<T> = std::result::Result<T, Fault>;
+
+#[derive(Debug)]
+struct Fault {
+    status: u16,
+    code: String,
+    message: String,
+    details: Value,
+    headers: HeaderMap,
+}
+impl Fault {
+    fn new(status: u16, id: &str, message: &str) -> Self {
+        Self {
+            status,
+            code: id.into(),
+            message: message.into(),
+            details: Value::Null,
+            headers: HeaderMap::new(),
         }
     }
+    fn response(self) -> Reply {
+        let mut error = json!({"code":self.code,"message":self.message});
+        if !self.details.is_null() {
+            error["details"] = self.details
+        }
+        let mut res = json_reply(
+            self.status,
+            json!({"version":1,"schema_version":1,"error":error}),
+        );
+        res.headers_mut().extend(self.headers);
+        if self.status == 401 {
+            res.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                hyper::header::HeaderValue::from_static("Bearer"),
+            );
+        }
+        res
+    }
 }
+impl From<Fault> for String {
+    fn from(f: Fault) -> String {
+        f.message
+    }
+}
+fn env(name: &str) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+fn setting(name: &str, otherwise: &str) -> String {
+    let s = env(name);
+    if s.is_empty() {
+        otherwise.into()
+    } else {
+        s
+    }
+}
+fn invalid() -> Fault {
+    Fault::new(503, "invalid_settings", "Invalid gateway configuration.")
+}
+fn number(name: &str, default: usize, min: usize, max: usize) -> Result<usize> {
+    let s = env(name);
+    if s.is_empty() {
+        return Ok(default);
+    }
+    s.parse()
+        .ok()
+        .filter(|v| (min..=max).contains(v))
+        .ok_or_else(invalid)
+}
+fn json_reply(code: u16, body: Value) -> Reply {
+    hyper::Response::builder()
+        .status(code)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(body.to_string().into_bytes())
+        .expect("validated response status")
+}
+
+struct App {
+    environment: String,
+    deployment: String,
+    shard: String,
+    primary: String,
+    authority: String,
+    credential: String,
+    default_host: String,
+    published: bool,
+    catalog: catalog::Catalog,
+    routes: deployment::Routes,
+    workload: Option<workload::State>,
+    provider: provider::Provider,
+    client: http::Http,
+    pinned: Mutex<HashMap<String, http::Http>>,
+}
+
+impl App {
+    fn new(descriptor: &str) -> Result<Self> {
+        let environment = setting("GATEWAY_CATALOG_ENVIRONMENT", "production");
+        let deployment = setting("GATEWAY_CATALOG_DEPLOYMENT", "release");
+        let shard = env("GATEWAY_SHARD");
+        let default_host = env("GATEWAY_DEFAULT_HOST");
+        let authority = env("GATEWAY_AUTHORITY_URL");
+        let authority = authority
+            .strip_suffix('/')
+            .unwrap_or(&authority)
+            .to_string();
+        let internal = env("GATEWAY_ALLOW_INTERNAL_HTTP") == "true";
+        let primary = env("GATEWAY_PRIMARY_CATALOG_URL");
+        let primary = primary
+            .strip_suffix("/catalog")
+            .filter(|s| origin_ok(s) || (internal && *s == "http://celestia-primary:19080"))
+            .unwrap_or("")
+            .to_string();
+        if !matches!(
+            environment.as_str(),
+            "production" | "staging" | "development"
+        ) || !matches!(
+            deployment.as_str(),
+            "release" | "beta" | "alpha" | "testing"
+        ) || !(origin_ok(&authority) || (internal && authority == "http://auth-api:8080"))
+            || shard.len() > 128
+            || !shard
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._:-".contains(&c))
+        {
+            return Err(invalid());
+        }
+        let path = env("INFRA_AUTHORITY_TOKEN_FILE");
+        let meta = std::fs::metadata(&path).map_err(|_| invalid())?;
+        if !meta.is_file() || meta.len() > 64 {
+            return Err(invalid());
+        }
+        let credential = std::fs::read_to_string(path)
+            .map_err(|_| invalid())?
+            .trim_end()
+            .to_string();
+        if credential.len() != 43
+            || !credential
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        {
+            return Err(invalid());
+        }
+        let routes = deployment::Routes::new(&environment, &deployment, &default_host)?;
+        let catalog = catalog::Catalog::new(descriptor, &environment, &deployment)?;
+        let workload = match setting("GATEWAY_ROLE", "primary").as_str() {
+            "primary" => Some(workload::State::new(&env("GATEWAY_STATE_DIRECTORY"))?),
+            "replica" => None,
+            _ => return Err(invalid()),
+        };
+        Ok(Self {
+            environment,
+            deployment,
+            shard,
+            primary,
+            authority,
+            credential,
+            default_host,
+            published: env("GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED") == "1",
+            catalog,
+            routes,
+            workload,
+            provider: provider::Provider::new()?,
+            client: http::client("", internal)?,
+            pinned: Default::default(),
+        })
+    }
+}
+async fn gateway_read(app: &App, req: &Req) -> Result<Reply> {
+    match req.uri().path() {
+        "/gateway/v1/status" => {
+            let mut ready = json!({"version":1,"schema_version":1,"status":"ready"});
+            if let Some(stats) = app.routes.metrics() {
+                ready["routing"] = stats
+            }
+            let mut reply = json_reply(200, ready);
+            if !app.shard.is_empty() {
+                for (key, value) in [
+                    (
+                        "x-nova-gateway-role",
+                        if app.workload.is_some() {
+                            "primary"
+                        } else {
+                            "replica"
+                        },
+                    ),
+                    ("x-nova-environment", &app.environment),
+                    ("x-nova-deployment", &app.deployment),
+                    ("x-nova-shard", &app.shard),
+                ] {
+                    reply
+                        .headers_mut()
+                        .insert(key, value.parse().map_err(|_| invalid())?);
+                }
+            }
+            Ok(reply)
+        }
+        "/gateway/v1/schema" => Ok(json_reply(200, workload::schema())),
+        catalog::INFRA_PATH => catalog::infrastructure(app),
+        _ => catalog::root(app, req).await,
+    }
+}
+async fn dispatch(app: &App, req: &Req) -> Result<Reply> {
+    let unknown = || Fault::new(404, "unknown_route", "The endpoint does not exist.");
+    if let Some(result) = deployment::route(app, req).await {
+        return result;
+    }
+    let host = req.headers()[header::HOST]
+        .to_str()
+        .map_err(|_| unknown())?
+        .to_ascii_lowercase();
+    if !app.default_host.is_empty()
+        && host != app.default_host
+        && host != format!("{}:443", app.default_host)
+    {
+        return Err(unknown());
+    }
+    let path = req.uri().path();
+    if app.published && path.starts_with("/api/auth/v1/") {
+        return catalog::published(app, req, &app.authority).await;
+    }
+    if req.uri().query().is_some() && path != "/" {
+        return Err(unknown());
+    }
+    let get = matches!(
+        path,
+        "/" | "/gateway/v1/status" | "/gateway/v1/schema" | catalog::INFRA_PATH
+    );
+    let command = matches!(path, "/gateway/v1/query" | "/gateway/v1/command");
+    let provider = matches!(path, provider::VERIFY_PATH | provider::ACTION_PATH);
+    if !get && !command && !provider {
+        return Err(unknown());
+    }
+    if if get {
+        !matches!(req.method().as_str(), "GET" | "HEAD")
+    } else {
+        req.method() != hyper::Method::POST
+    } {
+        let mut fault = Fault::new(
+            405,
+            "method_not_allowed",
+            "The endpoint requires a different HTTP method.",
+        );
+        fault.headers.insert(
+            header::ALLOW,
+            hyper::header::HeaderValue::from_static(if get { "GET, HEAD" } else { "POST" }),
+        );
+        return Err(fault);
+    }
+    if get {
+        gateway_read(app, req).await
+    } else if command {
+        workload::execute(app, req).await
+    } else {
+        provider::execute(app, req).await
+    }
+}
+
+pub struct Gateway {
+    workload: Option<transport::Listener>,
+    local: Option<local::Listener>,
+}
+impl Gateway {
+    pub fn start_with(
+        descriptor: &str,
+        host: Option<Dependencies>,
+    ) -> std::result::Result<Self, String> {
+        let workload = if !env("GATEWAY_STATE_DIRECTORY").is_empty() {
+            let app = Arc::new(App::new(descriptor)?);
+            let mut cert = env("GATEWAY_TLS_CERT_FILE");
+            let mut key = env("GATEWAY_TLS_KEY_FILE");
+            let scope = env("GATEWAY_TLS_SCOPE");
+            if !scope.is_empty() {
+                if !matches!(scope.as_str(), "internal" | "public")
+                    || app.default_host.is_empty()
+                    || !cert.is_empty()
+                    || !key.is_empty()
+                {
+                    return Err("Invalid managed TLS configuration".into());
+                }
+                let response = host
+                    .ok_or("TLS requires KeyForge")?
+                    .call(
+                        "keyforge",
+                        "certificate.ensure.v1",
+                        json!({"scope":scope,"hostname":app.default_host})
+                            .to_string()
+                            .as_bytes(),
+                        8192,
+                    )
+                    .map_err(|_| "TLS certificate unavailable")?;
+                let paths = read_json(&response)?;
+                cert = paths["chain"].as_str().ok_or("Missing TLS chain")?.into();
+                key = paths["key"].as_str().ok_or("Missing TLS key")?.into();
+                if cert.is_empty() || key.is_empty() {
+                    return Err("Missing TLS material".into());
+                }
+            }
+            Some(transport::Listener::start(app, &cert, &key)?)
+        } else {
+            None
+        };
+        let local = if env("CELESTIA_LOCAL_INTEGRATION") == "1" {
+            Some(local::Listener::start(
+                host.ok_or("Firewall service required")?,
+            )?)
+        } else {
+            None
+        };
+        Ok(Self { workload, local })
+    }
+}
+impl Extension for Gateway {
+    fn start(host: Dependencies) -> std::result::Result<Self, String> {
+        let descriptor = host
+            .call("self", "descriptor.path.v1", b"", 8192)
+            .map_err(|_| "Descriptor unavailable")?;
+        Self::start_with(
+            std::str::from_utf8(&descriptor).map_err(|_| "Descriptor encoding")?,
+            Some(host),
+        )
+    }
+    fn health(&self) -> (bool, String) {
+        let mut ok = true;
+        let mut parts = Vec::new();
+        if let Some(s) = &self.workload {
+            let (live, msg) = s.health();
+            ok &= live;
+            parts.push(msg)
+        }
+        if let Some(s) = &self.local {
+            let (live, msg) = s.health();
+            ok &= live;
+            parts.push(msg)
+        }
+        (ok && !parts.is_empty(), parts.join(" "))
+    }
+}
+celestia_sdk::export_extension!(Gateway);

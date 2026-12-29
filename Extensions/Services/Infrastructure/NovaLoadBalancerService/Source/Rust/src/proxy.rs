@@ -1,3 +1,4 @@
+use crate::verifier::context;
 use crate::{pool::Node, Runtime};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -5,7 +6,6 @@ use hyper::{
     header::{self, HeaderMap, HeaderValue},
     Request, Response, StatusCode as Code,
 };
-use serde::Deserialize;
 use std::{
     convert::Infallible,
     sync::{atomic::Ordering::Relaxed, Arc},
@@ -17,7 +17,7 @@ type Reply = Response<Full<Bytes>>;
 const UNAVAILABLE: Code = Code::SERVICE_UNAVAILABLE;
 const BAD: Code = Code::BAD_REQUEST;
 
-async fn collect(body: Incoming, n: usize) -> Result<Bytes, Code> {
+pub(super) async fn collect(body: Incoming, n: usize) -> Result<Bytes, Code> {
     let body = Limited::new(body, n)
         .collect()
         .await
@@ -57,52 +57,6 @@ pub async fn probe(app: &Runtime, node: &Node) {
         timeout(Duration::from_millis(app.cfg.timeout_ms.min(2000)), check).await,
         Ok(Some(()))
     ));
-}
-
-#[derive(Deserialize)]
-struct Decision {
-    allowed: bool,
-    environment: String,
-    deployment: String,
-    shard: String,
-}
-
-async fn context(app: &Runtime, bearer: &HeaderValue) -> Result<Decision, Code> {
-    let _slot = app.verifier_slots.try_acquire().map_err(|_| UNAVAILABLE)?;
-    let value = bearer.to_str().map_err(|_| Code::UNAUTHORIZED)?;
-    if value.len() > 7800
-        || value.len() < 8
-        || !value[..7].eq_ignore_ascii_case("Bearer ")
-        || value[7..]
-            .bytes()
-            .any(|b| b.is_ascii_whitespace() || b == b',')
-    {
-        return Err(Code::UNAUTHORIZED);
-    }
-    let req = Request::post(format!(
-        "{}/api/v1/internal/deployment/context",
-        app.cfg.verifier
-    ))
-    .header(header::AUTHORIZATION, bearer)
-    .header("X-Infra-Authority", &app.auth)
-    .header(header::ACCEPT, "application/json")
-    .header(header::CONTENT_TYPE, "application/json")
-    .body(Full::new(Bytes::from_static(b"{}")))
-    .map_err(|_| UNAVAILABLE)?;
-    let res = app.client.request(req).await.map_err(|_| UNAVAILABLE)?;
-    match res.status() {
-        Code::OK => {}
-        Code::FORBIDDEN | Code::UNAUTHORIZED => return Err(res.status()),
-        _ => return Err(UNAVAILABLE),
-    }
-    let bytes = collect(res.into_body(), 2048)
-        .await
-        .map_err(|_| UNAVAILABLE)?;
-    let decision: Decision = serde_json::from_slice(&bytes).map_err(|_| UNAVAILABLE)?;
-    if !decision.allowed {
-        return Err(Code::FORBIDDEN);
-    }
-    Ok(decision)
 }
 
 fn clean(headers: &mut HeaderMap) -> Result<(), Code> {
@@ -262,11 +216,22 @@ pub async fn handle(
     app: Arc<Runtime>,
 ) -> Result<Reply, Infallible> {
     let deadline = tokio::time::Instant::now() + Duration::from_millis(app.cfg.timeout_ms);
-    let status = match tokio::time::timeout_at(deadline, dispatch(req, host, &app, deadline)).await
-    {
-        Ok(Ok(reply)) => return Ok(reply),
-        Ok(Err(code)) => code,
-        Err(_) => Code::GATEWAY_TIMEOUT,
+    // Bound the entire request, including the private authorization call.
+    // The local controller never consults PostgreSQL on this path.
+    let status = if let Some(permit) = app.admission.try_acquire() {
+        let reply = tokio::time::timeout_at(deadline, dispatch(req, host, &app, deadline))
+            .await
+            .unwrap_or(Err(Code::GATEWAY_TIMEOUT));
+        permit.finish(match &reply {
+            Ok(response) => response.status().is_server_error(),
+            Err(code) => code.is_server_error(),
+        });
+        match reply {
+            Ok(response) => return Ok(response),
+            Err(code) => code,
+        }
+    } else {
+        UNAVAILABLE
     };
     if status.is_server_error() {
         app.pool.rejected.fetch_add(1, Relaxed);

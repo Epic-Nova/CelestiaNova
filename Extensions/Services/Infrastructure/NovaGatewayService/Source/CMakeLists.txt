@@ -178,13 +178,24 @@ file(GLOB_RECURSE NOVA_PLUGIN_SOURCES CONFIGURE_DEPENDS
   "${NOVA_PLUGIN_SOURCE_DIR}/*.c"
 )
 
+if(NOVA_PLUGIN_SOURCES)
+  message(FATAL_ERROR "Rust-only extension contains native sources")
+endif()
+if(DEFINED HOST_PROJECT_SOURCE_DIR)
+  set(_sdk "${HOST_PROJECT_SOURCE_DIR}/Source/Rust")
+else()
+  set(_sdk "${CMAKE_SOURCE_DIR}/Source/Rust")
+endif()
+set(NOVA_PLUGIN_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/NovaModule.cpp")
+configure_file("${_sdk}/Module.cpp.in" "${NOVA_PLUGIN_SOURCES}" COPYONLY)
+
 if(NOT NOVA_PLUGIN_SOURCES)
   message(STATUS "${NOVA_PLUGIN_TARGET_NAME}: no source files found under '${NOVA_PLUGIN_SOURCE_DIR}', skipping target generation.")
   return()
 endif()
 
 # Mirror the disk hierarchy in Visual Studio (Solution Explorer)
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${NOVA_PLUGIN_SOURCES})
+source_group(TREE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${NOVA_PLUGIN_SOURCES})
 
 add_library(${NOVA_PLUGIN_TARGET_NAME} SHARED ${NOVA_PLUGIN_SOURCES})
 

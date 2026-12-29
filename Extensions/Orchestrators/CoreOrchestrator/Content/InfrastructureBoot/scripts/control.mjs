@@ -21,6 +21,34 @@ let localDocker;
 const bindings = JSON.parse(readFileSync(new URL('../deploy/infrastructure-bindings.json', import.meta.url), 'utf8'));
 const localBindings = new Map(Object.entries(bindings.services));
 const defaultBindings = [...localBindings.values()].filter((binding) => binding.default);
+// Only trusted, locally shipped bindings can select a Compose file. Plans cannot supply paths.
+const overlayBindings = [...localBindings.entries()].filter(([, binding]) => binding.overlay);
+for (const [id, binding] of overlayBindings) {
+    if (!/^[a-z][a-z0-9-]+$/.test(id) || binding.overlay !== 'deploy/' + id + '.compose.yaml'
+        || binding.services.length !== 1 || binding.services[0] !== id || binding.default || binding.legacy
+        || !/^CELESTIA_[A-Z]+_RELEASE_DIRECTORY$/.test(binding.release.environment)
+        || !/^\.runtime\/celestia-[a-z]+-shipping$/.test(binding.release.directory)) {
+        throw new Error('Invalid opt-in infrastructure binding for ' + id);
+    }
+}
+
+export function deploymentOverlays(services, settings = {}) {
+    const active = new Set(services);
+    if ((active.has('mesh-registry') && active.has('celestia-primary'))
+        || (active.has('registry') && (active.has('fleet-registry') || active.has('package-service')))) {
+        throw new Error('Select only one registry deployment mode per plan.');
+    }
+    const files = overlayBindings.filter(([id]) => active.has(id)).map(([, binding]) => binding.overlay);
+    if (active.has('gateway-runtime')) {
+        if (active.has('mesh-registry')) {
+            files.push('deploy/gateway-mesh.compose.yaml', 'deploy/gateway-private-ca.compose.yaml');
+        }
+        if (settings.CELESTIA_GATEWAY_POLICY_DIRECTORY) files.push('deploy/gateway-policy.compose.yaml');
+    }
+    if (active.has('gateway-pool') && settings.CELESTIA_INGRESS_POLICY_DIRECTORY) files.push('deploy/ingress-policy.compose.yaml');
+    return files;
+}
+
 const supportedProfiles = [...new Set([...localBindings.values()].flatMap((binding) => binding.profiles ?? []))];
 const parameterTypes = new Set(['string', 'integer', 'number', 'boolean', 'enum', 'url', 'file']);
 const digest = /^[a-f0-9]{64}$/;
@@ -202,6 +230,7 @@ export function validatePlan(plan, describe = describeParameters, catalog) {
         ids.add(node.id);
     }
     if (!legacy) {
+        deploymentOverlays([...ids].flatMap(id => localBindings.get(id)?.services ?? []));
         for (const group of catalog.data.minimum_groups) {
             if (group.options.filter(option => ids.has(option)).length !== 1) {
                 throw new Error(`Select exactly one offering for the required group "${group.label}".`);
@@ -414,6 +443,22 @@ function verifiedStorageDefinitions(workspace, settings, publication, layer) {
 
 export function stagedEnvironment(services, settings = process.env, workspace = root) {
     const environment = {};
+    const files = deploymentOverlays(services, settings);
+    if (files.includes('deploy/gateway-mesh.compose.yaml')) {
+        const value = settings.GATEWAY_PRIMARY_CATALOG_URL;
+        const url = URL.canParse(value) && new URL(value);
+        if (!url || url.protocol !== 'https:' || url.port === '0' || value !== url.origin + '/catalog'
+            || !settings.CELESTIA_GATEWAY_CA_BUNDLE) {
+            throw new Error('Provide the private HTTPS MeshCore catalog and its trusted Gateway CA bundle.');
+        }
+        environment.GATEWAY_PRIMARY_CATALOG_URL = value;
+        environment.CELESTIA_GATEWAY_CA_BUNDLE = settings.CELESTIA_GATEWAY_CA_BUNDLE;
+    }
+    for (const [id, { release }] of overlayBindings) {
+        if (services.includes(id)) {
+            environment[release.environment] = stagedLinuxRelease(workspace, settings[release.environment] ?? release.directory, id);
+        }
+    }
     if (services.includes('cdn')) {
         const cdn = localBindings.get('cdn').release;
         environment[cdn.environment] = stagedLinuxRelease(workspace, settings[cdn.environment] ?? cdn.directory, 'CDN');
@@ -706,6 +751,7 @@ async function main() {
         const statusSettings = development ? developmentStatusSettings() : {};
         const overlays = development ? [...providerOverlays, ...(includeStorageDashboard ? [storageCatalogOverlay] : []),
             ...(statusSettings.CELESTIA_DEV_AUTH_STATUS_TOKEN_FILE ? [devStatusOverlay] : [])] : [];
+        overlays.push(...deploymentOverlays(services, settings));
         return docker(['up', '-d', '--build', '--wait', '--wait-timeout', '180', ...services], profiles,
             { ...environment, ...staged, ...(development ? { ...developmentCatalogSettings(), ...developmentAccountSettings() } : {}), ...storage, ...statusSettings }, overlays);
     }

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import closing
 import datetime as dt
 import hashlib
 import hmac
@@ -48,7 +49,7 @@ class State:
         self.rate_windows: dict[str, list[float]] = {}
         root.mkdir(parents=True, exist_ok=True)
         database.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(database) as connection:
+        with closing(sqlite3.connect(database)) as connection, connection:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, used_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS releases (package_id TEXT NOT NULL, version TEXT NOT NULL, channel TEXT NOT NULL, sha256 TEXT NOT NULL, accepted_at TEXT NOT NULL, PRIMARY KEY(package_id, version));
@@ -67,7 +68,7 @@ class State:
             return True
 
     def record(self, actor: str, action: str, package_id: str | None, version: str | None, result: str, detail: str = "") -> None:
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute("INSERT INTO audit(at,actor,action,package_id,version,result,detail) VALUES(?,?,?,?,?,?,?)", (dt.datetime.now(dt.timezone.utc).isoformat(), actor, action, package_id, version, result, detail[:1000]))
 
 
@@ -135,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         if exact:
             package_id, version = exact.groups()
             release_dir = self.state.root / package_id / version
-            with sqlite3.connect(self.state.database) as connection:
+            with closing(sqlite3.connect(self.state.database)) as connection, connection:
                 if not connection.execute("SELECT 1 FROM releases WHERE package_id=? AND version=?",
                                           (package_id, version)).fetchone():
                     self.reply(HTTPStatus.NOT_FOUND, {"error": "release_not_found"})
@@ -148,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
         package_match = PACKAGE_ROUTE.fullmatch(path)
         if latest:
             channel, package_id = latest.groups()
-            with sqlite3.connect(self.state.database) as connection:
+            with closing(sqlite3.connect(self.state.database)) as connection, connection:
                 row = connection.execute("SELECT version FROM releases WHERE package_id=? AND channel=? ORDER BY accepted_at DESC LIMIT 1", (package_id, channel)).fetchone()
             if not row:
                 self.reply(HTTPStatus.NOT_FOUND, {"error": "release_not_found"}); return
@@ -199,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(HTTPStatus.BAD_REQUEST, {"error": "invalid_metadata"}); return
         if len(manifest_bytes) > 128 * 1024 or len(signature_bytes) > 128 * 1024:
             self.reply(HTTPStatus.BAD_REQUEST, {"error": "metadata_too_large"}); return
-        with sqlite3.connect(self.state.database) as connection:
+        with closing(sqlite3.connect(self.state.database)) as connection, connection:
             try:
                 connection.execute("INSERT INTO nonces(nonce,used_at) VALUES(?,?)", (nonce, dt.datetime.now(dt.timezone.utc).isoformat()))
             except sqlite3.IntegrityError:
@@ -229,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
             import shutil
             shutil.rmtree(validated)
             destination = self.state.root / package_id / version
-            with sqlite3.connect(self.state.database) as connection:
+            with closing(sqlite3.connect(self.state.database)) as connection, connection:
                 connection.execute("BEGIN IMMEDIATE")
                 latest = connection.execute("SELECT version FROM releases WHERE package_id=? ORDER BY accepted_at DESC, rowid DESC LIMIT 1", (package_id,)).fetchone()
                 from celestia_release import version_tuple

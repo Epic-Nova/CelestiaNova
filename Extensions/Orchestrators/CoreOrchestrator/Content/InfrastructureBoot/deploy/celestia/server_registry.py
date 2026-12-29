@@ -88,8 +88,19 @@ def declaration(entry):
             "manager": config.get("manager", entry["host_id"]), "network": config.get("network", "first"),
             "site": config.get("site", "local"), "role": config.get("role")}
     require(all((key == "role" and value is None) or LABEL.fullmatch(value) for key, value in data.items()))
+    if "gateway" in entry or (data["role"] and (
+            entry.get("probe") == "gateway" or data["service"] == "novagatewayservice")):
+        # A local update role authorizes a particular class of gateway. A
+        # replica's health check must never authorize retirement of a primary.
+        require(entry.get("probe") == "gateway" and data["service"] == "novagatewayservice")
+        gateway = entry.get("gateway")
+        require(isinstance(gateway, dict) and set(gateway) == {"role", "shard"}
+                and gateway["role"] in ("primary", "replica")
+                and isinstance(gateway["shard"], str)
+                and re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,95}", gateway["shard"]))
+        require(entry.get("route", {}).get("upstream", "").startswith("https://"))
     # Detect a changed upstream or deployment mapping without publishing it to callers.
-    binding = {k: entry[k] for k in ("probe", "route", "public_origin", "health_origin", "health_path") if k in entry}
+    binding = {k: entry[k] for k in ("probe", "route", "gateway", "public_origin", "health_origin", "health_path") if k in entry}
     data["binding"] = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     return data
 
@@ -381,7 +392,7 @@ class Registry:
         if action in {"activate", "drain"}:
             # Never hold the write lock across a remote readiness check.
             entry, upstream = self.entries[key]
-            self.topology.observe(entry["probe"], upstream)
+            self.topology.observe_instance(entry, upstream)
         with self.lock:
             data = deepcopy(self._state(write=True))
             row = self._allowed(peer, data, message)
@@ -423,6 +434,8 @@ class Registry:
                 other = self._slot(data, (row["service"], old["id"]))
                 require(other is not row and other["role"] == row["role"] and other["manager"] == row["manager"]
                         and other["boot_id"] == old["boot_id"] and other["state"] == "ready")
+                require(self.entries[identity(row)][0].get("gateway") ==
+                        self.entries[identity(other)][0].get("gateway"))
                 if action == "activate":
                     require(other["replacement"] is None)
                     other.update(replacement=row["boot_id"], due=number(old["due"]), instance_revision=data["revision"])

@@ -1,0 +1,8 @@
+# Private upstream supplied by the operator. MeshCore's own status socket stays local.
+services:
+  gateway-runtime:
+    networks: [edge]
+    environment:
+      GATEWAY_PRIMARY_CATALOG_URL: "${GATEWAY_PRIMARY_CATALOG_URL:?Select the private HTTPS MeshCore catalog}"
+      GATEWAY_ROUTING_READERS: "${GATEWAY_ROUTING_READERS:-}"
+      GATEWAY_ROUTING_REQUIRE_REVISION: "1"
