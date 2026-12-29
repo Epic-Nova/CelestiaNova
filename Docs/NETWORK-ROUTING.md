@@ -47,11 +47,17 @@ Beide Modi erfordern beim Ausstellen einen erfolgreichen Redis-Schreibvorgang. D
 
 ### Zielauswahl bei jeder Anfrage
 
-1. Der Rust-Dienst prüft TLS-Servername und HTTP-Host. Öffentliche Anfragen ohne Bearer gehen ausschließlich in die registrierte Standardgruppe und unterliegen weiter der veröffentlichten API-Operation. Der Tokenaustausch ist eine eigene POST-Route. Lokale Workload-Befehle laufen über die bisherige Workload-Prüfung beim Gateway-Primary.
+1. Der Rust-Dienst prüft TLS-Servername und HTTP-Host. Öffentliche Anfragen ohne Bearer gehen ausschließlich in die registrierte Standardgruppe und unterliegen weiter der veröffentlichten API-Operation. Der Tokenaustausch ist eine eigene POST-Route. Workload-Aufträge am ersten Gateway-Host erhalten eine eigene Prüfung von Shard und Aktion durch die Auth-API.
 2. Für einen Deployment-Bearer sendet der Eingang `POST /api/v1/internal/deployment/context` mit `{}`, Bearer und `X-Infra-Authority` an die konfigurierte Auth-API. Die Auth-API prüft unter anderem Signatur, Sitzung, Ablauf, Client und aktuelle Rechte. Nur HTTP 200 und `allowed=true` geben die Kombination aus `environment`, `deployment` und `shard` frei.
 3. Der Host muss mit dieser exakten Kombination in der [lokalen Konfiguration](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/gateway-pool.example.json) stehen. Ein falscher oder unberechtigter Kontext führt zu 401 bzw. 403. Ein ausgefallener Verifier oder ein leerer Pool führt zu 503. Eine Überschreitung des gesamten Zeitbudgets kann 504 liefern.
 4. Der Eingang wählt nur freigegebene, frisch geprüfte Gateways. Der native Handler prüft die Veröffentlichung über `/api/v1/discovery/endpoints/resolve`. Die interne Identität sendet er hierfür nur an den exakten HTTPS-Ursprung des Verifiers. Die Ziel-API bleibt für die konkrete Operation verantwortlich. Direkte Instanznamen verlangen zusätzlich die Bypass-Berechtigung über `/api/v1/internal/deployment/verify`.
 5. Die [Server Registry](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) veröffentlicht die aktuelle Dienstfreigabe. Der Hintergrundabgleich berücksichtigt Versionswechsel, Gesundheit und Last. Ein Fehler führt zu keiner automatischen Wiederholung eines Schreibzugriffs.
+
+### Workload-Zugriff bei Ausfällen
+
+Bei lokalem Dateispeicher gehen `/gateway/v1/query` und `/gateway/v1/command` an den registrierten Gateway-Primary. Im [gemeinsamen PostgreSQL-Modus](../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) bedient jedes dafür freigegebene Gateway beide Routen. Neue Leseanfragen können nach einem Verbindungsfehler einmal innerhalb desselben Zeitlimits auf einen anderen Knoten ausweichen. Eine abgebrochene Änderung kann bereits bestätigt worden sein. Deshalb den Zustand erneut lesen und vor einem weiteren Schreibversuch auf einen Revisionskonflikt prüfen.
+
+Bei einem Verlust des Datenbankzugangs bleiben normale API-Routen erreichbar, sofern ihre eigenen Abhängigkeiten verfügbar sind. Der Eingang lässt nur Mitglieder mit gültigem Cluster und frischer Prüfung auf Workload-Aufträge zugreifen. Ein zeitweise nicht erreichbarer PostgreSQL-Writer ergibt für diese Aufträge HTTP 503. Die [Wahl des Richtlinienkoordinators](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) bleibt unabhängig davon.
 
 ## Öffentliche Kundendomains
 

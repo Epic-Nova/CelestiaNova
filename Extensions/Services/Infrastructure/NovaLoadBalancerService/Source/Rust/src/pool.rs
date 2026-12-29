@@ -49,34 +49,66 @@ pub struct Pool {
     pub rejected: AtomicU64,
     pub failures: AtomicU64,
 }
-pub struct Node {
-    pub target: Target,
-    requests: AtomicUsize,
-    latency: AtomicU64,
-    probe_until: AtomicU64,
-    policy_until: AtomicU64,
+#[derive(Clone, Copy)]
+pub enum Route {
+    Ordinary,
+    FileWorkload,
+    SharedWorkload,
+}
+
+#[derive(Default)]
+struct Circuit {
     retry_at: AtomicU64,
-    weight: AtomicU64,
     errors: AtomicU64,
 }
-impl Node {
-    pub fn probe(&self, ready: bool) {
-        self.probe_until
-            .store(if ready { now() + 4 } else { 0 }, Release);
-    }
-    fn eligible(&self, at: u64) -> bool {
-        self.probe_until.load(Acquire) > at
-            && self.policy_until.load(Acquire) > at
-            && self.retry_at.load(Acquire) <= at
-    }
+impl Circuit {
     fn failed(&self) {
         let n = self.errors.fetch_add(1, Relaxed).min(4);
         self.retry_at.fetch_max(now() + (1 << n), Release);
     }
 }
+pub struct Node {
+    pub target: Target,
+    requests: AtomicUsize,
+    latency: AtomicU64,
+    probe_until: AtomicU64,
+    workload_until: AtomicU64,
+    policy_until: AtomicU64,
+    shared_until: AtomicU64,
+    circuit: Circuit,
+    workload_circuit: Circuit,
+    weight: AtomicU64,
+}
+impl Node {
+    pub fn probe(&self, ready: bool, workload_ready: bool) {
+        let until = if ready { now() + 4 } else { 0 };
+        self.workload_until
+            .store(if workload_ready { until } else { 0 }, Release);
+        self.probe_until.store(until, Release);
+    }
+    fn eligible(&self, at: u64) -> bool {
+        self.probe_until.load(Acquire) > at
+            && self.policy_until.load(Acquire) > at
+            && self.circuit.retry_at.load(Acquire) <= at
+    }
+    fn eligible_for(&self, at: u64, route: Route) -> bool {
+        match route {
+            Route::Ordinary => self.eligible(at),
+            Route::FileWorkload => self.target.primary && self.eligible(at),
+            Route::SharedWorkload => {
+                self.shared_until.load(Acquire) > at
+                    && self.probe_until.load(Acquire) > at
+                    && self.workload_until.load(Acquire) > at
+                    && self.circuit.retry_at.load(Acquire) <= at
+                    && self.workload_circuit.retry_at.load(Acquire) <= at
+            }
+        }
+    }
+}
 pub struct Lease<'a> {
     pub node: &'a Node,
     pool: &'a Pool,
+    circuit: &'a Circuit,
     started: Instant,
     done: bool,
 }
@@ -85,10 +117,10 @@ impl Lease<'_> {
         self.done = true;
         if failed {
             self.pool.failures.fetch_add(1, Relaxed);
-            self.node.failed();
+            self.circuit.failed();
             return;
         }
-        self.node.errors.store(0, Relaxed);
+        self.circuit.errors.store(0, Relaxed);
         let sample = self.started.elapsed().as_micros().clamp(100, 30_000_000) as u64;
         let _ = self
             .node
@@ -119,9 +151,11 @@ impl Pool {
                     latency: 10_000.into(),
                     probe_until: 0.into(),
                     policy_until: 0.into(),
-                    retry_at: 0.into(),
+                    shared_until: 0.into(),
+                    workload_until: 0.into(),
+                    circuit: Circuit::default(),
+                    workload_circuit: Circuit::default(),
                     weight: 100.into(),
-                    errors: 0.into(),
                 })
                 .collect(),
             cursors: cfg
@@ -149,8 +183,8 @@ impl Pool {
             .map(|n| n.latency.load(Relaxed))
             .max()
             .unwrap_or_default();
-        // A draining replica must not take its healthy siblings offline. Workload
-        // writes still require the one authorized primary of the selected group.
+        // A draining replica must not take its healthy siblings offline. The file
+        // store still requires its one authorized primary for workload requests.
         let available = self
             .cursors
             .keys()
@@ -166,7 +200,13 @@ impl Pool {
             self.rejected.load(Relaxed), self.failures.load(Relaxed), self.reload_events.load(Relaxed)
         ))
     }
-    pub fn select(&self, group: &str, primary_only: bool, max: usize) -> Option<Lease<'_>> {
+    pub fn select(
+        &self,
+        group: &str,
+        route: Route,
+        max: usize,
+        exclude: Option<&str>,
+    ) -> Option<Lease<'_>> {
         let at = now();
         let round = self.cursors.get(group)?.fetch_add(1, Relaxed);
         // Periodically resample a recovered, idle node even if it used to be slow.
@@ -182,23 +222,28 @@ impl Pool {
                 .take(self.nodes.len())
                 .filter(|n| {
                     n.target.group == group
-                        && (!primary_only || n.target.primary)
-                        && n.eligible(at)
+                        && Some(n.target.id.as_str()) != exclude
+                        && n.eligible_for(at, route)
                         && n.requests.load(Relaxed) < max
                 })
                 .min_by_key(|n| {
-                    if explore && n.requests.load(Relaxed) == 0 {
-                        return 0;
-                    }
-                    n.latency.load(Relaxed).max(5000) * (1 + n.requests.load(Relaxed) as u64)
-                        / n.weight.load(Relaxed)
+                    // An old version past the normal ramp is a last resort,
+                    // never preferred over a ready replacement, even on exploration.
+                    let standby = n.policy_until.load(Acquire) <= at;
+                    let score = if explore && n.requests.load(Relaxed) == 0 {
+                        0
+                    } else {
+                        n.latency.load(Relaxed).max(5000) * (1 + n.requests.load(Relaxed) as u64)
+                            / n.weight.load(Relaxed)
+                    };
+                    (standby, score)
                 })?;
             if node
                 .requests
                 .fetch_update(AcqRel, Relaxed, |v| (v < max).then_some(v + 1))
                 .is_ok()
             {
-                if !node.eligible(now()) {
+                if !node.eligible_for(now(), route) {
                     node.requests.fetch_sub(1, Release);
                     continue;
                 }
@@ -206,6 +251,11 @@ impl Pool {
                 return Some(Lease {
                     node,
                     pool: self,
+                    // PostgreSQL failures must not disable unrelated API routes.
+                    circuit: match route {
+                        Route::SharedWorkload => &node.workload_circuit,
+                        _ => &node.circuit,
+                    },
                     started: Instant::now(),
                     done: false,
                 });
@@ -214,7 +264,7 @@ impl Pool {
         None
     }
     pub fn refresh(&self, group: &crate::Group, mark: &mut (u64, u64, String)) {
-        let apply = || -> Option<(Snapshot, Vec<(u64, u64)>)> {
+        let apply = || -> Option<(Snapshot, Vec<(u64, u64, u64)>)> {
             let s: Snapshot =
                 serde_json::from_slice(&private_read(&group.snapshot, 262144).ok()?).ok()?;
             let at = now();
@@ -259,7 +309,7 @@ impl Pool {
                             && at - r.observed < 15
                     });
                     let Some(r) = row else {
-                        return (0, 1);
+                        return (0, 0, 1);
                     };
                     let mut weight = r.weight;
                     if r.activated > 0 {
@@ -267,24 +317,28 @@ impl Pool {
                             (weight * (3 + at.saturating_sub(r.activated)).min(30) / 30).max(1);
                     }
                     let mut until = if r.due == 0 { u64::MAX } else { r.due };
+                    // A successor's general probe is insufficient proof of its
+                    // database access. Retain the predecessor for workload-only
+                    // fallback strictly until the original registry deadline.
+                    let shared_until = s.valid_until.min(r.observed + 15).min(until);
                     if r.replacement.is_some() {
                         // Never split writes between two owners of the workload state.
                         if node.target.primary || r.due == 0 {
-                            return (0, 1);
+                            return (0, 0, 1);
                         }
                         let mut next = r;
                         for _ in 0..by_boot.len() {
                             let Some(boot) = &next.replacement else { break };
                             let Some(candidate) = by_boot.get(boot) else {
-                                return (0, 1);
+                                return (0, 0, 1);
                             };
                             if candidate.service != r.service {
-                                return (0, 1);
+                                return (0, 0, 1);
                             }
                             next = candidate;
                         }
                         if next.replacement.is_some() {
-                            return (0, 1);
+                            return (0, 0, 1);
                         }
                         if next.state == "ready"
                             && next.health == "healthy"
@@ -295,7 +349,7 @@ impl Pool {
                         }
                         weight = (weight * until.saturating_sub(at).min(30) / 30).max(1);
                     }
-                    (s.valid_until.min(r.observed + 15).min(until), weight)
+                    (shared_until.min(until), shared_until, weight)
                 })
                 .collect();
             Some((s, entries))
@@ -313,7 +367,8 @@ impl Pool {
             .filter(|n| n.target.group == group.name)
             .enumerate()
         {
-            let (until, weight) = entries.get(i).copied().unwrap_or((0, 1));
+            let (until, shared_until, weight) = entries.get(i).copied().unwrap_or((0, 0, 1));
+            node.shared_until.store(shared_until, Release);
             node.weight.store(weight, Relaxed);
             node.policy_until.store(until, Release);
         }

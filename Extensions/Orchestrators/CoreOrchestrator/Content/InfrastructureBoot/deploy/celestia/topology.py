@@ -267,12 +267,12 @@ class Topology:
         environment, deployment = self.selection
         return {"schema_version": 1, "environment": environment, "deployment": deployment, "instances": eligible}
 
-    def observe_instance(self, entry, upstream):
+    def observe_instance(self, entry, upstream, *, require_workload=False):
         if self.registry and "gateway" in entry:
-            return self.observe(entry["probe"], upstream, gateway=entry["gateway"])
+            return self.observe(entry["probe"], upstream, gateway=entry["gateway"], require_workload=require_workload)
         return self.observe(entry["probe"], upstream)
 
-    def observe(self, probe, upstream, *, gateway=None):
+    def observe(self, probe, upstream, *, gateway=None, require_workload=False):
         if probe == "primary" and (upstream is None or upstream.scheme == "http"):
             self.observe_primary()
             return None
@@ -315,6 +315,15 @@ class Topology:
                 # traffic or authorizing a drain. Reject ambiguous identities.
                 required = {"X-Nova-Gateway-Role": gateway["role"], "X-Nova-Shard": gateway["shard"],
                             "X-Nova-Environment": self.selection[0], "X-Nova-Deployment": self.selection[1]}
+                cluster = result.headers.get_all("X-Nova-Workload-Cluster")
+                if gateway["role"] == "shared":
+                    required["X-Nova-Workload-Cluster"] = gateway["workload_cluster"]
+                    # Keep published routes live on a DB outage, but never activate
+                    # a replacement or retire its predecessor without a writable DB.
+                    if require_workload:
+                        required["X-Nova-Workload-Ready"] = "1"
+                elif cluster is not None:
+                    raise ValueError("Unexpected gateway storage identity")
                 if (type(document.get("schema_version")) is not int or document["schema_version"] != 1
                         or any(result.headers.get_all(k) != [v] for k, v in required.items())):
                     raise ValueError("Gateway identity does not match the enrolled target")

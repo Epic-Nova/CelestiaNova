@@ -25,6 +25,8 @@ Die optionale [PostgreSQL-Wahl](../../Extensions/Core/MeshCore/Content/RegistryL
 
 Im [Übergabetest](../../Extensions/Core/MeshCore/Tests/test_registry_sync.py) mit PostgreSQL und mTLS verlor der bisherige Celestia-Primary seine Schreibrechte. Sein Nachfolger übernahm erst nach Bestätigung der letzten Revision und erneuter Prüfung der Ziele. Das ist eine eigene Wahl. Wer die lokalen Workload-Befehle des Gateways ausführt, bestimmt weiterhin die freigegebene Gateway-Konfiguration.
 
+Im [PostgreSQL-Modus](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) ist die Gateway-Rolle `shared`. Für die Aktivierung und die Stilllegung des Vorgängers muss der Nachfolger Zugriff auf denselben Cluster nachweisen. Verliert er diesen Zugang nach der Aufwärmphase, kann ein noch zugelassener Vorgänger bis zur Ablauffrist Workload-Aufträge übernehmen. Ausfall und Abschaltfrist heben keine Zugriffsregel auf.
+
 Die [Gateway-Listener](../../Extensions/Services/Infrastructure/NovaGatewayService/README.md) können ihre Leseanfragen für Routingdaten auf mehrere aktuelle Registry-Kopien verteilen. Die allgemeine Suche nach Hosts und Netzen im Dashboard bleibt geplant. [Ablauf im Detail](../Abbildungen/gateway-routing.png)
 
 - Bei **IP-Wechsel** bleibt die Server-ID erhalten. Die alte Zuordnung endet vor einer Neuzuweisung. Befehle adressieren die bestätigte Instanz und ihre Startkennung. Eine wiederverwendete IP genügt dafür nie.

@@ -43,6 +43,17 @@ export function deploymentOverlays(services, settings = {}) {
         if (active.has('mesh-registry')) {
             files.push('deploy/gateway-mesh.compose.yaml', 'deploy/gateway-private-ca.compose.yaml');
         }
+        // A plan may size the worker/connection pools. Only the local operator can
+        // opt a node into shared storage and bind its trusted credential directory.
+        if (settings.GATEWAY_ROLE === 'shared' || settings.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY
+            || settings.GATEWAY_WORKLOAD_CLUSTER) {
+            if (settings.GATEWAY_ROLE !== 'shared' || !settings.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY
+                || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(settings.GATEWAY_WORKLOAD_CLUSTER ?? '')
+                || !/^[a-z0-9][a-z0-9._-]{1,95}$/.test(settings.GATEWAY_SHARD ?? '')) {
+                throw new Error('Provide the shared gateway role, workload cluster, shard and private directory together.');
+            }
+            files.push('deploy/gateway-workload.compose.yaml');
+        }
         if (settings.CELESTIA_GATEWAY_POLICY_DIRECTORY) files.push('deploy/gateway-policy.compose.yaml');
     }
     if (active.has('gateway-pool') && settings.CELESTIA_INGRESS_POLICY_DIRECTORY) files.push('deploy/ingress-policy.compose.yaml');
@@ -444,6 +455,19 @@ function verifiedStorageDefinitions(workspace, settings, publication, layer) {
 export function stagedEnvironment(services, settings = process.env, workspace = root) {
     const environment = {};
     const files = deploymentOverlays(services, settings);
+    if (files.includes('deploy/gateway-workload.compose.yaml')) {
+        const path = resolve(workspace, settings.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY);
+        const dir = lstatSync(path);
+        const config = lstatSync(resolve(path, 'config.json'));
+        if (!dir.isDirectory() || !config.isFile() || !config.size || config.size > 8192
+            || (process.platform !== 'win32' && ((dir.mode | config.mode) & 0o077))) {
+            throw new Error('Expected a private gateway workload directory and config.json.');
+        }
+        environment.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY = realpathSync(path);
+        environment.GATEWAY_WORKLOAD_CLUSTER = settings.GATEWAY_WORKLOAD_CLUSTER;
+        environment.GATEWAY_SHARD = settings.GATEWAY_SHARD;
+        environment.GATEWAY_ROLE = 'shared';
+    }
     if (files.includes('deploy/gateway-mesh.compose.yaml')) {
         const value = settings.GATEWAY_PRIMARY_CATALOG_URL;
         const url = URL.canParse(value) && new URL(value);

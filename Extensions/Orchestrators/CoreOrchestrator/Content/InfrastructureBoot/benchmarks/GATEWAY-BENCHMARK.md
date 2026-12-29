@@ -22,6 +22,18 @@ Im Wiederholungslauf standen am Primary p50 bei 124,93 ms und p95 bei 127,68 ms.
 
 Der [Rollout-Test](../../../../../Services/Infrastructure/NovaLoadBalancerService/Tests/test_update_flow.py) maß im selben Labor 157,9 ms von der Aktivierung bis zur ersten Antwort des neuen TLS-Ziels. Die Zeit umfasst das lokale Fleet-Ereignis, den mTLS-Abruf und das Einlesen der Revision. Sie enthält weder das Sammelintervall des Brokers noch den Paketdownload oder einen Standortwechsel. Ein einzelner Messwert ist kein zugesichertes Zeitlimit.
 
+## Ausfall eines Gateways
+
+Der [kombinierte Test](../../../../../Services/Infrastructure/NovaGatewayService/Tests/SharedIngressTests.py) verband einen TLS-Eingang, zwei Rust-Gateway-Prozesse mit eigenen Datenbankkonten, einen lokalen HTTPS-Testdienst für Berechtigungen und einen PostgreSQL-Writer über TLS 1.3 und SCRAM. Ein Testtrigger protokollierte die schreibenden Dienstkonten. Nach dem bestätigten ersten Schreibzugriff beendete der Test genau diesen Gateway-Prozess mit `SIGKILL`. Die Liste der freigegebenen Ziele blieb unverändert.
+
+| Durchlauf | Revision 1 | Erste bestätigte Leseantwort nach dem Stopp | Revision 2 |
+| --- | --- | ---: | --- |
+| 1 | gateway_a | 8,7 ms | gateway_b |
+| 2 | gateway_b | 51,1 ms | gateway_a |
+| 3 | gateway_b | 16,0 ms | gateway_a |
+
+Gemessen wurde vom Ende des ersten Prozesses bis zum Empfang der bestätigten Revision auf demselben Eingang. Der Client stellte genau eine Leseanfrage. Bei einem Verbindungsfehler durfte der Eingang diesen Lesezugriff einmal an einen anderen Gateway weitergeben. Vor dem zweiten Schreibvorgang wartete der Test eine Sekunde auf die nächste Prüfung. Ein widerrufener Zugang erhielt 403. Ein erneuter Versuch mit alter Revision erhielt 409. Der Test umfasst weder den Ausfall des Datenbankservers noch Netzwerklatenz zwischen Standorten. Die drei Einzelwerte sind keine zugesicherte Umschaltzeit.
+
 ## Wiederholen
 
 Den [Linux-Test](../../../../../Services/Infrastructure/NovaLoadBalancerService/README.md#linux-test-im-repository) mit der zusätzlichen Umgebungsvariable `NOVA_INGRESS_BENCH=1` ausführen. Die Messung läuft im lokalen Testprozess ohne externe Dienste. Die abschließende Prüfung mit zwei nativen Gateways läuft separat, wenn das dritte Argument angegeben ist.

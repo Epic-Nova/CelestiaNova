@@ -61,12 +61,24 @@ class Backend(BaseHTTPRequestHandler):
                 result = {"allowed": True}
         elif self.path == "/gateway/v1/status":
             dev = node == "dev"
-            headers = {"X-Nova-Shard": self.server.shard, "X-Nova-Gateway-Role": "replica" if node == "replica" else "primary",
+            headers = {"X-Nova-Shard": self.server.shard, "X-Nova-Gateway-Role": self.server.role,
                        "X-Nova-Environment": "development" if dev else "production",
                        "X-Nova-Deployment": "testing" if dev else "release"}
+            if self.server.cluster is not None:
+                headers["X-Nova-Workload-Cluster"] = self.server.cluster
             result = dict(status="ready", schema_version=1)
         else:
             assert self.headers["Host"] == "localhost"
+            if self.server.shared and self.path in ("/gateway/v1/query", "/gateway/v1/command"):
+                assert self.headers.get_all("X-Nova-Workload-Cluster") == ["live-eu"]
+                del self.headers["X-Nova-Workload-Cluster"]
+                if self.headers.get("Authorization") == "Bearer break_once":
+                    attempts.append((node, self.path))
+                    if len(attempts) == 1:
+                        self.close_connection = True
+                        return
+                if self.server.store_failed:
+                    code = 503
             assert not any(key.lower().startswith(("x-infra-", "x-nova-", "x-forwarded-")) for key in self.headers)
             if self.path == "/measure":
                 time.sleep({"primary": 0.120, "replica": 0.003}[node])
@@ -79,12 +91,20 @@ class Backend(BaseHTTPRequestHandler):
         self.send_response(code)
         for key, value in headers.items():
             self.send_header(key, value)
+        if self.path == "/gateway/v1/status":
+            if self.server.duplicate:
+                self.send_header("X-Nova-Workload-Cluster", "live-eu")
+            if self.server.shared:
+                for value in self.server.workload_ready:
+                    self.send_header("X-Nova-Workload-Ready", value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     do_POST = do_GET
 
+
+attempts = []
 
 def run(root, resources):
     cert, key = str(root/"tls.crt"), str(root/"tls.key")
@@ -99,6 +119,11 @@ def run(root, resources):
     for name in ("primary", "replica", "dev", "verifier", "standby"):
         server = resources.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Backend))
         server.node, server.shard = name, "core"
+        server.role = "replica" if name == "replica" else "primary"
+        server.shared = server.duplicate = False
+        server.cluster = None
+        server.workload_ready = ["1"]
+        server.store_failed = False
         server.checked = []
         server.socket = tls.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -143,6 +168,7 @@ def run(root, resources):
         conn = http.client.HTTPSConnection("localhost", entry, context=client, timeout=5)
         with contextlib.closing(conn):
             headers = {"Host": host, "X-Infra-Authority": "drop", "X-Nova-Shard": "drop", "X-Forwarded-Host": "drop"}
+            headers["X-Nova-Workload-Cluster"] = "drop"
             if bearer:
                 headers["Authorization"] = "Bearer " + bearer
             conn.request(method, path, headers=headers)
@@ -322,6 +348,99 @@ def run(root, resources):
                 resume.set()
             assert delayed.result(timeout=2)[0] == 200
         print("PASS independent TLS entries, local shedding and live policy activation")
+    # Shared workload mode is explicit and exclusive within a group.
+    shared = dict(groups[0], workload_cluster="live-eu")
+    peers = [dict(t, primary=False) for t in targets[:2]]
+    for invalid_groups, invalid_targets in [
+        ([dict(shared, workload_cluster=bad)], peers)
+        for bad in (None, "", "-live", "Live", "live_1", "a" * 64, "live ")
+    ] + [
+        ([shared], targets[:2]),  # mixed ownership
+        ([shared], []),           # empty group
+        ([groups[0]], peers),     # file store without an owner
+        ([groups[0]], [dict(t, primary=True) for t in peers]),
+        ([shared, dict(groups[1], workload_cluster="live-eu")],
+         peers + [dict(targets[2], primary=False)]),
+    ]:
+        write(config, dict(cfg, groups=invalid_groups, targets=invalid_targets))
+        assert subprocess.run(sys.argv[1:3], input=b"", timeout=5).returncode == 5, invalid_groups
+
+    for name in ("primary", "replica"):
+        servers[name].role = "shared"
+        servers[name].shared = True
+        servers[name].cluster = "live-eu"
+    write(config, dict(cfg, groups=[shared], targets=peers))
+    publish(20, drain=["replica"])
+    proxy = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    try:
+        assert proxy.stdout.readline() == b"started\n"
+        eventually(lambda: command() == (200, "primary"))
+        assert request("/gateway/v1/query", method="POST")[0] == 401
+        assert request() == (200, "primary")  # no internal header on public calls
+        publish(21, drain=["primary"])
+        eventually(lambda: command() == (200, "replica"))
+        assert request("/gateway/v1/query", "workload", "POST") == (200, "replica")
+        # No eligible owner. Exercise the absence, ambiguity and mismatch
+        # of each required identity without changing revision or host.
+        for field, bad, good in (("cluster", None, "live-eu"), ("cluster", "other", "live-eu"),
+                               ("duplicate", True, False), ("role", "replica", "shared")):
+            setattr(servers["replica"], field, bad)
+            eventually(lambda: command()[0] == 503)
+            setattr(servers["replica"], field, good)
+            eventually(lambda: command() == (200, "replica"))
+        # No usable database does not take unrelated requests offline, whether
+        # detected by a probe or by a 503 from an already admitted call.
+        publish(22, drain=["primary"])
+        replica = servers["replica"]
+        for values in (["0"], [], ["1", "1"], ["yes"]):
+            replica.workload_ready = values
+            eventually(lambda: command()[0] == 503)
+            assert request("/gateway/v1/query", "workload", "POST")[0] == 503
+            assert request() == (200, "replica")
+            replica.workload_ready = ["1"]
+            eventually(lambda: command() == (200, "replica"))
+        replica.store_failed = True
+        assert command() == (503, "replica")
+        assert request() == (200, "replica")
+        replica.store_failed = False
+        eventually(lambda: command() == (200, "replica"))
+        # New version finished the ordinary ramp, then lost DB connectivity.
+        # Keep the older member available only until its actual retirement.
+        publish(23)
+        snapshot = json.loads((root/"live").read_text())
+        old, new = snapshot["instances"]
+        old.update(replacement="successor", due=int(time.time())+5)
+        new.update(boot_id="successor", activated=int(time.time())-31)
+        snapshot["revision"] += 1
+        write(root/"live", snapshot)
+        replica.workload_ready = ["0"]
+        eventually(lambda: command() == (200, "primary"))
+        assert request() == (200, "replica")
+        replica.workload_ready = ["1"]
+        eventually(lambda: command() == (200, "replica"))
+        replica.workload_ready = ["0"]
+        eventually(lambda: command() == (200, "primary"))
+        old["due"] = int(time.time())-1
+        snapshot["revision"] += 1
+        write(root/"live", snapshot)
+        eventually(lambda: command()[0] == 503)
+        assert request() == (200, "replica")
+        replica.workload_ready = ["1"]
+        eventually(lambda: command() == (200, "replica"))
+        publish(26)
+        time.sleep(0.35)
+        assert request("/gateway/v1/query", "break_once", "POST")[0] == 200
+        assert len(attempts) == 2 and attempts[0][0] != attempts[1][0]
+        attempts.clear()
+        assert request("/gateway/v1/command", "break_once", "POST")[0] == 502
+        assert len(attempts) == 1, "an ambiguous write must never be replayed"
+        publish(27, drain=["primary"], due=["replica"])
+        eventually(lambda: command()[0] == 503)
+        print("PASS shared workload handover, cluster isolation, health identity and deadlines")
+    finally:
+        proxy.stdin.close()
+        assert proxy.wait(timeout=6) == 0
+
     if len(sys.argv) > 3:
         # Keep the real HTTP parser, TLS handshake, workload exclusions and probes
         # on both sides. No external API or DNS names are needed for this test.

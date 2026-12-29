@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 import re
+import signal
 from pathlib import Path
 import socket
 import ssl
@@ -608,16 +609,19 @@ def test_shared_routes(port, location, environment, authority, tls):
 
 
 @contextmanager
-def running_gateway(environment, descriptor=sys.argv[3]):
-    process = subprocess.Popen([sys.argv[1], str(descriptor)], env=environment, stdin=subprocess.PIPE,
+def running_gateway(environment, descriptor=None, *, crash=False):
+    process = subprocess.Popen([sys.argv[1], str(descriptor or sys.argv[3])], env=environment, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, text=True)
     try:
         assert process.stdout.readline().strip() == 'ready'
         yield
     finally:
+        if crash:
+            process.kill()
         process.stdin.close()
         try:
-            assert process.wait(timeout=10) == 0
+            status = process.wait(timeout=10)
+            assert status == (-signal.SIGKILL if crash else 0), status
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
@@ -1076,8 +1080,8 @@ def test_native_device_poll_deadline(port, authority, environment):
         authority.discovery_endpoints = operations
 
 
-with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
-    root = Path(location)
+@contextmanager
+def http_fixture(root):
     certificate, key = root / 'gateway-test.crt', root / 'gateway-test.key'
     subprocess.run([sys.argv[2], 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-addext', 'basicConstraints=critical,CA:FALSE',
@@ -1126,6 +1130,18 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
             'GATEWAY_HTTP_PENDING_CONNECTIONS': '16',
         }
         environment.pop('GATEWAY_HTTP_KEEP_ALIVE_SECONDS', None)
+        try:
+            yield authority, context, environment
+        finally:
+            authority.shutdown()
+            thread.join(timeout=3)
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='gateway-http-') as location, \
+            http_fixture(Path(location)) as (authority, context, environment):
+        root = Path(location)
+        port = int(environment['GATEWAY_PORT'])
         replica_state = root / 'replica-state'
         with running_gateway({**environment, 'GATEWAY_ROLE': 'replica', 'GATEWAY_STATE_DIRECTORY': str(replica_state)}):
             assert exchange(port, 'status', token='')[0] == 200
@@ -1278,5 +1294,3 @@ with tempfile.TemporaryDirectory(prefix='gateway-http-') as location:
         authority.route_binding = False
         with running_gateway(environment):
             assert exchange(port, prefix + 'shards/list', token='')[0] == 503
-
-        authority.shutdown()

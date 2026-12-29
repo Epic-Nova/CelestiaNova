@@ -305,7 +305,7 @@ struct App {
     published: bool,
     catalog: catalog::Catalog,
     routes: deployment::Routes,
-    workload: Option<workload::State>,
+    workload: workload::Store,
     provider: provider::Provider,
     client: http::Http,
     pinned: Mutex<HashMap<String, http::Http>>,
@@ -361,11 +361,7 @@ impl App {
         }
         let routes = deployment::Routes::new(&environment, &deployment, &default_host)?;
         let catalog = catalog::Catalog::new(descriptor, &environment, &deployment)?;
-        let workload = match setting("GATEWAY_ROLE", "primary").as_str() {
-            "primary" => Some(workload::State::new(&env("GATEWAY_STATE_DIRECTORY"))?),
-            "replica" => None,
-            _ => return Err(invalid()),
-        };
+        let workload = workload::Store::new(&shard)?;
         Ok(Self {
             environment,
             deployment,
@@ -393,15 +389,8 @@ async fn gateway_read(app: &App, req: &Req) -> Result<Reply> {
             }
             let mut reply = json_reply(200, ready);
             if !app.shard.is_empty() {
+                app.workload.identify(reply.headers_mut())?;
                 for (key, value) in [
-                    (
-                        "x-nova-gateway-role",
-                        if app.workload.is_some() {
-                            "primary"
-                        } else {
-                            "replica"
-                        },
-                    ),
                     ("x-nova-environment", &app.environment),
                     ("x-nova-deployment", &app.deployment),
                     ("x-nova-shard", &app.shard),

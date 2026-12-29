@@ -1,5 +1,8 @@
 use crate::verifier::context;
-use crate::{pool::Node, Runtime};
+use crate::{
+    pool::{Node, Route},
+    Runtime,
+};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -16,6 +19,7 @@ use tokio::time::timeout;
 type Reply = Response<Full<Bytes>>;
 const UNAVAILABLE: Code = Code::SERVICE_UNAVAILABLE;
 const BAD: Code = Code::BAD_REQUEST;
+const WORKLOAD_CLUSTER: &str = "x-nova-workload-cluster";
 
 pub(super) async fn collect(body: Incoming, n: usize) -> Result<Bytes, Code> {
     let body = Limited::new(body, n)
@@ -27,6 +31,14 @@ pub(super) async fn collect(body: Incoming, n: usize) -> Result<Bytes, Code> {
     }
     Ok(body.to_bytes())
 }
+fn exact_header(headers: &HeaderMap, key: &str, value: Option<&str>) -> bool {
+    headers
+        .get_all(key)
+        .iter()
+        .map(|v| v.as_bytes())
+        .eq(value.map(str::as_bytes))
+}
+
 pub async fn probe(app: &Runtime, node: &Node) {
     let target = &node.target;
     let check = async {
@@ -36,8 +48,18 @@ pub async fn probe(app: &Runtime, node: &Node) {
             .ok()?;
         let res = app.client.request(req).await.ok()?;
         let g = app.cfg.groups.iter().find(|g| g.name == target.group)?;
-        let role = if target.primary { "primary" } else { "replica" };
+        let role = match (g.workload_cluster.as_ref(), target.primary) {
+            (Some(_), _) => "shared",
+            (None, true) => "primary",
+            (None, false) => "replica",
+        };
+        // One exact cluster header in shared mode. The local store must omit it.
         if res.status() != Code::OK
+            || !exact_header(
+                res.headers(),
+                WORKLOAD_CLUSTER,
+                g.workload_cluster.as_deref(),
+            )
             || [
                 ("x-nova-gateway-role", role),
                 ("x-nova-environment", g.environment.as_str()),
@@ -45,18 +67,20 @@ pub async fn probe(app: &Runtime, node: &Node) {
                 ("x-nova-shard", g.shard.as_str()),
             ]
             .iter()
-            .any(|(k, v)| res.headers().get_all(*k).iter().count() != 1 || res.headers()[*k] != *v)
+            .any(|(k, v)| !exact_header(res.headers(), k, Some(v)))
         {
             return None;
         }
+        let workload_ready = g.workload_cluster.is_some()
+            && exact_header(res.headers(), "x-nova-workload-ready", Some("1"));
         let data = collect(res.into_body(), 8192).await.ok()?;
         let status: serde_json::Value = serde_json::from_slice(&data).ok()?;
-        (status["status"] == "ready" && status["schema_version"] == 1).then_some(())
+        (status["status"] == "ready" && status["schema_version"] == 1).then_some(workload_ready)
     };
-    node.probe(matches!(
-        timeout(Duration::from_millis(app.cfg.timeout_ms.min(2000)), check).await,
-        Ok(Some(()))
-    ));
+    match timeout(Duration::from_millis(app.cfg.timeout_ms.min(2000)), check).await {
+        Ok(Some(workload_ready)) => node.probe(true, workload_ready),
+        _ => node.probe(false, false),
+    }
 }
 
 fn clean(headers: &mut HeaderMap) -> Result<(), Code> {
@@ -172,16 +196,62 @@ async fn dispatch(
                 }
         })
         .ok_or(Code::FORBIDDEN)?;
+    // Pin the storage identity even if the TLS endpoint changes between probes.
+    // clean() has already removed all client-supplied x-nova-* fields.
+    let route = match (workload, &group.workload_cluster) {
+        (true, Some(cluster)) => {
+            parts.headers.insert(
+                WORKLOAD_CLUSTER,
+                HeaderValue::from_str(cluster).map_err(|_| UNAVAILABLE)?,
+            );
+            Route::SharedWorkload
+        }
+        (true, None) => Route::FileWorkload,
+        _ => Route::Ordinary,
+    };
+    if workload && host != app.cfg.hosts[0] {
+        return Err(Code::MISDIRECTED_REQUEST);
+    }
     let lease = app
         .pool
-        .select(&group.name, workload, app.cfg.max_per_target)
+        .select(&group.name, route, app.cfg.max_per_target, None)
         .ok_or(UNAVAILABLE)?;
-    let uri = parts.uri.path_and_query().ok_or(BAD)?.as_str();
-    parts.uri = format!("{}{uri}", lease.node.target.origin)
-        .parse()
-        .map_err(|_| BAD)?;
+    let attempted = lease.node.target.id.as_str();
     parts.version = hyper::Version::HTTP_11;
     let req = Request::from_parts(parts, Full::new(data));
+    // Only the read-only, exact shared query endpoint tolerates one replay.
+    // HTTP responses (including denials), writes, other paths and aborted
+    // overall deadlines never trigger a retry.
+    let backup = (matches!(route, Route::SharedWorkload)
+        && req.method() == hyper::Method::POST
+        && req.uri().path() == "/gateway/v1/query"
+        && req.uri().query().is_none())
+    .then(|| req.clone());
+    let reply = forward(app, req, lease, authenticated, deadline).await;
+    if matches!(reply, Err(Code::BAD_GATEWAY)) && tokio::time::Instant::now() < deadline {
+        if let Some(req) = backup {
+            if let Some(next) =
+                app.pool
+                    .select(&group.name, route, app.cfg.max_per_target, Some(attempted))
+            {
+                return forward(app, req, next, authenticated, deadline).await;
+            }
+        }
+    }
+    reply
+}
+
+async fn forward(
+    app: &Runtime,
+    mut req: Request<Full<Bytes>>,
+    lease: crate::pool::Lease<'_>,
+    authenticated: bool,
+    deadline: tokio::time::Instant,
+) -> Result<Reply, Code> {
+    let path = req.uri().path_and_query().ok_or(BAD)?.as_str();
+    *req.uri_mut() = format!("{}{path}", lease.node.target.origin)
+        .parse()
+        .map_err(|_| BAD)?;
     let reply = tokio::time::timeout_at(deadline, async {
         let res = app
             .client
@@ -218,14 +288,26 @@ pub async fn handle(
     let deadline = tokio::time::Instant::now() + Duration::from_millis(app.cfg.timeout_ms);
     // Bound the entire request, including the private authorization call.
     // The local controller never consults PostgreSQL on this path.
+    let shared = matches!(
+        req.uri().path(),
+        "/gateway/v1/query" | "/gateway/v1/command"
+    ) && app
+        .cfg
+        .groups
+        .iter()
+        .any(|g| g.default && g.workload_cluster.is_some() && g.hosts.contains(&host));
     let status = if let Some(permit) = app.admission.try_acquire() {
         let reply = tokio::time::timeout_at(deadline, dispatch(req, host, &app, deadline))
             .await
             .unwrap_or(Err(Code::GATEWAY_TIMEOUT));
-        permit.finish(match &reply {
-            Ok(response) => response.status().is_server_error(),
-            Err(code) => code.is_server_error(),
-        });
+        // Reserve capacity for every request. Pool health handles shared-store
+        // failures separately, without teaching API admission that all paths are slow.
+        if !shared {
+            permit.finish(match &reply {
+                Ok(response) => response.status().is_server_error(),
+                Err(code) => code.is_server_error(),
+            });
+        }
         match reply {
             Ok(response) => return Ok(response),
             Err(code) => code,

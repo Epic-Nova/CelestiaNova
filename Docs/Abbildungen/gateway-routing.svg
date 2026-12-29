@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2300" viewBox="0 0 1200 2300" role="img" aria-labelledby="title desc" font-family="Liberation Sans,Arial,sans-serif">
 <title id="title">Wie findet die Anfrage ihr Gateway?</title>
-<desc id="desc">Zwei aktive HAProxy-Instanzen verteilen TLS-Verbindungen auf zwei Rust-Eingänge. Die private Auth-API prüft das Token. Der Rust-Eingang wählt genau eine freigegebene Umgebung, ein Deployment und einen Shard. Reguläre API-Aufrufe gehen an ein gesundes Gateway des Pools. Bei einem Update melden die Hosts ihren Zustand an die Server Registry des Celestia-Primary. MeshCore verteilt den Stand innerhalb von Celestia. Die lokale Kopie und HTTPS-Prüfungen steuern die Lastverteilung. Ein über PostgreSQL gewählter Koordinator verteilt Grenzwerte für die lokale Parallelität. Der Gateway-Primary bleibt allein für die Workload-Daten zuständig.</desc>
+<desc id="desc">Zwei aktive HAProxy-Instanzen verteilen TLS-Verbindungen auf zwei Rust-Eingänge. Die private Auth-API prüft das Token. Der Rust-Eingang wählt genau eine freigegebene Umgebung, ein Deployment und einen Shard. Reguläre API-Aufrufe gehen an ein gesundes Gateway des Pools. Bei einem Update melden die Hosts ihren Zustand an die Server Registry des Celestia-Primary. MeshCore verteilt den Stand innerhalb von Celestia. Die lokale Kopie und HTTPS-Prüfungen steuern die Lastverteilung. Ein über PostgreSQL gewählter Koordinator verteilt Grenzwerte für die lokale Parallelität. Die Workload-Routen der Standardgruppe verwenden entweder lokale Dateien auf einem einzelnen Primary oder einen gemeinsamen PostgreSQL-Cluster. Im gezeigten Modus shared kann jedes Gateway mit passender Clusterkennung und bestätigtem Schreibzugriff übernehmen. PostgreSQL prüft die erwartete Revision. Ohne Datenbankzugang bleiben unabhängige API-Routen verfügbar.</desc>
   <rect x="0" y="0" width="1200" height="2300" rx="0" fill="#081320" stroke="none" stroke-width="2"/>
   <rect x="0" y="0" width="1200" height="155" rx="0" fill="#102D46" stroke="none" stroke-width="2"/>
   <text x="48" y="49" font-size="21" fill="#96F5D7" font-weight="700" text-anchor="start" letter-spacing="2">CELESTIA NOVA</text>
@@ -73,29 +73,33 @@
   <rect x="75" y="991" width="45" height="15" rx="4" fill="none" stroke="#96F5D7" stroke-width="2"/>
   <path d="M83 998.5h1m6 0h1m13 0h8" stroke="#96F5D7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <text x="144" y="978" font-size="29" fill="#F1F7FF" font-weight="700" text-anchor="start" >Gateway A</text>
-  <text x="144" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   Primary</text>
+  <text x="144" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   shared</text>
   <rect x="430" y="933" width="340" height="111" rx="16" fill="#142539" stroke="#438575" stroke-width="2"/>
   <rect x="457" y="970" width="45" height="15" rx="4" fill="none" stroke="#96F5D7" stroke-width="2"/>
   <path d="M465 977.5h1m6 0h1m13 0h8" stroke="#96F5D7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <rect x="457" y="991" width="45" height="15" rx="4" fill="none" stroke="#96F5D7" stroke-width="2"/>
   <path d="M465 998.5h1m6 0h1m13 0h8" stroke="#96F5D7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <text x="526" y="978" font-size="29" fill="#F1F7FF" font-weight="700" text-anchor="start" >Gateway B</text>
-  <text x="526" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   Replika 1</text>
+  <text x="526" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   shared</text>
   <rect x="812" y="933" width="340" height="111" rx="16" fill="#142539" stroke="#438575" stroke-width="2"/>
   <rect x="839" y="970" width="45" height="15" rx="4" fill="none" stroke="#96F5D7" stroke-width="2"/>
   <path d="M847 977.5h1m6 0h1m13 0h8" stroke="#96F5D7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <rect x="839" y="991" width="45" height="15" rx="4" fill="none" stroke="#96F5D7" stroke-width="2"/>
   <path d="M847 998.5h1m6 0h1m13 0h8" stroke="#96F5D7" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
   <text x="908" y="978" font-size="29" fill="#F1F7FF" font-weight="700" text-anchor="start" >Gateway C</text>
-  <text x="908" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   Replika 2</text>
+  <text x="908" y="1015" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="start" >Rust   ·   shared</text>
   <text x="600" y="1087" font-size="26" fill="#F1F7FF" font-weight="700" text-anchor="middle" >Rust-Gateways verarbeiten die Anfragen parallel auf mehreren Tokio-Threads.</text>
   <text x="600" y="1124" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="middle" >Die Auswahl gewichtet Latenz und laufende Anfragen. Ohne gesundes Ziel folgt HTTP 503.</text>
-  <rect x="48" y="1152" width="1104" height="98" rx="13" fill="#282A32" stroke="none" stroke-width="2"/>
-  <rect x="48" y="1152" width="6" height="98" rx="3" fill="#FDD598" stroke="none" stroke-width="2"/>
-  <text x="76" y="1190" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >Routen der</text>
-  <text x="76" y="1222" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >Standardgruppe</text>
-  <text x="282" y="1190" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Öffentlicher Login ohne Token → jedes gesunde Gateway dieser Gruppe.</text>
-  <text x="282" y="1222" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >/gateway/v1/query und /gateway/v1/command → nur der Primary.</text>
+  <rect x="48" y="1143" width="1104" height="120" rx="13" fill="#282A32" stroke="none" stroke-width="2"/>
+  <rect x="48" y="1143" width="6" height="120" rx="3" fill="#FDD598" stroke="none" stroke-width="2"/>
+  <text x="76" y="1168" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >Öffentlicher Login</text>
+  <text x="313" y="1168" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Ohne Token → jedes gesunde Gateway der Standardgruppe.</text>
+  <text x="76" y="1196" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >Workload-Routen</text>
+  <text x="313" y="1196" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >/gateway/v1/query und /gateway/v1/command in der Standardgruppe</text>
+  <text x="76" y="1224" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >Lokale Dateien</text>
+  <text x="313" y="1224" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Nur der Primary besitzt die aktuelle Workload-Konfiguration.</text>
+  <text x="76" y="1252" font-size="23" fill="#FDD598" font-weight="700" text-anchor="start" >PostgreSQL</text>
+  <text x="313" y="1252" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Jedes Gateway mit Schreibzugriff auf denselben Cluster kann übernehmen.</text>
   <rect x="48" y="1276" width="1104" height="75" rx="16" fill="#152332" stroke="#476580" stroke-width="2"/>
   <text x="77" y="1322" font-size="25" fill="#9DD6FF" font-weight="700" text-anchor="start" >Celestia-Host</text>
   <text x="267" y="1322" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Lädt das Rust-Gateway über das SDK v2 mit C-ABI.</text>
@@ -125,12 +129,14 @@
   <rect x="232" y="1525" width="736" height="36" rx="0" fill="#081320" stroke="none" stroke-width="2"/>
   <text x="600" y="1551" font-size="21" fill="#9DD6FF" font-weight="700" text-anchor="middle" >Host → Primary über mTLS   ·   MeshCore nur zwischen Celestia-Knoten</text>
   <rect x="48" y="1586" width="1104" height="151" rx="18" fill="#102D46" stroke="none" stroke-width="2"/>
-  <text x="76" y="1628" font-size="25" fill="#9DD6FF" font-weight="700" text-anchor="start" >Vor der Freigabe</text>
-  <text x="309" y="1628" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Status, Rolle, Shard, Umgebung und Deployment müssen stimmen.</text>
-  <text x="76" y="1669" font-size="25" fill="#9DD6FF" font-weight="700" text-anchor="start" >Beim Wechsel</text>
-  <text x="309" y="1669" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Über 30 Sekunden steigt der Anteil des neuen Ziels, der alte sinkt.</text>
-  <text x="76" y="1710" font-size="25" fill="#9DD6FF" font-weight="700" text-anchor="start" >Beim Auslaufen</text>
-  <text x="309" y="1710" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Ab der Frist nimmt die alte Replika keine neuen Anfragen mehr an.</text>
+  <text x="76" y="1618" font-size="24" fill="#9DD6FF" font-weight="700" text-anchor="start" >Vor der Freigabe</text>
+  <text x="309" y="1618" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Status, Rolle, Shard, Umgebung und Deployment müssen stimmen.</text>
+  <text x="76" y="1651" font-size="24" fill="#9DD6FF" font-weight="700" text-anchor="start" >Bei shared</text>
+  <text x="309" y="1651" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Der Nachfolger muss denselben Cluster erreichen und schreiben dürfen.</text>
+  <text x="76" y="1684" font-size="24" fill="#9DD6FF" font-weight="700" text-anchor="start" >Beim Wechsel</text>
+  <text x="309" y="1684" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Über 30 Sekunden steigt der Anteil des neuen Ziels, der alte sinkt.</text>
+  <text x="76" y="1717" font-size="24" fill="#9DD6FF" font-weight="700" text-anchor="start" >Beim Auslaufen</text>
+  <text x="309" y="1717" font-size="23" fill="#F1F7FF" font-weight="400" text-anchor="start" >Ab der Frist erhält die alte Instanz keine neuen Anfragen mehr.</text>
   </g>
   <rect x="48" y="1875" width="50" height="37" rx="9" fill="#FDD598" stroke="none" stroke-width="2"/>
   <text x="73" y="1902" font-size="22" fill="#081320" font-weight="700" text-anchor="middle" >03</text>
@@ -158,5 +164,5 @@
   <text x="600" y="2165" font-size="24" fill="#F1F7FF" font-weight="700" text-anchor="middle" >Jeder Eingang und jedes Gateway passt sein Limit an Latenz, Fehler und Auslastung an.</text>
   <text x="600" y="2201" font-size="23" fill="#C4D8EC" font-weight="400" text-anchor="middle" >Bei Ausfall gilt die letzte geprüfte Richtlinie. Der Koordinator erhält keine Rechte am Workload-Zustand.</text>
   <rect x="0" y="2240" width="1200" height="60" rx="0" fill="#102D46" stroke="none" stroke-width="2"/>
-  <text x="600" y="2278" font-size="22" fill="#FDD598" font-weight="700" text-anchor="middle" >Nur der Gateway-Primary schreibt Workload-Daten. PostgreSQL koordiniert die Limits im Hintergrund.</text>
+  <text x="600" y="2278" font-size="22" fill="#FDD598" font-weight="700" text-anchor="middle" >Fällt die Workload-Datenbank aus, bleiben unabhängige API-Routen erreichbar.</text>
 </svg>

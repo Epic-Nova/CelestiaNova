@@ -36,6 +36,8 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 - **[Server Registry](03-Netzwerk.md#server-registry-in-celestia-nova)** und [Gateway-Pools](../NETWORK-ROUTING.md#token-und-gateway-pools) sind implementiert. Die Mesh-Replikas holen den Stand des Primary. Wahl und Datenübergabe getrennt testen. Die standortübergreifende Umschaltung und die verteilte Inventarsuche stehen aus.
 
+- **[Gateway-Ausfall](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md)** ist im gemeinsamen PostgreSQL-Modus lokal geprüft. In Staging Dienstkonten, VPN und DNS-Ziel des Datenbank-Writers bereitstellen und die Migration mit einer eingefrorenen Kopie pro Cluster üben. Den PostgreSQL-Wechsel separat abnehmen.
+
 - **DNS** schreibt ausschließlich am Primary in PostgreSQL. Bei Cache-Miss fragt der jeweilige DNS-Dienst selbst die Datenbank ab. Bei Ausfall gibt es ohne Treffer `SERVFAIL`. Lokale Dateiprofile sind getrennte Altmodi.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.
 - **Deployment** beginnt mit einer leeren Ubuntu-Base. Primary und Host weisen Rollen zu. KeyForge, AMQPS und ContentForge schützen Zugriff und Paketbezug. Die fünfminütige Patchfrist und die konfigurierbaren Feature-Fristen sind im Labor geprüft. Die produktive Ablösung auf Bare Metal steht aus.

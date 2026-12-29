@@ -119,6 +119,11 @@ impl Handlers {
         // A probe never opens the data gate. It still needs a static worker and
         // normal host validation, but a full local window cannot mask health.
         let probe = parts.method == hyper::Method::GET && parts.uri.path() == "/gateway/v1/status";
+        let shared = matches!(self.app.workload, crate::workload::Store::Shared(_))
+            && matches!(
+                parts.uri.path(),
+                "/gateway/v1/query" | "/gateway/v1/command"
+            );
         let ticket = if !probe && self.admission.snapshot().term != 0 {
             Some(
                 self.admission
@@ -143,8 +148,12 @@ impl Handlers {
             Ok(Err(fault)) => fault.response(),
             Err(_) => return Err(StatusCode::GATEWAY_TIMEOUT),
         };
-        if let Some(ticket) = ticket {
-            ticket.finish(reply.status().is_server_error());
+        // Shared DB latency and outages must not shrink the regular API window.
+        // Dropping an unsampled permit still releases its capacity.
+        if !shared {
+            if let Some(ticket) = ticket {
+                ticket.finish(reply.status().is_server_error());
+            }
         }
         Ok(reply.map(|v| Full::new(Bytes::from(v))))
     }
@@ -314,6 +323,7 @@ impl Listener {
             let _guard = runtime.enter();
             tokio::net::TcpListener::from_std(socket).map_err(|_| "Listener")?
         };
+        runtime.block_on(application.workload.start());
         runtime.block_on(crate::deployment::start(application.clone()));
         let app = Arc::new(Handlers {
             app: application,

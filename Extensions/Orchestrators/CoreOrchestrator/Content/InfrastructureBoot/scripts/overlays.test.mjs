@@ -179,8 +179,44 @@ test('operator policy folders are opt-in, read-only and separate from credential
         assert(mount.read_only && !mount.bind.create_host_path);
         assert.equal(mount.source, id === 'gateway-runtime' ? '/srv/worker-policy' : '/srv/ingress-policy');
     }
+    env.GATEWAY_ROLE = 'shared';
+    assert.throws(render, /shared gateway role/);
+    env.GATEWAY_WORKLOAD_CLUSTER = 'live-eu';
+    env.GATEWAY_SHARD = 'core';
+    env.GATEWAY_HTTP_THREADS = '6';
+    env.GATEWAY_WORKLOAD_CONNECTIONS = '9';
+    env.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY = '/srv/pg-private';
+    const shared = render();
+    const gw = shared['gateway-runtime'];
+    assert.equal(gw.environment.GATEWAY_ROLE, 'shared');
+    assert.equal(gw.environment.GATEWAY_WORKLOAD_CONNECTIONS, '9');
+    assert.equal(gw.environment.GATEWAY_HTTP_THREADS, '6');
+    assert.equal(gw.environment.GATEWAY_WORKLOAD_CLUSTER, 'live-eu');
+    const pg = gw.volumes.find(v => v.target === '/run/gateway-workload');
+    assert.equal(pg.source, '/srv/pg-private');
+    assert(pg.read_only && !pg.bind.create_host_path);
+    assert.equal(gw.volumes.find(v => v.target === '/state').type, 'tmpfs');
+    assert(!shared['gateway-pool'].volumes.some(v => v.source === pg.source));
+    delete env.GATEWAY_ROLE;
+    delete env.GATEWAY_WORKLOAD_CLUSTER;
+    delete env.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY;
     for (const bad of ['', 'http://a.internal/catalog', 'https://username@primary.test/catalog', 'https://primary.test/']) {
         assert.throws(() => stagedEnvironment([...services, 'mesh-registry'], { ...env, GATEWAY_PRIMARY_CATALOG_URL: bad }),
             /private HTTPS MeshCore/);
     }
+});
+
+test('shared credentials must be provisioned by the operator', t => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'shared-gateway-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const settings = { GATEWAY_ROLE: 'shared', GATEWAY_SHARD: 'core', GATEWAY_WORKLOAD_CLUSTER: 'live-eu',
+        CELESTIA_GATEWAY_WORKLOAD_DIRECTORY: dir };
+    const prepare = overrides => stagedEnvironment(['gateway-runtime'], { ...settings, ...overrides }, dir);
+    assert.throws(prepare);
+    writeFileSync(resolve(dir, 'config.json'), '{}', { mode: 0o600 });
+    assert.equal(prepare().GATEWAY_WORKLOAD_CLUSTER, 'live-eu');
+    for (const bad of ['other network', '../secrets', 'TEST', '']) {
+        assert.throws(() => prepare({ GATEWAY_WORKLOAD_CLUSTER: bad }));
+    }
+    assert.throws(() => prepare({ GATEWAY_ROLE: 'primary' }));
 });

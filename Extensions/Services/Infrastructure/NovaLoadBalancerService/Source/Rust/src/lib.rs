@@ -67,7 +67,26 @@ struct Group {
     snapshot: String,
     hosts: Vec<String>,
     default: bool,
+    #[serde(default, deserialize_with = "workload_cluster")]
+    workload_cluster: Option<String>,
 }
+
+// Omission selects the single-owner file store. Reject an explicit null or
+// malformed identifier rather than accidentally switching storage modes.
+fn workload_cluster<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<String>, D::Error> {
+    let value = String::deserialize(input)?;
+    if !(1..=63).contains(&value.len())
+        || !value.bytes().enumerate().all(|(i, c)| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || (i > 0 && b".-".contains(&c))
+        })
+    {
+        return Err(serde::de::Error::custom("Invalid workload cluster"));
+    }
+    Ok(Some(value))
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Target {
@@ -200,8 +219,16 @@ impl Config {
         let mut names = HashSet::new();
         let mut bindings = HashSet::new();
         let mut defaults = HashSet::new();
+        let mut clusters = HashSet::new();
         for g in &self.groups {
-            if !ok(&g.name)
+            let mut members = self.targets.iter().filter(|n| n.group == g.name).peekable();
+            if members.peek().is_none()
+                || members.filter(|n| n.primary).count()
+                    != usize::from(g.workload_cluster.is_none())
+                || g.workload_cluster
+                    .as_ref()
+                    .is_some_and(|id| !clusters.insert(id))
+                || !ok(&g.name)
                 || !names.insert(&g.name)
                 || !(2..=96).contains(&g.shard.len())
                 || !g.shard.bytes().enumerate().all(|(i, c)| {
@@ -216,12 +243,6 @@ impl Config {
                     g.deployment.as_str(),
                     "release" | "beta" | "alpha" | "testing"
                 )
-                || self
-                    .targets
-                    .iter()
-                    .filter(|n| n.group == g.name && n.primary)
-                    .count()
-                    != 1
             {
                 return Err(INVALID.into());
             }

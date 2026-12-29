@@ -94,8 +94,13 @@ def declaration(entry):
         # replica's health check must never authorize retirement of a primary.
         require(entry.get("probe") == "gateway" and data["service"] == "novagatewayservice")
         gateway = entry.get("gateway")
-        require(isinstance(gateway, dict) and set(gateway) == {"role", "shard"}
-                and gateway["role"] in ("primary", "replica")
+        require(isinstance(gateway, dict))
+        shared = gateway.get("role") == "shared"
+        if shared:
+            require(isinstance(gateway.get("workload_cluster"), str)
+                    and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,62}", gateway["workload_cluster"]))
+        require(set(gateway) == ({"role", "shard", "workload_cluster"} if shared else {"role", "shard"})
+                and gateway["role"] in ("primary", "replica", "shared")
                 and isinstance(gateway["shard"], str)
                 and re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,95}", gateway["shard"]))
         require(entry.get("route", {}).get("upstream", "").startswith("https://"))
@@ -392,7 +397,10 @@ class Registry:
         if action in {"activate", "drain"}:
             # Never hold the write lock across a remote readiness check.
             entry, upstream = self.entries[key]
-            self.topology.observe_instance(entry, upstream)
+            if entry.get("gateway", {}).get("role") == "shared":
+                self.topology.observe_instance(entry, upstream, require_workload=True)
+            else:
+                self.topology.observe_instance(entry, upstream)
         with self.lock:
             data = deepcopy(self._state(write=True))
             row = self._allowed(peer, data, message)

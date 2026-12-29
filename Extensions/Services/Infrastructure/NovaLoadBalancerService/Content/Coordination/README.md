@@ -1,6 +1,6 @@
 # Gewählte Gateway-Koordination
 
-Jeder Gateway und jeder Eingang bedient selbst Anfragen. Ein lokaler [Agent](coordinator.py) übernimmt Wahl und Richtlinienverteilung im Hintergrund. Der gewählte Koordinator veröffentlicht geprüfte Grenzwerte. Seine Wahl hat keinen Einfluss auf die Schreibzuständigkeit der Workload-Daten oder die Celestia-Wahl von MeshCore. Datenbank und Koordinator liegen außerhalb des Anfragepfads.
+Jeder Gateway und jeder Eingang bedient selbst Anfragen. Ein lokaler [Agent](coordinator.py) übernimmt Wahl und Richtlinienverteilung im Hintergrund. Der gewählte Koordinator veröffentlicht geprüfte Grenzwerte. Seine Wahl hat keinen Einfluss auf die Schreibzuständigkeit der Workload-Daten oder die Celestia-Wahl von MeshCore. Die Datenbank der Wahl und der Koordinator liegen außerhalb des Anfragepfads. Im [gemeinsamen Speichermodus](../../../NovaGatewayService/Content/Workload/README.md) verwenden Workload-Abfragen und -Befehle eine eigene PostgreSQL-Datenbank.
 
 ## Einrichten
 

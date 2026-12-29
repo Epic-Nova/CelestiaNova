@@ -1,5 +1,6 @@
-//! Versioned workload operations and the primary's revisioned state.
-//! Use the same SHA-256 paths and record format as the original gateway.
+//! Versioned workload operations using the local or shared revisioned store.
+mod postgres;
+// Use the same SHA-256 paths and record format as the original gateway.
 use crate::{bearer, json_reply, parse_input, read_json, send, App, Fault, Reply, Req, Result};
 use ring::{
     digest,
@@ -298,13 +299,7 @@ impl State {
         };
         let revision = integral(&current["revision"]).ok_or_else(state_fault)?;
         if integral(&input["expected_revision"]) != Some(revision) {
-            let mut fault = Fault::new(
-                409,
-                "revision_conflict",
-                "The expected revision differs from the current revision.",
-            );
-            fault.details = json!({"current_revision":revision});
-            return Err(fault);
+            return Err(conflict(revision as u64));
         }
         let configuration = &input["configuration"];
         if ["cpu_millicores", "memory_bytes"]
@@ -314,11 +309,7 @@ impl State {
             return Ok(current);
         }
         if revision == MAX_INTEGER as i64 {
-            return Err(Fault::new(
-                409,
-                "revision_exhausted",
-                "The configuration revision limit has been reached.",
-            ));
+            return Err(exhausted());
         }
         let next = json!({"revision":revision+1,"configuration":configuration});
         let temp = write_temp(&directory, format!("{next}\n").as_bytes())?;
@@ -331,6 +322,106 @@ impl State {
             .and_then(|f| f.sync_all())
             .map_err(|_| state_fault())?;
         Ok(next)
+    }
+}
+
+fn conflict(current: u64) -> Fault {
+    let mut fault = Fault::new(
+        409,
+        "revision_conflict",
+        "The expected revision differs from the current revision.",
+    );
+    fault.details = json!({"current_revision":current});
+    fault
+}
+
+fn exhausted() -> Fault {
+    Fault::new(
+        409,
+        "revision_exhausted",
+        "The configuration revision limit has been reached.",
+    )
+}
+
+pub(crate) enum Store {
+    Local(State),
+    Shared(Arc<postgres::Shared>),
+    Replica,
+}
+
+impl Store {
+    pub(crate) fn new(shard: &str) -> Result<Self> {
+        let cluster = crate::env("GATEWAY_WORKLOAD_CLUSTER");
+        let path = crate::env("GATEWAY_WORKLOAD_PG_CONFIG");
+        match crate::setting("GATEWAY_ROLE", "primary").as_str() {
+            "shared" if !shard.is_empty() => {
+                let slots = crate::number("GATEWAY_WORKLOAD_CONNECTIONS", 4, 1, 32)?;
+                Ok(Self::Shared(postgres::Shared::new(
+                    cluster,
+                    Path::new(&path),
+                    slots,
+                )?))
+            }
+            _ if !cluster.is_empty() || !path.is_empty() => Err(crate::invalid()),
+            "primary" => Ok(Self::Local(State::new(&crate::env(
+                "GATEWAY_STATE_DIRECTORY",
+            ))?)),
+            "replica" => Ok(Self::Replica),
+            _ => Err(crate::invalid()),
+        }
+    }
+
+    pub(crate) async fn start(&self) {
+        if let Self::Shared(pg) = self {
+            pg.clone().start().await;
+        }
+    }
+
+    pub(crate) fn identify(&self, headers: &mut hyper::HeaderMap) -> Result<()> {
+        let role = match self {
+            Self::Shared(pg) => {
+                headers.insert(
+                    "x-nova-workload-cluster",
+                    pg.cluster.parse().map_err(|_| crate::invalid())?,
+                );
+                headers.insert(
+                    "x-nova-workload-ready",
+                    hyper::header::HeaderValue::from_static(if pg.ready() { "1" } else { "0" }),
+                );
+                "shared"
+            }
+            Self::Local(_) => "primary",
+            Self::Replica => "replica",
+        };
+        headers.insert(
+            "x-nova-gateway-role",
+            hyper::header::HeaderValue::from_static(role),
+        );
+        Ok(())
+    }
+
+    fn check(&self, req: &Req) -> Result<()> {
+        let cluster = match self {
+            Self::Shared(pg) => Some(pg.cluster.as_bytes()),
+            Self::Local(_) => None,
+            Self::Replica => {
+                return Err(Fault::new(
+                    503,
+                    "primary_required",
+                    "Workload state is served by the primary gateway.",
+                ))
+            }
+        };
+        if !req
+            .headers()
+            .get_all("x-nova-workload-cluster")
+            .iter()
+            .map(|v| v.as_bytes())
+            .eq(cluster)
+        {
+            return Err(state_fault());
+        }
+        Ok(())
     }
 }
 
@@ -367,13 +458,7 @@ fn authorize(status: u16, body: &[u8]) -> Result<()> {
 
 pub async fn execute(app: &App, req: &Req) -> Result<Reply> {
     let token = bearer(req)?;
-    let state = app.workload.clone().ok_or_else(|| {
-        Fault::new(
-            503,
-            "primary_required",
-            "Workload state is served by the primary gateway.",
-        )
-    })?;
+    app.workload.check(req)?;
     let body = parse_input(req)?;
     let op = operation(req.uri().path(), &body)?;
     let shard = body["shard_id"].as_str().ok_or_else(state_fault)?;
@@ -392,13 +477,19 @@ pub async fn execute(app: &App, req: &Req) -> Result<Reply> {
         .await
         .map_err(|_| unavailable())?;
     authorize(verdict.status().as_u16(), verdict.body())?;
-    let (shard, data) = tokio::task::spawn_blocking(move || {
-        let shard = body["shard_id"].as_str().ok_or_else(state_fault)?;
-        let data = state.apply(shard, (op.name == SET).then_some(&body["input"]))?;
-        Ok::<_, Fault>((shard.to_owned(), data))
-    })
-    .await
-    .map_err(|_| state_fault())??;
+    let update = (op.name == SET).then_some(&body["input"]);
+    let data = match &app.workload {
+        Store::Shared(pg) => pg.apply(shard, update).await?,
+        Store::Local(state) => {
+            let state = state.clone();
+            let key = shard.to_owned();
+            let input = update.cloned();
+            tokio::task::spawn_blocking(move || state.apply(&key, input.as_ref()))
+                .await
+                .map_err(|_| state_fault())??
+        }
+        Store::Replica => return Err(state_fault()),
+    };
     Ok(json_reply(
         200,
         json!({"version":1,"schema_version":1,"operation":op.name,"shard_id":shard,"data":data}),

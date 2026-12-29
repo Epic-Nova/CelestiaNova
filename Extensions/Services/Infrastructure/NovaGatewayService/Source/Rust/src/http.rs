@@ -18,7 +18,7 @@ fn unavailable() -> Fault {
     )
 }
 
-pub fn client(ca: &str, internal: bool) -> Result<Http> {
+pub(super) fn tls_config(ca: &str) -> Result<ClientConfig> {
     let mut roots = RootCertStore::empty();
     let system = env("SSL_CERT_FILE");
     let path = if !ca.is_empty() {
@@ -42,7 +42,10 @@ pub fn client(ca: &str, internal: bool) -> Result<Http> {
     .map_err(|_| unavailable())?
     .with_root_certificates(roots)
     .with_no_client_auth();
-    let builder = HttpsConnectorBuilder::new().with_tls_config(tls);
+    Ok(tls)
+}
+pub fn client(ca: &str, internal: bool) -> Result<Http> {
+    let builder = HttpsConnectorBuilder::new().with_tls_config(tls_config(ca)?);
     let connector = if internal {
         builder.https_or_http()
     } else {

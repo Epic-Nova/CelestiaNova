@@ -18,3 +18,15 @@ add_test(NAME GatewayTlsTests COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_LIST_DIR}/GatewayTlsTests.py" "${host}" "${OPENSSL_PROGRAM}")
 set_tests_properties(GatewayTlsTests PROPERTIES ENVIRONMENT "NOVA_TEST_RUST_LISTENER=1")
 set_tests_properties(WorkloadGatewayHttpTests GatewayTlsTests PROPERTIES TIMEOUT 90)
+
+option(NOVA_GATEWAY_POSTGRES_TESTS "Run isolated PostgreSQL gateway takeover and TLS tests as a non-root user" OFF)
+if(NOVA_GATEWAY_POSTGRES_TESTS)
+    add_test(NAME SharedWorkloadTests COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_LIST_DIR}/SharedWorkloadTests.py" "${host}" "${OPENSSL_PROGRAM}"
+        "${CMAKE_CURRENT_LIST_DIR}/../NovaGatewayService.json")
+    add_test(NAME SharedWorkloadTlsTests COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_LIST_DIR}/SharedWorkloadTests.py" "${host}" "${OPENSSL_PROGRAM}"
+        "${CMAKE_CURRENT_LIST_DIR}/../NovaGatewayService.json" --tls-scram)
+    set_tests_properties(SharedWorkloadTests SharedWorkloadTlsTests PROPERTIES
+        TIMEOUT 120 LABELS "postgres;integration" RESOURCE_LOCK nova_gateway_pg_lab)
+endif()

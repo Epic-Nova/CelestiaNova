@@ -10,11 +10,13 @@
 
 ## Stand der Umsetzung
 
-🟢 **Im Labor bestanden** · Rust-Gateways, Token-Routing, CPU/RAM-Wahl, Versionswechsel und alle 41 Deployment-Kit-Tests.
+🟢 **Im Labor bestanden** · Rust-Gateways, Token-Routing, CPU/RAM-Wahl, Versionswechsel und Übernahme nach Gateway-Ausfall.
 
-🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Standortlast, automatische Übernahme des Workload-Zustands und Live-Migration stehen aus.
+🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Last an zwei Standorten und der Wechsel des PostgreSQL-Writers stehen noch aus.
 
 Der Gateway-Dienst läuft vollständig in Rust. Das [SDK](../../Source/Rust/README.md) verbindet ihn über die generische C++-Modulfabrik mit Celestia. Rust-Extensions können über das SDK freigegebene Operationen ihrer deklarierten Abhängigkeiten aufrufen. Bestehende C++-Methoden brauchen dafür einen Adapter. Die private Auth-API prüft Signatur und Rechte. Die [Mehrheitswahl](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) bestimmt den Koordinator für Lastgrenzen. Seine Wahl überträgt keinen lokalen Workload-Zustand.
+
+Im [gemeinsamen PostgreSQL-Modus](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) kann jedes freigegebene Gateway die letzte bestätigte Workload-Revision lesen und die nächste schreiben. Im [Ausfalltest](../../Extensions/Services/Infrastructure/NovaGatewayService/Tests/SharedIngressTests.py) blieb derselbe HTTPS-Eingang nach dem erzwungenen Stopp eines Gateways nutzbar. Die [Erstübernahme lokaler Dateien](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md#dateibestand-einmalig-übernehmen) braucht eine Schreibpause. Eine Live-Umstellung wurde nicht vorgenommen.
 
 [Zwei aktive Eingänge](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/README.md) · [Gateway einrichten](../../Extensions/Services/Infrastructure/NovaGatewayService/README.md) · [Neue Rollen installieren](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/REGISTRY-DEPLOYMENT.md) · [Messwerte](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/benchmarks/GATEWAY-BENCHMARK.md)
 
@@ -26,7 +28,7 @@ Die bisherige Linux-Laborversion enthält den erweiterten QuickStart-Import, den
 
 - 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
 - 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und den Datenbankzugriff bei Redis-Ausfall prüfen.
-- 🔵 **Geplant** · Automatische Übernahme des Gateway-Schreibzustands, mandantenfähige Inventarsuche und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
+- 🔵 **Geplant** · Standortübergreifende Abnahme, mandantenfähige Inventarsuche und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
 
 [📋 Nächste Schritte](07-Aktueller-Stand.md) · [✅ Abgeschlossene Arbeiten](../Done.md) · [🖥️ Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
 

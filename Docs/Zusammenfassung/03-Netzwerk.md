@@ -45,7 +45,7 @@ Die Wahl von `cmd-<host_id>` hält den Namen vorhersehbar. Das Gateway-Manifest 
 
 ## Was die Auth-API übernimmt
 
-Der [Rust-Eingang](../NETWORK-ROUTING.md#token-und-gateway-pools) wählt anhand des verifizierten Tokens die passende Gruppe aus Umgebung, Deployment und Shard. Die Auth-API prüft Signatur und aktuelle Berechtigungen. Die Replikas verteilen die Last für veröffentlichte Routen. Änderungen des Workload-Zustands bleiben beim Gateway-Primary. Freigaben für private Ziele hängen weiter von der Auth-API ab. Eine fehlende Autorisierungsentscheidung sperrt den Zugriff.
+Der [Rust-Eingang](../NETWORK-ROUTING.md#token-und-gateway-pools) wählt anhand des verifizierten Tokens die passende Gruppe aus Umgebung, Deployment und Shard. Die Auth-API prüft Signatur und aktuelle Berechtigungen. Die Replikas verteilen die Last für veröffentlichte Routen. Beim Dateispeicher ändert ausschließlich der Gateway-Primary den Workload-Zustand. Bei [gemeinsamem PostgreSQL-Speicher](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) arbeiten die freigegebenen Gateways mit demselben revisionsgeprüften Stand. Freigaben für private Ziele hängen weiter von der Auth-API ab. Eine fehlende Autorisierungsentscheidung sperrt den Zugriff.
 
 Der [frühere Inventarvertrag](https://github.com/Epic-Nova/Auth-API/blob/7e438d8/docs/NETWORK-INVENTORY.md) dient als Referenz für Versionskonflikte, Netzgrenzen, VRFs, VLANs sowie die Prüfung doppelter Adressen. Der Endpunkt wurde mit dem Gegencommit entfernt.
 

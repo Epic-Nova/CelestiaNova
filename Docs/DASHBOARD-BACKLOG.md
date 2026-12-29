@@ -19,6 +19,8 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## Gateway-Pools und Freigaben
 
+- [ ] Je Pool das [Speicherverfahren](../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md), die registrierte Clusterkennung und die Bereitschaft für Workload-Befehle getrennt vom allgemeinen API-Status anzeigen. Bei 409 die bestätigte Revision neu laden. Nach einem Verbindungsabbruch eine Änderung vor erneutem Absenden abgleichen. Zugangsdaten bleiben im privaten Dienstkonto.
+
 - [ ] [Richtlinien und Wahl](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) nach Umgebung, Deployment und Pool anzeigen. Koordinator, Wahlperiode, Stimmen, CPU, RAM und bestätigte Revision von den lokalen Workload-Schreibrechten unterscheiden.
 - [ ] Grenzen für Parallelität und Zielzeit als Schema anbieten. Nur autorisierte Pool-Administratoren dürfen Änderungen mit erwarteter Revision einreichen. Bei Konflikten neu laden und erneut bestätigen. Die Datenbank-Identität bleibt im Backend. Persönliche Freigabe und Zeitpunkt protokollieren.
 - [ ] Pro Eingang aktuelle Auslastung, Wartezeiten, Ablehnungen und Richtlinienfehler anzeigen. Neustartpflichtige Threadzahl getrennt von laufend wirksamen Grenzen darstellen. [Architektur](Abbildungen/gateway-routing.png)

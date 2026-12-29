@@ -47,6 +47,8 @@
       "legacy": true,
       "parameters": {
         "INFRA_GATEWAY_PORT": { "environment": "INFRA_GATEWAY_PORT", "type": "integer", "minimum": 1, "maximum": 65535 },
+        "GATEWAY_HTTP_THREADS": { "environment": "GATEWAY_HTTP_THREADS", "type": "integer", "minimum": 2, "maximum": 64 },
+        "GATEWAY_WORKLOAD_CONNECTIONS": { "environment": "GATEWAY_WORKLOAD_CONNECTIONS", "type": "integer", "minimum": 1, "maximum": 32 },
         "GATEWAY_HTTP_MAX_WORKERS": { "environment": "GATEWAY_HTTP_MAX_WORKERS", "type": "integer", "minimum": 8, "maximum": 256 },
         "GATEWAY_HTTP_PENDING_CONNECTIONS": { "environment": "GATEWAY_HTTP_PENDING_CONNECTIONS", "type": "integer", "minimum": 1, "maximum": 1024 },
         "GATEWAY_HTTP_KEEP_ALIVE_SECONDS": { "environment": "GATEWAY_HTTP_KEEP_ALIVE_SECONDS", "type": "integer", "minimum": 1, "maximum": 5 }

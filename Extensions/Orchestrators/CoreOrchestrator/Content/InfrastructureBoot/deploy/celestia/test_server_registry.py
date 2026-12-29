@@ -257,12 +257,17 @@ class RegistryTests(unittest.TestCase):
         identity = {"role": "replica", "shard": "com.epicnova.shard.core"}
         for update in ({}, {"gateway": {"role": "replica"}}, {"gateway": dict(identity, role="unknown")},
                        {"gateway": dict(identity, shard="bad/name")},
+                       {"gateway": dict(identity, role="shared")},
+                       {"gateway": dict(identity, workload_cluster="lab")},
+                       {"gateway": dict(identity, role="shared", workload_cluster="bad/name")},
                        {"gateway": identity, "route": dict(route, upstream="http://gateway-runtime:8090")}):
             self.inventory.write_text(json.dumps({"schema_version": 1, "instances": [dict(target, **update)]}))
             with self.subTest(update=update), self.assertRaises(ValueError):
                 self.topology("p1")
-        for role in ("replica", "primary"):
+        for role in ("replica", "primary", "shared"):
             target["gateway"] = dict(identity, role=role)
+            if role == "shared":
+                target["gateway"]["workload_cluster"] = "lab"
             self.inventory.write_text(json.dumps({"schema_version": 1, "instances": [target]}))
             registry = self.topology("p1").registry
             if role == "replica":

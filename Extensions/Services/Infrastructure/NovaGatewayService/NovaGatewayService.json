@@ -169,7 +169,7 @@
         "default": "/state",
         "label": "Gateway state directory",
         "type": "string",
-        "description": "Protected directory that holds the revisioned Shard state.",
+        "description": "Enables the listener. Only a file-based primary stores revisioned Shard state in this directory.",
         "secret": false,
         "injection": { "kind": "env-file", "target": "GATEWAY_STATE_DIRECTORY" }
       },
@@ -310,11 +310,31 @@
         "injection": { "kind": "env-file", "target": "GATEWAY_CATALOG_DEPLOYMENT" }
       },
       {
+        "key": "GATEWAY_HTTP_THREADS",
+        "label": "Rust runtime threads",
+        "type": "integer",
+        "description": "Tokio runtime threads per gateway at startup. Omit for CPU-based sizing.",
+        "secret": false,
+        "minimum": 2,
+        "maximum": 64,
+        "injection": { "kind": "env-file", "target": "GATEWAY_HTTP_THREADS" }
+      },
+      {
+        "key": "GATEWAY_WORKLOAD_CONNECTIONS",
+        "label": "Workload database connections",
+        "type": "integer",
+        "description": "Concurrent workload commands and queries per shared gateway. One additional connection checks database readiness.",
+        "secret": false,
+        "minimum": 1,
+        "maximum": 32,
+        "injection": { "kind": "env-file", "target": "GATEWAY_WORKLOAD_CONNECTIONS" }
+      },
+      {
         "key": "GATEWAY_HTTP_MAX_WORKERS",
         "default": 64,
         "label": "Maximum HTTP workers",
         "type": "integer",
-        "description": "Maximum simultaneous connection workers. Defaults to 64. Size this for the Auth API and host.",
+        "description": "Maximum simultaneous HTTP requests. Defaults to 64. Size this for the Auth API and host.",
         "secret": false,
         "minimum": 8,
         "maximum": 256,

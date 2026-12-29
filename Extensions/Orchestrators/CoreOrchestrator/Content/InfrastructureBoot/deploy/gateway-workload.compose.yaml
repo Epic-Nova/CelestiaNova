@@ -1,0 +1,21 @@
+# Apply to a private gateway behind the Rust ingress. Provision a distinct
+# directory per node. The pool and the operator must agree on the cluster.
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_ROLE: shared
+      GATEWAY_SHARD: "${GATEWAY_SHARD:?Set the enrolled gateway shard}"
+      GATEWAY_WORKLOAD_CLUSTER: "${GATEWAY_WORKLOAD_CLUSTER:?Set the enrolled workload cluster}"
+      GATEWAY_WORKLOAD_PG_CONFIG: /run/gateway-workload/config.json
+      GATEWAY_WORKLOAD_CONNECTIONS: "${GATEWAY_WORKLOAD_CONNECTIONS:-4}"
+    volumes:
+      - type: bind
+        source: "${CELESTIA_GATEWAY_WORKLOAD_DIRECTORY:?Select the private gateway workload credentials directory}"
+        target: /run/gateway-workload
+        read_only: true
+        bind: {create_host_path: false}
+      # Mask the old file store, including on hosts with a previous installation.
+      - type: tmpfs
+        target: /state
+        read_only: true
+        tmpfs: {size: 1048576}
