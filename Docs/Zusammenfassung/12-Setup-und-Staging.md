@@ -175,16 +175,18 @@ Die Befehle oben erzeugen die Datenbankzugänge und den Panel-Schlüssel. Zusät
 
 | Verzeichnis | Übergabe |
 | --- | --- |
-| `mail-staging` | `postgresql.sql` einmal an den PostgreSQL-Writer. `mail.acl` an einen eigenen Redis-Koordinator. Nur `keyforge_stalwart-registry-staging` an die Mailknoten. Den Zugang `keyforge_stalwart-coordinator-url-staging` zusätzlich an den initialisierenden Host. |
+| `mail-staging` | `postgresql.sql` an den PostgreSQL-Writer. `mail.acl` an einen eigenen Redis-Koordinator. Nur `keyforge_stalwart-registry-staging` an die Mailknoten. Den Zugang `keyforge_stalwart-coordinator-url-staging` zusätzlich an den initialisierenden Host. |
 | `wireguard-mlsrv1` | `keyforge_wireguard-mlsrv1` an den ersten Knoten, `wireguard.pub` an den berechtigten Peer. Für `mlsrv2` den zweiten `tunnelSeed` separat verarbeiten. |
 | `dns-staging` | `dns.acl` auf den DNS-Redis. `keyforge_dns-cache` auf jeden Nameserver. Keine Redis-Snapshot-Logins verteilen. |
 | `dnsdb-staging` | `postgresql.sql` am gemeinsamen Writer ausführen. Reader an alle DNS-Knoten, Writer zusätzlich nur an mirai. |
 | `dbvpn-staging` und `kfvpn-staging` | Pro Host und Dienst ein eigenes Profil aus dem [VPN-Setup](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md). |
 | `authkey-staging` | [Denselben APP_KEY](../KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung) an die Auth-Replikate dieser Umgebung geben. |
 | `api-staging` | `mariadb.sql` einmal auf dem MariaDB-Writer. `api-bindings.json` ordnet die drei API-Verbindungen ihren separaten KeyForge-Referenzen zu. Die Runtime erhält nur die zugehörigen Zugangsdaten und das öffentliche CA-Zertifikat. |
-| Optional `routing-staging` | `{"service":"routing","cluster":"staging","host":"pg.staging.epicnova.net"}` erzeugt eine getrennte PostgreSQL-Rolle mit eigener Datenbank. Die Migration der Gateway-Routen steht aus. |
+| `authddl-staging` | [Temporäre Konten](../KEYFORGE.md#temporary-auth-migration-logins) ausschließlich für die beiden Laravel-Migrationsgruppen. Nach dem Job wieder entfernen. |
+| `control-staging` | [MeshCore, Gateway-Wahl und Workloads](../DATENBANKSTART.md) mit jeweils eigenem Login initialisieren. |
+| Optional `routing-staging` | `{"service":"routing","cluster":"staging","host":"pg.staging.epicnova.net"}` erzeugt eine getrennte PostgreSQL-Rolle mit eigener Datenbank. Die [Routenmigration](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) speichert geprüfte Revisionen für den lokalen Export. |
 
-Dateien über geschützte Kanäle an die jeweiligen Empfänger liefern. Individuelle KeyForge-Dateien über systemd-Credentials oder im privaten `CREDENTIALS_DIRECTORY` des Dienstkontos einsetzen. Die SQL-Dateien enthalten Passwörter. Nur einmal in einer leeren Zielumgebung anwenden. Keine Weitergabe über Logs, Browser oder Versionskontrolle. Vorab Protokollierung, Rechte und Backup prüfen. Die Befehle überschreiben keine vorhandenen Rollen. Bei Teilfehlern den Zustand auf dem Writer prüfen, bevor weitere Anweisungen ausgeführt werden.
+Dateien über geschützte Kanäle an die jeweiligen Empfänger liefern. Individuelle KeyForge-Dateien über systemd-Credentials oder im privaten `CREDENTIALS_DIRECTORY` des Dienstkontos einsetzen. Die SQL-Dateien enthalten Passwörter. Keine Weitergabe über Logs, Browser oder Versionskontrolle. Vorab Protokollierung, Rechte und Backup prüfen. Bei Teilfehlern den Zustand auf dem Writer prüfen, bevor weitere Anweisungen ausgeführt werden.
 
 ## 3. Native Writer und Redis
 
@@ -192,12 +194,14 @@ Zuerst die [drei Diensttunnel](../../Extensions/Orchestrators/Networking/CoreDNS
 
 Auf den Debian-12-Datenbankhosts PostgreSQL 15 beziehungsweise MariaDB 10.11 nativ installieren. PostgreSQL an `10.76.10.1` für Mail und `10.76.20.1` für DNS binden. Die erzeugten Regeln in `pg_hba.conf` verlangen `hostssl` mit `scram-sha-256` je freigegebener Quelladresse, Datenbank und Rolle. In MariaDB TLS aktivieren und Runtime-Zugriffe auf die konfigurierte Quell-IP begrenzen. Die API-Rollen haben nur SELECT, INSERT, UPDATE und DELETE im eigenen Schema. Migrationen benötigen eine separate, zeitlich begrenzte Berechtigung.
 
-Auf dem jeweiligen Writer mit lokalen Administratorrechten den zugehörigen Auftrag einlesen. Für den PostgreSQL-Writer den ersten Befehl einmal pro neuer Datenbank mit der jeweiligen `postgresql.sql` ausführen. Den zweiten Befehl nur auf dem MariaDB-Writer ausführen.
+Auf dem jeweiligen Writer mit lokalen Administratorrechten den zugehörigen Auftrag einlesen. Für PostgreSQL den ersten Befehl je Datenbank mit der jeweiligen `postgresql.sql` ausführen. Den zweiten Befehl nur einmal auf dem leeren MariaDB-Writer ausführen.
 
 ```bash
 sudo -u postgres psql -X -w -v ON_ERROR_STOP=1 -d postgres < postgresql.sql
-sudo mariadb --no-defaults --protocol=socket < mariadb.sql
+sudo mariadb --no-defaults --protocol=socket --skip-print-query-on-error < mariadb.sql
 ```
+
+Seit der Kennzeichnung `-- KeyForge PostgreSQL v2` kann derselbe PostgreSQL-Auftrag erneut ausgeführt werden. Die [Migrationen und der DNS-Seed](../../Extensions/Core/KeyForge/Content/PostgreSQL) sind vollständig im Auftrag enthalten. Der Rollenkommentar bindet den Zugang an die Kennung aus `postgresql.id`. Diese mit dem ursprünglichen Bundle sichern. Ein fremdes Bundle oder ein unerwarteter Eigentümer führt zum Abbruch. Alte SQL-Dateien ohne v2-Kennzeichnung bleiben Einmalaufträge für leere Ziele. Vorhandene Rollen, Maildaten und veröffentlichte Zonen bei einem Umstieg separat sichern.
 
 Stalwart nutzt `nova_mail_staging` als gemeinsame Datenbank mit einer Anwendungsrolle je Mailgruppe. Die Mailadministration hat eigene Stalwart-Konten. Die API nutzt die drei getrennten Schemas `novastagingapi`, `novastagingauth` und `novastagingrestrictions`. Der Betrieb als HA-Cluster setzt Replikation, Quorum, Writer-Erkennung, Sicherungen und geprüfte Wiederherstellung voraus. [Datenbankplanung](08-Datenbanken-und-HA.md)
 

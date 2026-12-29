@@ -76,7 +76,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 - [ ] [Schema-Ansichten](Zusammenfassung/04-Dashboard.md#welche-ansichten-das-schema-künftig-beschreiben-muss) für die Netzwerkzwiebel, Server, Diagramme, den CDN-Dateibrowser und die VPN-Verbindungen ergänzen.
 - [ ] [Zertifikatskatalog und VPN-Explorer](Zusammenfassung/04-Dashboard.md#keyforge-katalog-und-vpn-downloads) pro Netzwerk und Server anzeigen. Beim Mailportal Profilpflicht, Root-Vertrauen und privaten Link zusammen zeigen.
-- [ ] [Profiltyp vorab anlegen](Zusammenfassung/04-Dashboard.md#auth-api-und-geschützte-wireguard-profile), verschlüsselte WireGuard-Datei zuordnen und als importierbare `.conf` ausgeben. Nur Benutzerprofile freigeben.
+- [ ] [Vorinstallierten Profiltyp verwenden](Zusammenfassung/04-Dashboard.md#auth-api-und-geschützte-wireguard-profile), verschlüsselte WireGuard-Datei zuordnen und als importierbare `.conf` ausgeben. Nur Benutzerprofile freigeben.
 - [ ] [Rollen und persönliche 2FA](Zusammenfassung/04-Dashboard.md#rollen-und-zwei-verschlüsselungsschichten) serverseitig durchsetzen. Getrennte Freigaben, aktiver Rollenentzug und Gerätewiderruf müssen auch bei mehreren Auth-Instanzen funktionieren.
 
 ## Stalwart, WireGuard und KeyForge
@@ -94,7 +94,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## Abhängigkeiten vor Staging
 
-1. **Auth-API** benötigt den vorab angelegten VPN-Profiltyp und die persönliche 2FA-Freigabe für den geschützten Export. DNS-Zonen liegen im eigenen PostgreSQL-Schema.
+1. **Auth-API** hat den VPN-Profiltyp und benötigt die persönliche 2FA-Freigabe für den geschützten Export. DNS-Zonen liegen im eigenen PostgreSQL-Schema.
 2. **Infrastructure Boot** soll die Profile, privaten Credentials, Redis-ACLs, Zeitgeber, Netzregeln und Startreihenfolge aus einer Infraboot-Datei anlegen. Getrennte Docker-Hosts benötigen externe gemeinsame Daten- und Koordinationsdienste. Automatische Provisionierung über Hostgrenzen, ausfallsichere Primärwahl, Backup und Wiederherstellung in Staging testen.
 3. **Abnahme** mit einer freigegebenen Testdomain durchführen. DNS-Verteilung und Ausfall, externes Mail-TLS, Empfang und Versand, DKIM/SPF/DMARC, private Panel-Anmeldung, gesperrten Zugang ohne VPN und Zertifikatswechsel prüfen. DNSSEC-Signierung und Delegation beim Registrar separat planen.
 

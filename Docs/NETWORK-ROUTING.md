@@ -24,7 +24,7 @@ Der [Rust-Eingang](../Extensions/Services/Infrastructure/NovaLoadBalancerService
 
 ### Ein Token erhalten
 
-In der Auth-API auf `feature/gateway-token-context` den Auth-Shard mit `PublicRoutePrefix=auth` einrichten und `php artisan nova:publish-api-schema` ausführen. Die Betriebsanleitung steht dort in `docs/ECOSYSTEM.md` im Abschnitt „Gateway deployment tokens“. Für einen Nova-ID-Portalzugang beim Codeaustausch `include_portal_access=true` setzen und `portal_access.access_token` verwenden. Eine reguläre Account-Sitzung mit Refresh-Zuordnung ist ebenfalls möglich. Der Austausch erfolgt mit dem ursprünglichen Bearer über die Standardgruppe.
+Bei einem neuen Netzwerk die [Auth-API mit dem Dienstprofil einrichten](DATENBANKSTART.md#2-mariadb-und-auth-api). Der Installer setzt für den neuen Auth-Shard `PublicRoutePrefix=auth` und veröffentlicht die Verträge. Bei einer manuellen Änderung den Präfix prüfen und `php artisan nova:publish-api-schema` ausführen. Die Betriebsanleitung steht dort in `docs/ECOSYSTEM.md` im Abschnitt „Gateway deployment tokens“. Für einen Nova-ID-Portalzugang beim Codeaustausch `include_portal_access=true` setzen und `portal_access.access_token` verwenden. Eine reguläre Account-Sitzung mit Refresh-Zuordnung ist ebenfalls möglich. Der Austausch erfolgt mit dem ursprünglichen Bearer über die Standardgruppe.
 
 ```http
 POST /api/auth/v1/authentication/deployment-token HTTP/1.1

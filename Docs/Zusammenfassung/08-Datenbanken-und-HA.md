@@ -8,6 +8,8 @@ Im [Staging-Profil](12-Setup-und-Staging.md) bilden nativ installierte Debian-12
 
 ## Wo welche Daten liegen
 
+Der [Installationsablauf](../DATENBANKSTART.md) beschreibt Migrationen und Startwerte. Die [optionale PostgreSQL-Ablage](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) liefert vor dem Start ein geprüftes Routenmanifest. Die Gateway-Prozesse nutzen die lokale Datei und prüfen die aktuellen Freigaben über die Registry.
+
 | Daten | Aktueller Speicher | Was bei einem Ausfall wichtig ist |
 | --- | --- | --- |
 | Stalwart-Postfächer und Metadaten | PostgreSQL 15 nativ oder 17 im Docker-Labor | Beide Mailknoten benötigen denselben Datenbestand. Ein zweiter Mailprozess ersetzt die Datenbank nicht. |

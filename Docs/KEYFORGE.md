@@ -338,3 +338,61 @@ profiles. Keep seed output separate from the service credential directory.
 Distribute only the individual files required by each consumer. SQL contains
 credentials. The CLI never prints SQL, passwords or private keys. Repeating
 a plan verifies existing files and refuses to replace a different identity.
+
+New `mail`, `dnsdb` and `routing` plans produce a standalone
+`postgresql.sql` headed `-- KeyForge PostgreSQL v2`. It includes the
+[migrations and DNS seed](../Extensions/Core/KeyForge/Content/PostgreSQL).
+Apply it with `psql -X -w -v ON_ERROR_STOP=1 -d postgres -f FILE` as a
+local administrator. Keep the original bundle, including `postgresql.id`.
+The generated SQL checks that identifier in the role comments on replay.
+It preserves passwords and published DNS data. Stalwart owns its registry
+bootstrap. Existing v1 bundles still verify byte for byte and their old SQL
+remains single-use. Run `python3 Extensions/Core/KeyForge/Tests/NativeSeedSmoke.py PACKAGE --postgres`
+from the repository to test a clean PostgreSQL cluster and replay as a
+non-root user with the PostgreSQL 15 tools on PATH.
+
+### Temporary Auth migration logins
+
+The `api` bundle creates the MariaDB schemas and grants the runtime users
+only `SELECT`, `INSERT`, `UPDATE` and `DELETE`. For a migration window,
+prepare an independent `authddl` bundle. Use a fresh private seed root per
+window. Set `host` to the database certificate name and `client` to the
+exact private IPv4 address the writer sees for the migration job.
+
+```bash
+umask 077
+printf '%s\n' '{"service":"authddl","cluster":"staging","host":"db.example.test","client":"10.77.0.4"}' > authddl.json
+./bin/CelestiaNova --run-once --load-extension keyforge --keyforge-seed "$PWD/authddl.json"
+```
+
+1. Securely transfer `authddl-staging/provision.sql` and `teardown.sql` to
+   the writer. **Both contain secrets.** Disable query logging for these
+   credentials and use a local administrative socket. After applying the
+   original `api` schema setup on a fresh writer, run
+   `sudo mariadb --no-defaults --protocol=socket --skip-print-query-on-error < provision.sql`.
+2. Provide only the migration job with `migration-bindings.json` and
+   `keyforge_mariadb-staging-migration-auth` and
+   `keyforge_mariadb-staging-migration-restrictions` through KeyForge.
+   Resolve the two password references privately, mount the trusted CA
+   at `/run/trust/internal-ca.pem`, and ensure connection URLs and cached
+   Laravel settings do not override the bindings. Run the Auth-API
+   installer `php artisan infra:install-auth --with-profile --force --no-interaction`
+   with the approved profile, provider manifest and application key.
+   Each login requires TLS and has DML, `CREATE`, `ALTER`, `INDEX` and
+   `REFERENCES` on its own schema. Neither login can drop a database or
+   grant privileges.
+3. Stop the job and close its connections on success **or failure**.
+   Use `sudo mariadb --no-defaults --protocol=socket --skip-print-query-on-error < teardown.sql`
+   on the same writer. Confirm both logins are gone and remove the temporary
+   job credentials. Start normal service with the original `api` bindings.
+
+Both SQL operations check the two account identities before making changes.
+The same scripts can be retried after interruption. A conflicting login
+aborts the operation. Inspect the accounts locally before further action.
+MariaDB commits account changes separately. Do not edit users concurrently.
+Run `NativeSeedSmoke.py PACKAGE --native` with the PostgreSQL 15 and
+MariaDB 10.11 tools on PATH to exercise both database setups and cleanup.
+
+### MeshCore and Gateway PostgreSQL logins
+
+The [control database installer](DATENBANKSTART.md#1-postgresql-für-meshcore-und-gateway) can generate a `control` request with one login per service and node. Review the [manifest](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/control-databases.example.json) before generating it. KeyForge writes a separate random password for each login in `control-<cluster>/keyforge_postgresql-control-<login>`. Use the complete private bundle only during provisioning. Deliver the relevant credential to each node individually. The installer assigns database privileges. This seed issues no implicit membership or database administrator rights.

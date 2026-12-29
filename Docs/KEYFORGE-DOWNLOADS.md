@@ -100,6 +100,8 @@ KeyForge prüft die Signatur, den aktuellen lokalen Rollenstand, die Zielressour
 
 ## 4. Auth-API und Abnahme
 
+Der [Datenbankstart](DATENBANKSTART.md) reserviert den geschützten VPN-Profiltyp. Die Definition allein erteilt keine Downloadfreigabe.
+
 Für die [geplante Attachable-Data-Anbindung](Zusammenfassung/04-Dashboard.md#auth-api-und-geschützte-wireguard-profile) verschlüsselt Laravel **den bereits versiegelten Umschlag** mit dem [APP_KEY des jeweiligen Auth-Clusters](KEYFORGE.md#gemeinsamer-laravel-schlüssel-je-auth-umgebung). Die äußere Schicht liegt als LONGTEXT in MariaDB. Der APP_KEY allein öffnet nur diese Schicht. Die DNS-Zonen liegen separat in PostgreSQL.
 
 Der [Integrationstest](../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py) verwendet optional die installierten Laravel-Abhängigkeiten des benachbarten Auth-Projekts, zwei isolierte PHP-Prozesse und eine temporäre MariaDB ohne Netzwerk. Er prüft die Speicherung in einer LONGTEXT-Testtabelle. In der erweiterten Prüfung verhindert ein eindeutiger Datenbankschlüssel auf Konto und Zeitschritt das erneute Verwenden eines gültigen Codes. Zusätzlich verhindert KeyForge die erneute Ausgabe mit derselben signierten Freigabe. Das echte Auth-Datenmodell, der Rollenabgleich, die Anmeldung und der Browserdownload bleiben [offene Integrationsarbeiten](DASHBOARD-BACKLOG.md#vpn-explorer-zertifikate-und-rollen).

@@ -4,6 +4,8 @@
 
 ## Was jetzt belastbar ist
 
+Der [Start mit leeren Datenbanken](../DATENBANKSTART.md) ist für die einzelnen Dienste geprüft. Für Staging die tatsächlichen Schlüssel, Dienstkonten, Shards, DNS-Zonen und freigegebenen Routen einsetzen. Der gemeinsame Durchlauf an zwei Standorten samt Restore bleibt offen.
+
 [Gateway-Token](../NETWORK-ROUTING.md#token-und-gateway-pools) sind zusammen mit dem Laravel-Kernel und Redis geprüft. Der [Versionswechsel](15-Serververwaltung.md) lief vom Fleet-Ereignis über die Registry bis zur Antwort einer neuen Replika. Eine weitere Prüfung bestätigte die Übergabe der Server Registry mit PostgreSQL und MeshCore. Die Gateways wählen ihren Richtlinienkoordinator nach CPU und RAM. Im [gemeinsamen Speichermodus](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) konnte das zweite Gateway nach dem Ausfall des ersten die nächste Workload-Revision schreiben. Der Wechsel vom lokalen Dateispeicher braucht eine Schreibpause. [Architektur](../Abbildungen/gateway-routing.png) Die Live-Umstellung steht aus.
 
 [PostgreSQL für DNS und Mail](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) und die [KeyForge-Freigabe](../KEYFORGE-DOWNLOADS.md) sind im Labor getestet. Der [gemeinsame Lauf von PostgreSQL und WireGuard](../../Tools/NetworkLab/README.md) war in einer VM erfolgreich. Es fehlen zwei echte Standorte mit laufenden Mailservern und der Nachweis der Wiederherstellung. Parallel fehlen für Benutzerdownloads noch Login-UI, Aussteller und Auth-API-Anbindung. Die [Testgrenzen](../Done.md) bleiben Teil der Freigabe.

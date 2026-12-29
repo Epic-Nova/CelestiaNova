@@ -8,11 +8,13 @@
 
 ## Arbeitsstand
 
+- **[Ersteinrichtung](../DATENBANKSTART.md)** mit dem [Auth-Installer `247018f`](https://github.com/Epic-Nova/Auth-API/commit/247018f4f19897cc6fea7ed9894d507a08ae4a36) durchführen. Das neue Celestia-Startskript benötigt diese Version. Für das erste Quorum startet die vorgeschlagene Gateway-Richtlinie bei Revision 1. Keine Demo-Freigaben außerhalb des Entwicklungsprofils voraussetzen.
+
 - **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die frühere Dark-Mode-Fassung ist in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
 
 - **CelestiaNova** auf `feature/mail-dns-keyforge`. Aktuell sind die [Rust-Gateways](../Abbildungen/gateway-routing.png), getrennte Paket- und Fleet-Dienste sowie die Registry-Übernahme im Labor geprüft. Die Schritte für den Zielbetrieb stehen in der [Übersicht](UEBERSICHT.md). [`5055771`](https://github.com/Epic-Nova/CelestiaNova/commit/5055771bebdd2f2f96695a488607669cac02b6b4) ergänzt mehrere Geräte am Portal, Aliasverwaltung, Anmeldesperren, mehrzeilige Zoneneinträge und das [isolierte Netzlabor](../../Tools/NetworkLab/README.md). [`0f61e47`](https://github.com/Epic-Nova/CelestiaNova/commit/0f61e47ff470e3921704da92f9952adaf4a99324) enthält PostgreSQL für DNS, die Diensttunnel und die rollenbasierte KeyForge-Freigabe. `4ebcf23` erweitert KeyForge, CoreDNS, Stalwart und das Setup. `945fadb` enthält den Ubuntu-Rollenbetrieb und die Updateverteilung. `d0d26b2` enthält den wiederverwendbaren Codex-Skill.
 - **Auth-API** auf `feature/gateway-token-context` ab dem Inventar-Revert `1e66a51`. Die Token-Erweiterung liegt in `bfc7724`. Die Server Registry gehört jetzt zu Celestia. Im Auth-Checkout steht der Betriebsvertrag in `docs/ECOSYSTEM.md` unter „Gateway deployment tokens“.
-- **Abnahme** im lokalen Labor siehe [Done](../Done.md). 41 Deployment-Kit-Tests mit RabbitMQ auf Loopback, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
+- **Abnahme** im lokalen Labor siehe [Done](../Done.md). 44 DeploymentKit-Tests mit RabbitMQ auf Loopback, der KeyForge-Test und ein separater WireGuard-Test mit zwei Peers waren erfolgreich. Der gesicherte Update-Kanal ist in [`4d68a57`](https://github.com/Epic-Nova/CelestiaNova/commit/4d68a57cc3b9babef913c93a263f02e79ed3f11a) auf `feature/mail-dns-keyforge` enthalten. Der standortübergreifende Staging-Lauf steht aus.
 
 ## Zuletzt nachgewiesen
 
