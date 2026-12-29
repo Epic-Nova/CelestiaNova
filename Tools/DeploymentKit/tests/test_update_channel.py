@@ -40,14 +40,13 @@ class ReleaseWindows(unittest.TestCase):
         self.registry = Registry(root / "policy", root / "db")
         self.db = sqlite3.connect(root / "db")
         self.addCleanup(self.db.close)
-        self.db.execute("CREATE TABLE releases(package_id,channel,version,sha256,accepted_at)")
         for spec in (DNS, WEB):
             self.release(spec, "1.0.0", "1970-01-01T00:00:00+00:00")
 
     def release(self, spec, version, now):
         if isinstance(now, int):
             now = datetime.fromtimestamp(now, timezone.utc).isoformat()
-        self.db.execute("INSERT INTO releases VALUES(?,?,?,?,?)",
+        self.db.execute("INSERT INTO releases(package_id,channel,version,sha256,accepted_at) VALUES(?,?,?,?,?)",
                         (spec["package"], "stable", version, "a" * 64, now))
         self.db.commit()
 

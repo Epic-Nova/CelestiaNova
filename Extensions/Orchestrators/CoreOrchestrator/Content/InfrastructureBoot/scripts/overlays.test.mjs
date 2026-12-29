@@ -220,3 +220,22 @@ test('shared credentials must be provisioned by the operator', t => {
     }
     assert.throws(() => prepare({ GATEWAY_ROLE: 'primary' }));
 });
+
+test('only the development profile opts into example grants and replicas skip installation', t => {
+    const source = file => readFileSync(resolve(assets, 'deploy', file), 'utf8');
+    assert.match(source('auth.compose.yaml'), /INFRA_BOOT_ENABLE_DEMO_ACCESS: "false"/);
+    assert.match(source('dev-auth.compose.yaml'), /INFRA_BOOT_ENABLE_DEMO_ACCESS: "true"/);
+    if (process.platform === 'win32') return; // Launch script is Linux-only.
+    const dir = mkdtempSync(resolve(tmpdir(), 'auth-boot-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const script = resolve(extensions, 'Services/NovaServices/NovaAuthenticationProviderService/Content/InfrastructureBoot/run-auth.sh');
+    for (const command of ['php', 'supervisord']) {
+        writeFileSync(resolve(dir, command), '#!/bin/sh\necho "' + command + ' $*"\nexit "${EXIT_CODE:-0}"\n', { mode: 0o700 });
+    }
+    const start = variables => execFileSync('/bin/sh', [script], { env: { PATH: dir, ...variables }, encoding: 'utf8' });
+    const supervisor = 'supervisord -c /etc/auth-supervisord.conf\n';
+    assert.equal(start({ CELESTIA_AUTH_REPLICA: '1' }), supervisor);
+    assert.equal(start({}), 'php artisan infra:install-auth --with-profile --force --no-interaction\n'
+        + 'php artisan infra:seed-portal-nova-id-client --no-interaction\n' + supervisor);
+    assert.throws(() => start({ EXIT_CODE: '1' }), error => !error.stdout.includes('supervisord'));
+});

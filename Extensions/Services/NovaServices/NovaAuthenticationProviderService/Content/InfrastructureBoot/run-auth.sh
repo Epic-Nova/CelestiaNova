@@ -5,12 +5,9 @@ if [ "${CELESTIA_AUTH_REPLICA:-0}" = 1 ]; then
     exec supervisord -c /etc/auth-supervisord.conf
 fi
 
-php artisan migrate --force --no-interaction --database=AuthConnection \
-    --path=database/migrations/AuthConnection
-php artisan migrate --force --no-interaction --database=RestrictionsConnection \
-    --path=database/migrations/RestrictionsConnection
-php artisan infra:seed-auth --no-interaction
-php artisan db:seed --force --no-interaction
+# Only the primary initializes Auth. The installer uses a separate migration
+# history per connection and seeds the workload before publishing contracts.
+php artisan infra:install-auth --with-profile --force --no-interaction
 php artisan infra:seed-portal-nova-id-client --no-interaction
 if [ -n "${AUTH_PROVIDER_GATEWAY_TOKEN_FILE:-}" ]; then
     php artisan infra:seed-provider-mesh-clients --no-interaction

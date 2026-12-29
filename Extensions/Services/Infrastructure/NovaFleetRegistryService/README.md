@@ -45,6 +45,14 @@ CelestiaNova --run-once --load-extension novafleetregistryservice --fleet-edit
 
 Das [CanvasCore-Formular](Content/management.schema.json) und der JSON-Aufruf unterstützen eine Aktion. `list` ohne Host zeigt alle erlaubten Rollen. Für `assign` und `reconcile` sind `host` und `role` erforderlich. Für große Listen pro Host abfragen. Die Antwort ist auf 1 MiB begrenzt.
 
+## SQLite beim ersten Start
+
+Beide Dienste legen ihr Datenbankverzeichnis bei Bedarf an und führen die [Migrationen](../../../../Tools/DeploymentKit/registry_migrations.py) vor dem ersten API-Aufruf aus. Fleet verwaltet `fleet` und `fleet_latest`, der Paketdienst `releases`, `nonces`, `audit` und `fleet_broadcast`. Jede Datenbank hält die angewandten Versionen in `registry_migrations` fest. Der kombinierte DeploymentKit-Dienst verwendet beide Schemata in derselben Datei.
+
+Die Fachtabellen starten leer. Für die ersten Hosts `allowed` und `initial` in der Fleet-Policy festlegen und die zugehörigen signierten Pakete über den [Paketdienst](../NovaPackageService/README.md#bedienung) veröffentlichen. Die Policy bleibt bei jedem Start maßgeblich. Eine Rolle aus `initial` erhält dadurch keine dauerhafte manuelle Zuweisung.
+
+Vor einem Upgrade die Datenbank sichern. Die Migration übernimmt vorhandene Tabellen, ergänzt fehlende optionale Felder und bewahrt die Einträge. Bei unbekannten Versionen, fehlenden Pflichtspalten oder ungeeigneten Primärschlüsseln bricht der Start ab und SQLite rollt die Migration zurück.
+
 ## Bestehenden DeploymentKit-Bestand übernehmen
 
 1. Bisherigen Co-Hosting-Dienst und Publisher anhalten. Vollständiges Backup von SQLite, Rollen-Policy und Archiv erstellen.

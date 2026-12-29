@@ -24,7 +24,7 @@ services:
       INFRA_KEYFORGE_AUTHORITY_TOKEN_FILE: /run/auth/authority.token
       INFRA_AUTH_READINESS_ENABLED: "true"
       INFRA_BOOT_AUTH_PROFILE_KEY_FILE: /run/auth/profile.pem
-      INFRA_BOOT_ENABLE_DEMO_ACCESS: "true"
+      INFRA_BOOT_ENABLE_DEMO_ACCESS: "false"
       INFRA_WORKLOAD_VERIFIER_TOKEN_FILE: /run/auth/workload-verifier.token
       INFRA_CDN_VERIFIER_TOKEN_FILE: /run/auth/cdn-verifier.token
       INFRA_PORTAL_NOVA_ID_CLIENT_ID_FILE: /run/auth/portal-client-id

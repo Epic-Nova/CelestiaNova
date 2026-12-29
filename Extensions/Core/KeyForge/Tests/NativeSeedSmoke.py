@@ -1,5 +1,6 @@
 """Exercise setup, two mail nodes and DNS roles. --native runs isolated
 Debian PostgreSQL and MariaDB binaries without Docker or external listeners.
+Use --postgres to run just the PostgreSQL part of that suite.
 Run as an ordinary account with the database tools on PATH."""
 import base64
 import hashlib
@@ -69,15 +70,64 @@ def native(directory, seeds):
     run("pg_ctl", "-D", pg, "-l", directory / "pg.log", "-o",
         f"-k {directory} -c listen_addresses='' -c log_min_error_statement=panic", "-w", "start")
     try:
-        psql = ("psql", "-X", "-w", "-Atq", "-h", directory, "-U", "postgres", "-d", "postgres")
+        base = ("psql", "-X", "-w", "-Atq", "-v", "ON_ERROR_STOP=1", "-h", directory, "-U", "postgres", "-d")
+        psql = (*base, "postgres")
+        def replay(sql, roles):
+            query = ("SELECT rolname,oid,rolpassword FROM pg_authid WHERE rolname IN (" +
+                     ",".join(f"'{role}'" for role in roles) + ") ORDER BY rolname")
+            before = run(*psql, "-c", query)
+            run(*psql, stdin=sql)
+            assert before and before == run(*psql, "-c", query)
+
         for app in ("routing", "mail"):
             sql = (seeds / (app + "-staging/postgresql.sql")).read_bytes()
-            run(*psql, stdin=sql)
-            run(*psql, stdin=sql, ok=False)
             role = "nova_" + app + "_staging"
+            run(*psql, stdin=sql)
+            run(*base, role, "-c", f"SET ROLE {role}; CREATE TABLE sentinel AS SELECT 17 AS value")
+            replay(sql, [role])
+            assert run(*base, role, "-c", "SELECT value FROM sentinel") == b"17"
             assert run(*psql, "-c", f"SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolpassword LIKE "
                        f"'SCRAM-SHA-256$%' FROM pg_authid WHERE rolname='{role}'") == b"f|f|f|f|t"
             assert run(*psql, "-c", f"SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='{role}'") == role.encode()
+
+        dns = (seeds / "dnsdb-staging/postgresql.sql").read_bytes()
+        owner = "nova_dns_staging"
+        reader, writer = owner + "_reader", owner + "_writer"
+        run(*psql, "-c", f"CREATE ROLE {owner} NOLOGIN")
+        run(*psql, stdin=dns, ok=False)  # never adopt a pre-existing owner
+        run(*psql, "-c", f"DROP ROLE {owner}")
+        run(*psql, stdin=dns)
+        catalog = (*base, owner, "-c")
+        query = f"SET ROLE {reader}; SELECT revision,zones,rendered FROM dns.catalog"
+        assert run(*catalog, query) == b"0|[]|{}"
+        for role, command in ((reader, "UPDATE dns.catalog SET revision=7"),
+                              (writer, "DELETE FROM dns.catalog"),
+                              (writer, "UPDATE dns.catalog SET singleton=true"),
+                              (writer, "CREATE TABLE public.extra (id int)")):
+            run(*catalog, f"SET ROLE {role}; {command}", ok=False)
+        run(*catalog, f"SET ROLE {writer}; UPDATE dns.catalog SET revision=7, "
+            """zones='[{"name":"example.test"}]', rendered='{"example.test":"zone"}' WHERE singleton""")
+        saved = run(*catalog, query)
+        assert saved.startswith(b"7|") and b"example.test" in saved
+        replay(dns, [owner, reader, writer])
+        assert run(*catalog, query) == saved
+        run(*psql, "-c", f"ALTER ROLE {reader} CREATEDB")
+        run(*psql, stdin=dns, ok=False)
+        run(*psql, "-c", f"ALTER ROLE {reader} NOCREATEDB")
+        assert run(*catalog, query) == saved
+
+        # Exercise the Docker entrypoint SQL without Docker. Simulate only
+        # the file mount, in the same private directory as this cluster.
+        app = directory / "application"
+        app.write_text(secrets.token_hex(32))
+        managed = (Path(__file__).resolve().parents[3] / "Orchestrators/Database/"
+                   "PostgreSQLOrchestrator/Content/init-application.sql").read_text()
+        managed = managed.replace("/run/private/application", str(app)).encode()
+        run(*psql, "-c", "CREATE DATABASE celestia")
+        run(*base, "celestia", stdin=managed)
+        run(*base, "celestia", "-c", "SET ROLE celestia; CREATE TABLE sentinel AS SELECT 17 AS value")
+        replay(b"\\connect celestia\n" + managed, ["celestia"])
+        assert run(*base, "celestia", "-c", "SELECT value FROM sentinel") == b"17"
         # Verify the generated password through SCRAM over a private Unix socket.
         (pg / "pg_hba.conf").write_text("local all all scram-sha-256\n")
         run("pg_ctl", "-D", pg, "reload")
@@ -93,7 +143,9 @@ def native(directory, seeds):
         assert subprocess.run(command, env=env, timeout=20, capture_output=True).returncode
     finally:
         run("pg_ctl", "-D", pg, "-m", "fast", "-w", "stop")
-    print("Native PostgreSQL roles, database owners, SCRAM login and duplicate rejection passed.")
+    print("Native and managed PostgreSQL replay, roles, DNS catalog and SCRAM login passed.")
+    if "--native" not in sys.argv:
+        return
     mysql = directory / "mysql"
     basedir = os.getenv("MARIADB_BASEDIR", "/usr")
     sock = directory / "mariadb.sock"
@@ -110,8 +162,42 @@ def native(directory, seeds):
                     break
                 time.sleep(0.1)
             sql = (seeds / "api-staging/mariadb.sql").read_bytes()
+            ddl = seeds / "authddl-staging"
+            provisioning = (ddl / "provision.sql").read_bytes()
+            teardown = (ddl / "teardown.sql").read_bytes()
+            bindings = json.loads((ddl / "migration-bindings.json").read_text())
+            logins = [bindings[prefix + "_DB_USERNAME"] for prefix in ("AUTH", "RESTRICTIONS")]
+            accounts = [f"'{login}'@'10.77.0.4'" for login in logins]
+
+            def present():
+                return run(*client, "-e", f"SELECT User FROM mysql.user WHERE Host='10.77.0.4' AND "
+                           f"User IN ('{logins[0]}','{logins[1]}') ORDER BY User").decode().splitlines()
+
+            run(*client, stdin=provisioning, ok=False)  # absent application schemas
+            assert not present()
             run(*client, stdin=sql)
             run(*client, stdin=sql, ok=False)
+            # A collision on the second account must leave both untouched,
+            # including when the operator attempts cleanup after a failure.
+            run(*client, "-e", f"CREATE USER {accounts[1]} REQUIRE SSL")
+            run(*client, stdin=provisioning, ok=False)
+            run(*client, stdin=teardown, ok=False)
+            assert present() == [logins[1]]
+            assert b" ON \x60" not in run(*client, "-e", f"SHOW GRANTS FOR {accounts[1]}")
+            run(*client, "-e", f"DROP USER {accounts[1]}")
+            run(*client, stdin=provisioning)
+            run(*client, stdin=provisioning)
+            assert present() == logins
+            for account, name in zip(accounts, ("auth", "restrictions")):
+                grants = run(*client, "-e", f"SHOW GRANTS FOR {account}").replace(b'\x60', b'')
+                assert b"REQUIRE SSL" in grants and b"GRANT OPTION" not in grants
+                assert len(grants.splitlines()) == 2 and f" ON novastaging{name}.* TO ".encode() in grants
+                privileges = grants.splitlines()[1].split(b" ON ")[0].removeprefix(b"GRANT ").split(b", ")
+                assert set(privileges) == {b"SELECT", b"INSERT", b"UPDATE", b"DELETE", b"CREATE",
+                                           b"ALTER", b"INDEX", b"REFERENCES"}
+            run(*client, stdin=teardown)
+            run(*client, stdin=teardown)
+            assert not present()
             for service in ("api", "auth", "restrictions"):
                 name = "novastaging" + service
                 result = run(*client, "-e", f"SHOW GRANTS FOR '{name}'@'10.77.0.4'")
@@ -120,7 +206,7 @@ def native(directory, seeds):
         finally:
             process.terminate()
             process.wait(timeout=30)
-    print("Native MariaDB grants, exact client IP, required SSL and duplicate rejection passed.")
+    print("Native MariaDB runtime and temporary DDL grants, SSL, IP, collision and cleanup checks passed.")
 
 
 with tempfile.TemporaryDirectory(prefix="nova-seed-") as tmp:
@@ -169,11 +255,28 @@ with tempfile.TemporaryDirectory(prefix="nova-seed-") as tmp:
     action("coredns-setup", "mirai", "--configuration-depth", "invalid", fail=True)
     action("stalwart-setup", "first", CELESTIA_SETUP_SOURCE=str(prior), fail=True)
     acl = seed(dns["derived"]["seed"])
+    database = seed(dns["derived"]["databaseSeed"])
+    assert (database / "postgresql.sql").read_bytes() == (
+        seed(dns["derived"]["databaseSeed"]) / "postgresql.sql").read_bytes()
     for role in ("reader", "writer", "cache"):
         secret = (acl / ("keyforge_dns-" + role)).read_bytes()
         assert hashlib.sha256(secret).hexdigest() in (acl / "dns.acl").read_text()
     seed({"service": "api", "cluster": "staging", "client": "%", "host": "db.test"}, True)
     seed({"service": "api", "cluster": "staging", "client": "10.77.0.4", "host": "db.test"})
+    ddl = {"service": "authddl", "cluster": "staging", "client": "10.77.0.4", "host": "db.test"}
+    seed({**ddl, "client": "%"}, True)
+    migration = seed(ddl)
+    seed(ddl)
+    bindings = json.loads((migration / "migration-bindings.json").read_text())
+    assert bindings["DB_CONNECTION"] == "AuthConnection" and "DB_PASSWORD" not in bindings
+    for service in ("auth", "restrictions"):
+        prefix = service.upper()
+        assert bindings[prefix + "_DB_PASSWORD"] == f"keyforge://mariadb/staging/migration/{service}"
+        assert bindings[prefix + "_DB_DATABASE"] == "novastaging" + service
+        assert bindings[prefix + "_MYSQL_ATTR_SSL_CA"] == "/run/trust/internal-ca.pem"
+        credential = migration / ("keyforge_mariadb-staging-migration-" + service)
+        assert credential.stat().st_mode & 0o777 == 0o600
+        assert credential.read_bytes() not in (migration / "migration-bindings.json").read_bytes()
     seed({"service": "routing", "cluster": "staging", "host": "pg.test"})
     for index, profile in enumerate(("first", "second"), 1):
         previous = {} if index == 1 else {"CELESTIA_SETUP_SOURCE": str(prior)}
@@ -206,7 +309,7 @@ with tempfile.TemporaryDirectory(prefix="nova-seed-") as tmp:
         assert db["useTls"] and not db["allowInvalidCerts"] and db["tlsSettings"]["verifyHostname"]
     assert (vault / "keyforge_wireguard-mlsrv1").read_bytes() != (vault / "keyforge_wireguard-mlsrv2").read_bytes()
     print("Four setup depths, DNS membership, private seeds and two native mail manifests passed.")
-    if "--native" in sys.argv:
+    if "--native" in sys.argv or "--postgres" in sys.argv:
         native(root, seeds)
     if "--redis" in sys.argv:
         check_redis(root, seeds)

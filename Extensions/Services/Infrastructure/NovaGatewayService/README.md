@@ -25,6 +25,8 @@ Für ein von KeyForge verwaltetes Zertifikat `GATEWAY_TLS_SCOPE=internal` oder `
 
 ## Routing und Updates
 
+Das [optionale PostgreSQL-Archiv](Content/Routing/README.md) stellt das freigegebene Inventar vor dem Start lokal bereit. Die aktuelle Freigabe für den Betrieb bleibt Aufgabe der Registry.
+
 `GATEWAY_INSTANCE_ROUTES_FILE` enthält die freigegebenen Ziele und die gemeinsamen Namen unter `shared_routes`. Ein Hintergrundprozess liest für diese Routen `/routing/eligibility`. Erst eine gültige Freigabe lässt das Ziel am Verkehr teilnehmen. Ein Update-Hinweis in RabbitMQ allein genügt dafür nicht.
 
 Ohne eigene Leserliste nutzt der Gateway den Ursprung des Primary-Katalogs. Für mehrere [Registry-Lesekopien](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) bis zu acht verschiedene HTTPS-Ursprünge ohne Pfad oder Leerzeichen angeben.

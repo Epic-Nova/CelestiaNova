@@ -52,6 +52,81 @@ class SplitTests(unittest.TestCase):
                                 "package_token_file": self.tokens["package_token_file"]}},
             "roles": {"dns": dict(self.roles["dns"], feature_seconds=7200)}})
 
+    def test_empty_services_follow_policy_without_inventing_assignments_or_releases(self):
+        fleet_db = self.root / "fleet/fleet.sqlite"
+        package_db = self.root / "packages/packages.sqlite"
+        policy = json.loads(Path(self.policy).read_bytes())
+        policy["hosts"]["mirai"]["initial"] = ["dns"]
+        write(Path(self.policy), policy)
+        catalog = write(self.root / "catalog.json", {"roles": self.roles, "subscribers": ["mirai"]})
+        for _ in range(2):
+            fleet = fleet_service.Fleet(dict(registry="https://127.0.0.1", database=str(fleet_db),
+                                             policy=self.policy, **self.tokens))
+            self.assertTrue(fleet.view({})["items"][0]["assigned"])
+            State(self.root / "storage", package_db, "", "", None, 0)
+            releases = package_service.Releases(dict(fleet_registry="https://127.0.0.1",
+                                                      database=str(package_db), policy=catalog))
+            self.assertIsNone(releases.selected("dns"))
+            self.assertEqual(releases.broadcasts(0), [])
+        for path, service, tables in (
+            (fleet_db, "fleet", {"fleet", "fleet_latest"}),
+            (package_db, "packages", {"releases", "nonces", "audit", "fleet_broadcast"}),
+        ):
+            with closing(sqlite3.connect(path)) as db:
+                names = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+                self.assertEqual(names, tables | {"registry_migrations"})
+                self.assertEqual(db.execute("SELECT * FROM registry_migrations").fetchall(), [(service, 1)])
+                for table in tables:
+                    self.assertIsNone(db.execute(f"SELECT 1 FROM {table}").fetchone())
+
+    def test_publisher_first_upgrades_legacy_tables_and_preserves_operator_data(self):
+        path = self.root / "legacy.sqlite"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript("""
+                CREATE TABLE fleet(host TEXT, role TEXT, assigned INTEGER, target TEXT, released INTEGER,
+                                   report TEXT, PRIMARY KEY(host,role));
+                INSERT INTO fleet VALUES('mirai','dns',1,NULL,NULL,'{}');
+                CREATE TABLE audit(id INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT, result TEXT);
+                INSERT INTO audit VALUES(9,'2025-01-02','operator','release.upload','accepted');
+            """)
+        registry = Registry(self.policy, path)
+        self.assertEqual(registry.broadcasts(0), [])
+        with closing(sqlite3.connect(path)) as db, db:
+            self.assertEqual(db.execute("SELECT assigned,report,last_notice FROM fleet").fetchone(), (1, "{}", 0))
+            self.assertEqual(db.execute("SELECT id,actor,detail FROM audit").fetchone(), (9, "operator", None))
+            db.execute("INSERT INTO releases VALUES('net.epicnova.test','1.0.0','stable',?,'2025-01-02')", ("a"*64,))
+            db.execute("INSERT INTO nonces VALUES('used','2025-01-02')")
+            db.execute("INSERT INTO fleet_broadcast VALUES('dns','net.epicnova.test','stable','1.0.0',12)")
+            db.execute("INSERT INTO fleet_latest VALUES('mirai','dns','net.epicnova.test','1.0.0',?)", ("a"*64,))
+            db.execute("UPDATE fleet SET last_notice=42")
+            original = list(db.iterdump())
+        State(self.root, path, "", "", None, 0)
+        Registry(self.policy, path)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(list(db.iterdump()), original)
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO nonces VALUES('used','2025-01-03')")
+
+    def test_migration_rolls_back_on_invalid_replay_guard_and_rejects_future_version(self):
+        path = self.root / "bad.sqlite"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE nonces(nonce TEXT, used_at TEXT)")
+            db.execute("INSERT INTO nonces VALUES('used','2025-01-02')")
+            before = list(db.iterdump())
+        with self.assertRaisesRegex(ValueError, "nonces"):
+            Registry(self.policy, path)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(list(db.iterdump()), before)
+        future = self.root / "future.sqlite"
+        State(self.root, future, "", "", None, 0)
+        with closing(sqlite3.connect(future)) as db, db:
+            db.execute("INSERT INTO registry_migrations VALUES('packages',2)")
+        with self.assertRaisesRegex(ValueError, "migration history"):
+            State(self.root, future, "", "", None, 0)
+        with self.assertRaisesRegex(ValueError, "migration history"):
+            split(future, Path(self.policy), self.root / "split")
+        self.assertFalse((self.root / "split/COMPLETE.json").exists())
+
     def test_existing_targets_and_private_data_survive_split(self):
         source = self.root / "legacy.sqlite"
         State(self.root, source, "", "", None, 0)
@@ -59,7 +134,8 @@ class SplitTests(unittest.TestCase):
         with closing(sqlite3.connect(source)) as db, db:
             db.execute("INSERT INTO releases VALUES(?,?,?,?,?)", ("net.epicnova.test", "1.1.0", "stable",
                        "a" * 64, datetime.datetime.now(datetime.timezone.utc).isoformat()))
-            db.execute("DROP TABLE fleet_latest")  # old layout
+            db.execute("DROP TABLE registry_migrations")  # old layout
+            db.execute("DROP TABLE fleet_latest")
         registry.request("assign", "mirai", "dns", Path(self.tokens["controller_token_file"]).read_text(), {})
         plan = registry.request("plan", "mirai", "dns", Path(self.tokens["host_token_file"]).read_text(), {})
         copy = self.root / "services"
@@ -78,6 +154,16 @@ class SplitTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT version FROM releases").fetchone(), ("1.1.0",))
         with self.assertRaises(FileExistsError):
             split(source, Path(self.policy), copy)
+
+        # Restarting an old co-hosted publisher used to create an empty
+        # fleet_latest table. Its existing targets still need a rollback guard.
+        with closing(sqlite3.connect(source)) as db, db:
+            db.execute("""CREATE TABLE fleet_latest (
+                host TEXT, role TEXT, package TEXT, version TEXT, sha256 TEXT, PRIMARY KEY(host,role))""")
+        upgraded = self.root / "upgraded"
+        self.assertEqual(split(source, Path(self.policy), upgraded)["fleet_latest"], 1)
+        with closing(sqlite3.connect(upgraded / "fleet.sqlite")) as db:
+            self.assertEqual(db.execute("SELECT version FROM fleet_latest").fetchone(), ("1.1.0",))
 
     def test_private_policy_and_bind_required(self):
         cfg = {"registry": "https://127.0.0.1", "database": str(self.root / "fleet.db"), "policy": self.policy,

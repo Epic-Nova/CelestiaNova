@@ -1,5 +1,7 @@
 # Server Registry, Fleet, Paketdienst und Gateway getrennt starten
 
+Für ein neues Netzwerk den [Datenbankstart mit KeyForge](../../../../../../Docs/DATENBANKSTART.md) verwenden.
+
 [Server Registry](celestia/SERVER-REGISTRY.md) · [Service-Zuordnung](infrastructure-bindings.json) · [Versionswechsel](../../../../../../Docs/Zusammenfassung/13-Paketserver-und-Updates.md)
 
 Die vier Compose-Dateien sind einzeln nutzbar. Die vorhandenen Profile `native` und `packages` bleiben im bisherigen Modus verfügbar. Bei einer Migration die bisherige Instanz anhalten, den Bestand sichern und vor der Aktivierung den neuen Zustand prüfen. Den alten und den neuen Writer niemals parallel starten. Der Planer lehnt beide Betriebsarten im selben Plan ab.

@@ -788,7 +788,8 @@ async function main() {
     if (action === 'status') return docker(['ps', '--all'], [...profiles, 'document-center'], {}, overlays);
     if (action === 'stop') return docker(['stop'], [...new Set([...supportedProfiles, ...profiles, 'document-center'])], {}, overlays);
     if (action === 'check') return docker(['config', '--quiet'], profiles, developmentCatalogSettings(), overlays);
-    return docker(['run', '--rm', '--no-deps', 'workload-smoke'], ['test']);
+    const expectation = developmentSelected() ? 'demo' : 'private';
+    return docker(['run', '--rm', '--no-deps', '-e', 'INFRA_SMOKE_ACCESS=' + expectation, 'workload-smoke'], ['test']);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

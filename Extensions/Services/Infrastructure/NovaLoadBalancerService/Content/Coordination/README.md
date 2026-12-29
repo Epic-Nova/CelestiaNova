@@ -1,5 +1,7 @@
 # Gewählte Gateway-Koordination
 
+Für ein neues Netzwerk den [Datenbankstart mit KeyForge](../../../../../../Docs/DATENBANKSTART.md) verwenden. Die folgenden manuellen SQL-Schritte sind eine Alternative. Nur einen Installationsweg pro Datenbank verwenden.
+
 Jeder Gateway und jeder Eingang bedient selbst Anfragen. Ein lokaler [Agent](coordinator.py) übernimmt Wahl und Richtlinienverteilung im Hintergrund. Der gewählte Koordinator veröffentlicht geprüfte Grenzwerte. Seine Wahl hat keinen Einfluss auf die Schreibzuständigkeit der Workload-Daten oder die Celestia-Wahl von MeshCore. Die Datenbank der Wahl und der Koordinator liegen außerhalb des Anfragepfads. Im [gemeinsamen Speichermodus](../../../NovaGatewayService/Content/Workload/README.md) verwenden Workload-Abfragen und -Befehle eine eigene PostgreSQL-Datenbank.
 
 ## Einrichten
@@ -36,7 +38,7 @@ Linux, Python 3.10+ und `psql` werden benötigt. Konfiguration und Passwortdatei
 
 ## Veröffentlichen und starten
 
-Die Administratorkonfiguration nutzt die eigene Identität `ops` und den Login `edge_ops`. Sie benötigt kein `policy_file`. Der spätere Dashboard-Befehl darf erst nach Prüfung der Rolle für diesen Cluster ausgeführt werden. Der erwartete Stand ist `requested` aus `status`, anfangs 0. Bei Konflikten den Stand neu laden und die Änderung erneut bestätigen. Die Datenbank protokolliert Einreicher und Zeitpunkt in `gateway_coord.policy` sowie Koordinator, Wahlperiode und Aktivierung in `gateway_coord.publication`. Bei einem gemeinsamen Backend-Login muss das Dashboard die persönliche Benutzer-ID zusätzlich protokollieren.
+Die Administratorkonfiguration nutzt die eigene Identität `ops` und den Login `edge_ops`. Sie benötigt kein `policy_file`. Der spätere Dashboard-Befehl darf erst nach Prüfung der Rolle für diesen Cluster ausgeführt werden. Der erwartete Stand ist `requested` aus `status`. Nach der manuellen Einrichtung beträgt er 0. Der Installer mit KeyForge legt den ersten Vorschlag bereits als Revision 1 an. In diesem Fall den Befehl `propose --expected 0` überspringen und direkt die Agenten starten. Bei Konflikten den Stand neu laden und die Änderung erneut bestätigen. Die Datenbank protokolliert Einreicher und Zeitpunkt in `gateway_coord.policy` sowie Koordinator, Wahlperiode und Aktivierung in `gateway_coord.publication`. Bei einem gemeinsamen Backend-Login muss das Dashboard die persönliche Benutzer-ID zusätzlich protokollieren.
 
 ```sh
 python3 coordinator.py /etc/coord/admin.json status

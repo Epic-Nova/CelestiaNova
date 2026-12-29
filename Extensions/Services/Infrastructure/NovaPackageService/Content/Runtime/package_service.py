@@ -39,10 +39,6 @@ class Releases:
             route_key(dict(role=role, **spec))
         for subscriber in policy["subscribers"]:
             name(subscriber)
-        with closing(sqlite3.connect(cfg["database"])) as db, db:
-            db.execute("""CREATE TABLE IF NOT EXISTS fleet_broadcast (
-                    role TEXT, package TEXT, channel TEXT, version TEXT, sent INTEGER,
-                    PRIMARY KEY(role,package,channel))""")
 
     def config(self):
         return private_config(self.cfg["policy"])

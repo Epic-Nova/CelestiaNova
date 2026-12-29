@@ -27,6 +27,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+from registry_migrations import migrate
 from celestia_release import GpgPinnedVerifier, ReleaseError, canonical_json, read_json, safe_extract, sha256_file, validate_release
 
 
@@ -48,13 +49,7 @@ class State:
         self.rate_lock = threading.Lock()
         self.rate_windows: dict[str, list[float]] = {}
         root.mkdir(parents=True, exist_ok=True)
-        database.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(database)) as connection, connection:
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, used_at TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS releases (package_id TEXT NOT NULL, version TEXT NOT NULL, channel TEXT NOT NULL, sha256 TEXT NOT NULL, accepted_at TEXT NOT NULL, PRIMARY KEY(package_id, version));
-                CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, package_id TEXT, version TEXT, result TEXT NOT NULL, detail TEXT);
-            """)
+        migrate(database, "packages")
 
     def allow_request(self, identity: str, limit: int = 10, window_seconds: int = 60) -> bool:
         now = time.monotonic()

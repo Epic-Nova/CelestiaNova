@@ -65,6 +65,7 @@ function gatewayRequest(path, body, token) {
 const gatewayCall = (path, operation, input, token) =>
     gatewayRequest(path, { version: 1, schema_version: 1, operation, shard_id: common.shard, input }, token);
 const readConfiguration = (token) => gatewayCall('query', 'workload.config.get', {}, token);
+const demo = process.env.INFRA_SMOKE_ACCESS === 'demo';
 let jwt;
 try {
     jwt = await lease.token();
@@ -79,8 +80,12 @@ try {
     assert.equal(profile.shard_id, common.shard);
     assert.equal(profile.bootstrap.service, 'auth-api');
     const secret = { probe: randomUUID() };
-    await lease.setValue(jwt, 'app.infra-smoke', secret);
-    assert.deepEqual(await lease.getValue(jwt, 'app.infra-smoke'), secret);
+    if (demo) {
+        await lease.setValue(jwt, 'app.infra-smoke', secret);
+        assert.deepEqual(await lease.getValue(jwt, 'app.infra-smoke'), secret);
+    } else {
+        await assert.rejects(lease.getValue(jwt, 'app.infra-smoke'), { status: 403 });
+    }
     await assert.rejects(lease.getValue(jwt, 'platform.signing-jwk'), { status: 403 });
     await assert.rejects(lease.getValue(jwt.replace(/\.[^.]+$/, '.invalid'), 'app.infra-smoke'), { status: 401 });
 
@@ -88,16 +93,20 @@ try {
     assert.equal(schema.status, 200);
     assert.equal((await schema.json()).schema_version, 1);
     const queried = await readConfiguration(jwt);
-    assert.equal(queried.status, 200);
-    const { data } = await queried.json();
-    const configuration = data.configuration ?? { cpu_millicores: 500, memory_bytes: 536870912 };
-    const command = { expected_revision: data.revision, configuration };
-    const written = await gatewayCall('command', 'workload.config.set', command, jwt);
-    assert.equal(written.status, 200);
-    const expectedRevision = data.revision === 0 ? 1 : data.revision;
-    assert.deepEqual((await written.json()).data, { revision: expectedRevision, configuration });
-    assert.deepEqual((await (await readConfiguration(jwt)).json()).data, { revision: expectedRevision, configuration });
-    assert.equal((await gatewayCall('query', 'workload.config.set', command, jwt)).status, 400);
+    if (demo) {
+        assert.equal(queried.status, 200);
+        const { data } = await queried.json();
+        const configuration = data.configuration ?? { cpu_millicores: 500, memory_bytes: 536870912 };
+        const command = { expected_revision: data.revision, configuration };
+        const written = await gatewayCall('command', 'workload.config.set', command, jwt);
+        assert.equal(written.status, 200);
+        const expectedRevision = data.revision === 0 ? 1 : data.revision;
+        assert.deepEqual((await written.json()).data, { revision: expectedRevision, configuration });
+        assert.deepEqual((await (await readConfiguration(jwt)).json()).data, { revision: expectedRevision, configuration });
+        assert.equal((await gatewayCall('query', 'workload.config.set', command, jwt)).status, 400);
+    } else {
+        assert.equal(queried.status, 403);
+    }
     await lease.heartbeat();
 } finally {
     await lease.terminate();
@@ -106,4 +115,4 @@ await assert.rejects(lease.token(), { status: 403 });
 await assert.rejects(lease.profile(jwt), { status: 401 });
 await assert.rejects(lease.getValue(jwt, 'app.infra-smoke'), { status: 403 });
 assert.ok([401, 403].includes((await readConfiguration(jwt)).status));
-console.log('Workload identity, separated gateway paths, KeyForge KVS access, namespace isolation and revocation passed.');
+console.log('Workload identity, Gateway and KeyForge access policy, namespace isolation and revocation passed.');

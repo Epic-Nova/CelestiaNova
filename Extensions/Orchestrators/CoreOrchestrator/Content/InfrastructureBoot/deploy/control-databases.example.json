@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "mesh": {
+    "database": "nova_lab_mesh",
+    "members": [
+      {"login": "lab_mesh_a", "node": "celestia-a", "candidate": true},
+      {"login": "lab_mesh_b", "node": "celestia-b", "candidate": true},
+      {"login": "lab_mesh_host", "node": "host-a", "candidate": false}
+    ]
+  },
+  "coordination": {
+    "database": "nova_lab_coordination",
+    "cluster": "lab",
+    "policy": {"min_inflight": 8, "max_inflight": 64, "target_ms": 120},
+    "members": [
+      {"login": "lab_vote_a", "node": "edge-a", "kind": "voter", "cpu_cap": 2000, "ram_cap": 4096},
+      {"login": "lab_vote_b", "node": "edge-b", "kind": "voter", "cpu_cap": 4000, "ram_cap": 8192},
+      {"login": "lab_vote_c", "node": "edge-c", "kind": "voter", "cpu_cap": 2000, "ram_cap": 4096},
+      {"login": "lab_ops", "node": "ops", "kind": "admin"}
+    ]
+  },
+  "workload": {
+    "database": "nova_lab_workload",
+    "cluster": "lab",
+    "members": [{"login": "lab_work_a"}, {"login": "lab_work_b"}, {"login": "lab_work_c"}],
+    "records": []
+  }
+}

@@ -1,5 +1,7 @@
 # Gemeinsame Workload-Konfiguration für Rust-Gateways
 
+Für ein neues Netzwerk den [Datenbankstart mit KeyForge](../../../../../../Docs/DATENBANKSTART.md) verwenden. Die folgenden manuellen SQL-Schritte sind eine Alternative. Nur einen Installationsweg pro Datenbank verwenden.
+
 [Gateway einrichten](../../README.md) · [Gruppe am Eingang konfigurieren](../../../NovaLoadBalancerService/README.md#gemeinsame-workload-konfiguration) · [SQL-Vertrag](install.sql)
 
 Die Gateways einer Gruppe bearbeiten `workload.config.get` und `workload.config.set` über dieselbe PostgreSQL-Datenbank. Gespeichert werden Revision, CPU-Limit und Arbeitsspeicher je Cluster und Shard. Nach Ausfall eines Gateways können die übrigen Mitglieder auf die zuletzt bestätigte Revision zugreifen. Die Wahl des Koordinators für Lastgrenzen ändert den Speicherort nicht.

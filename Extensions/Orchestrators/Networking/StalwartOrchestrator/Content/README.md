@@ -8,7 +8,15 @@ Use the CLI and CanvasCore for [domains and accounts](#domain-and-mailbox-manage
 For staging use `--stalwart-setup first --configuration-depth auto` with an
 owned runtime root. The `native` profile connects to a PostgreSQL writer and
 Redis coordinator on private Debian hosts. It never starts database containers.
+On the writer, [apply the KeyForge mail SQL](../../CoreDNSOrchestrator/Content/POSTGRES.md#2-diensttunnel-und-datenbanken-aufsetzen)
+to prepare the database and application login. Stalwart's native
+`x:Bootstrap/set` creates the tables, initial domain and administrator.
 Use `--stalwart-registry-up first` exactly once for an empty native registry.
+Retrieve the generated login privately from
+`$CELESTIA_RUNTIME_ROOT/stalwart-native/<cluster>/admin.json` on that host.
+Change the password, enable MFA and remove the initial login file after
+successful setup. Preserve the `initialized` marker. Replaying a v2 SQL
+bundle leaves the registry and its login data intact.
 Then use `--stalwart-up first` and `--stalwart-up second` with their own listeners
 and WireGuard credentials. Use the same inventory and registry on all nodes.
 Trust the Redis certificate chain in the mail image. Require PostgreSQL

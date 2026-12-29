@@ -28,6 +28,7 @@ services:
     environment:
       APP_ENV: local
       INFRA_DEV_SANDBOX: development
+      INFRA_BOOT_ENABLE_DEMO_ACCESS: "true"
       AUTH_PASSWORD_RECOVERY_ENABLED: "true"
       AUTH_PASSWORD_RESET_CALLBACKS_FILE: /run/auth/password-reset-callbacks.json
       AUTH_DEV_PROVIDER_CREDENTIAL_FILE: /run/secrets/dev-provider-credential

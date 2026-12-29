@@ -1,11 +1,13 @@
 #include "ServiceSeed.h"
 #ifdef __linux__
+#include "Core/ExtensionRegistry.h"
 #include "Utils/PrivateDirectory.h"
 #include "json.hpp"
 #include <arpa/inet.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <array>
+#include <fstream>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -81,6 +83,29 @@ public:
     std::string TokenKey(const std::string& profile) const {
         return Private::Read(dir / ("keyforge_wireguard-" + profile), 44);
     }
+    void PostgreSQL(const std::string& database, const std::string& bindings,
+                    bool dns, const std::string& legacy) const {
+        // Existing v1 bundles are immutable. Verify the complete old script
+        // against the original credentials, never replace a file in place.
+        const auto path = dir / "postgresql.sql";
+        if (!fs::exists(dir / "postgresql.id") && fs::exists(path) && Private::Read(path) == legacy) return;
+
+        const auto descriptor = Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath("keyforge");
+        const auto migration = [&](const char* name) {
+            std::ifstream input(fs::path(descriptor).parent_path() / "Content/PostgreSQL" / name);
+            if (descriptor.empty() || !input) throw std::runtime_error("Missing PostgreSQL migration.");
+            std::string body(std::istreambuf_iterator<char>(input), {});
+            if (input.bad() || body.empty()) throw std::runtime_error("Invalid PostgreSQL migration.");
+            return body + "\n";
+        };
+        // The script travels alone to the writer. Identifiers come from
+        // validated service and cluster labels. All tokens are fixed hex.
+        std::string sql = "-- KeyForge PostgreSQL v2\n\\set ON_ERROR_STOP on\n\\set database " + database +
+            "\n\\set bundle " + Token("postgresql.id") + "\n\\set dns " + (dns ? "true\n" : "false\n") +
+            bindings + migration("001-service-database.sql");
+        if (dns) sql += migration("002-dns-catalog.sql") + migration("seed-dns-catalog.sql");
+        Put("postgresql.sql", sql + "COMMIT;\n");
+    }
     std::string WireGuard(const std::string& profile, bool single = true) const {
         const std::string name = "keyforge_wireguard-" + profile;
         std::array<unsigned char, 32> key{}, pub{};
@@ -116,9 +141,7 @@ void Postgres(const Bundle& out, const Json& plan, const std::string& service, c
     const auto host = plan.at("host").get<std::string>();
     const auto role = "nova_" + service + "_" + cluster;
     const auto password = out.Token("keyforge_postgresql-" + service + "-" + cluster + "-application");
-    // All interpolated identifiers are derived from restricted service and
-    // cluster labels. The password is a fixed-width hex value.
-    out.Put("postgresql.sql",
+    out.PostgreSQL(role, "\\set application_password " + password + "\n", false,
         "\\set ON_ERROR_STOP on\nSET password_encryption = 'scram-sha-256';\n"
         "CREATE ROLE " + role + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" +
         password + "';\nCREATE DATABASE " + role + " OWNER " + role + ";\nREVOKE ALL ON DATABASE " +
@@ -173,6 +196,34 @@ void AuthApplicationKey(const Bundle& out, const fs::path& directory, const std:
     out.Put("auth-bindings.json", Json{{"APP_KEY","keyforge://content/auth-api/" + cluster + "/app-key"}}.dump(2));
 }
 
+// Credentials for the native MeshCore / gateway bootstrap. The manifest
+// chooses logins only. Database privileges stay in the reviewed migrations.
+void ControlAccounts(const Bundle& out, const Json& plan) {
+    const auto& accounts = plan.at("logins");
+    Check(accounts.is_array() && !accounts.empty());
+    std::set<std::string> logins;
+    for (const auto& account : accounts) {
+        const auto login = account.get<std::string>();
+        Check(!login.empty() && login.size() <= 63 && login.front() >= 'a' && login.front() <= 'z'
+              && login.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos
+              && login.rfind("pg_", 0) != 0 && logins.insert(login).second);
+    }
+    for (const auto& login : logins) {
+        auto password = out.Token("keyforge_postgresql-control-" + login);
+        OPENSSL_cleanse(password.data(), password.size());
+    }
+}
+
+void MariaBinding(Json& bindings, const std::string& prefix, const std::string& host,
+                  const std::string& schema, const std::string& login, const std::string& reference) {
+    bindings[prefix + "DB_HOST"] = host;
+    bindings[prefix + "DB_PORT"] = "3306";
+    bindings[prefix + "DB_DATABASE"] = schema;
+    bindings[prefix + "DB_USERNAME"] = login;
+    bindings[prefix + "DB_PASSWORD"] = "keyforge://mariadb/" + reference;
+    bindings[prefix + "MYSQL_ATTR_SSL_CA"] = "/run/trust/internal-ca.pem";
+}
+
 void Maria(const Bundle& out, const std::string& cluster, const Json& plan) {
     const auto host = plan.at("host").get<std::string>();
     const auto client = plan.at("client").get<std::string>();
@@ -186,32 +237,67 @@ void Maria(const Bundle& out, const std::string& cluster, const Json& plan) {
         sql += "CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
                "CREATE USER " + account + " IDENTIFIED BY '" + password + "' REQUIRE SSL;\n"
                "GRANT SELECT, INSERT, UPDATE, DELETE ON " + schema + ".* TO " + account + ";\n";
-        const std::string prefix = pair.second;
-        bindings[prefix + "DB_HOST"] = host;
-        bindings[prefix + "DB_PORT"] = "3306";
-        bindings[prefix + "DB_DATABASE"] = schema;
-        bindings[prefix + "DB_USERNAME"] = schema;
-        bindings[prefix + "DB_PASSWORD"] = "keyforge://mariadb/" + cluster + "/" + pair.first;
-        bindings[prefix + "MYSQL_ATTR_SSL_CA"] = "/run/trust/internal-ca.pem";
+        MariaBinding(bindings, pair.second, host, schema, schema, cluster + "/" + pair.first);
     }
     out.Put("mariadb.sql", sql);
     out.Put("api-bindings.json", bindings.dump(2));
+}
+
+// Temporary credentials for the two Auth migration connections. Only the
+// migration job receives these bindings. Runtime roles remain DML-only.
+void AuthDdl(const Bundle& out, const std::string& cluster, const Json& plan) {
+    const auto host = plan.at("host").get<std::string>();
+    const auto client = plan.at("client").get<std::string>();
+    const auto suffix = out.Token("migration.id").substr(0, 16);
+    const auto lock = "'nova.authddl." + cluster + "'";
+    std::string preflight = "SET SESSION old_passwords=0;\nDELIMITER //\nBEGIN NOT ATOMIC\n"
+        "IF COALESCE(GET_LOCK(" + lock + ", 10), 0) <> 1 THEN\n"
+        "  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Auth migration setup is busy';\nEND IF;\n";
+    std::string schemas, create, drop;
+    Json bindings{{"DB_CONNECTION", "AuthConnection"}};
+    for (const auto& pair : {std::pair{"auth", "AUTH_"}, {"restrictions", "RESTRICTIONS_"}}) {
+        const auto schema = "nova" + cluster + pair.first;
+        const auto login = schema + "ddl" + suffix;
+        const auto account = "'" + login + "'@'" + client + "'";
+        const auto match = "User='" + login + "' AND Host='" + client + "'";
+        const auto password = out.Token("keyforge_mariadb-" + cluster + "-migration-" + pair.first);
+        MariaBinding(bindings, pair.second, host, schema, login, cluster + "/migration/" + pair.first);
+        // Check both identities before the first implicit DDL commit, even
+        // during cleanup. Never adopt or drop a colliding user.
+        preflight += "IF EXISTS (SELECT 1 FROM mysql.user WHERE " + match +
+            " AND NOT (plugin <=> 'mysql_native_password' AND ssl_type <=> 'ANY'"
+            " AND BINARY authentication_string <=> PASSWORD('" + password + "'))) THEN\n"
+            "  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unexpected Auth migration account';\nEND IF;\n";
+        schemas += "IF NOT EXISTS (SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='" +
+            schema + "') THEN\n  SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Missing Auth database';\nEND IF;\n";
+        create += "IF NOT EXISTS (SELECT 1 FROM mysql.user WHERE " + match + ") THEN\n"
+            "  CREATE USER " + account + " IDENTIFIED BY '" + password + "' REQUIRE SSL;\nEND IF;\n"
+            "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON " +
+            schema + ".* TO " + account + ";\n";
+        drop += "DROP USER IF EXISTS " + account + ";\n";
+    }
+    const auto end = "DO RELEASE_LOCK(" + lock + ");\nEND//\nDELIMITER ;\n";
+    out.Put("provision.sql", preflight + schemas + create + end);
+    out.Put("teardown.sql", preflight + drop + end);
+    out.Put("migration-bindings.json", bindings.dump(2));
 }
 
 // The database owner never logs in. Runtime credentials cannot create
 // schemas, delete the singleton or grant access to other applications.
 void DnsDatabase(const Bundle& out, const std::string& cluster) {
     const auto db = "nova_dns_" + cluster;
-    std::string sql = "\\set ON_ERROR_STOP on\nSET password_encryption = 'scram-sha-256';\n"
+    std::string bindings;
+    std::string legacy = "\\set ON_ERROR_STOP on\nSET password_encryption = 'scram-sha-256';\n"
         "CREATE ROLE " + db + " NOLOGIN;\nCREATE DATABASE " + db + " OWNER " + db + ";\n"
         "REVOKE ALL ON DATABASE " + db + " FROM PUBLIC;\n";
     for (const std::string access : {"reader", "writer"}) {
         const auto role = db + "_" + access;
         const auto password = out.Token("keyforge_postgresql-dns-" + cluster + "-" + access);
-        sql += "CREATE ROLE " + role + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" +
+        bindings += "\\set " + access + " " + role + "\n\\set " + access + "_password " + password + "\n";
+        legacy += "CREATE ROLE " + role + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '" +
             password + "';\nGRANT CONNECT ON DATABASE " + db + " TO " + role + ";\n";
     }
-    sql += "\\connect " + db + "\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nSET ROLE " + db + ";\n"
+    legacy += "\\connect " + db + "\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nSET ROLE " + db + ";\n"
         "CREATE SCHEMA dns;\nCREATE TABLE dns.catalog (singleton boolean PRIMARY KEY CHECK (singleton),"
         " revision integer NOT NULL CHECK (revision BETWEEN 0 AND 2147483646),"
         " zones jsonb NOT NULL CHECK (jsonb_typeof(zones)='array'),"
@@ -220,7 +306,7 @@ void DnsDatabase(const Bundle& out, const std::string& cluster) {
         "GRANT USAGE ON SCHEMA dns TO " + db + "_reader, " + db + "_writer;\n"
         "GRANT SELECT ON dns.catalog TO " + db + "_reader, " + db + "_writer;\n"
         "GRANT UPDATE (revision,zones,rendered) ON dns.catalog TO " + db + "_writer;\nRESET ROLE;\n";
-    out.Put("postgresql.sql", sql);
+    out.PostgreSQL(db, bindings, true, legacy);
 }
 
 void ValidateVPN(const Json& plan, bool database) {
@@ -343,17 +429,19 @@ std::string SeedService(const std::string& request) {
         Check(!cluster.empty() && cluster.size() <= 24 &&
               cluster.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") == std::string::npos);
         std::set<std::string> fields{"service", "cluster"};
-        if (service == "api" || service == "mail" || service == "routing") {
+        if (service == "api" || service == "authddl" || service == "mail" || service == "routing") {
             fields.insert("host");
             CheckEndpoint(plan.at("host"));
             if (service == "mail") {
                 fields.insert("redisHost");
                 CheckEndpoint(plan.at("redisHost"));
             }
-            if (service == "api") {
+            if (service == "api" || service == "authddl") {
                 fields.insert("client");
                 CheckClient(plan.at("client"));
             }
+        } else if (service == "control") {
+            fields.insert("logins");
         } else if (service == "authkey") {
             fields.insert("provision");
             Check(plan.at("provision") == "import" || plan.at("provision") == "new");
@@ -374,8 +462,10 @@ std::string SeedService(const std::string& request) {
         else if (service == "dbvpn") DatabaseVPN(out, plan, cluster);
         else if (service == "kfvpn") WorkloadVPN(out, plan);
         else if (service == "wireguard") out.WireGuard(cluster);
+        else if (service == "control") ControlAccounts(out, plan);
         else if (service == "authkey") AuthApplicationKey(out, directory, cluster, plan.at("provision") == "import");
         else if (service == "api") Maria(out, cluster, plan);
+        else if (service == "authddl") AuthDdl(out, cluster, plan);
         else Postgres(out, plan, service, cluster);
         out.Put("ready", "v1\n");
         return Json{{"status", "prepared"}, {"bundle", name}, {"applied", false}}.dump();

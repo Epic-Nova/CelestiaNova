@@ -68,9 +68,8 @@ class Timing(unittest.TestCase):
             db = root / "db"
             service = Registry(root / "roles", db)
             with closing(sqlite3.connect(db)) as con, con:
-                con.execute("CREATE TABLE releases(package_id,channel,version,sha256,accepted_at)")
-                con.executemany("INSERT INTO releases VALUES(?,?,?,?,?)",
-                                [(pkg, "stable", "1.0.1", NEW["sha256"], 800)
+                con.executemany("INSERT INTO releases(package_id,channel,version,sha256,accepted_at) VALUES(?,?,?,?,?)",
+                                [(pkg, "stable", "1.0.1", NEW["sha256"], "1970-01-01T00:13:20+00:00")
                                  for pkg in ["net.dns", "net.mail", "net.api"]])
             jobs = service.notices(1000)
             self.assertEqual(jobs, [task(priority="immediate", DownloadType="PackageServer")])

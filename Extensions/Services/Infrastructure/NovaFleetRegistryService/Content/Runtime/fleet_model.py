@@ -7,6 +7,7 @@ import sqlite3
 import time
 
 from celestia_release import SAFE_ID, ALLOWED_CHANNELS, version_tuple
+from registry_migrations import migrate
 from fleet_updates import eligible, pending, validate, patch
 from fleet_common import SOURCES, name, secret, check_job, digest
 
@@ -15,20 +16,10 @@ class Registry:
     def __init__(self, path, database, catalog=None):
         self.catalog = catalog
         self.path, self.database = Path(path), database
-        with closing(sqlite3.connect(database)) as db, db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS fleet (
-                    host TEXT, role TEXT, assigned INTEGER DEFAULT 0, target TEXT, released INTEGER,
-                    report TEXT, last_notice INTEGER DEFAULT 0, PRIMARY KEY(host,role));
-                CREATE TABLE IF NOT EXISTS fleet_latest (
-                    host TEXT, role TEXT, package TEXT, version TEXT, sha256 TEXT, PRIMARY KEY(host,role));
-            """)
-            if catalog is None:
-                db.execute("""
-                CREATE TABLE IF NOT EXISTS fleet_broadcast (
-                    role TEXT, package TEXT, channel TEXT, version TEXT, sent INTEGER,
-                    PRIMARY KEY(role,package,channel));
-            """)
+        if catalog is None:
+            migrate(database, "fleet", "packages")
+        else:
+            migrate(database, "fleet")
 
     def broadcasts(self, now):
         with closing(sqlite3.connect(self.database)) as db, db:

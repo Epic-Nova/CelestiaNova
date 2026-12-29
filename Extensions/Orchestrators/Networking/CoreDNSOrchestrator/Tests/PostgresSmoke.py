@@ -1,5 +1,6 @@
 """Loopback PostgreSQL 15 + TLS, KeyForge seeds, two CoreDNS servers and Redis.
 Requires native pg tools, dig, Docker with the plugin image and Redis 7.
+Pass --sql-only to test just TLS, logins and replay without Docker or dig.
 Uses an ephemeral cluster only. The VPN source IPs are simulated in pg_hba.
 """
 import contextlib
@@ -86,9 +87,12 @@ def run(root, package, stack):
               f"-k {root} -p {port} -h 127.0.0.1 -c ssl=on -c ssl_cert_file={ca} "
               f"-c ssl_key_file={root}/server.key -c log_min_error_statement=panic", "start")
     stack.callback(lambda: (pg / "postmaster.pid").exists() and pgcommand(*pgctl, "-m", "fast", "stop"))
-    for folder in (mail, dns):
-        pgcommand("psql", "-X", "-U", "postgres", "-d", "postgres", "-h", root, "-p", str(port),
-                  "-f", folder / "postgresql.sql")
+    def install():
+        for folder in (mail, dns):
+            pgcommand("psql", "-X", "-U", "postgres", "-d", "postgres", "-h", root, "-p", str(port),
+                      "-f", folder / "postgresql.sql")
+    install()
+    install()
 
     def login(role, db, sql="select 1", allowed=False):
         password = ((mail / "keyforge_postgresql-mail-staging-application") if role == "mail" else
@@ -108,7 +112,9 @@ def run(root, package, stack):
                 login(role, database, allowed=role in allowed and (role == "mail") == (database == "mail"))
     login("reader", "dns", "UPDATE dns.catalog SET revision=7")
     login("writer", "dns", "DELETE FROM dns.catalog")
-    print("Mail/DNS ACLs, replica read-only access and PostgreSQL grants passed.", flush=True)
+    print("Mail/DNS ACLs after replay, replica read-only access and PostgreSQL grants passed.", flush=True)
+    if "--sql-only" in sys.argv:
+        return
 
     def bind(node, listen, cache):
         settings = cli(node, "setup", node)["derived"]
@@ -131,6 +137,7 @@ def run(root, package, stack):
     def publish(expected, fail=False, node="mirai"):
         return cli(node, "publish", plan, "--coredns-expect", expected, fail=fail)
     assert publish(0)["revision"] == 1
+    install()
     publish(0, fail=True)
     cli("mirai", "apply", plan, "--coredns-expect", 1, fail=True)
     assert cli("mirai", "sync", "show")["zones"] == spec["zones"]

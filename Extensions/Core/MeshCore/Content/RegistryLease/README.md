@@ -1,5 +1,7 @@
 # MeshCore-Wahl über einen privaten PostgreSQL-Writer
 
+Für ein neues Netzwerk den [Datenbankstart mit KeyForge](../../../../../Docs/DATENBANKSTART.md) verwenden. Die folgenden manuellen SQL-Schritte sind eine Alternative. Nur einen Installationsweg pro Datenbank verwenden.
+
 Diese optionale Wahl liefert Celestia eine unabhängige Startadresse, auch wenn die Auth-API gerade ausfällt. Pro Umgebung und Deployment eine eigene Wahldatenbank auf genau einem schreibbaren PostgreSQL-Server verwenden. Kein Gateway erhält einen Kandidatenzugang. Die [Server Registry](../../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) verlangt bei einem Wechsel zusätzlich eine überprüfte Zustandsübergabe.
 
 ## Einmalige Einrichtung
