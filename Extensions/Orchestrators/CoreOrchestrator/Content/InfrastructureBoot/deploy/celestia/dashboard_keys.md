@@ -2,6 +2,8 @@
 
 Der [Adapter](dashboard_keys.py) liefert dieselben Download-Aktionen an Web und Celestia-Client. Ein Konto sieht seine freigeschalteten Geräte und die für seine Rollen erlaubten Zertifikate. Die [Netzwerksteuerung](MESH-CONTROL.md) erfordert weiterhin eine aktive Netzwerk-Administratorrolle. Innerhalb dieser Freigabe prüft KeyForge zusätzlich die Rolle je Netz und Ressource, etwa `mail-admin` für den VPN-Zugang zum Mailportal.
 
+Das [Menü-Schema](dashboard-menus.schema.json) beschreibt den [Katalog](dashboard-menus.json). Unter `operators` hält `"menus":["vpn","certificates"]` die Navigation vor der ersten Freigabe sichtbar. `menus` darf allein weder ein Gerät zuweisen noch einen Download erlauben.
+
 ## Einrichtung unter Linux
 
 1. Die [KeyForge-Richtlinie und die versiegelten Geräteprofile](../../../../../../../Docs/KEYFORGE-DOWNLOADS.md) bereitstellen. Als Kontoschlüssel in `networks` und `profiles` die UUID aus der Auth-API verwenden. Jedem Gerät ein eigenes Profil zuweisen. Für Serverzertifikate den aktiven Ausstellungsstand und die Rolle `network-admin` vorgeben. Root-Zertifikate werden nur nach expliziter Freigabe des SHA-256-Fingerabdrucks über die DER-Kodierung angeboten.

@@ -113,6 +113,10 @@ Ist die Zone gespeichert, aber die lokale Aktivierung fehlgeschlagen, zeigt das 
 
 ### KeyForge-Katalog und VPN-Downloads
 
+[VPN-Menü](../Abbildungen/network-vpn.png) · [Freigaben und Einrichtung](../CONTROL-CENTER.md#vpn-und-weitere-menüs)
+
+Web und Terminal zeigen zugewiesene Bereiche auch vor der ersten Registrierung. Die Menüliste, Hilfetexte und Bedingungen für Eingabefelder liegen im versionierten Menükatalog. Netzrechte und Gerätezugänge prüft der Primary bei jeder Aktion.
+
 **Ziel für das separate Webprojekt.** Die Netzwerkansicht zeigt in jeder Schicht der Zwiebel alle für den Betrachter freigegebenen Server und je Server die einzelnen Verbindungen. Das gilt für First, Second und Third Party. Ein öffentlich erreichbarer Maildienst kann gleichzeitig ein privates Verwaltungsportal haben.
 
 | Beispiel auf `mlsrv1.epicnova.net` | Anzeige und Aktion |

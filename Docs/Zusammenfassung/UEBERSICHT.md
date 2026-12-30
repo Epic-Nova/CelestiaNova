@@ -1,6 +1,6 @@
 # 🌌 Celestia Nova · Projektübersicht
 
-[🖥️ Dashboard](../Abbildungen/network-control.png) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
+[🖥️ Dashboard](../Abbildungen/network-control.png) · [🔐 VPN](../Abbildungen/network-vpn.png) · [Menü-Schemas](../CONTROL-CENTER.md#vpn-und-weitere-menüs) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
 
 🟢 **Im Labor getestet** · Web und Client steuern freigegebene Netzressourcen. Statische Websites lassen sich mit DNS-Prüfung, optionalem Nova-Rechtshinweis und Kontolink veröffentlichen und zurückrollen.
 
@@ -180,7 +180,7 @@ Die zwölf Hauptdiagramme, vier Detailansichten und die interaktive Mailansicht 
 
 ## GitHub
 
-[Web Foundation und Portal · `7819170`](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/7819170f5f1ddc4eee66b6c02dc22c7f52c56222) · [Portal einrichten](https://github.com/Epic-Nova/Nova-Web-Foundation/blob/feature/celestia-control/apps/network-portal/README.md#celestia-network-control)
+[Web Foundation und Portal · `b9afa34`](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/b9afa34a659d7a5d8cd1080a0fc5ad2674799733) · [Portal einrichten](https://github.com/Epic-Nova/Nova-Web-Foundation/blob/feature/celestia-control/apps/network-portal/README.md#celestia-network-control)
 
 Aktuelle Feature-Branches für [Celestia Nova](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge) und die [Auth-API mit Tokenvertrag](https://github.com/Epic-Nova/Auth-API/blob/feature/gateway-token-context/docs/ECOSYSTEM.md#gateway-deployment-tokens). Beide Quellstände liegen auch im [Cloud-Paket](#downloads).
 

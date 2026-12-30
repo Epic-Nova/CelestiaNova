@@ -1,0 +1,135 @@
+{
+  "$schema": "./dashboard-menus.schema.json",
+  "schema_version": 1,
+  "menus": [
+    {
+      "id": "instances",
+      "label": "Services",
+      "description": "Check instance health, routing weight and version. Review traffic changes before applying them.",
+      "empty": "No service instances match this view.",
+      "unavailable": "Service observations are unavailable. Refresh before changing traffic.",
+      "commands": {
+        "weight": {"source": "mesh", "fields": {"weight": "number"}},
+        "offline": {"source": "mesh", "danger": true},
+        "restore": {"source": "mesh"}
+      }
+    },
+    {
+      "id": "gateways",
+      "label": "Gateways",
+      "description": "Inspect ingress health and traffic. The coordinator votes on proposed concurrency limits and target latency.",
+      "empty": "No gateways or policy profiles match this view.",
+      "unavailable": "Gateway observations are unavailable. Check the coordinator and refresh.",
+      "commands": {
+        "weight": {"source": "mesh", "fields": {"weight": "number"}},
+        "offline": {"source": "mesh", "danger": true},
+        "restore": {"source": "mesh"},
+        "gateway.propose": {"source": "ops", "fields": {"min": "number", "max": "number", "target": "number"}}
+      }
+    },
+    {
+      "id": "sites",
+      "label": "Websites",
+      "description": "Choose a network, verify DNS and stage a static website. Publishing and rollback each need confirmation.",
+      "empty": "No websites match this view. A new site requires a delegated zone.",
+      "unavailable": "The release store is unavailable. Check the storage mount and delegated zones.",
+      "commands": {
+        "site.create": {"source": "onboarding", "fields": {"domain": "text", "name": "text"}},
+        "site.verify": {"source": "site"},
+        "site.stage": {
+          "source": "site",
+          "fields": {"artifact": "archive"},
+          "optional": {"legal": "select", "legal_page": "text", "account": "select", "account_page": "text"}
+        },
+        "site.publish": {"source": "site"},
+        "site.rollback": {"source": "site", "fields": {"release": "select"}, "danger": true},
+        "site.suspend": {"source": "site", "danger": true}
+      }
+    },
+    {
+      "id": "dns",
+      "label": "DNS",
+      "description": "Manage delegated zones, records and website verification. The worker checks the current zone revision.",
+      "empty": "No delegated DNS zones match this view.",
+      "unavailable": "The DNS worker has no current observation. Refresh before editing records.",
+      "commands": {
+        "dns.zone": {
+          "source": "ops",
+          "fields": {
+            "primaryNameServer": "text", "responsibleMailbox": "text", "ttl": "number",
+            "refresh": "number", "retry": "number", "expire": "number", "minimum": "number"
+          }
+        },
+        "dns.add": {"source": "ops", "fields": {"name": "text", "type": "select", "value": "text", "ttl": "number"}},
+        "dns.edit": {"source": "ops", "fields": {"record": "select", "name": "text", "type": "select", "value": "text", "ttl": "number"}},
+        "dns.remove": {"source": "ops", "fields": {"record": "select"}, "danger": true},
+        "dns.restore": {"source": "ops", "fields": {"revision": "number"}, "danger": true},
+        "dns.website": {"source": "ops"},
+        "dns.probe": {"source": "ops"},
+        "dns.refresh": {"source": "ops"}
+      }
+    },
+    {
+      "id": "mail",
+      "label": "Mail",
+      "description": "Manage the assigned Stalwart domains, mailboxes, aliases, login access and quotas.",
+      "empty": "No mail domains match this view.",
+      "unavailable": "The mail worker has no current observation. Check the private Stalwart connection.",
+      "commands": {
+        "mail.domain-create": {"source": "ops"},
+        "mail.domain-enable": {"source": "ops"},
+        "mail.domain-disable": {"source": "ops", "danger": true},
+        "mail.user-create": {"source": "ops", "fields": {"name": "select"}},
+        "mail.user-lock": {"source": "ops", "fields": {"user": "select"}, "danger": true},
+        "mail.user-unlock": {"source": "ops", "fields": {"user": "select"}},
+        "mail.user-quota": {"source": "ops", "fields": {"user": "select", "quotaMiB": "number"}},
+        "mail.alias-create": {"source": "ops", "fields": {"user": "select", "name": "text"}}
+      }
+    },
+    {
+      "id": "vpn",
+      "label": "VPN profiles",
+      "description": "Download your device's WireGuard profile after personal two-factor verification. Keep the .conf file on that device.",
+      "empty": "No personal WireGuard profiles match this view. Ask a network administrator to enroll your device.",
+      "unavailable": "WireGuard downloads are unavailable. Check the KeyForge worker and refresh.",
+      "commands": {
+        "download": {"source": "key", "mode": "download", "fields": {"otp": "secret"}}
+      }
+    },
+    {
+      "id": "certificates",
+      "label": "Certificates",
+      "description": "Download a public PEM from KeyForge. Check the root fingerprint before trusting it. Protected downloads require two-factor verification.",
+      "empty": "No public certificates match this view.",
+      "unavailable": "Certificate downloads are unavailable. Check KeyForge and refresh.",
+      "commands": {
+        "download": {"source": "key", "mode": "download", "optional": {"otp": "secret"}}
+      }
+    },
+    {
+      "id": "fleet",
+      "label": "Fleet & packages",
+      "description": "Review assigned roles and versions, reconcile hosts and publish prepared signed bundles.",
+      "empty": "No host roles or package profiles match this view.",
+      "unavailable": "Fleet and package observations are unavailable. Check the assigned workers.",
+      "commands": {
+        "fleet.assign": {"source": "ops", "danger": true},
+        "fleet.reconcile": {"source": "ops"},
+        "package.publish": {"source": "ops", "danger": true}
+      }
+    },
+    {
+      "id": "backups",
+      "label": "Backups & staging",
+      "description": "Verify vault health, run backups and copy approved data to staging. Copying user fields requires separate approval.",
+      "empty": "No backup or staging policies match this view.",
+      "unavailable": "Backup observations are unavailable. Check the worker and both vaults.",
+      "commands": {
+        "backup.run": {"source": "ops"},
+        "backup.watch": {"source": "ops"},
+        "staging.sync": {"source": "ops", "danger": true},
+        "staging.users": {"source": "ops", "danger": true}
+      }
+    }
+  ]
+}

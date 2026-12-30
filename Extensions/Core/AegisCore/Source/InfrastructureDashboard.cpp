@@ -77,9 +77,11 @@ Resource ReadResource(const Json& item) {
     row.id = Id(item);
     row.section = Id(item, "section");
     row.name = Text(item, "name", 256);
-    row.network = Text(item, "network");
+    row.network = Id(item, "network");
     row.kind = Text(item, "kind");
     row.status = Text(item, "status");
+    Require(row.status == "healthy" || row.status == "degraded" ||
+            row.status == "offline" || row.status == "unknown");
     row.detail = Text(item, "detail", 4096, true);
     for (const auto& pair : List(item, "attributes", 256))
         row.attributes.emplace_back(Text(pair, "label"), Text(pair, "value", 8192, true));
@@ -91,9 +93,15 @@ Resource ReadResource(const Json& item) {
         command.label = Text(def, "label");
         command.download = def.value("download", false);
         command.danger = def.value("danger", false);
+        const bool keyResource = row.section == "vpn" || row.section == "certificates";
+        Require(keyResource == command.download);
+        if (command.download)
+            Require(command.id == "download" && row.id.rfind("key:", 0) == 0);
         std::set<std::string> ids;
         for (const auto& input : List(def, "fields", 32)) {
             auto field = ReadInput(input);
+            if (command.download || field.type == "secret")
+                Require(command.download && field.type == "secret" && field.id == "otp" && field.required);
             if (field.type == "archive") {
                 Require(field.id == "artifact" && command.id == "site.stage" && !command.download &&
                         row.id.rfind("site:", 0) == 0);
@@ -101,6 +109,7 @@ Resource ReadResource(const Json& item) {
             Require(ids.insert(field.id).second);
             command.fields.push_back(std::move(field));
         }
+        if (row.section == "vpn") Require(command.fields.size() == 1);
         row.actions.push_back(std::move(command));
     }
     return row;
@@ -121,25 +130,41 @@ bool IsControlBody(std::string_view body) {
 }
 
 void Inventory::Append(const Json& page) {
-    Require(page.at("schema_version") == 1 && page.contains("sections") && page.contains("resources"));
-    std::vector<std::pair<std::string, std::string>> names;
-    std::set<std::string> sectionIds;
+    Require(page.at("schema_version") == 1 && page.contains("sections") && page.contains("resources")
+            && page.contains("networks"));
+    // The menu and authorization scope must stay identical across pages.
+    // Never infer an extra network from a resource's label or identifier.
+    Json identity;
+    for (const auto* key : {"environment", "deployment", "term", "revision", "sections", "networks"})
+        identity[key] = page.at(key);
+    if (cursor) Require(identity == scope);
+    std::set<std::string> sectionIds, networkIds;
     for (const auto& item : List(page, "sections", 64)) {
-        const auto id = Id(item);
-        Require(sectionIds.insert(id).second);
-        names.emplace_back(id, Text(item, "label"));
+        ResourceMenu menu{Id(item), Text(item, "label"), Text(item, "description", 512, true),
+                          Text(item, "empty", 512, true), Text(item, "state", 16, true)};
+        Require(sectionIds.insert(menu.id).second);
+        Require(menu.state.empty() || menu.state == "ready" || menu.state == "empty" ||
+                menu.state == "unavailable");
+        if (!cursor) sections.push_back(std::move(menu));
     }
-    if (cursor) Require(names == sections);
-    else sections = std::move(names);
+    for (const auto& item : List(page, "networks", 128)) {
+        const auto id = Id(item);
+        const auto party = Id(item, "party");
+        Require(networkIds.insert(id).second &&
+                (party == "internal" || party == "first" || party == "second" || party == "third"));
+        if (!cursor) networks.emplace_back(id, Text(item, "label") + " · " + party + " / " + id);
+    }
+    if (!cursor) scope = std::move(identity);
     const auto start = resources.size();
     for (const auto& item : List(page, "resources", 512)) {
         auto row = ReadResource(item);
-        Require(ids.insert(row.id).second && sectionIds.count(row.section) && resources.size() < 2048);
+        Require(ids.insert(row.id).second && sectionIds.count(row.section) &&
+                networkIds.count(row.network) && resources.size() < 2048);
         resources.push_back(std::move(row));
     }
     if (page.contains("next_cursor") && !page.at("next_cursor").is_null()) {
         auto next = page.at("next_cursor");
-        Require(next.is_number_unsigned() && next.get<std::uint64_t>() > cursor && next <= UINT32_MAX &&
+        Require(next.is_number_unsigned() && next.get<std::uint64_t>() == resources.size() && next < 2048 &&
                 start != resources.size());
         cursor = next.get<std::size_t>();
     } else cursor = 0;
@@ -197,6 +222,9 @@ Json Submission(const Resource& resource, const Command& action, const std::vect
                 throw std::invalid_argument(def.label + " is too long.");
             std::int64_t amount = std::count_if(value.begin(), value.end(),
                 [](unsigned char ch) { return (ch & 0xc0) != 0x80; });
+            if (def.type == "secret" &&
+                (value.size() != 6 || value.find_first_not_of("0123456789") != std::string::npos))
+                throw std::invalid_argument("Enter the six-digit code for your own account.");
             if (def.type == "archive" && !IsDigest(value))
                 throw std::invalid_argument("Provide a staged SHA-256 digest.");
             if (def.type == "number") {

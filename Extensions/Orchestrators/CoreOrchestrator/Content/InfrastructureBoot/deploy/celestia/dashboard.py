@@ -4,8 +4,10 @@ All resource and command names are server projections. Input is never a CLI,
 upstream URL, filesystem path or account selector.
 """
 import base64
+from functools import lru_cache
 import hashlib
 import json
+from pathlib import Path
 import re
 import secrets
 import sys
@@ -26,11 +28,73 @@ class Conflict(Exception):
     pass
 
 
-SECTIONS = dict(instances="Services", gateways="Gateways", sites="Websites", dns="DNS",
-                mail="Mail", vpn="VPN profiles", certificates="Certificates", fleet="Fleet & packages",
-                backups="Backups & staging", storage="Storage")
 PARTIES = {"internal": "Internal", "first": "First party", "second": "Second party", "third": "Third party"}
 ID = re.compile("[a-zA-Z0-9._:-]{1,160}")
+
+
+@lru_cache(maxsize=1)
+def menu_definitions():
+    # Versioned release assets, loaded only when the optional dashboard is used.
+    # A missing definition must never disable the independent mesh traffic API.
+    document = json.loads(Path(__file__).with_name("dashboard-menus.json").read_text(encoding="utf-8"))
+    require(document["schema_version"] == 1 and 0 < len(document["menus"]) <= 64)
+    definitions = {}
+    for menu in document["menus"]:
+        key = menu["id"]
+        require(ID.fullmatch(key) and key not in definitions)
+        for field in ("label", "description", "empty", "unavailable"):
+            require(menu[field].isprintable() and 0 < len(menu[field].encode()) <= 160)
+        require(isinstance(menu["commands"], dict) and 0 < len(menu["commands"]) <= 64)
+        definitions[key] = menu
+    return definitions
+
+
+def declared(row, action):
+    # A static menu can narrow the live grant, never add commands, defaults or
+    # credentials. The same check applies to direct requests without a view.
+    menu = menu_definitions()[row["section"]]
+    spec = menu["commands"].get(action["id"])
+    if not spec or row["id"].partition(":")[0] != spec["source"]:
+        return False
+    if (action.get("download", False) is not (spec.get("mode") == "download")
+            or action.get("danger", False) is not spec.get("danger", False)):
+        return False
+    required = spec.get("fields", {})
+    allowed = {**required, **spec.get("optional", {})}
+    fields = {f["id"]: f for f in action["fields"]}
+    if len(fields) != len(action["fields"]) or not required.keys() <= fields.keys() <= allowed.keys():
+        return False
+    for name, field in fields.items():
+        if field["type"] != allowed[name]:
+            return False
+        if field["type"] == "secret":
+            # Never forward a default, option list or other prefilled secret.
+            if field.get("required") is not True or set(field) != {"id", "label", "type", "required"}:
+                return False
+    if row["section"] == "certificates" and row["kind"] != "Trust anchor" and "otp" not in fields:
+        return False
+    return True
+
+
+def menu_sections(resources, requested, unavailable):
+    # Compute once over the entire authorized result so pagination cannot
+    # change the navigation order or leak counts for other accounts.
+    grouped = {}
+    for row in resources:
+        grouped.setdefault(row["section"], []).append(row)
+    result = []
+    for key, menu in menu_definitions().items():
+        if key not in grouped and key not in requested:
+            continue
+        rows = [r for r in grouped.get(key, ()) if not r["id"].startswith("onboarding:")]
+        if key in unavailable or (rows and all(r["status"] in ("unknown", "offline") and
+                                                not r["actions"] for r in rows)):
+            state = "unavailable"
+        else:
+            state = "ready" if rows else "empty"
+        result.append(dict(id=key, label=menu["label"], description=menu["description"], state=state,
+                           empty=menu["unavailable"] if state == "unavailable" else menu["empty"]))
+    return result
 
 
 def validate(msg):
@@ -110,15 +174,15 @@ def audit(account, command, resource, result):
                           at=int(time.time()))), file=sys.stderr, flush=True)
 
 
-def page(snapshot, networks, resources, offset, warnings):
+def page(snapshot, networks, resources, offset, warnings, requested=(), unavailable=()):
     require(len(resources) <= 2048 and len({r["id"] for r in resources}) == len(resources))
     if offset and offset >= len(resources):
         raise Conflict
-    enabled = {r["section"] for r in resources}
-    payload = dict(schema_version=1, sections=[dict(id=k, label=v) for k, v in SECTIONS.items() if k in enabled],
+    payload = dict(schema_version=1, sections=menu_sections(resources, requested, unavailable),
                    networks=networks, resources=[], warnings=warnings,
                    **{k: snapshot[k] for k in ("environment", "deployment", "term", "revision")})
     used = len(json.dumps(payload))
+    require(used <= 64512)
     for item in resources[offset:]:
         amount = len(json.dumps(item)) + 2
         if used + amount > 64512 or len(payload["resources"]) >= 512:
@@ -157,6 +221,11 @@ class Dashboard:
         require(all(ID.fullmatch(k) and n["party"] in PARTIES for k, n in networks.items()))
         exposed = [dict(id=k, label=n["label"], party=n["party"], owner=n.get("owner", ""))
                    for k, n in networks.items()]
+        # Optional menu IDs pin an empty navigation entry. They are never used
+        # for resource selection, action checks or KeyForge authorization.
+        requested = identifiers(access.get("menus", [])) if networks else set()
+        require(requested <= menu_definitions().keys())
+        unavailable = set()
         site_networks = set(networks).intersection(identifiers(access.get("sites", [])))
         profiles = {}
         for name, commands in access.get("profiles", {}).items():
@@ -221,16 +290,31 @@ class Dashboard:
         if not rid or rid.startswith("ops:"):
             resources.extend(ops.view(operations, account))
         if (not rid or rid.startswith("site:") or rid.startswith("onboarding:")) and site_networks:
-            resources.extend(sites.view(cfg["sites"], site_networks))
-        if (not rid or rid.startswith("key:")) and access.get("keys") is True:
+            requested.add("sites")
             try:
-                resources.extend(r for r in keys.view(cfg["keys"], account) if r["network"] in networks)
-            except (OSError, ValueError):
+                resources.extend(sites.view(cfg["sites"], site_networks))
+            except (OSError, ValueError, KeyError):
                 if rid:
                     raise
+                unavailable.add("sites")
+                warnings.append("The release store is unavailable.")
+        if (not rid or rid.startswith("key:")) and networks and access.get("keys") is True:
+            requested.add("vpn")
+            try:
+                require(cfg["keys"])
+                personal = [r for r in keys.view(cfg["keys"], account) if r["network"] in networks]
+                if personal:
+                    requested.add("certificates")
+                resources.extend(personal)
+            except (OSError, ValueError, KeyError):
+                if rid:
+                    raise
+                unavailable.update(("vpn", "certificates"))
                 warnings.append("KeyForge is unavailable.")
+        for row in resources:
+            row["actions"] = [action for action in row["actions"] if declared(row, action)]
         if op == "view":
-            return page(snapshot, exposed, resources, msg.get("cursor", 0), warnings)
+            return page(snapshot, exposed, resources, msg.get("cursor", 0), warnings, requested, unavailable)
         row = next((r for r in resources if r["id"] == rid), None)
         if row is None:
             raise Conflict

@@ -27,7 +27,7 @@ async function run(){
  try{
    const backend=child('python3',['-B',resolve(__dirname,'../deploy/celestia/test_portal_backend.py')],{cwd:dir});
    const line=async proc=>(await once(createInterface({input:proc.stdout}),'line'))[0];
-   const {env,token,account}=JSON.parse(await line(backend));
+   const {env,token,account,otp,profileDigest}=JSON.parse(await line(backend));
    const challenge=nonce(), client=randomUUID(), secret=nonce(), submission=nonce(), code=nonce(), device=nonce();
    const bearer=[nonce(),nonce(),nonce()].join('.');
    const bind=async()=>{const probe=http.createServer().listen(0,host); await once(probe,'listening');
@@ -108,7 +108,15 @@ async function run(){
    page.on('response',resp=>{if(resp.url().endsWith('/api/control')) console.log('operator response',resp.status())});
    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
    const screenshot=async name=>{
-     if(process.env.CELESTIA_SCREENSHOTS)await page.screenshot({path:join(process.env.CELESTIA_SCREENSHOTS,name+'.png'),animations:'disabled',fullPage:name!=='onboarding'});
+     if(!process.env.CELESTIA_SCREENSHOTS)return;
+     // Keep exports restricted to these synthetic fixtures. Never capture a failure,
+     // a challenge or a list of tenants.
+     const rows={control:['blue'],mobile:otp?['mail · pc']:['blue'],vpn:['mail · pc'],onboarding:['Demo project']};
+     assert.deepEqual(await page.locator('#nc-rows .nc-row b').allTextContents(),rows[name]);
+     assert.equal(await page.locator('input[autocomplete=one-time-code], input[type=password]').count(),0);
+     assert.deepEqual((await page.locator('#nc-network option').allTextContents()).sort(),
+       ['All networks','Core infrastructure','Demo tenant','Epic Nova','Partner sandbox']);
+     await page.screenshot({path:join(process.env.CELESTIA_SCREENSHOTS,name+'.png'),animations:'disabled',fullPage:name!=='onboarding'});
    };
    try{
      await page.goto(origin+'/network/control/');
@@ -129,11 +137,41 @@ async function run(){
      await page.locator('#nc-rows .nc-row').first().waitFor();
      assert.equal(await page.locator('#nc-layers button').count(),4);
      assert.ok(!(await page.content()).includes(token));
+     assert.deepEqual(await page.locator('#nc-tabs button').evaluateAll(tabs=>tabs.map(t=>t.dataset.section)),
+       ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups']);
+     await click('Services');
      await screenshot('control');
-     await page.setViewportSize({width:390,height:844});
-     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-     await screenshot('mobile');
-     await page.setViewportSize({width:1460,height:1000});
+     await click('VPN profiles');
+     await page.locator('#nc-help').waitFor();
+     const mobile=async()=>{
+       await page.setViewportSize({width:390,height:844});
+       await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+       await screenshot('mobile');
+       await page.setViewportSize({width:1460,height:1000});
+     };
+     if(otp){
+       await page.getByRole('button',{name:'Download .conf'}).waitFor();
+       await screenshot('vpn');
+       await mobile();
+       await click('Download .conf');
+       const field=page.locator('#nc-form input[name=otp]');
+       await field.fill('000000');await click('Download');
+       await page.locator('#nc-error').waitFor();
+       assert.equal(await field.inputValue(),'');
+       await field.fill(otp);
+       const ready=page.waitForEvent('download');
+       await click('Download');
+       const profile=await ready;
+       assert.ok(profile.suggestedFilename().endsWith('.conf'));
+       assert.equal(createHash('sha256').update(fs.readFileSync(await profile.path())).digest('hex'),profileDigest);
+       await profile.delete();
+     }else{
+       await page.locator('#nc-rows .nc-empty').waitFor();
+       assert.equal(await page.locator('#nc-details button').count(),0);
+       await click('Services');
+       await mobile();
+     }
      await page.locator('#nc-layers .nc-third').click();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),1);
      await click('All layers');
@@ -167,7 +205,6 @@ async function run(){
      await page.getByText(/Published release/).waitFor();
      assert.ok(limitedOnce);
      await page.locator('a[href="https://studio.customer.test/"]').waitFor();
-     await screenshot('release');
      await click('Disconnect');
      await page.locator('#nc-connect').waitFor();
      assert.equal(revoked,1);
@@ -180,10 +217,10 @@ async function run(){
      await page.getByText('Sign in to Nova ID again to continue.').waitFor();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),0);
      assert.deepEqual(errs,[]);
-     console.log('PASS portal login, CSRF, approval, four networks, scoped weight, PEM, website and logout');
+     console.log('PASS portal login, CSRF, approval, four networks, nine menus, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
    }catch(error){
      console.log('Feedback:',await page.locator('#nc-feedback').textContent().catch(()=>''),await page.locator('#nc-error').textContent().catch(()=>''),errs);
-     await screenshot('failure');throw error;
+     throw error;
    }
  }finally{
    await browser?.close();

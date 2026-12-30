@@ -39,7 +39,7 @@ class Issuer(http.server.BaseHTTPRequestHandler):
 
         message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if (self.path != "/step-up" or not self.connection.getpeercert() or
-                message["account"] != OWNER or message["session"] != JTI or
+                message["account"] != OWNER or message["session"] != self.server.session or
                 message["otp"] != self.server.code):
             self.send_error(403)
             return
@@ -64,10 +64,11 @@ class Issuer(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
-class DashboardKeys(unittest.TestCase):
-    def setUp(self):
-        scope = ExitStack()
-        self.addCleanup(scope.close)
+class KeyForgeLab:
+    """Disposable KeyForge files, local mTLS issuer and real release worker."""
+
+    def __init__(self, scope):
+        self.scope = scope
         self.root = Path(scope.enter_context(tempfile.TemporaryDirectory()))
         for name in ("credentials", "pki", "envelopes"):
             (self.root / name).mkdir(mode=0o700)
@@ -84,51 +85,6 @@ class DashboardKeys(unittest.TestCase):
     def save(self):
         write_json(self.root / "policy.json", self.policy)
 
-    def test_inventory_and_no_export(self):
-        listing, = keys.view(self.config, OWNER)
-        self.assertEqual(listing["section"], "vpn")
-        self.assertNotIn(self.profile["clientPublicKey"], json.dumps(listing))
-        self.assertEqual(listing["actions"], [])  # no sealed envelope
-        self.assertEqual(keys.view(self.config, BOB), [])
-        self.assertEqual(keys.view({}, OWNER), [])
-        for who, action in [(BOB, "download"), (OWNER, "keyforge-export"), (OWNER, "download")]:
-            with self.assertRaises(PermissionError):
-                keys.download(self.config, who, listing["id"], action, {}, JTI)
-        self.profile["enabled"] = False
-        self.save()
-        self.assertEqual(keys.view(self.config, OWNER), [])
-        self.profile["enabled"] = True
-        self.policy["networks"]["first"][OWNER] = ["network-admin"]
-        self.save()
-        self.assertEqual(keys.view(self.config, OWNER), [])
-
-    def test_pinned_public_root_requires_membership_and_exact_pem(self):
-        cert, _ = identity_files(self.root, "issuer")
-        public = Path(cert).read_bytes()
-        authority = self.root / "pki/authority"
-        authority.mkdir(mode=0o700)
-        path = authority / "ca.pem"
-        path.write_bytes(public)
-        path.chmod(0o600)
-        digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(public.decode())).hexdigest()
-        self.config["roots"] = {"first": digest}
-        root, = keys.view(self.config, BOB)
-        self.assertEqual(keys.download(self.config, BOB, root["id"], "download", {}, JTI), ("root-ca.pem", public))
-        self.assertEqual(keys.view(self.config, "other"), [])
-        with self.assertRaises(PermissionError):
-            keys.download(self.config, "other", root["id"], "download", {}, JTI)
-        path.write_bytes(public + b"\n-----BEGIN PRIVATE KEY-----\n")
-        with self.assertRaises(PermissionError):
-            keys.download(self.config, BOB, root["id"], "download", {}, JTI)
-        path.unlink()
-        path.symlink_to(cert)
-        self.assertFalse(keys.view(self.config, BOB)[0]["actions"])
-        path.unlink()
-        path.write_bytes(public)
-        path.chmod(0o600)
-        self.config["roots"]["first"] = "0"*64
-        self.assertFalse(keys.view(self.config, BOB)[0]["actions"])
-
     def cli(self, option, argument):
         runtime = Path(RUNTIME).resolve()
         work = str(self.root)
@@ -140,13 +96,11 @@ class DashboardKeys(unittest.TestCase):
                                 cwd=runtime, env=env, capture_output=True, timeout=10, umask=0o077, check=True)
         return next(json.loads(line) for line in result.stdout.splitlines() if line.startswith(b"{"))
 
-    @unittest.skipUnless(RUNTIME, "Set CELESTIA_TEST_RUNTIME to a production installation")
-    def test_real_release_and_replay(self):
+    def start(self, jti, *, include_root=False):
         from cryptography.hazmat.primitives.asymmetric import rsa, x25519
         from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-        scope = ExitStack()
-        self.addCleanup(scope.close)
+        scope = self.scope
         ca, _ = identity_files(self.root, "issuer")
         cert, key = identity_files(self.root, "origin")
         peer, pkey = identity_files(self.root, "client")
@@ -156,6 +110,8 @@ class DashboardKeys(unittest.TestCase):
         tls.load_verify_locations(cafile=ca)
         tls.verify_mode = ssl.CERT_REQUIRED
         issuer = scope.enter_context(BoundedHTTPServer(("127.0.0.1", 0), Issuer, tls))
+        self.issuer = issuer
+        issuer.session = jti
         issuer.signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         issuer.code = str(secrets.randbelow(900000) + 100000)
         issuer.replay = False
@@ -172,9 +128,9 @@ class DashboardKeys(unittest.TestCase):
             path.write_text(b64(os.urandom(32)))
             path.chmod(0o600)
         self.cli("ca", "init")
-        issuance = self.cli("internal", "mlsrv1.example.test")["id"]
+        self.issuance = self.cli("internal", "mlsrv1.example.test")["id"]
         self.policy["resources"]["panel"] = dict(kind="server-certificate", network="first",
-                target="internal/mlsrv1.example.test", enabled=True, issuance=issuance, revision=1)
+                target="internal/mlsrv1.example.test", enabled=True, issuance=self.issuance, revision=1)
         raw = os.urandom(32)
         pub = x25519.X25519PrivateKey.from_private_bytes(raw).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         self.profile["clientPublicKey"] = base64.b64encode(pub).decode()
@@ -193,7 +149,11 @@ class DashboardKeys(unittest.TestCase):
         write_json(self.root / "prepare.json", dict(resource="mail", account=OWNER, device="pc"))
         self.cli("protect", self.root / "prepare.json")
         path.unlink()
-        self.assertEqual(keys.view(self.config, BOB), [])
+        self.profile_digest = hashlib.sha256(profile).hexdigest()
+        if include_root:
+            public = (self.root / "pki/authority/ca.pem").read_text()
+            fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(public)).hexdigest()
+            self.config["roots"] = {"first": fingerprint}
         path = self.root / "worker.sock"
         config = self.root / "worker.json"
         write_json(config, dict(keys=self.config, socket=str(path), primary_uid=os.geteuid()))
@@ -205,37 +165,96 @@ class DashboardKeys(unittest.TestCase):
             if path.exists() or worker.poll() is not None:
                 break
             time.sleep(.02)
-        self.assertIsNone(worker.poll())
-        self.config = dict(socket=str(path), uid=os.geteuid())
+        if worker.poll() is not None or not path.exists():
+            raise RuntimeError("Test KeyForge worker did not start")
+        self.worker = dict(socket=str(path), uid=os.geteuid())
+
+
+class DashboardKeys(unittest.TestCase):
+    def setUp(self):
+        scope = ExitStack()
+        self.addCleanup(scope.close)
+        self.lab = KeyForgeLab(scope)
+
+    def test_inventory_and_no_export(self):
+        listing, = keys.view(self.lab.config, OWNER)
+        self.assertEqual(listing["section"], "vpn")
+        self.assertNotIn(self.lab.profile["clientPublicKey"], json.dumps(listing))
+        self.assertEqual(listing["actions"], [])  # no sealed envelope
+        self.assertEqual(keys.view(self.lab.config, BOB), [])
+        self.assertEqual(keys.view({}, OWNER), [])
+        for who, action in [(BOB, "download"), (OWNER, "keyforge-export"), (OWNER, "download")]:
+            with self.assertRaises(PermissionError):
+                keys.download(self.lab.config, who, listing["id"], action, {}, JTI)
+        self.lab.profile["enabled"] = False
+        self.lab.save()
+        self.assertEqual(keys.view(self.lab.config, OWNER), [])
+        self.lab.profile["enabled"] = True
+        self.lab.policy["networks"]["first"][OWNER] = ["network-admin"]
+        self.lab.save()
+        self.assertEqual(keys.view(self.lab.config, OWNER), [])
+
+    def test_pinned_public_root_requires_membership_and_exact_pem(self):
+        cert, _ = identity_files(self.lab.root, "issuer")
+        public = Path(cert).read_bytes()
+        authority = self.lab.root / "pki/authority"
+        authority.mkdir(mode=0o700)
+        path = authority / "ca.pem"
+        path.write_bytes(public)
+        path.chmod(0o600)
+        digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(public.decode())).hexdigest()
+        self.lab.config["roots"] = {"first": digest}
+        root, = keys.view(self.lab.config, BOB)
+        self.assertEqual(keys.download(self.lab.config, BOB, root["id"], "download", {}, JTI), ("root-ca.pem", public))
+        self.assertEqual(keys.view(self.lab.config, "other"), [])
+        with self.assertRaises(PermissionError):
+            keys.download(self.lab.config, "other", root["id"], "download", {}, JTI)
+        path.write_bytes(public + b"\n-----BEGIN PRIVATE KEY-----\n")
+        with self.assertRaises(PermissionError):
+            keys.download(self.lab.config, BOB, root["id"], "download", {}, JTI)
+        path.unlink()
+        path.symlink_to(cert)
+        self.assertFalse(keys.view(self.lab.config, BOB)[0]["actions"])
+        path.unlink()
+        path.write_bytes(public)
+        path.chmod(0o600)
+        self.lab.config["roots"]["first"] = "0"*64
+        self.assertFalse(keys.view(self.lab.config, BOB)[0]["actions"])
+
+    @unittest.skipUnless(RUNTIME, "Set CELESTIA_TEST_RUNTIME to a production installation")
+    def test_real_release_and_replay(self):
+        self.lab.start(JTI)
+        self.assertEqual(keys.view(self.lab.config, BOB), [])
+        worker = self.lab.worker
         with self.assertRaises(ValueError):
-            keys.view(dict(self.config, uid=os.geteuid()+1), OWNER)
-        listing = {item["section"]: item for item in keys.view(self.config, OWNER)}
+            keys.view(dict(worker, uid=os.geteuid()+1), OWNER)
+        listing = {item["section"]: item for item in keys.view(worker, OWNER)}
         vpn = listing["vpn"]["id"]
         leaf = listing["certificates"]["id"]
 
         def redeem(item, otp):
-            return keys.download(self.config, OWNER, item, "download", {"otp": otp}, JTI)
+            return keys.download(worker, OWNER, item, "download", {"otp": otp}, JTI)
 
         with self.assertRaises(PermissionError):
             redeem(vpn, "000000")
         with self.assertRaises(PermissionError):
-            keys.download(self.config, OWNER, vpn, "download", {"otp": issuer.code, "account": BOB}, JTI)
-        name, result = redeem(vpn, issuer.code)
-        self.assertTrue(name.endswith(".conf") and result == profile)
-        issuer.replay = True
+            keys.download(worker, OWNER, vpn, "download", {"otp": self.lab.issuer.code, "account": BOB}, JTI)
+        name, result = redeem(vpn, self.lab.issuer.code)
+        self.assertTrue(name.endswith(".conf") and hashlib.sha256(result).hexdigest() == self.lab.profile_digest)
+        self.lab.issuer.replay = True
         with self.assertRaises(PermissionError):
-            redeem(vpn, issuer.code)
-        issuer.replay = False
-        name, result = redeem(leaf, issuer.code)
+            redeem(vpn, self.lab.issuer.code)
+        self.lab.issuer.replay = False
+        name, result = redeem(leaf, self.lab.issuer.code)
         self.assertTrue(name.endswith(".pem") and b"BEGIN CERTIFICATE" in result and b"PRIVATE KEY" not in result)
-        self.assertFalse(any((self.root / "outbox").iterdir()))
-        self.assertFalse(any(self.root.glob(".request-*")))
-        self.policy["networks"]["first"][OWNER] = ["network-admin"]
-        self.save()
+        self.assertFalse(any((self.lab.root / "outbox").iterdir()))
+        self.assertFalse(any(self.lab.root.glob(".request-*")))
+        self.lab.policy["networks"]["first"][OWNER] = ["network-admin"]
+        self.lab.save()
         with self.assertRaises(PermissionError):
-            redeem(vpn, issuer.code)
-        self.cli("revoke", issuance)
-        self.assertEqual(keys.view(self.config, OWNER)[0]["actions"], [])
+            redeem(vpn, self.lab.issuer.code)
+        self.lab.cli("revoke", self.lab.issuance)
+        self.assertEqual(keys.view(worker, OWNER)[0]["actions"], [])
 
 
 if __name__ == "__main__":

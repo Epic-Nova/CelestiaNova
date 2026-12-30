@@ -36,8 +36,13 @@ struct Resource {
     std::vector<std::pair<std::string, std::string>> attributes;
     std::vector<Command> actions;
 };
+struct ResourceMenu {
+    std::string id, label, description, empty, state;
+};
 struct Inventory {
-    std::vector<std::pair<std::string, std::string>> sections;
+    std::vector<ResourceMenu> sections;
+    std::vector<std::pair<std::string, std::string>> networks;
+    Json scope;
     std::vector<Resource> resources;
     std::set<std::string> ids;
     std::size_t cursor = 0;

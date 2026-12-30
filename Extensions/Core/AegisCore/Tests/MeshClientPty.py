@@ -142,6 +142,7 @@ def run(root, binaries, server, ca):
         see("Manage network traffic", b"\x1b")
         sites(root, see, server)
         certificate(root, ca, see, server)
+        empty_menus(root, see, server)
         see("Local development", b"\x1b")
         see("ShutdownModule", b"\x1b")
     assert server.primary.control.registry.snapshot()["instances"][0]["weight"] == 45
@@ -213,6 +214,22 @@ def certificate(root, ca, see, server):
     see("Manage network traffic", b"\x1b")
 
 
+def empty_menus(root, see, server):
+    # Navigation grants expose public help text only. The previous network's
+    # certificate and its download command must disappear on the next view.
+    control.write_json(root / "dashboard.json", {"schema_version": 1,
+        "operators": {control.OWNER: {"networks": ["internal"], "menus": ["vpn", "certificates"]}},
+        "networks": {"internal": {"party": "internal", "label": "Private"}}})
+    down, right = b"\x1b[B", b"\x1b[C"
+    before = len(server.actions)
+    see("No assigned resources", down * 10 + b"\x1b[D\x1b[D\r")
+    see("VPN profiles", down + right + b"\r")
+    rendered = see("No personal WireGuard", down + b"\r")
+    assert "Open action" not in rendered and "Internal root CA" not in rendered
+    assert server.actions[before:] == ["view"]
+    see("Manage network traffic", b"\x1b")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work, patch.dict(
             os.environ, CELESTIA_DASHBOARD_FILE=str(Path(work) / "dashboard.json")), control.fixture() as (
@@ -241,4 +258,4 @@ if __name__ == "__main__":
             finally:
                 server.shutdown()
                 worker.join()
-    print("Mesh sign-in, traffic review, generated dashboard and explicit confirmation passed.")
+    print("Mesh sign-in, shared menus, empty VPN view and explicit confirmation passed.")

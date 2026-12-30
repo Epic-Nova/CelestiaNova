@@ -8,6 +8,20 @@
 
 Die vier Ringe filtern **Internal**, **First party**, **Second party** und **Third party**. Die Zahl am Ring zählt sichtbare Ressourcen. Die Anzeige rechts filtert nach gemeldetem Zustand. Gruppenzugehörigkeit gewährt keine Rechte. Für den gewählten Betreiber erscheinen nur die freigegebenen Netze, Objekte und Aktionen. Bei einer Website bedeutet die aktive Version, dass die Freigabe umgeschaltet wurde. Die Prüfung der öffentlichen HTTPS-Erreichbarkeit bleibt separat.
 
+## VPN und weitere Menüs
+
+[Menükatalog](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard-menus.json) · [JSON-Schema](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard-menus.schema.json) · [KeyForge einrichten](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_keys.md)
+
+Im Portal **Celestia → VPN profiles** öffnen. Im Terminal unter **Infrastructure** denselben Bereich wählen. Ein Menü bleibt sichtbar, wenn noch kein Gerät registriert ist oder ein Filter alle Zeilen ausblendet. Ist der Dienst unerreichbar, erscheint ein eigener Hinweis. Der Primary liefert die verfügbaren Menüs und prüft beim Aufruf erneut die Rechte.
+
+![Persönliches VPN-Profil aus einer isolierten Testumgebung](Abbildungen/network-vpn.png)
+
+1. Gerät und Netzwerk kontrollieren. Fehlt das Gerät, muss es zuerst bei KeyForge registriert werden.
+2. **Download .conf** wählen und die persönliche Zwei-Faktor-Prüfung abschließen. Die WireGuard-Datei enthält den privaten Geräteschlüssel. Nur auf diesem Gerät importieren.
+3. Unter **Certificates** den Fingerabdruck des öffentlichen Root-Zertifikats über einen unabhängigen Kanal prüfen. Nur dann das PEM als vertrauenswürdig importieren. Geschützte Serverzertifikate erfordern eine eigene Bestätigung.
+
+Das Feld `menus` im Beispiel hält alle neun Bereiche in der Navigation. Ohne dieses Feld richtet sich die Liste nach den Zuweisungen. Ein angeheftetes Menü verleiht keine Berechtigung. Für persönliche Dateien müssen der KeyForge-Worker eingerichtet, `"keys": true` für das jeweilige Konto gesetzt und das Netz freigegeben sein. Die Beispielkonfiguration unten gewährt nur die Website-Funktion. Alle Abbildungen verwenden künstliche Testdaten.
+
 ## Eine Website veröffentlichen
 
 1. **New site** öffnen, das zugewiesene Netz wählen und Projektname sowie Domain eintragen. Das Projekt braucht keine Nova-Konfiguration. Der Primary legt die Projektdatei und einen eigenen Bestätigungstext an. Bei einer eigenen Unterzone hat die längste passende Freigabe Vorrang. Ein neues Netz erbt bei einem Betreiberwechsel keine alten Releases.
@@ -51,7 +65,8 @@ flowchart TD
     T["Celestia Client · Infrastructure"] -->|Gerätefreigabe| G
     G -->|mTLS · Operator-Token| P["Celestia Primary"]
     P -->|Rolle und Sitzung prüfen| A["Auth-API"]
-    P --> C["Erlaubte Ziele und Befehle · Schema 1"]
+    B["Neun Menüdefinitionen · Schema 1"] --> P
+    P --> C["Freigegebene Bereiche, Ziele und Befehle"]
     C --> R["Vorschau · 30 Sekunden · einmalig"]
     R -->|Instanzrevision| M["Mesh · Gewicht und Zustand"]
     R -->|Auftrag mit Revision| D["Worker · DNS, Mail, Pools, Fleet, Backup"]
@@ -85,6 +100,7 @@ flowchart TD
   "operators": {
     "255d89a9-1256-4491-b4fd-d708660e2bd0": {
       "networks": ["core","first","studio","customer"],
+      "menus": ["instances","gateways","sites","dns","mail","vpn","certificates","fleet","backups"],
       "sites": ["customer"]
     }
   },
@@ -108,6 +124,6 @@ flowchart TD
 
 ## Abnahmegrenzen
 
-Web, Terminal und Gateway wurden lokal geprüft. Auth-Entscheidungen und öffentliche DNS-Antworten im Browserlauf sind Testdaten. Die DNS-Bearbeitung, PostgreSQL, der Webserver und der KeyForge-Download mit Testaussteller haben separate Prüfungen. Externes DNS, Produktions-TLS, reale Konten und der produktive 2FA-Aussteller bleiben für Staging offen. Die Schalter liefern einen Rechtshinweis und einen Portalzugang. Cookie-Consent, juristische Freigabe und ein Login in der Kundenanwendung gehören zur jeweiligen Website.
+Web, Terminal und Gateway wurden lokal geprüft. Auth-Entscheidungen und öffentliche DNS-Antworten im Browserlauf sind Testdaten. Der Browserlauf prüft das leere VPN-Menü und den KeyForge-Download mit einem Testaussteller. Ein falscher Code wurde abgelehnt und das freigegebene Profil über die SHA-256-Prüfsumme verglichen. DNS-Bearbeitung, PostgreSQL und privater Webserver haben separate Prüfungen. Externes DNS, Produktions-TLS, reale Konten und der produktive 2FA-Aussteller bleiben für Staging offen. Die Schalter liefern einen Rechtshinweis und einen Portalzugang. Cookie-Consent, juristische Freigabe und ein Login in der Kundenanwendung gehören zur jeweiligen Website.
 
 Die Operatorsitzung läuft höchstens fünf Minuten. Bei langen Uploads begrenzen die 10.752-Byte-Blöcke und die Netzlaufzeit die erreichbare Größe. Bei einem Abbruch die freigegebene Version kontrollieren und den Upload unter einer frischen Sitzung wiederholen. Die automatische Wiederholung ist auf eine ausdrücklich bestätigte Drosselung begrenzt. PHP-Prozesse, Composer, Git-Builds, Secrets und Datenbankmigrationen für fremde Anwendungen benötigen eine getrennte Ausführungsumgebung. Die [Staging-Liste](Zusammenfassung/07-Aktueller-Stand.md) bleibt bestehen.

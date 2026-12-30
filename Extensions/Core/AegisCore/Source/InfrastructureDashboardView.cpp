@@ -231,7 +231,7 @@ private:
             Commands_.clear();
             for (std::size_t i = 0; i < Inventory_.resources.size(); ++i) {
                 const auto& row = Inventory_.resources[i];
-                if (Section_ && row.section != Inventory_.sections.at(Section_ - 1).first) continue;
+                if (Section_ && row.section != Inventory_.sections.at(Section_ - 1).id) continue;
                 if (Network_ && row.network != NetworkIds_.at(Network_)) continue;
                 Matches_.push_back(i);
                 Names_.push_back(row.name);
@@ -372,20 +372,12 @@ private:
                     Dispatch(Request::View, {{"action", "dashboard"}, {"op", "view"}, {"cursor", Inventory_.cursor}});
                     return;
                 }
-                std::set<std::string> nets;
-                for (const auto& section : Inventory_.sections) Sections_.push_back(section.second);
-                for (const auto& item : Inventory_.resources) nets.insert(item.network);
-                if (data.contains("networks")) {
-                    for (const auto& network : data.at("networks")) {
-                        const auto id = network.at("id").get<std::string>();
-                        NetworkIds_.push_back(id);
-                        Networks_.push_back(SafeText(network.at("label").get<std::string>() + " · " +
-                            network.at("party").get<std::string>() + " / " + id, 160));
-                        nets.erase(id);
-                    }
+                // Empty menus stay discoverable. Only resource rows carry commands.
+                for (const auto& menu : Inventory_.sections) Sections_.push_back(menu.label);
+                for (const auto& [id, label] : Inventory_.networks) {
+                    NetworkIds_.push_back(id);
+                    Networks_.push_back(label);
                 }
-                NetworkIds_.insert(NetworkIds_.end(), nets.begin(), nets.end());
-                Networks_.insert(Networks_.end(), nets.begin(), nets.end());
                 Filters_ = {-1, -1};
                 Page_ = Browse;
                 Notice_ = Inventory_.resources.empty() ? "No assigned resources." : "Select a resource. Enter moves to its actions.";
@@ -436,7 +428,7 @@ private:
         Elements lines;
         if (Page_ == Browse) {
             Filter();
-            if (!Inventory_.resources.empty()) {
+            if (!Inventory_.sections.empty()) {
                 lines.push_back(text(Scope_ + "   ·   " + std::to_string(Matches_.size()) + " / " + std::to_string(Inventory_.resources.size()) +
                     " resources   ·   " + std::to_string(Networks_.size() - 1) + " networks") | color(Color::Cyan));
             }
@@ -455,6 +447,14 @@ private:
             lines.push_back(gauge(pct / 100.f));
             if (Upload_->throttled)
                 lines.push_back(text("Gateway busy. Waiting to retry this block…") | color(Color::Yellow));
+        } else if (Page_ == Browse && Section_ > 0) {
+            const auto& menu = Inventory_.sections.at(Section_ - 1);
+            if (!menu.description.empty()) lines.push_back(paragraph(menu.description) | color(Color::Cyan));
+            if (Matches_.empty()) {
+                const auto message = menu.empty.empty() ? "No matching resources in this selection." : menu.empty;
+                const auto prefix = menu.state == "unavailable" ? "Unavailable. " : "";
+                lines.push_back(paragraph(prefix + message) | color(Color::Yellow));
+            } else lines.push_back(paragraph(Notice_) | color(Color::Cyan));
         } else if (Page_ == Browse && Matches_.empty() && !Inventory_.resources.empty()) {
             lines.push_back(text("No matching resources. Change the section or network.") | color(Color::Yellow));
         } else lines.push_back(paragraph(Notice_) | color(Color::Cyan));

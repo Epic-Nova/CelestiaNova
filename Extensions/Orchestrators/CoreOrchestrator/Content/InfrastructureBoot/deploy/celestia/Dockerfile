@@ -10,7 +10,7 @@ RUN apt-get update \
 
 COPY --from=celestia_release / /opt/celestianova/
 COPY daemon.py /opt/infrastructureboot/daemon.py
-COPY --chmod=0644 dashboard.py dashboard_sites.py dashboard_inject.py dashboard_origin.py dashboard_keys.py dashboard_ops.py /opt/infrastructureboot/
+COPY --chmod=0644 dashboard.py dashboard-menus.json dashboard-menus.schema.json dashboard_sites.py dashboard_inject.py dashboard_origin.py dashboard_keys.py dashboard_ops.py /opt/infrastructureboot/
 COPY mesh_control.py /opt/infrastructureboot/mesh_control.py
 COPY server_registry.py /opt/infrastructureboot/server_registry.py
 COPY topology.py /opt/infrastructureboot/topology.py

@@ -4,6 +4,8 @@
 
 **Im Linux-Labor implementiert** sind Versiegelung, einmalige Ausgabe, der [Web- und Client-Katalog](CONTROL-CENTER.md) und der [KeyForge-Adapter](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_keys.md) mit privatem Worker. Im Browser wurde der öffentliche CA-Download geprüft. Eigene VPN-Dateien, geschützte Zertifikate, Widerruf und Wiederholschutz wurden separat mit einem lokalen mTLS-Testaussteller geprüft. Die produktive Auth-Anbindung für frische 2FA und der laufende Rollen- und Peer-Abgleich bleiben offen.
 
+[VPN-Menü und Gerätefreigabe](CONTROL-CENTER.md#vpn-und-weitere-menüs) · [Ansicht mit Testdaten](Abbildungen/network-vpn.png)
+
 ## Wer bekommt welche Datei?
 
 | Auswahl | Bedingungen | Ausgabe |

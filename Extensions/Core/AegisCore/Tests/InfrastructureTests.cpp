@@ -33,8 +33,11 @@ Json Artifact(const std::string& filename, const std::string& body) {
 
 int main() {
     const auto sample = ParseJson(R"({
-        "schema_version":1,
-        "sections":[{"id":"gateways","label":"Gateways"}],
+        "schema_version":1,"environment":"test","deployment":"local","term":1,"revision":7,
+        "networks":[{"id":"first","label":"Example","party":"first","owner":"Operator"}],
+        "sections":[{"id":"gateways","label":"Gateways"},
+                    {"id":"vpn","label":"VPN profiles","description":"Personal devices",
+                     "state":"empty","empty":"No profiles assigned."}],
         "resources":[{"id":"mesh:auth:blue","network":"first","section":"gateways","name":"Auth",
             "kind":"API","status":"healthy","detail":"Two routes",
             "attributes":[{"label":"Weight","value":"55"}],
@@ -51,6 +54,60 @@ int main() {
     second["resources"][0]["id"] = "mesh:auth:green";
     snapshot.Append(second);
     Check(!snapshot.cursor && snapshot.resources.size() == 2);
+    Check(snapshot.sections.size() == 2 && snapshot.sections[1].empty == "No profiles assigned.");
+    Check(snapshot.networks.size() == 1 && snapshot.networks[0].first == "first");
+    auto emptyPage = sample;
+    emptyPage["resources"] = Json::array();
+    Inventory empty;
+    empty.Append(emptyPage);
+    Check(empty.resources.empty() && empty.sections.size() == 2 && empty.sections[1].id == "vpn");
+    auto invalidMenu = emptyPage;
+    invalidMenu["sections"][1]["description"] = "Unsafe\x1b[2J";
+    Reject([&] { Inventory{}.Append(invalidMenu); });
+    invalidMenu = emptyPage;
+    invalidMenu["sections"][1]["state"] = "hidden";
+    Reject([&] { Inventory{}.Append(invalidMenu); });
+    auto scope = sample;
+    scope["resources"][0]["network"] = "unlisted";
+    Reject([&] { Inventory{}.Append(scope); });
+    scope = first;
+    scope["next_cursor"] = 2u;
+    Reject([&] { Inventory{}.Append(scope); });
+    for (const auto* field : {"networks","sections","environment","deployment","term","revision"}) {
+        Inventory pages;
+        pages.Append(first);
+        auto different = second;
+        if (std::string(field) == "networks" || std::string(field) == "sections")
+            different[field][0]["label"] = "Changed";
+        else different[field] = 9u;
+        Reject([&] { pages.Append(different); });
+    }
+    auto secure = sample;
+    secure["sections"][1]["state"] = "ready";
+    auto& device = secure["resources"][0];
+    device["id"] = "key:demo";
+    device["section"] = "vpn";
+    device["actions"] = ParseJson(R"([{"id":"download","label":"Download .conf","download":true,
+        "fields":[{"id":"otp","label":"Two-factor code","type":"secret","required":true}]}])");
+    Inventory profiles;
+    profiles.Append(secure);
+    const auto& vpn = profiles.resources.at(0);
+    const auto& download = vpn.actions.at(0);
+    Check(Submission(vpn, download, {"012345"})["op"] == "download");
+    for (const auto* otp : {"","short","12345","1234567","12345a"})
+        Reject([&] { Submission(vpn, download, {otp}); });
+    auto& secret = device["actions"][0]["fields"][0];
+    secret["value"] = "123456";
+    Reject([&] { Inventory{}.Append(secure); });
+    secret.erase("value");
+    secret["type"] = "text";
+    Reject([&] { Inventory{}.Append(secure); });
+    secret["type"] = "secret";
+    device["actions"][0]["download"] = false;
+    Reject([&] { Inventory{}.Append(secure); });
+    device["actions"][0]["download"] = true;
+    device["section"] = "gateways";
+    Reject([&] { Inventory{}.Append(secure); });
     const auto& item = snapshot.resources[0];
     const auto& action = item.actions[0];
     const auto body = Submission(item, action, {"25", "blue", "test"});
