@@ -20,6 +20,7 @@
 #include <sstream>
 #include <thread>
 #include "NetworkDirectory.h"
+#include "ServicePlan.h"
 
 namespace {
 using namespace ftxui;
@@ -244,16 +245,84 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
                           : planner.PreviewInfrastructurePlan(workspace, file, catalog);
         });
     };
+    int page = 0, selected = 0;
+    std::unique_ptr<OwnerPlan::Draft> draft;
+    std::vector<std::string> names;
+    auto fields = Container::Tab({}, &selected);
+    auto services = Menu(&names, &selected);
+    const auto discard = [&] {
+        page = 0;
+        message = "Draft discarded. File unchanged.";
+    };
+    const auto edit = [&] {
+        if (pending.valid() || !local()) return;
+        if (catalog != "owner" || file.empty()) {
+            message = "Use trusted catalog owner and an absolute .infraboot path. Create the plan first.";
+            return;
+        }
+        try {
+            fields->DetachAllChildren();
+            draft = std::make_unique<OwnerPlan::Draft>(fs::u8path(file));
+            names.resize(draft->services.size());
+            selected = 0;
+            for (auto& service : draft->services) {
+                Components controls{Checkbox("Enabled", &service.enabled)};
+                for (std::size_t n = 0; n < OwnerPlan::Fields.size(); ++n) {
+                    const auto& spec = OwnerPlan::Fields[n];
+                    controls.push_back(field(service.values[n], spec.label, spec.hint));
+                }
+                fields->Add(Container::Vertical(std::move(controls)));
+            }
+            message.clear();
+            page = 1;
+            services->TakeFocus();
+        } catch (const std::exception&) {
+            message = "Cannot edit this file. Select an owner plan in your own folder with no symbolic links (chmod 600).";
+        }
+    };
+    const auto save = [&] {
+        if (!local() || !draft) return;
+        try {
+            draft->Save();
+            page = 0;
+            message = "Draft saved. Incomplete services " + std::to_string(draft->Incomplete()) +
+                      ". Select Validate plan to check the catalog and dependencies.";
+        } catch (const std::exception&) {
+            message = "Save failed. Check source values, permissions and external file changes.";
+        }
+    };
     auto form = Container::Vertical({
         field(workspace, "Workspace", "Absolute directory"),
         field(file, "Plan file", "Absolute .infraboot path"),
-        field(catalog, "Trusted catalog", "local or trusted HTTPS origin"),
-        field(offerings, "Offerings for a new plan", "cdn,storage-api or leave blank for the minimum"),
+        field(catalog, "Trusted catalog", "local, owner or trusted HTTPS origin"),
+        field(offerings, "Offerings for a new plan", "Leave blank for owner. Local example: cdn,storage-api"),
         Container::Horizontal({Button("Create new plan", [&] { submit(true); }),
                                Button("Validate plan", [&] { submit(false); }),
+                               Button("Edit services", edit),
                                Button("Back", [&] { screen.Exit(); })}),
     });
-    auto view = Renderer(form, [&] {
+    auto columns = Container::Horizontal({services, fields});
+    auto actions = Container::Horizontal({Button("Save draft", save), Button("Discard", discard)});
+    auto editor = Container::Vertical({columns, actions});
+    auto pages = Container::Tab({form, editor}, &page);
+    auto view = Renderer(pages, [&] {
+        if (page == 1) {
+            for (std::size_t n = 0; n < names.size(); ++n) {
+                const auto& row = draft->services[n];
+                names[n] = row.id + (!row.enabled ? "  off" : row.Missing().empty() ? "" : "  *");
+            }
+            const auto& service = draft->services.at(selected);
+            const auto missing = service.Missing();
+            const auto status = !service.enabled ? "Disabled" :
+                missing.empty() ? "All fields entered" : "Missing " + missing;
+            return Panel("Edit services", "Owner plan", vbox({
+                paragraph(service.id + "  /  " + status) | color(missing.empty() ? Accent : Notice),
+                text("  Environment file is a path under the workspace. Its contents stay private.") | color(Muted),
+                hbox({services->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 30),
+                      separatorLight() | color(Muted), fields->Render() | yframe | flex}) | flex,
+                paragraph(message) | color(Notice), actions->Render()}),
+                "↑↓ Service    Enter Edit    Tab Move    * Incomplete    Esc Discard");
+        }
         if (pending.valid() && pending.wait_for(0ms) == std::future_status::ready) {
             try { message = pending.get(); }
             catch (...) { message = "Plan failed. Check the workspace, file and trusted catalog."; }
@@ -262,13 +331,38 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         std::istringstream input(message);
         for (std::string line; std::getline(input, line);) lines.push_back(paragraph(line));
         return Panel("Plan", "Infrastructure Boot",
-            vbox({form->Render(), separatorLight(), vbox(std::move(lines)) | flex}),
-            "Tab Move    Esc Back    Deploy separately with --apply-infrastructure-plan");
+            vbox({form->Render(), separatorLight(),
+                  paragraph("For Ubuntu 22.04 enter owner as the trusted catalog, leave offerings blank and create a new plan.") | color(Accent),
+                  vbox(std::move(lines)) | flex}),
+            "Tab Move    Esc Back    Creation and validation are local planning actions");
     });
     Repaint poll(screen);
     screen.Loop(CatchEvent(view, [&](Event event) {
         if (pending.valid()) return event != Event::Custom;
-        if (event == Event::Escape || !local()) { screen.Exit(); return true; }
+        if (!local()) { screen.Exit(); return true; }
+        if (page == 1) {
+            if (event == Event::Escape) { discard(); return true; }
+            if (services->Focused() && (event == Event::Return || event == Event::ArrowRight || event == Event::Tab)) {
+                fields->ActiveChild()->ChildAt(0)->TakeFocus();
+                return true;
+            }
+            if (fields->Focused()) {
+                const auto group = fields->ActiveChild();
+                if (event == Event::Tab && group->ActiveChild() == group->ChildAt(OwnerPlan::Fields.size())) {
+                    actions->ChildAt(0)->TakeFocus();
+                    return true;
+                }
+                if (event == Event::TabReverse && group->ActiveChild() == group->ChildAt(0)) {
+                    services->TakeFocus();
+                    return true;
+                }
+            }
+            if (actions->Focused() && event == Event::Tab && actions->ChildAt(1)->Focused()) {
+                services->TakeFocus();
+                return true;
+            }
+        }
+        if (event == Event::Escape) { screen.Exit(); return true; }
         return false;
     }));
 }

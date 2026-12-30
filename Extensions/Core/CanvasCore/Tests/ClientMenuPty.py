@@ -270,6 +270,27 @@ def planner(root, binaries):
         see("Local workspace", b"\x1b")
         see("ShutdownModule", b"\x1b")
 
+    with client(root, width=116) as see:
+        see("Connect to network")
+        see("Create new plan", b"\x1b[B\x1b[B\r")
+        owner = root / "owner.infraboot"
+        request = (str(root) + "\t" + str(owner) + "\t\x05" + "\x7f" * 5 + "owner\t\t\r").encode()
+        see("Plan saved.", request)
+        before = json.loads(owner.read_text())
+        assert before["catalog"]["base_url"] == "https://owner.invalid"
+        sources = [node for node in before["nodes"] if "source" in node]
+        choice = next(i for i, row in enumerate(sources) if not row["source"]["domain"])
+        see("Environment file is a path", b"\t\t\r")
+        see("Missing Domain", b"\x1b[B" * choice)
+        see("app-demo.example.test", b"\r" + b"\t" * 6 + b"app-demo.example.test")
+        see("Draft saved.", b"\t\t\r")
+        sources[choice]["source"]["domain"] = "app-demo.example.test"
+        assert json.loads(owner.read_text()) == before
+        assert owner.stat().st_mode & 0o777 == 0o600
+        see("Plan validated.", b"\x1b[D\r")
+        see("Local workspace", b"\x1b")
+        see("ShutdownModule", b"\x1b")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

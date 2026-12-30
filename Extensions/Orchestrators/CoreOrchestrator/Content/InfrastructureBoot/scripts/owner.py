@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Mac operator. Only committed Git trees cross into Docker's build contexts."""
+import base64
+import hashlib
+import secrets
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+
+import owner_sources
+import owner_receiver
+import owner_databases
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE/'mac-bootstrap'))
+import bootstrap
+
+AUTH_FILES = ("infra_auth_jwk", "infra_keyforge_authority", "infra_auth_profile", "infra_workload_verifier",
+              "infra_portal_client_id", "infra_portal_client_secret")
+CORE = ("keyforge", "redis", "rabbitmq", "celestia", "provider-host", "package-service", "fleet-registry",
+        "coredns", "stalwart", "gateway")
+DIGEST = re.compile(r"[a-z0-9][a-z0-9._/-]{1,200}@sha256:[0-9a-f]{64}")
+TEMPLATES = {
+    'auth-api': """APP_KEY=
+REDIS_CLIENT=predis
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_PASSWORD=
+CACHE_STORE=redis
+SESSION_DRIVER=redis
+QUEUE_CONNECTION=redis
+INFRA_AUTH_READINESS_ENABLED=true
+INFRA_BOOT_ENABLE_DEMO_ACCESS=false
+INFRA_BOOT_AUTH_SHARD_ID=infra.auth-api
+INFRA_BOOT_AUTH_IDENTITY_UUID=
+INFRA_AUTH_JWK_FILE=/run/auth/auth-jwk.json
+INFRA_KEYFORGE_AUTHORITY_TOKEN_FILE=/run/auth/authority.token
+INFRA_BOOT_AUTH_PROFILE_KEY_FILE=/run/auth/profile.pem
+INFRA_WORKLOAD_VERIFIER_TOKEN_FILE=/run/auth/workload-verifier.token
+INFRA_PORTAL_NOVA_ID_CLIENT_ID_FILE=/run/auth/portal-client-id
+INFRA_PORTAL_NOVA_ID_CLIENT_SECRET_FILE=/run/auth/portal-client-secret
+INFRA_KEYFORGE_AUTHORITY_URL=http://keyforge:8070
+INFRA_KEYFORGE_AUTHORITY_ALLOW_INTERNAL_HTTP=true
+NATIVE_DEVICE_VERIFICATION_URI=https://dashboard.network.epicnova.net/network/device/
+""",
+    'network-portal':"""EPIC_NOVA_CONTROL_ORIGIN=https://auth.api.epicnova.net
+EPIC_NOVA_NOVA_ID_AUTH_ORIGIN=https://auth.api.epicnova.net
+EPIC_NOVA_NOVA_ID_REDIRECT_URI=https://dashboard.network.epicnova.net/network/login/
+EPIC_NOVA_NOVA_ID_CLIENT_SECRET_FILE=/run/secrets/client-secret
+EPIC_NOVA_NOVA_ID_SESSION_KEY_FILE=/run/secrets/session-key
+""",
+    'novaverse':'APP_KEY=\n', 'everything-gorgeous-api':'APP_KEY=\n',
+    'document-center':'DATA_DIR=/app/data\nTRUST_PROXY=1\nCOOKIE_SECURE=true\n',
+    'gateway':'''GATEWAY_DEFAULT_HOST=auth.api.epicnova.net
+GATEWAY_AUTHORITY_URL=http://auth-api:8080
+GATEWAY_ALLOW_INTERNAL_HTTP=true
+GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED=1
+GATEWAY_SHARD=infra.auth-api
+GATEWAY_STATE_DIRECTORY=/state
+GATEWAY_BIND_ADDRESS=0.0.0.0
+GATEWAY_PORT=443
+INFRA_AUTHORITY_TOKEN_FILE=/run/secrets/authority
+GATEWAY_MESH_CONTROL_URL=https://celestia:19444/gateway/v1/mesh/control
+GATEWAY_MESH_CA_FILE=/run/secrets/ca.pem
+GATEWAY_MESH_CERT_FILE=/run/secrets/client.pem
+GATEWAY_MESH_KEY_FILE=/run/secrets/client-key.pem
+''',
+}
+
+
+def create(path, content):
+    if not path.exists():
+        with path.open('x') as out:
+            out.write(content)
+
+
+def init(root):
+    root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if root.is_symlink() or root.stat().st_mode & 0o077:
+        raise ValueError("Choose a private workspace with permissions 0700")
+    for folder in ("env","secrets","secrets/keyforge","secrets/edge","secrets/database"):
+        (root/folder).mkdir(mode=0o700,exist_ok=True)
+        if (root/folder).is_symlink():
+            raise ValueError("Refusing symbolic workspace directories")
+    plan = root/'owner.infraboot'
+    if not plan.exists():
+        subprocess.run(["node",HERE/'control.mjs',root,"create",plan,"owner"],check=True)
+    create(root/'owner.json',json.dumps(dict(identity="",host_key="host.pub",images={k:"" for k in CORE}), indent=2)+"\n")
+    for k in list(CORE)+[r['id'] for r in json.loads((HERE/'../examples/ubuntu22-owner.infraboot').read_text())['nodes'] if 'source' in r]:
+        directory=root/'secrets'/k
+        directory.mkdir(mode=0o700,exist_ok=True)
+        if directory.is_symlink() or directory.stat().st_mode&0o077:
+            raise ValueError('Unsafe service secret directory')
+        create(root/'env'/(k+'.env'),"# "+k+" · Docker env-file · read only at runtime\n"+TEMPLATES.get(k,"").replace("IDENTITY_UUID=\n","IDENTITY_UUID="+str(uuid.uuid4())+"\n"))
+    create(root/'secrets/network-portal/session-key',secrets.token_urlsafe(32)+"\n")
+    create(root/'.gitignore',"*\n")
+
+
+def private(root, name, maximum=131072):
+    path=root/name
+    if not path.is_relative_to(root) or path.resolve()!=path:
+        raise ValueError("Invalid local credential path")
+    with os.fdopen(os.open(path,os.O_NOFOLLOW|os.O_RDONLY|os.O_NONBLOCK),'rb') as f:
+        info=os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077 or info.st_size>maximum:
+            raise ValueError("Expected private file, mode 0600: "+name)
+        return f.read(maximum+1)
+
+
+def environment(raw, service):
+    # Docker reads literal values. Do not evaluate shell substitutions or inherit host keys.
+    text=raw.decode('utf-8')
+    result={}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, sep, value=line.partition("=")
+        if not sep or not re.fullmatch("[A-Z_][A-Z_0-9]*",key) or key in result or not value or not value.isprintable():
+            raise ValueError("Incomplete or invalid environment for "+service)
+        result[key]=value
+    for line in TEMPLATES.get(service,"").splitlines():
+        if line.partition('=')[0] not in result:
+            raise ValueError("Required environment missing for "+service)
+    if result.get("APP_DEBUG","false").lower() not in ("false","0"):
+        raise ValueError("Disable debugging on the server")
+    return text
+
+
+def collect(root,plan):
+    if root.stat().st_mode&0o077 or root.stat().st_uid!=os.getuid():
+        raise ValueError("Expected a private owner workspace (0700)")
+    settings=json.loads(private(root,'owner.json'))
+    images=settings['images']
+    if set(images)!=set(CORE) or any(not DIGEST.fullmatch(it) for it in images.values()):
+        raise ValueError("Provide the ten trusted registry image digests in owner.json")
+    identity=Path(settings['identity']).expanduser()
+    if not identity.is_absolute():
+        raise ValueError("Select the absolute path of your SSH security key handle")
+    pin=Path(settings['host_key']).expanduser()
+    if not pin.is_absolute():
+        pin=root/pin
+    sources={r["id"]:r["source"] for r in plan["nodes"] if r.get("source",{}).get("enabled")}
+    env={}
+    files={}
+    for k in [*images,*sources]:
+        filename=sources[k]["env_file"] if k in sources else 'env/'+k+'.env'
+        env[k]=environment(private(root,filename),k)
+    for k in [*env,'edge','database']:
+        folder=root/'secrets'/k
+        if folder.is_symlink() or folder.resolve()!=folder or folder.stat().st_mode & 0o077:
+            raise ValueError('Unsafe secret directory')
+        for path in folder.iterdir():
+            if not re.fullmatch('[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,80}',path.name):
+                raise ValueError("Only named secret files are supported in "+k)
+            data=private(root,str(path.relative_to(root)))
+            if not data:
+                raise ValueError("Empty file in "+k)
+            files[k+'/'+path.name]=base64.b64encode(data).decode()
+    needed=['auth-api/'+name for name in AUTH_FILES]+['gateway/ca.pem','gateway/client.pem','gateway/client-key.pem','network-portal/session-key']
+    for k in [*sources,'gateway']:
+        t='edge/'+k
+        if k not in ('auth-api',):
+            needed.extend((t+'.crt',t+'.key'))
+    missing=set(needed)-files.keys()
+    if missing:
+        raise ValueError("Missing credentials under secrets/: "+", ".join(sorted(missing)))
+    client=base64.b64decode(files['auth-api/infra_portal_client_id']).decode().strip()
+    if not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}",client):
+        raise ValueError("Invalid Nova ID client identifier")
+    if not re.fullmatch(rb'[A-Za-z0-9_-]{43}',base64.b64decode(files['network-portal/session-key']).strip()):
+        raise ValueError('Invalid portal session key')
+    files['gateway/authority']=files['auth-api/infra_workload_verifier']
+    if not re.fullmatch(rb'[A-Za-z0-9_-]{43}',base64.b64decode(files['gateway/authority']).strip()):
+        raise ValueError('Invalid gateway token')
+    files['network-portal/client-secret']=files['auth-api/infra_portal_client_secret']
+    env['network-portal']+='\nEPIC_NOVA_NOVA_ID_CLIENT_ID='+client+'\n'
+    expected=sources['auth-api']['domain']
+    dashboard=sources['network-portal']['domain']
+    bindings={'auth-api':{'NATIVE_DEVICE_VERIFICATION_URI':'https://'+dashboard+'/network/device/'},
+              'network-portal':{'EPIC_NOVA_CONTROL_ORIGIN':'https://'+expected,
+                                'EPIC_NOVA_NOVA_ID_AUTH_ORIGIN':'https://'+expected,
+                                'EPIC_NOVA_NOVA_ID_REDIRECT_URI':'https://'+dashboard+'/network/login/'},
+              'gateway':{'GATEWAY_DEFAULT_HOST':expected,'GATEWAY_PORT':'443','GATEWAY_BIND_ADDRESS':'0.0.0.0'}}
+    for service,values in bindings.items():
+        if any((key+'='+value) not in env[service].splitlines() for key,value in values.items()):
+            raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
+    return identity,pin,dict(images=images,sources=sources,env=env,files=files)
+
+
+def validate(root, plan, ready):
+    # The same allowlist must also guard a direct python3 invocation.
+    validator="""import {ownerCatalog,validateOwner} from './owner-catalog.mjs';
+import {validatePlan} from './control.mjs';
+import fs from 'node:fs';
+const p=JSON.parse(fs.readFileSync(0,'utf-8'));
+if(p.version!==2)throw new Error('Expected owner plan v2');
+validatePlan(p,undefined,ownerCatalog());
+const missing=validateOwner(p,process.argv[1]==='deploy');
+if(missing.length)console.log('Incomplete fields:',missing.join(', '));"""
+    subprocess.run(["node","--input-type=module","-e",validator,"deploy" if ready else "draft"],
+                   cwd=HERE,input=json.dumps(plan).encode(),check=True)
+
+
+def execute(root, action, plan):
+    validate(root,plan,action!='fetch')
+    if action!='fetch':
+        identity,pin,request=collect(root,plan)
+        ssh=bootstrap.owner_ssh(identity,pin)
+        db=owner_databases.install_payload().encode()
+        request['db']=base64.b64encode(db).decode()
+        if action=='check':
+            print('Local settings and service references checked. Server not contacted.')
+            return
+    with tempfile.TemporaryDirectory() as tmp:
+        archives={}
+        for node in plan['nodes']:
+            src=node.get('source')
+            if not src or not src['enabled'] or not src['repository'] or not src['ref']:
+                continue
+            name=node['id']
+            path=Path(tmp)/name
+            recipe=owner_sources.fetch(src,path)
+            with path.open('rb') as stream:
+                checksum=hashlib.sha256()
+                for block in iter(lambda:stream.read(1024*1024),b''):
+                    checksum.update(block)
+            archives[name]=dict(recipe=recipe,length=path.stat().st_size,digest=checksum.hexdigest())
+            print('Git snapshot ready:',name,src['ref'][:12],flush=True)
+        if action=='fetch':
+            print('Validated configured Git snapshots. No server changes.')
+            return
+        if set(archives)!=set(request['sources']):
+            raise ValueError('A source is missing')
+        request['archives']=archives
+        payload=json.dumps(request,separators=(',',':')).encode()+b'\n'
+        if len(payload)>8*1024*1024:
+            raise ValueError('Combined settings exceed 8 MiB')
+        code=Path(owner_receiver.__file__).read_bytes()
+        remote="sudo -n /usr/bin/python3 -I -c 'import sys;exec(sys.stdin.buffer.read("+str(len(code))+"))'"
+        # A single private SSH connection carries code, settings and archives in order.
+        # No password, secret value or Git credential is placed on either command line.
+        with subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.ssh_env()) as process:
+            with process.stdin as target:
+                target.write(code)
+                target.write(payload)
+                for name in archives:
+                    with (Path(tmp)/name).open('rb') as stream:
+                        for block in iter(lambda:stream.read(1024*1024),b''):
+                            target.write(block)
+            if process.wait():
+                raise ValueError("Server deployment failed. Review the last stage before retrying.")
+
+
+def main():
+    os.umask(0o077)
+    if len(sys.argv)<3 or sys.argv[1] not in ('init','fetch','check','deploy'):
+        raise ValueError("Use init|fetch|check WORKSPACE [PLAN]. Apply via InfrastructureBoot.")
+    action=sys.argv[1]
+    root=Path(sys.argv[2]).expanduser().resolve()
+    if action=='init':
+        init(root)
+        return
+    if action=='deploy':
+        raw=sys.stdin.buffer.read(262145)
+    else:
+        raw=(Path(sys.argv[3]) if len(sys.argv)>3 else root/'owner.infraboot').read_bytes()
+    if len(raw)>262144:
+        raise ValueError("Plan too large")
+    execute(root,action,json.loads(raw))
+
+
+if __name__=='__main__':
+    try:
+        main()
+    except (ValueError,bootstrap.Invalid) as exc:
+        sys.exit(str(exc) if type(exc) in (ValueError,bootstrap.Invalid) else "Invalid configuration")
+    except (OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        sys.exit("Operator failed during file, Git or SSH validation: "+type(exc).__name__)

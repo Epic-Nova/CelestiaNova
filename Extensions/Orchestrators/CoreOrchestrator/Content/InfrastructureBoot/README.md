@@ -1,4 +1,8 @@
-# Local infrastructure operator
+# Infrastructure operator
+
+[macOS → Ubuntu 22.04](MAC-SETUP.md) · [Owner plan](examples/ubuntu22-owner.infraboot) · [YubiKey and WireGuard](scripts/mac-bootstrap/README.md)
+
+The `owner` catalogue has its own pinned single-host installer and requires the private hardware-backed SSH connection. The following sections describe the separate local and approved remote staging workflows.
 
 [Plan and client modes](../../../../../Docs/CLIENT-MODI.md) · [Regional gateway and DNS](../../../../../Docs/REGIONALES-ROUTING.md) · [Database backups, restore and staging sync](deploy/data-protection/README.md)
 

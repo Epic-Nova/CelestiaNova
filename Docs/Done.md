@@ -4,6 +4,10 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Mac-Steuerung und Ubuntu-Einzelserver
+
+[Menü und Ablauf](CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · Linux-Labortests für FTXUI, Tk 8.6 und 9, lokale Git-Archive, SSH-Konfiguration, Firewall-Regeln, HTTPS-Trennung und Datenbank-Provisionierung. Ein Teil der Tests verwendet simulierte Dienstaufrufe. Die vollständige Installation auf echter Hardware bleibt offen.
+
 ## Netzwerksteuerung und Website-Releases
 
 [Einrichtung und Schaubild](CONTROL-CENTER.md) · [Portal](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal) · [Client](../Extensions/Core/AegisCore/README.md#manage-infrastructure) · [Tests der Betriebsaktionen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops_tests.py)

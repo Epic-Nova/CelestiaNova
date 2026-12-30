@@ -1,3 +1,4 @@
+import { ownerCatalog, ownerPlan, validateOwner } from './owner-catalog.mjs';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
@@ -250,7 +251,7 @@ export function validatePlan(plan, describe = describeParameters, catalog) {
             : isCanonicalDestination(node.target);
         if (!['container', 'native'].includes(node.install) || !validDestination) throw new Error('Invalid installation target.');
         if (node.credential_ref !== undefined && !(safeText(node.credential_ref, 1024) && keyforgeReference.test(node.credential_ref))) throw new Error('Invalid credential reference.');
-        if (Object.keys(node).some((key) => !['id', 'target', 'install', 'credential_ref', 'configuration'].includes(key))) throw new Error('Unsupported node field.');
+        if (Object.keys(node).some((key) => !(catalog?.base_url==='https://owner.invalid' && !legacy && key==='source') && !['id', 'target', 'install', 'credential_ref', 'configuration'].includes(key))) throw new Error('Unsupported node field.');
         if (node.configuration !== undefined) validateConfiguration(node, describe);
         ids.add(node.id);
     }
@@ -277,6 +278,7 @@ export function validatePlan(plan, describe = describeParameters, catalog) {
             throw new Error('Missing required connection for ' + node + '.');
         }
     }
+    if (!legacy && catalog.base_url==='https://owner.invalid') validateOwner(plan);
     return plan;
 }
 
@@ -836,6 +838,7 @@ export function savePlan(filename,plan) {
 export async function currentPlanCatalog(plan, operatorBase, load = discoverCatalog) {
     if (plan.version !== 2) return undefined;
     const pin = catalogPin(plan);
+    if (operatorBase === 'owner') return ownerCatalog();
     if (operatorBase === 'local') return developmentCatalog();
     const selected = normalizeCatalogBase(operatorBase ?? process.env.INFRA_CATALOG_BASE_URL ?? defaultCatalogBase);
     if (pin.base_url !== selected) {
@@ -857,8 +860,10 @@ async function main() {
     }
     if (action === 'create') {
         if (!argument || !operatorBase || extra.length) throw new Error('Specify an output plan and an independent catalog.');
-        const catalog = operatorBase === 'local' ? developmentCatalog() : await discoverCatalog(operatorBase);
-        const plan = createPlan(catalog,offeringId);
+        const owner = operatorBase === 'owner';
+        if (owner && offeringId) throw new Error('The owner preset includes its own placements.');
+        const catalog = owner ? ownerCatalog() : operatorBase === 'local' ? developmentCatalog() : await discoverCatalog(operatorBase);
+        const plan = owner ? validatePlan(ownerPlan(),undefined,catalog) : createPlan(catalog,offeringId);
         savePlan(argument,plan);
         if (!canvasAction) console.log('InfrastructureBoot plan saved. Selected services',plan.nodes.map(n=>n.id).join(', '));
         return 0;
@@ -896,6 +901,19 @@ async function main() {
         catch { throw new Error('Could not read a valid .infraboot plan.'); }
         if (!isRecord(plan) || plan.version !== 2) throw new Error('Use a version 2 catalog-pinned infrastructure plan.');
         const catalog = await currentPlanCatalog(plan, operatorBase);
+        if (operatorBase === 'owner') {
+            validatePlan(plan, describeParameters, catalog);
+            const pending = validateOwner(plan,action !== 'validate');
+            if (action === 'validate') {
+                if (!canvasAction) console.log('Owner plan structure valid.',pending.length ? 'Missing '+pending.join(', ') : 'Check the deployment workspace next.');
+                return 0;
+            }
+            if (action !== 'apply') throw new Error('Use owner apply for the single Ubuntu server.');
+            const child = spawnSync('python3',['-B',resolve(assets,'scripts/owner.py'),'deploy',root],{
+                input:planBytes,stdio:['pipe','inherit','inherit'],env:process.env,
+            });
+            return child.status ?? 1;
+        }
         if (action === 'validate') {
             validatePlan(plan, describeParameters, catalog);
             if (!canvasAction) console.log('InfrastructureBoot plan validated.');

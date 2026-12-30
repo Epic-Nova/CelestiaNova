@@ -1,0 +1,65 @@
+# Secure a new Ubuntu 22.04 host from macOS
+
+This helper performs the initial SSH and WireGuard handoff. Run it from a trusted checkout in the **InfrastructureBoot** directory. Keep an independent provider console open until you have tested the final SSH session. Use a fresh Ubuntu 22.04 host with Python 3, a directly assigned public IPv4 address, initial SSH password access on TCP 22, and UDP 51820 allowed in the provider firewall. Review the [server firewall and recovery policy](../server-bootstrap/README.md) first. Check for local routes conflicting with `10.77.240.1` or `10.77.240.2`.
+
+## Local prerequisites
+
+Use the WireGuard app for macOS, Python 3.10 or later, WireGuard tools, and FIDO-enabled OpenSSH. Some Apple builds lack the built-in security key provider. With Homebrew:
+
+```sh
+brew install python openssh wireguard-tools
+export PATH="$(brew --prefix openssh)/bin:$(brew --prefix python)/libexec/bin:$(brew --prefix wireguard-tools)/bin:$PATH"
+ssh -V
+python3 --version
+umask 077
+mkdir -p "$HOME/.ssh"
+mkdir -m 700 "$HOME/.celestia-owner"
+BOOT=scripts/mac-bootstrap/bootstrap.py
+PIN="$HOME/.celestia-owner/host.pub"
+```
+
+From the provider's independent console, copy the **public** line in `/etc/ssh/ssh_host_ed25519_key.pub` to `$PIN` on your Mac. Confirm its fingerprint independently with `ssh-keygen -lf "$PIN"` and the same command against that public key on the server. An unauthenticated network scan cannot establish this trust. The two addresses use the same verified key. A mismatch stops the connection.
+
+## Use your own YubiKey
+
+Use a FIDO2 PIN and a dedicated OpenSSH security-key identity enrolled with `verify-required`. The server enforces both user verification and presence. If you already have the local handle, set `KEY` to its path. To recover handles for existing resident credentials, insert only the intended YubiKey and run:
+
+```sh
+python3 "$BOOT" identity --directory "$HOME/.ssh/celestia-sk"
+ls "$HOME/.ssh/celestia-sk"
+```
+
+OpenSSH imports **all** discoverable SSH handles into a new private directory. Protect these files with a passphrase. The signing secret stays on the authenticator. Check the matching `.pub` fingerprints, then choose its handle, for example `KEY="$HOME/.ssh/celestia-sk/id_ed25519_sk_rk"`. A YubiKey without an existing SSH credential needs enrollment first. The following example creates a **new** credential. Use an unused application name and decline replacement prompts.
+
+```sh
+KEY="$HOME/.ssh/celestia-owner"
+ssh-keygen -t ed25519-sk -O resident -O verify-required -O application=ssh:celestia-owner -f "$KEY"
+```
+
+## Prepare, activate and confirm
+
+Use your own host and IPv4. For an IPv4 literal as `--host`, omit `--public-ip`. For a DNS name both must identify the same host. An existing account such as `--bootstrap-user ubuntu` requires SSH password login **and** passwordless `sudo -n /bin/bash` for the one-time setup. The default initial user is `root`.
+
+```sh
+python3 "$BOOT" prepare --host "$SERVER" --public-ip "$PUBLIC_IPV4" \
+  --identity "$KEY" --host-key "$PIN" --output "$HOME/.celestia-owner/owner.conf"
+```
+
+The YubiKey signs a local challenge. Type the initial server password directly at the OpenSSH terminal prompt. Never put it in a plan, environment variable, command or chat. The Mac generates a WireGuard key locally and sends only the peer public key. An interrupted prepare leaves a private `.owner.conf.pending` recovery file. Retry with **identical** arguments. The helper refuses to overwrite an existing profile.
+
+1. In WireGuard, choose **Import tunnel(s) from file**. Press **⌘⇧G** in the file chooser and enter `~/.celestia-owner`. Select `owner.conf`, authorize the VPN and activate it. The profile routes only `10.77.240.1/32`. The file contains the private **VPN** key. Keep it out of shared folders, source control, support logs and cloud sync.
+2. Keep the provider console open. Run `commit` with the YubiKey connected. The first owner SSH login over the tunnel arms the server's 120-second rollback. Approve the second fresh login promptly to confirm lockdown.
+3. Reconnect once through the same pinned SSH path. Verify that only your intended VPN routes and administrator account work before closing recovery access.
+
+```sh
+python3 "$BOOT" commit --identity "$KEY" --host-key "$PIN"
+python3 "$BOOT" ssh --identity "$KEY" --host-key "$PIN"
+```
+
+For service deployment set `identity` and `host_key` in the protected workspace's `owner.json` to the same absolute paths as `$KEY` and `$PIN`. The owner is `celestia-admin@10.77.240.1:22`. The assigned Mac source address is `10.77.240.2`. Both login attempts require the security key. No SSH agent, password fallback, shared SSH connection or forwarding is enabled. If confirmation fails, inspect the server from the independent console. A dropped response can leave the result uncertain. Check rollback and actual access before retrying. Keep the console recovery process available after setup, particularly for a lost YubiKey.
+
+The local tests run without any host login, device access or network changes:
+
+```sh
+python3 -B -m unittest discover -s scripts/mac-bootstrap -v
+```

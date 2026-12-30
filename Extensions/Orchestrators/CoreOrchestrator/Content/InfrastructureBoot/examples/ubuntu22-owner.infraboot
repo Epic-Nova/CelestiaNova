@@ -1,0 +1,361 @@
+{
+  "version": 2,
+  "catalog": {
+    "base_url": "https://owner.invalid",
+    "fingerprint": "a0358cf493bdfadca8f827c86f77c7d8f285ade4813b171ef2ede7e12e0880f1"
+  },
+  "nodes": [
+    {
+      "id": "wireguard",
+      "install": "native",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "mariadb",
+      "install": "native",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "postgresql",
+      "install": "native",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "keyforge",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "redis",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "rabbitmq",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "celestia",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "provider-host",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "auth-api",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "https://github.com/Epic-Nova/Auth-API.git",
+        "ref": "fd61a081b018145959e2846ea034351b97ea23fe",
+        "context": ".",
+        "dockerfile": "@celestia/auth",
+        "env_file": "env/auth-api.env",
+        "domain": "auth.api.epicnova.net",
+        "port": "8080",
+        "enabled": true
+      }
+    },
+    {
+      "id": "package-service",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "fleet-registry",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "coredns",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "stalwart",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "gateway",
+      "install": "container",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "network-portal",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
+        "ref": "b9afa34a659d7a5d8cd1080a0fc5ad2674799733",
+        "context": ".",
+        "dockerfile": "@celestia/portal",
+        "env_file": "env/network-portal.env",
+        "domain": "dashboard.network.epicnova.net",
+        "port": "4321",
+        "enabled": true
+      }
+    },
+    {
+      "id": "portal-tls",
+      "install": "native",
+      "target": "10.77.240.1"
+    },
+    {
+      "id": "novaverse",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "https://github.com/Epic-Nova/Novaverse-Website.git",
+        "ref": "e673a6b8ce471f2f2c9e786529a02b0dbccc963d",
+        "context": ".",
+        "dockerfile": "@celestia/laravel",
+        "env_file": "env/novaverse.env",
+        "domain": "epicnova.net",
+        "port": "8080",
+        "enabled": true
+      }
+    },
+    {
+      "id": "document-center",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "https://github.com/Epic-Nova/Nova-Document-Center.git",
+        "ref": "69ac612fc234012694524b67f111f8c32a332341",
+        "context": ".",
+        "dockerfile": "docker/Dockerfile",
+        "env_file": "env/document-center.env",
+        "domain": "docs.epicnova.net",
+        "port": "3001",
+        "enabled": true
+      }
+    },
+    {
+      "id": "everything-gorgeous-api",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "https://github.com/Epic-Nova/Everything-Gorgeous.git",
+        "ref": "170e7985f0180094b5bc45246ad18db71f68a157",
+        "context": ".",
+        "dockerfile": "@celestia/laravel",
+        "env_file": "env/everything-gorgeous-api.env",
+        "domain": "",
+        "port": "8080",
+        "enabled": true
+      }
+    },
+    {
+      "id": "portfolio-api",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "",
+        "ref": "",
+        "context": ".",
+        "dockerfile": "Dockerfile",
+        "env_file": "env/portfolio-api.env",
+        "domain": "",
+        "port": "",
+        "enabled": true
+      }
+    },
+    {
+      "id": "portfolio-web",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "",
+        "ref": "",
+        "context": ".",
+        "dockerfile": "Dockerfile",
+        "env_file": "env/portfolio-web.env",
+        "domain": "",
+        "port": "",
+        "enabled": true
+      }
+    },
+    {
+      "id": "studio-web",
+      "install": "container",
+      "target": "10.77.240.1",
+      "source": {
+        "repository": "",
+        "ref": "",
+        "context": ".",
+        "dockerfile": "Dockerfile",
+        "env_file": "env/studio-web.env",
+        "domain": "",
+        "port": "",
+        "enabled": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "mariadb",
+      "to": "wireguard"
+    },
+    {
+      "from": "postgresql",
+      "to": "wireguard"
+    },
+    {
+      "from": "keyforge",
+      "to": "wireguard"
+    },
+    {
+      "from": "redis",
+      "to": "keyforge"
+    },
+    {
+      "from": "rabbitmq",
+      "to": "keyforge"
+    },
+    {
+      "from": "celestia",
+      "to": "postgresql"
+    },
+    {
+      "from": "celestia",
+      "to": "keyforge"
+    },
+    {
+      "from": "celestia",
+      "to": "rabbitmq"
+    },
+    {
+      "from": "celestia",
+      "to": "redis"
+    },
+    {
+      "from": "provider-host",
+      "to": "keyforge"
+    },
+    {
+      "from": "auth-api",
+      "to": "mariadb"
+    },
+    {
+      "from": "auth-api",
+      "to": "redis"
+    },
+    {
+      "from": "auth-api",
+      "to": "provider-host"
+    },
+    {
+      "from": "auth-api",
+      "to": "keyforge"
+    },
+    {
+      "from": "package-service",
+      "to": "celestia"
+    },
+    {
+      "from": "fleet-registry",
+      "to": "celestia"
+    },
+    {
+      "from": "coredns",
+      "to": "postgresql"
+    },
+    {
+      "from": "coredns",
+      "to": "redis"
+    },
+    {
+      "from": "coredns",
+      "to": "celestia"
+    },
+    {
+      "from": "stalwart",
+      "to": "postgresql"
+    },
+    {
+      "from": "stalwart",
+      "to": "keyforge"
+    },
+    {
+      "from": "gateway",
+      "to": "auth-api"
+    },
+    {
+      "from": "gateway",
+      "to": "celestia"
+    },
+    {
+      "from": "gateway",
+      "to": "keyforge"
+    },
+    {
+      "from": "gateway",
+      "to": "postgresql"
+    },
+    {
+      "from": "gateway",
+      "to": "redis"
+    },
+    {
+      "from": "network-portal",
+      "to": "gateway"
+    },
+    {
+      "from": "network-portal",
+      "to": "auth-api"
+    },
+    {
+      "from": "portal-tls",
+      "to": "network-portal"
+    },
+    {
+      "from": "portal-tls",
+      "to": "wireguard"
+    },
+    {
+      "from": "novaverse",
+      "to": "auth-api"
+    },
+    {
+      "from": "novaverse",
+      "to": "mariadb"
+    },
+    {
+      "from": "novaverse",
+      "to": "redis"
+    },
+    {
+      "from": "document-center",
+      "to": "auth-api"
+    },
+    {
+      "from": "everything-gorgeous-api",
+      "to": "auth-api"
+    },
+    {
+      "from": "everything-gorgeous-api",
+      "to": "mariadb"
+    },
+    {
+      "from": "portfolio-api",
+      "to": "auth-api"
+    },
+    {
+      "from": "portfolio-api",
+      "to": "mariadb"
+    },
+    {
+      "from": "portfolio-web",
+      "to": "portfolio-api"
+    },
+    {
+      "from": "studio-web",
+      "to": "gateway"
+    }
+  ]
+}

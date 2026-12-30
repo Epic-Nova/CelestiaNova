@@ -85,6 +85,31 @@ plan="$INFRA_CELESTIA_WORKSPACE/dev.infraboot"
   --validate-infrastructure-plan "$plan" --infrastructure-catalog-base local
 ```
 
+## Ubuntu-Server vom Mac aus planen
+
+Im unverbundenen Client **Plan** öffnen. Den Katalog `owner` verwenden. **Edit services** bearbeitet Git-Quellen, Revision, Build-Kontext, Dockerfile, Port, Domain und den lokalen Pfad zur Umgebungsdatei. Fehlende Werte sind als Entwurf zulässig. Der eigenständige Mac-Starter bietet zusätzlich die Einrichtung des YubiKey- und WireGuard-Zugangs.
+
+[Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [Native Menübedienung](../Extensions/Core/CanvasCore/Tests/ServicePlan.md) · [Plan](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot)
+
+![Grafischer Editor mit ausschließlich synthetischen Testprojekten](Abbildungen/mac-editor.png)
+
+```mermaid
+flowchart TD
+    M["Mac · Plan und Git"] --> V["Entwurf prüfen"]
+    M --> Y["YubiKey · PIN und Berührung"]
+    Y --> W["WireGuard auf dem Mac aktivieren"]
+    W --> T["Zwei unabhängige SSH-Verbindungen"]
+    T -->|Bestätigt| L["Nur SSH im VPN · Eigentümer"]
+    T -->|Frist abgelaufen| R["Bisherigen SSH-Zugang wiederherstellen"]
+    L --> D["Geschützte Erstinstallation"]
+    V -->|Alle Pflichtwerte vorhanden| D
+    D --> DB["MariaDB und PostgreSQL · nativ"]
+    D --> C["Dienstimages und Git-Builds"]
+    C --> E["Öffentliche Websites, API, Mail und DNS"]
+    C --> P["Dashboard · internes HTTPS"]
+    W --> P
+```
+
 ## Lokale Entwicklungsumgebung
 
 Das Starten benötigt Docker Compose, die vorbereiteten Rollenpakete, die passenden Auth-API- und AuthenticationProviders-Checkouts neben dem Arbeitsverzeichnis und für die gewählten Zusatzdienste deren Releases und Publikationsdaten. Die [Installationsanleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/README.md) beschreibt die Voraussetzungen. Die Entwicklungsumgebung verwendet lokale Testberechtigungen.
