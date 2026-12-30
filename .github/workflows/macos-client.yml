@@ -1,0 +1,49 @@
+name: macOS client
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/macos-client.yml'
+      - 'Celestia.command'
+      - 'CMakeLists.txt'
+      - 'Source/**'
+      - 'Tools/CelestiaNova/**'
+      - 'Extensions/Core/**'
+      - 'Extensions/Services/Infrastructure/NovaHttpTransportService/**'
+      - 'Extensions/Orchestrators/CoreOrchestrator/**'
+      - 'Utilities/**'
+      - 'Configs/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      CELESTIA_DISABLE_DESKTOP_SESSION: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test SDK, TLS linkage, native build, bundled plan and offline terminal menus
+        run: |
+          test "$(uname -m)" = arm64
+          bash Celestia.command --test
+      - name: Check installed Apple framework dependencies
+        run: |
+          installs=(Intermediate/client-Darwin-arm64/*/Install)
+          test "${#installs[@]}" = 1
+          for target in NovaHttpTransportService KeyForge; do
+            lib="${installs[0]}/Binaries/lib$target-Production.dylib"
+            otool -L "$lib" | grep -F 'Security.framework/'
+            otool -L "$lib" | grep -F 'CoreFoundation.framework/'
+          done
