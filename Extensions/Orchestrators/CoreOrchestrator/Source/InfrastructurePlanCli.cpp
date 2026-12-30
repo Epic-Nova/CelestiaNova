@@ -293,7 +293,8 @@ Core::OwnerSetupResult CoreOrchestratorModule::RunOwnerAction(
         if (!fs::is_regular_file(script) || fs::canonical(script) != script) return Result::Failed;
         // Inherit the restored terminal for OpenSSH/FIDO prompts. Neither a
         // shell nor a command from the imported document is involved.
-        const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" : "--prepare-files";
+        const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" :
+                             action == Core::OwnerAction::PinGit ? "--pin-git" : "--prepare-files";
         const int status = ExecuteChild({"python3", "-B", "-E", "-s", script.string(), workspace, option, planFile});
         if (status == 0) return Result::Completed;
         if (status == 2) return Result::Cancelled;

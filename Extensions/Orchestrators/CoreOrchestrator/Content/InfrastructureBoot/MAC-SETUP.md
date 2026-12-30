@@ -35,18 +35,37 @@ Die [Karte in Plan](../../../../../Docs/CLIENT-MODI.md#karte-und-liste) zeigt be
 1. Im unverbundenen Client **Plan → F2 Controls → Import .infraboot** wählen. Im Dateidialog [ubuntu22-owner.infraboot](examples/ubuntu22-owner.infraboot) oder einen eigenen Ubuntu-22.04-Plan mit Katalog `owner` wählen. Alternativ in **Plan file** einen neuen absoluten Quellpfad eintragen und importieren. So funktioniert der Import auch ohne Dateidialog und unter Linux. Der Dateipfad bleibt lokal.
 2. Celestia übernimmt den Plan als `~/.celestia-owner/owner.infraboot` mit Modus 0600. Bestehende Änderungen bleiben erhalten. Bei einem neuen Aufruf wird der Entwurf vorausgewählt. Für einen zweiten Server unter **Workspace** einen eigenen absoluten Pfad angeben. Ein leeres Verzeichnis mit Modus 0700 und ohne symbolische Links verwenden. Der Vorgabepfad lässt sich mit `INFRA_CELESTIA_WORKSPACE` ändern.
 3. **Edit services** öffnet die Git-Quellen. Ein Stern kennzeichnet fehlende Pflichtangaben. Mit Pfeiltasten den Dienst wählen, mit Enter bearbeiten und mit Tab zwischen Feldern wechseln. **Save draft** schreibt nur die private Kopie. **Validate plan** prüft Struktur, Version, Katalog und Abhängigkeiten. Ein gültiger Entwurf darf noch Lücken enthalten.
-4. **Prepare files** legt die privaten Vorlagen an und öffnet den Ordner im Finder. Die Dateien in Abschnitt 2 vervollständigen. Bereits vorhandene Werte bleiben erhalten. Das Anlegen der Dateien benötigt weder SSH noch einen laufenden Server.
-5. **Set up server** übergibt den ausgewählten Plan im selben Terminal an die Einrichtung aus Abschnitt 3. Es folgen Bestätigungen für die Fernzugriffe. Nach Abschluss oder Abbruch führt Enter zurück zu **Plan**. Ein Abbruch hebt vorher bestätigte Schritte nicht auf.
+4. **F3 Pin Git** in **Controls** löst offene Git-Revisionen in der gespeicherten Arbeitskopie auf. Auf dem Mac kann **Fn + F3** nötig sein. Alternativ die Schaltfläche unten anklicken. Erst Quellen und Ordner prüfen, dann die angezeigten Commit-IDs bestätigen. Bereits gesetzte IDs bleiben erhalten.
+5. **Prepare files** legt die privaten Vorlagen an und öffnet den Ordner im Finder. Die Dateien in Abschnitt 2 vervollständigen. Bereits vorhandene Werte bleiben erhalten. Das Anlegen der Dateien benötigt weder SSH noch einen laufenden Server.
+6. **Set up server** übergibt den ausgewählten Plan im selben Terminal an die Einrichtung aus Abschnitt 3. Es folgen Bestätigungen für die Fernzugriffe. Nach Abschluss oder Abbruch führt Enter zurück zu **Plan**. Ein Abbruch hebt vorher bestätigte Schritte nicht auf.
 
 | Im Projekteditor | Ausgangswert |
 | --- | --- |
 | Novaverse, Document Center, Auth-API, Netzwerkportal | Repos und feste Commits, Vorlagen für Ports und Domains |
 | Everything Gorgeous API | Repo und Commit vorhanden, Domain fehlt |
-| CTO-Portfolio API und Web, Studio-Website | Repo, Commit, Domain und Port ergänzen. Kontext und Dockerfile prüfen |
+| CTO-Portfolio API und Web | Gemeinsames Repo mit getrennten Build-Ordnern. Commit über **Pin Git** festlegen und zwei Domains ergänzen |
+| Studio-Website | Repo, Commit, Domain und Port ergänzen. Eigener Dockerfile-Pfad oder `@celestia/astro` auf Port 4321 |
 
 Für jede Quelle einen relativen Build-Kontext, einen relativen Dockerfile-Pfad oder die mitgelieferte Vorlage und einen eigenen `env/*.env`-Pfad eintragen. Private GitHub-Clone-URLs haben die Form `https://github.com/org/projekt.git` oder `git@github.com:org/projekt.git`. Für private Repositories muss der Git-Client auf dem Mac bereits authentifiziert sein. Vor der ersten Änderung am Server prüft Celestia den Git-Zugriff und erstellt aus den ausgewählten Commits temporäre TAR-Dateien. Die Installation ruft die festgelegten Commits erneut ab. Den Git-Zugang bis zum Abschluss bereithalten. Der Operator lädt keine Submodule nach. Der bekannte Verwaltungsverweis der API wird ausgelassen. Bei anderen Submodulen oder symbolischen Links stoppt der Build. Nur eigene geprüfte Repositories verwenden. Ein Dockerfile führt Code auf dem Zielserver aus.
 
 **Set up server** erfordert alle aktivierten Quellen und die privaten Einstellungen. Optionale Websites können für eine Teilinstallation deaktiviert werden, solange keine aktivierte Abhängigkeit sie braucht. Vor der ersten Installation entscheiden, welche Dienste mitgehen. Ein erneuter Komplettlauf zur Aktualisierung ist gesperrt.
+
+### Portfolio aus einem Monorepo
+
+Im [Ubuntu-Plan](examples/ubuntu22-owner.infraboot) teilen sich beide Dienste `https://github.com/Epgenix/Portfolio.git`. Ordnernamen sind auf dem Linux-Server schreibungsabhängig.
+
+| Dienst | Kontext | Build | Port | Private Laufzeitdatei |
+| --- | --- | --- | --- | --- |
+| `portfolio-api` | [Backend](https://github.com/Epgenix/Portfolio/tree/master/Backend) | `@celestia/laravel` | 8080 | `env/portfolio-api.env` |
+| `portfolio-web` | [Frontend](https://github.com/Epgenix/Portfolio/tree/master/Frontend) | `@celestia/astro` | 4321 | `env/portfolio-web.env` |
+
+1. **F3 Pin Git** fragt für dieses Repo `refs/heads/master` auf dem Mac ab. Beide offenen Einträge erhalten denselben geprüften Commit. In älteren Arbeitskopien bietet Celestia die Vorgaben für die ursprünglich leeren Git-Felder an. Die Einträge müssen dafür aktiviert sein. Domains und bestehende Umgebungsdateien bleiben erhalten. Um beide später gemeinsam zu aktualisieren, beide Commit-Felder leeren, **Save draft** wählen und erneut pinnen.
+2. Unter **Edit services** zwei verschiedene Domains eintragen. Im Backend nach **Prepare files** einen eigenen Laravel-`APP_KEY` ergänzen, auch wenn bereits eine leere Datei aus einem früheren Lauf vorhanden ist. Die Einrichtung stellt die MariaDB-Datenbank `Portfolio` bereit und startet die Laravel-Migration vor der API. Der Webdienst startet anschließend ohne Datenbankzugang. Für direkte Browserzugriffe die Webdomain in den CORS-Regeln der API freigeben.
+3. Die Astro-Vorlage setzt `PUBLIC_API_URL` beim Build und zur Laufzeit auf `https://` plus API-Domain. Das Frontend muss diesen Variablennamen verwenden, etwa `import.meta.env.PUBLIC_API_URL`. Die privaten Laufzeitdateien fließen nicht in den Build ein. Für Astro werden `package.json`, `package-lock.json` und `npm run build` vorausgesetzt. Statische Seiten mit `dist/index.html` laufen unter nginx, ein Astro-Node-Standalone-Build über `dist/server/entry.mjs`. Laravel erwartet `composer.json`, `artisan` und `public/index.php`.
+
+**Andere Monorepos** · Als Repository im Entwurf ist auch `https://github.com/org/repo/tree/main/apps/web` möglich. Das Commit-Feld leer lassen und den Entwurf speichern. **Pin Git** übernimmt bei der Bestätigung Clone-URL, Commit und `apps/web`. Ohne Ordnerlink verwendet die Auflösung für andere Repos den Standardbranch. Bei Branch-Namen mit Schrägstrichen Clone-URL, vollständigen Commit und Kontext separat eintragen. Ein manueller Commit muss aus 40 kleinen Hexadezimalzeichen bestehen. Vorhandene Pins werden einzeln respektiert.
+
+Je Prüfung und je Installation holt Celestia einen identischen Stand pro Clone-URL einmal. Jeder Dienst erhält ein eigenes Archiv aus seinem Unterordner. Der Dockerfile-Pfad ist relativ dazu. Projekte mit gemeinsamen Dateien im Repository-Stamm, einem anderen Paketmanager oder einem anderen Serveradapter brauchen einen passenden Kontext und ein eigenes Dockerfile. Vor einem Wechsel der Vorlage auch Port und Migrationen prüfen.
 
 ## 2. Private Einstellungen
 

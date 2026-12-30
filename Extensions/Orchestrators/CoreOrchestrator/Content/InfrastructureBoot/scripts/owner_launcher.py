@@ -297,6 +297,52 @@ def prepare_files(workspace, plan):
     owner.init(workspace, create_plan=False, draft=plan)
 
 
+def pin_git(workspace, path):
+    # Use the same private, conflict-checked save path as the desktop editor.
+    import owner_menu
+    sources = owner.owner_sources
+    try:
+        plan = owner_menu.Plan(workspace, path)
+        defaults = enabled(json.loads((HERE.parent/'examples/ubuntu22-owner.infraboot').read_bytes()))
+        groups = {}
+        for name, app in plan.apps.items():
+            if not app['enabled'] or app['ref']:
+                continue
+            # Only propose the preset for untouched Git fields in an older owner draft.
+            if (name in ('portfolio-api','portfolio-web') and app['context']=='.' and
+                    app['dockerfile']=='Dockerfile' and not app['port']):
+                preset=defaults[name]
+                if not app['repository']:
+                    app.update(repository=preset['repository'],context=preset['context'])
+                repo, _, folder = sources.location(app)
+                if (repo,folder)==(preset['repository'],preset['context']):
+                    app.update(dockerfile=preset['dockerfile'],port=preset['port'])
+            if not app['repository']:
+                continue
+            repo, branch, folder = sources.location(app)
+            groups.setdefault((repo,branch),[]).append((name,folder))
+        if not groups:
+            print('Keine offenen Git-Commits mit konfigurierter Quelle.')
+            return
+        print('Git-Quellen · bestehende Commits bleiben unverändert.')
+        for (repo,branch), entries in groups.items():
+            print(repo, '·', branch or 'HEAD')
+            for name,folder in entries:
+                print('  ', name, '·', folder, '·', plan.apps[name]['dockerfile'], '·', plan.apps[name]['port'])
+        confirm('Diese Revisionen über den lokalen Git-Zugang auflösen?')
+        for (repo,branch), entries in groups.items():
+            commit = branch if branch and sources.SHA.fullmatch(branch) else sources.head(repo,branch)
+            print(repo, '·', branch or 'HEAD', '→', commit)
+            for name,folder in entries:
+                plan.apps[name].update(repository=repo, ref=commit, context=folder)
+        confirm('Geprüfte Quellen und Commits im privaten Entwurf speichern?')
+        plan.check(save=True)
+    except owner_menu.Invalid as exc:
+        raise SetupError(str(exc)) from None
+    except (ValueError, subprocess.SubprocessError):
+        raise SetupError('Git-Revision nicht auflösbar. Prüfe Ordner, Branch und deinen GitHub-Zugang.') from None
+
+
 def check_sources(workspace, plan):
     # Before disabling any existing access, prove that all pinned repositories
     # and build files are available. Deployment fetches the same commits again.
@@ -304,6 +350,8 @@ def check_sources(workspace, plan):
     try:
         owner.owner_databases.install_payload()
         owner.execute(workspace, 'fetch', plan)
+    except owner.owner_sources.BuildInputError as exc:
+        raise SetupError(f'Prüfe den Build-Kontext oder die Vorlage. {exc}') from None
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         raise SetupError('Git- oder Paketprüfung fehlgeschlagen. Prüfe Repository-Zugriff, Commits und Build-Dateien.') from None
 
@@ -386,7 +434,7 @@ def setup(workspace, path):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(1, 'Aufruf · owner_launcher.py ARBEITSORDNER [--setup | --prepare-files] /absoluter/plan.infraboot\n')
+        self.exit(1, 'Aufruf · owner_launcher.py ARBEITSORDNER [--setup | --prepare-files | --pin-git] /absoluter/plan.infraboot\n')
 
 
 def cli(argv=None):
@@ -395,17 +443,20 @@ def cli(argv=None):
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument('--setup', type=Path, help='Im Terminal den ausgewählten Owner-Plan einrichten.')
     actions.add_argument('--prepare-files', type=Path, help='Nur lokale Vorlagen für den Plan anlegen.')
+    actions.add_argument('--pin-git', type=Path, help='Offene Git-Revisionen im privaten Entwurf gemeinsam festlegen.')
     args = parser.parse_args(argv)
     os.umask(0o077)
     try:
         workspace = args.workspace.expanduser()
-        if args.setup is None and args.prepare_files is None:
+        if args.setup is None and args.prepare_files is None and args.pin_git is None:
             main(workspace.resolve())
         else:
             require(workspace.is_absolute() and not workspace.is_symlink() and str(workspace).isprintable(),
                     'Wähle einen absoluten privaten Arbeitsordner ohne symbolischen Link.')
             workspace = workspace.resolve()
-            if args.prepare_files is not None:
+            if args.pin_git is not None:
+                pin_git(workspace, args.pin_git)
+            elif args.prepare_files is not None:
                 _, plan = selected(workspace, args.prepare_files, draft=True)
                 prepare_files(workspace, plan)
                 print('Lokale Vorlagen liegen in', workspace)

@@ -155,13 +155,13 @@
       "install": "container",
       "target": "10.77.240.1",
       "source": {
-        "repository": "",
+        "repository": "https://github.com/Epgenix/Portfolio.git",
         "ref": "",
-        "context": ".",
-        "dockerfile": "Dockerfile",
+        "context": "Backend",
+        "dockerfile": "@celestia/laravel",
         "env_file": "env/portfolio-api.env",
         "domain": "",
-        "port": "",
+        "port": "8080",
         "enabled": true
       }
     },
@@ -170,13 +170,13 @@
       "install": "container",
       "target": "10.77.240.1",
       "source": {
-        "repository": "",
+        "repository": "https://github.com/Epgenix/Portfolio.git",
         "ref": "",
-        "context": ".",
-        "dockerfile": "Dockerfile",
+        "context": "Frontend",
+        "dockerfile": "@celestia/astro",
         "env_file": "env/portfolio-web.env",
         "domain": "",
-        "port": "",
+        "port": "4321",
         "enabled": true
       }
     },

@@ -57,6 +57,7 @@ EPIC_NOVA_NOVA_ID_CLIENT_SECRET_FILE=/run/secrets/client-secret
 EPIC_NOVA_NOVA_ID_SESSION_KEY_FILE=/run/secrets/session-key
 """,
     'novaverse':'APP_KEY=\n', 'everything-gorgeous-api':'APP_KEY=\n',
+    'portfolio-api':'APP_KEY=\n',
     'document-center':'DATA_DIR=/app/data\nTRUST_PROXY=1\nCOOKIE_SECURE=true\n',
     'gateway':'''GATEWAY_DEFAULT_HOST=auth.api.epicnova.net
 GATEWAY_AUTHORITY_URL=http://auth-api:8080
@@ -79,6 +80,12 @@ def create(path, content):
     if not path.exists():
         with path.open('x') as out:
             out.write(content)
+
+
+def env_template(service, recipe=None):
+    if service=='portfolio-api' and recipe not in (None,'@celestia/laravel'):
+        return ''
+    return TEMPLATES.get(service,'')
 
 
 def init(root, *, create_plan=True, draft=None):
@@ -119,7 +126,7 @@ def init(root, *, create_plan=True, draft=None):
             info = folder.lstat()
             if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
                 raise ValueError("Expected private environment directory for "+k)
-        template = TEMPLATES.get(k,"").replace("IDENTITY_UUID=\n","IDENTITY_UUID="+str(uuid.uuid4())+"\n")
+        template = env_template(k, apps.get(k,{}).get('dockerfile')).replace("IDENTITY_UUID=\n","IDENTITY_UUID="+str(uuid.uuid4())+"\n")
         template = re.sub(r'auth\.api\.epicnova\.net|dashboard\.network\.epicnova\.net',
                           lambda m: auth if m[0].startswith('auth.') else portal, template)
         create(root/name, "# "+k+" · Docker env-file · read only at runtime\n"+template)
@@ -139,7 +146,7 @@ def private(root, name, maximum=131072):
         return f.read(maximum+1)
 
 
-def environment(raw, service):
+def environment(raw, service, recipe=None):
     # Docker reads literal values. Do not evaluate shell substitutions or inherit host keys.
     text=raw.decode('utf-8')
     result={}
@@ -150,7 +157,7 @@ def environment(raw, service):
         if not sep or not re.fullmatch("[A-Z_][A-Z_0-9]*",key) or key in result or not value or not value.isprintable():
             raise ValueError("Incomplete or invalid environment for "+service)
         result[key]=value
-    for line in TEMPLATES.get(service,"").splitlines():
+    for line in env_template(service,recipe).splitlines():
         if line.partition('=')[0] not in result:
             raise ValueError("Required environment missing for "+service)
     if result.get("APP_DEBUG","false").lower() not in ("false","0"):
@@ -176,7 +183,7 @@ def collect(root,plan):
     files={}
     for k in [*images,*sources]:
         filename=sources[k]["env_file"] if k in sources else 'env/'+k+'.env'
-        env[k]=environment(private(root,filename),k)
+        env[k]=environment(private(root,filename),k,sources.get(k,{}).get('dockerfile'))
     for k in [*env,'edge','database']:
         folder=root/'secrets'/k
         if folder.is_symlink() or folder.resolve()!=folder or folder.stat().st_mode & 0o077:
@@ -252,19 +259,22 @@ def execute(root, action, plan):
             return
     with tempfile.TemporaryDirectory() as tmp:
         archives={}
+        snapshots=owner_sources.Snapshots(Path(tmp))
+        api_domain=next((node['source']['domain'] for node in plan['nodes']
+                         if node['id']=='portfolio-api' and node['source']['enabled']), '')
         for node in plan['nodes']:
             src=node.get('source')
             if not src or not src['enabled'] or not src['repository'] or not src['ref']:
                 continue
             name=node['id']
             path=Path(tmp)/name
-            recipe=owner_sources.fetch(src,path)
+            recipe=snapshots.fetch(src,path,api_domain=api_domain if name=='portfolio-web' else '')
             with path.open('rb') as stream:
                 checksum=hashlib.sha256()
                 for block in iter(lambda:stream.read(1024*1024),b''):
                     checksum.update(block)
             archives[name]=dict(recipe=recipe,length=path.stat().st_size,digest=checksum.hexdigest())
-            print('Git snapshot ready:',name,src['ref'][:12],flush=True)
+            print('Git snapshot ready:',name,src['ref'][:12],src['context'],flush=True)
         if action=='fetch':
             print('Validated configured Git snapshots. No server changes.')
             return

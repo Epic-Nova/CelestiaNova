@@ -1,5 +1,7 @@
 # Edit an Ubuntu owner plan
 
+**Shared repositories** · Select **F3 Pin Git** in Controls after saving a private `owner.infraboot`. This resolves missing revisions once per repository and branch and asks before saving. For the [Portfolio preset](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo), verify `Backend` and `Frontend` against the same commit of `master`. The installed client test cancels before Git access and checks that the file is unchanged.
+
 From the source root run [`bash Celestia.command`](../../../../Celestia.command) to build the native client. Open **Plan** to inspect the [service map](../../../../Docs/CLIENT-MODI.md#karte-und-liste). Select **F2 Controls → Import .infraboot** to use an external file. On macOS choose the file in the system dialog, or enter a new absolute path under **Plan file** before importing. On Linux the path is required. Celestia selects the `owner` catalog and saves a private working copy named `owner.infraboot`. A conflicting draft in that workspace is preserved. Choose a separate folder per server.
 
 To create a plan from scratch, choose **Plan → F2 Controls**. Use an existing absolute workspace directory and an absolute path ending in `.infraboot`. Use a directory you own with mode `0700` and no symbolic links. For a new file, set **Trusted catalog** to `owner`, leave **Offerings** empty and press **Create new plan**. The local preset includes all required infrastructure placements.

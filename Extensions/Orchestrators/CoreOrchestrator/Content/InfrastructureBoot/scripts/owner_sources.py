@@ -12,7 +12,14 @@ EXT = HERE.parents[4]
 AUTH = EXT / "Services/NovaServices/NovaAuthenticationProviderService/Content/InfrastructureBoot"
 LARAVEL = EXT / "Orchestrators/Hosting/Frameworks/LaravelOrchestrator/Content/InfrastructureBoot"
 REPO = re.compile(r"(?:https://github\.com/|git@github\.com:)[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.git")
+TREE = re.compile(r"(https://github\.com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)/tree/([A-Za-z0-9_][A-Za-z0-9_.-]*)/(.+)")
+CONTEXT = re.compile(r"(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*")
+SHA = re.compile("[0-9a-f]{40}")
 MAX_BYTES = 512 * 1024 * 1024
+
+
+class BuildInputError(ValueError):
+    """Safe preflight diagnostics, restricted to validated paths and known filenames."""
 
 
 def git(*args, directory=None):
@@ -22,16 +29,34 @@ def git(*args, directory=None):
     return subprocess.check_output(command, cwd=directory, timeout=300)
 
 
-def head(repo):
+def head(repo, branch=None):
     if not REPO.fullmatch(repo):
         raise ValueError("Expected a GitHub clone URL without credentials")
-    value = git("ls-remote", "--exit-code", repo, "HEAD").split()[0].decode("ascii")
-    if not re.fullmatch("[0-9a-f]{40}", value):
-        raise ValueError("Review the remote HEAD")
-    return value
+    if branch is not None and (not CONTEXT.fullmatch(branch) or '..' in branch or
+                               any(part.endswith(('.', '.lock')) for part in branch.split('/'))):
+        raise ValueError("Invalid Git branch")
+    ref = "refs/heads/"+branch if branch else "HEAD"
+    answer = git("ls-remote", "--exit-code", repo, ref).decode("ascii").split()
+    if len(answer)!=2 or not SHA.fullmatch(answer[0]) or answer[1]!=ref:
+        raise ValueError("Review the remote revision")
+    return answer[0]
 
 
-def recipes(recipe):
+def location(source):
+    repo = source["repository"]
+    link = TREE.fullmatch(repo)
+    if link:
+        base, branch, folder = link.groups()
+        if not CONTEXT.fullmatch(folder):
+            raise ValueError("Invalid project directory")
+        return base+".git", branch, folder
+    if not REPO.fullmatch(repo):
+        raise ValueError("Invalid GitHub repository")
+    branch = "master" if repo.endswith(("/Epgenix/Portfolio.git", ":Epgenix/Portfolio.git")) else None
+    return repo, branch, source["context"]
+
+
+def recipes(recipe, api_domain=''):
     if recipe == "@celestia/auth":
         lines = (AUTH / "Dockerfile").read_text().splitlines()
         for i, line in enumerate(lines):
@@ -54,6 +79,14 @@ def recipes(recipe):
                 lines[i] = "COPY " + " ".join(fields)
         # One-off migration job uses separate credentials. Long-lived replicas never run migrations.
         yield "Dockerfile", ("\n".join(lines)+"\n").encode()
+    elif recipe == "@celestia/astro":
+        if api_domain and not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}",api_domain):
+            raise ValueError("Invalid public API domain")
+        origin = "https://"+api_domain if api_domain else ""
+        # Include only the reviewed public origin in the build digest. Never pass dotenv to Docker build.
+        template = (HERE/"owner/astro.Dockerfile").read_bytes()
+        yield "Dockerfile", template.replace(b"ARG PUBLIC_API_URL\n",b"ARG PUBLIC_API_URL="+origin.encode("ascii")+b"\n")
+        yield "astro-nginx.conf", (HERE/"owner/astro-nginx.conf").read_bytes()
     elif recipe in ("@celestia/laravel", "@celestia/portal"):
         kind = recipe.split("/")[1]
         yield "Dockerfile", (HERE/"owner"/(kind+".Dockerfile")).read_bytes()
@@ -62,14 +95,26 @@ def recipes(recipe):
                 yield name, (HERE/"owner"/name).read_bytes()
 
 
-def context(repository, source, result):
+def context(repository, source, result, *, api_domain=''):
     commit = source["ref"]
+    if source["context"] != "." and not CONTEXT.fullmatch(source["context"]):
+        raise ValueError("Expected a relative Git build context")
     tree = commit if source["context"] == "." else commit+":"+source["context"]
     recipe = source["dockerfile"]
     custom = recipe.startswith("@celestia/")
     found = False
-    if not re.fullmatch("[0-9a-f]{40}",commit) or git("rev-parse","--verify","FETCH_HEAD^{commit}",directory=repository).decode().strip() != commit:
+    if not SHA.fullmatch(commit) or git("rev-parse","--verify","FETCH_HEAD^{commit}",directory=repository).decode().strip() != commit:
         raise ValueError("Git returned the wrong revision")
+    try:
+        kind = git("cat-file","-t",tree,directory=repository).strip()
+    except subprocess.CalledProcessError:
+        raise BuildInputError("Build folder not found. Check spelling and case: "+source["context"]) from None
+    if kind != (b"commit" if tree==commit else b"tree"):
+        raise BuildInputError("Expected a project folder: "+source["context"])
+    required = {
+        "@celestia/astro": {"package.json","package-lock.json"},
+        "@celestia/laravel": {"composer.json","artisan","public/index.php"},
+    }.get(recipe,set())
     for line in git("ls-tree","-r",tree,directory=repository).splitlines():
         # This repository ships an optional operator-only gitlink. It must not
         # enter the Laravel image or cause a second remote to receive credentials.
@@ -91,26 +136,41 @@ def context(repository, source, result):
                 if path.name.startswith(".env") or path.name in (".gitmodules",".npmrc",".netrc","auth.json","id_rsa","id_ed25519") or path.suffix in (".key",".p12",".pfx"):
                     continue
                 found |= item.name == recipe
+                required.discard(item.name)
+                # Git archives of a subtree otherwise carry the time of extraction.
+                if tree != commit:
+                    item.mtime = 0
+                    item.pax_headers.pop("mtime",None)
                 item.mode &= 0o755
                 item.uid = item.gid = 0
                 out.addfile(item,src.extractfile(item))
+            if required:
+                raise BuildInputError("Missing files in "+source["context"]+": "+", ".join(sorted(required)))
             if custom:
-                for name, data in recipes(recipe):
+                for name, data in recipes(recipe,api_domain):
                     found |= name=="Dockerfile"
                     entry = tarfile.TarInfo(".celestia/"+name)
                     entry.mode=0o755 if name.endswith(".sh") else 0o644
                     entry.size = len(data)
                     out.addfile(entry,io.BytesIO(data))
     if not found:
-        raise ValueError("Missing selected Dockerfile")
+        raise BuildInputError("Missing selected Dockerfile in "+source["context"])
     return ".celestia/Dockerfile" if custom else recipe
 
 
-def fetch(source, result):
-    repo, commit = source["repository"], source["ref"]
-    if not REPO.fullmatch(repo) or not re.fullmatch("[0-9a-f]{40}",commit):
-        raise ValueError("Use a GitHub clone URL and a pinned Git commit")
-    with tempfile.TemporaryDirectory() as work:
-        git("init","-q","--bare",directory=work)
-        git("fetch","--no-tags","--depth=1",repo,commit,directory=work)
-        return context(work,source,result)
+class Snapshots:
+    """Share only the bare Git objects within one private preflight or deployment."""
+    def __init__(self, directory):
+        self.directory = directory
+        self.revisions = {}
+
+    def fetch(self, source, result, *, api_domain=''):
+        repo, commit = source["repository"], source["ref"]
+        if not REPO.fullmatch(repo) or not SHA.fullmatch(commit):
+            raise ValueError("Use a GitHub clone URL and a pinned Git commit")
+        if (repo,commit) not in self.revisions:
+            work = Path(tempfile.mkdtemp(dir=self.directory))
+            git("init","-q","--bare",directory=work)
+            git("fetch","--no-tags","--depth=1",repo,commit,directory=work)
+            self.revisions[repo,commit] = work
+        return context(self.revisions[repo,commit],source,result,api_domain=api_domain)

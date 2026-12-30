@@ -34,7 +34,7 @@ class SetupTests(unittest.TestCase):
         self.args = [str(self.root), '--setup', str(self.path)]
         self.plan = json.loads((app.HERE.parent/'examples/ubuntu22-owner.infraboot').read_text())
         for name, src in app.enabled(self.plan).items():
-            if not src['repository']:
+            if not src['repository'] or not src['ref']:
                 src['enabled'] = False
             if not src['domain']:
                 src['domain'] = name + '.example.test'

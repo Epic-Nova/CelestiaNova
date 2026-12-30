@@ -4,6 +4,12 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Portfolio im Monorepo
+
+- [Ubuntu-Plan und Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo) mit Laravel aus `Backend` und Astro aus `Frontend`. **F3 Pin Git** übernimmt eine geprüfte Revision für offene Einträge derselben Quelle. Bestehende Pins bleiben erhalten.
+- [Automatisierte Tests](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/test_owner_monorepo.py) prüfen unter anderem Ordnerlinks, ältere Entwürfe, Abbruch, Konflikte, separate Build-Archive, Laufzeitdateien und die Zuordnung der Datenbankzugänge. 60 Python- und 17 Node-Tests bestanden. Im installierten Linux-Client wurden der Abbruch vor dem Git-Zugriff und das Speichern zweier Ordnerlinks mit expliziter Testrevision über F3 geprüft.
+- Im Linux-Labor liefen eine Laravel-13-Testroute, eine statische Astro-6-Seite über nginx und ein Astro-Node-Standalone-Build. Das Original-Repository war aus der Cloud nicht lesbar. Die tatsächlichen Abhängigkeiten, Docker-Builds auf Ubuntu und der Ablauf auf macOS sind für dieses Portfolio noch zu prüfen.
+
 ## Interaktive Dienstkarte
 
 - [Plan und Mesh](CLIENT-MODI.md#karte-und-liste) teilen sich Navigation, Beziehungsansicht, Suche und Vollbildliste. Der lokale Editor öffnet den gewählten Dienst. Der verbundene Client löst ein Ziel innerhalb der freigegebenen Antwort auf. Die Abbildungen zeigen den Terminalclient mit der mitgelieferten Vorlage und einem isolierten Testnetz.

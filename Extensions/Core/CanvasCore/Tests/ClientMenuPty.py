@@ -33,7 +33,7 @@ MACOS = sys.platform == "darwin"
 TRANSPORT = ("Core/KeyForge", "Core/Agents/HTTPAgent", "Core/Agents/TerminalAgent",
              "Core/Agents/PrivilegeEscalationAgent", "Core/Agents/PackageManagerAgent",
              "Services/Infrastructure/NovaHttpTransportService")
-F1, F2 = b"\x1bOP", b"\x1bOQ"
+F1, F2, F3 = b"\x1bOP", b"\x1bOQ", b"\x1bOR"
 DOWN, UP, ENTER, BACK, TAB, REVERSE_TAB = b"\x1b[B", b"\x1b[A", b"\r", b"\x1b", b"\t", b"\x1b[Z"
 
 
@@ -314,7 +314,12 @@ def installed_topology(root, folder):
         see("portfolio-api  /  Missing", ENTER)
         see("Draft discarded.", BACK)
         assert copy.read_bytes() == original and list(private.iterdir()) == [copy]
-        see("Create new plan", F2)
+        # Wait for the footer too, the first controls can arrive in an earlier PTY read.
+        assert "Create new plan" in see("Pin Git", F2)
+        see("Epgenix/Portfolio.git", F3)
+        see("Press Enter to return", b"n\r")
+        see("Setup cancelled.", ENTER)
+        assert copy.read_bytes() == original and list(private.iterdir()) == [copy]
         see("Your workspace", F1)
         see("Create new plan", BACK)
         see("Ubuntu owner plan", F2)
@@ -491,12 +496,12 @@ def discard_service_changes(see, plan, copy):
     original = copy.read_bytes()
     sources = [row["source"] for row in plan["nodes"] if "source" in row]
     missing = next(n for n, src in enumerate(sources) if src["enabled"] and not src["domain"])
-    see("Environment file is a path", REVERSE_TAB + ENTER)
+    see("Build in the selected folder", REVERSE_TAB + ENTER)
     see("Missing Domain", DOWN * missing)
     see("draft.example.test", ENTER + TAB * 6 + b"draft.example.test")
     see("Draft discarded.", TAB * 3 + ENTER)
     assert copy.read_bytes() == original
-    see("Environment file is a path", ENTER)
+    see("Build in the selected folder", ENTER)
     missing_port = next(n for n, src in enumerate(sources) if src["enabled"] and not src["port"])
     see("Missing Repository", DOWN * missing_port)
     # Services → Discard → Save draft → last field (Container port).
@@ -600,7 +605,7 @@ def planner(root, binaries):
         assert before["catalog"]["base_url"] == "https://owner.invalid"
         sources = [node for node in before["nodes"] if "source" in node]
         choice = next(i for i, row in enumerate(sources) if not row["source"]["domain"])
-        see("Environment file is a path", b"\t\t\r")
+        see("Build in the selected folder", b"\t\t\r")
         see("Missing Domain", b"\x1b[B" * choice)
         see("app-demo.example.test", b"\r" + b"\t" * 6 + b"app-demo.example.test")
         see("Draft saved.", b"\t\t\r")

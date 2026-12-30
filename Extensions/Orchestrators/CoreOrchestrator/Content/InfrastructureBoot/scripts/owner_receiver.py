@@ -265,6 +265,8 @@ def launch(name,image,public,req,migrate=False):
                      '--tmpfs','/run/auth:rw,noexec,nosuid,nodev,mode=0700'))
     if name in req['sources']:
         src=req['sources'][name]
+        if name=='portfolio-web' and src['dockerfile']=='@celestia/astro':
+            args.extend(('-e','PUBLIC_API_URL=https://'+req['sources']['portfolio-api']['domain']))
         args.extend(('-e','APP_URL=https://'+src['domain'],'-e','PORT='+src['port'],'-e','APP_DEBUG=false','-e','APP_ENV=production'))
     if name in ('stalwart','coredns'):
         for port in MAIL if name=='stalwart' else (53,):

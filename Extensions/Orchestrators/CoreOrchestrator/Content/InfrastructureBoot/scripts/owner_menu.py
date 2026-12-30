@@ -74,8 +74,8 @@ def field_error(name, value):
         return None  # Drafts are supported. Deployment has a stricter readiness check.
     if not isinstance(value, str) or not value.isascii() or not value.isprintable() or len(value) > 256:
         return "Nur druckbare ASCII-Zeichen, höchstens 256."
-    if name == "repository" and not owner_sources.REPO.fullmatch(value):
-        return "GitHub-URL ohne Anmeldedaten mit der Endung .git verwenden."
+    if name == "repository" and not (owner_sources.REPO.fullmatch(value) or owner_sources.TREE.fullmatch(value)):
+        return "GitHub-URL ohne Anmeldedaten mit .git oder /tree/Branch/Ordner verwenden."
     if name == "ref" and not COMMIT.fullmatch(value):
         return "40 Hexadezimalzeichen in Kleinschreibung eintragen oder Use HEAD wählen."
     if name == "domain" and (len(value) > 253 or not DOMAIN.fullmatch(value)):
@@ -85,7 +85,7 @@ def field_error(name, value):
     if name == "context" and value != "." and not PATH.fullmatch(value):
         return "Einen relativen Ordner oder . für das Repository angeben."
     if name == "dockerfile" and not (PATH.fullmatch(value) or value in
-                                      ("@celestia/auth", "@celestia/portal", "@celestia/laravel")):
+                                      ("@celestia/auth", "@celestia/portal", "@celestia/laravel", "@celestia/astro")):
         return "Relativen Dockerfile-Pfad oder eine Celestia-Vorlage eintragen."
     if name == "env_file" and not (PATH.fullmatch(value) and value.startswith("env/") and value.endswith(".env")):
         return "Nur den Pfad im Format env/name.env eintragen."
@@ -174,9 +174,12 @@ def status(source):
     return (f"{missing} offen", "draft") if missing else ("Erfasst", "filled")
 
 
-def resolve_head(repo, result):
+def resolve_head(repo, result, branch=None):
     try:
-        commit = owner_sources.head(repo)
+        if branch and COMMIT.fullmatch(branch):
+            commit = branch
+        else:
+            commit = owner_sources.head(repo,branch) if branch else owner_sources.head(repo)
         result.put(commit if COMMIT.fullmatch(commit) else None)
     except (ValueError, OSError, subprocess.SubprocessError, IndexError):
         result.put(None)
@@ -331,14 +334,17 @@ class Editor:
         if self.busy:
             return
         name, repo, ref = self.current, self.values["repository"].get(), self.values["ref"].get()
-        if not owner_sources.REPO.fullmatch(repo):
+        current_context = self.values["context"].get()
+        try:
+            clone, branch, folder = owner_sources.location({"repository":repo, "context":current_context})
+        except ValueError:
             self.message("Gib zuerst die GitHub-URL ohne Anmeldedaten ein.", WARN)
             return
         self.busy = True
         self.head.state(["disabled"])
-        self.message("Frage HEAD bei GitHub ab. Für private Projekte kann Git im Terminal nachfragen.")
+        self.message("Frage Git-Revision ab. Für private Projekte kann Git im Terminal nachfragen.")
         output = queue.Queue()
-        threading.Thread(target=resolve_head, args=(repo, output), daemon=True).start()
+        threading.Thread(target=resolve_head, args=(clone, output, branch), daemon=True).start()
 
         def poll():
             try:
@@ -348,11 +354,14 @@ class Editor:
                 return
             self.busy = False
             self.head.state(["!disabled"])
-            if (self.current, self.values["repository"].get(), self.values["ref"].get()) != (name, repo, ref):
+            if (self.current, self.values["repository"].get(), self.values["ref"].get(),
+                    self.values["context"].get()) != (name, repo, ref, current_context):
                 self.message("Auswahl oder Quelle geändert. Der vorhandene Commit bleibt erhalten.", WARN)
             elif value:
+                self.values["repository"].set(clone)
+                self.values["context"].set(folder)
                 self.values["ref"].set(value)
-                self.message("HEAD übernommen. Prüfe den Commit vor dem Speichern.", GOOD)
+                self.message("Git-Revision übernommen. Prüfe Ordner und Commit vor dem Speichern.", GOOD)
             else:
                 self.message("HEAD nicht abrufbar. Prüfe die URL und deinen Git-Zugang im Terminal.", BAD)
         poll()

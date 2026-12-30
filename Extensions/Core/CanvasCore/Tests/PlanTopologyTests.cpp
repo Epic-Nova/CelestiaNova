@@ -87,7 +87,9 @@ void owner(Workspace& workspace) {
             std::vector<std::string>{"auth-api", "celestia", "keyforge", "postgresql", "redis"});
     require(find(preview, "wireguard").links.empty());
     require(find(preview, "portfolio-api").status == "Missing");
-    require(find(preview, "portfolio-api").detail.find("Repository") != std::string::npos);
+    require(find(preview, "portfolio-api").detail == "Missing Commit, Domain");
+    require(find(preview, "portfolio-web").detail == "Missing Commit, Domain");
+    require(find(preview, "portfolio-web").links == std::vector<std::string>{"portfolio-api"});
     auto plan = Json::parse(bytes);
     for (auto& node : plan["nodes"]) {
         if (node.at("id") == "studio-web") node["source"]["enabled"] = false;

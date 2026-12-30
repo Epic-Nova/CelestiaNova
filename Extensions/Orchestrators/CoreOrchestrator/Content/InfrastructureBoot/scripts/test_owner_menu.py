@@ -69,6 +69,8 @@ class PlanTests(unittest.TestCase):
 
     def test_external_edits_and_links_refused(self):
         other = menu.Plan(self.workspace, self.path)
+        self.plan.apps["portfolio-web"]["dockerfile"] = "Dockerfile"
+        other.apps["portfolio-web"]["dockerfile"] = "Dockerfile"
         self.plan.apps["portfolio-web"]["port"] = "9000"
         self.plan.check(save=True)
         other.apps["portfolio-web"]["port"] = "7000"
@@ -125,6 +127,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(e.values["ref"].get(), "b"*40)
         e.tree.selection_set("portfolio-web")
         self.root.update()
+        e.values["dockerfile"].set("Dockerfile")
         e.values["port"].set("1234")
         self.assertTrue(e.check(True))
         saved = menu.sources(json.loads(self.path.read_bytes()))
@@ -146,6 +149,20 @@ class EditorTests(unittest.TestCase):
         with patch.object(menu.owner_sources, "head") as lookup:
             e.head.invoke()
             lookup.assert_not_called()
+
+    def test_tree_link_resolves_named_branch_and_folder(self):
+        e=self.editor
+        e.tree.selection_set("portfolio-web")
+        self.root.update()
+        e.values["repository"].set("https://github.com/Epgenix/Portfolio/tree/master/Frontend")
+        e.values["context"].set(".")
+        with patch.object(menu.owner_sources,"head",return_value="f"*40) as lookup:
+            e.head.invoke()
+            self.wait()
+            lookup.assert_called_once_with("https://github.com/Epgenix/Portfolio.git","master")
+        self.assertEqual(e.values["ref"].get(),"f"*40)
+        self.assertEqual(e.values["context"].get(),"Frontend")
+        self.assertTrue(e.check(True))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ public:
 
 // Optional interactive capability. Keep the existing plan-only ABI usable by
 // older providers. The caller must release the terminal before running setup.
-enum class OwnerAction { PrepareFiles, SetupServer };
+enum class OwnerAction { PrepareFiles, SetupServer, PinGit };
 enum class OwnerSetupResult { Completed, Cancelled, Failed };
 class IOwnerServerSetup {
 public:

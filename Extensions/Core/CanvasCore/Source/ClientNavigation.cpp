@@ -354,7 +354,7 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     Theme::InfoSheet info;
     Utils::Topology::View map;
     bool showingMap = false, editingFromMap = false;
-    Box mapButton{};
+    Box mapButton{}, pinButton{};
     const auto showMap = [&] {
         try {
             map.Set(LoadPlanTopology(file, file.empty()));
@@ -533,7 +533,9 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
                 missing.empty() ? "All fields entered" : "Missing " + missing;
             return Panel("Edit services", "Owner plan", vbox({
                 paragraph(service.id + "  /  " + status) | color(missing.empty() ? Theme::Accent : Theme::Notice),
-                paragraph("Environment file is a path under the workspace. Its contents stay private.") | color(Theme::Muted),
+                paragraph(service.values[0].find("/tree/") != std::string::npos
+                    ? "Clear Commit, save, then use F3 Pin Git to import the folder and revision."
+                    : "Build in the selected folder. Environment files stay outside Git. F3 pins saved sources in Controls.") | color(Theme::Muted),
                 hbox({services->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 30),
                       separatorLight() | color(Theme::Muted), fields->Render() | yframe | flex}) | flex,
                 paragraph(message) | color(Theme::Notice), actions->Render()}),
@@ -575,7 +577,10 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
                   vbox(std::move(lines)) | flex});
         if (terminal.dimx >= 78) contents = hbox({text("  "), contents | flex, text("  ")});
         auto controls = hbox({text("  F2  Service map  ") | reflect(mapButton) | color(Theme::Focus) | ftxui::bold,
-                              text(terminal.dimx >= 74 ? "    Tab Move    Enter Select    F1 Info    Esc Back" :
+#ifndef _WIN32
+                              text(" F3  Pin Git  ") | reflect(pinButton) | color(Theme::Accent) | ftxui::bold,
+#endif
+                              text(terminal.dimx >= 86 ? "    Tab Move    Enter Select    F1 Info    Esc Back" :
                                    " Tab Move   Esc Back") | color(Theme::Muted)}) | bgcolor(Theme::Surface);
         return vbox({Theme::Header("Plan", "Infrastructure Boot"), separatorLight() | color(Theme::Rule),
                      contents | flex, separatorLight() | color(Theme::Rule), controls})
@@ -611,11 +616,19 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             }
             return true;
         }
+#ifndef _WIN32
+        if (page == 0 && (event == Event::F3 || (event.is_mouse() && event.mouse().button == Mouse::Left &&
+            event.mouse().motion == Mouse::Pressed && pinButton.Contain(event.mouse().x, event.mouse().y)))) {
+            runSetup(Core::OwnerAction::PinGit);
+            return true;
+        }
+#endif
         if (event == Event::F1) {
             info.Show("Plan", {
                 {"Service map", "F2 opens the selected plan. When no file is selected the bundled Ubuntu example is read-only until you choose Import example."},
                 {"Your workspace", "Choose an absolute folder you own with mode 0700. Import .infraboot copies the plan into a private draft."},
                 {"Edit services", "Supply the Git source and pinned revision, then review the build, domain and environment path. An asterisk marks incomplete entries."},
+                {"Pin Git", "Save the draft, then use F3 in Controls. GitHub tree URLs select a subfolder. Matching sources share a lookup. Existing commits stay pinned."},
                 {"Setup", "Prepare files creates local templates. Set up server asks for confirmation before contacting the host."}});
             return true;
         }
@@ -679,6 +692,8 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             case Core::OwnerSetupResult::Completed:
                 message = *requested == Core::OwnerAction::PrepareFiles
                     ? "Workspace ready. Complete owner.json, env/ and secrets/ before server setup."
+                    : *requested == Core::OwnerAction::PinGit
+                    ? "Git review complete. Check the commits and build folders in Edit services."
                     : "Server setup complete. Keep your WireGuard profile private.";
                 break;
             case Core::OwnerSetupResult::Cancelled:

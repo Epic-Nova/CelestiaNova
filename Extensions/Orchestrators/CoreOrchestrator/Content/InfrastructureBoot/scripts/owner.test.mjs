@@ -6,6 +6,37 @@ import {currentPlanCatalog,validatePlan,localArguments,developmentCatalog} from 
 
 const source=(plan,id)=>plan.nodes.find(n=>n.id===id).source;
 
+test('one repository, two isolated project roots and separate runtime settings',()=>{
+    const plan=ownerPlan();
+    const api=source(plan,'portfolio-api'), web=source(plan,'portfolio-web');
+    assert.equal(api.repository,'https://github.com/Epgenix/Portfolio.git');
+    assert.equal(web.repository,api.repository);
+    assert.deepEqual([api.context,api.dockerfile,api.port],['Backend','@celestia/laravel','8080']);
+    assert.deepEqual([web.context,web.dockerfile,web.port],['Frontend','@celestia/astro','4321']);
+    assert.notEqual(api.env_file,web.env_file);
+    assert.ok(validateOwner(plan).includes('portfolio-api.ref'));
+    source(plan,'studio-web').enabled=false;
+    source(plan,'everything-gorgeous-api').domain='api.example.test';
+    Object.assign(web,{domain:'site.example.test',ref:'a'.repeat(40)});
+    Object.assign(api,{domain:'backend.example.test',ref:web.ref});
+    assert.deepEqual(validateOwner(plan,true),[]);
+    for (const patch of [{port:'80'}, {dockerfile:api.dockerfile}, {domain:api.domain},
+            {context:'../Backend'}, {env_file:api.env_file}]) {
+        const copy=structuredClone(plan);
+        Object.assign(source(copy,'portfolio-web'),patch);
+        assert.throws(()=>validateOwner(copy,true));
+    }
+    web.repository='https://github.com/Epgenix/Portfolio/tree/master/Frontend';
+    assert.throws(()=>validateOwner(plan));
+    web.ref='';
+    assert.deepEqual(validateOwner(plan),['portfolio-web.ref']);
+    assert.throws(()=>validateOwner(plan,true));
+    for (const tail of ['master/../Backend','master/folder/.git','master/foo?token=x','../secret']) {
+        web.repository='https://github.com/Epgenix/Portfolio/tree/'+tail;
+        assert.throws(()=>validateOwner(plan));
+    }
+});
+
 test('private Ubuntu plan resolves offline, pins service placement and blocks local Compose',async()=>{
     const plan=JSON.parse(readFileSync(new URL('../examples/ubuntu22-owner.infraboot',import.meta.url)));
     assert.deepEqual(plan,ownerPlan());

@@ -148,6 +148,8 @@ Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unv
 
 [Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [Native Menübedienung](../Extensions/Core/CanvasCore/Tests/ServicePlan.md) · [Plan](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot)
 
+**F3 Pin Git** in Controls löst offene Git-Revisionen im gespeicherten Entwurf auf. Im [Portfolio-Beispiel](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo) werden `Backend` und `Frontend` aus demselben Commit separat gebaut. Nach der Prüfung in **Edit services** die beiden Domains ergänzen.
+
 [Optionaler separater Tk-Editor mit Testprojekten](Abbildungen/mac-editor.png)
 
 ```mermaid
@@ -158,7 +160,9 @@ flowchart TD
     K -->|Import example| I
     K -->|Edit service im Entwurf| E1
     I --> E1["Edit services · Git und Domains"]
-    E1 --> V["Prepare files · private Einstellungen ergänzen"]
+    E1 -->|Offene Revisionen| G1["F3 Pin Git · Commit prüfen und bestätigen"]
+    G1 --> V["Prepare files · private Einstellungen ergänzen"]
+    E1 -->|Bereits festgelegt| V
     V --> S["Set up server · Plan prüfen"]
     S -->|Unvollständig| E1
     S -->|Freigabe| Y["YubiKey · PIN und Berührung"]

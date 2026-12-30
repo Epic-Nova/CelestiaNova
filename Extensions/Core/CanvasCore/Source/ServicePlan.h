@@ -35,7 +35,7 @@ struct Field {
 };
 
 inline constexpr std::array<Field, 7> Fields{{
-    {"repository", "Repository", "https://github.com/org/project.git"},
+    {"repository", "Repository", "GitHub .git or /tree/branch/folder"},
     {"ref", "Commit", "40 lowercase hex digits"},
     {"context", "Build context", ". or a project directory"},
     {"dockerfile", "Dockerfile", "Dockerfile or the preset recipe"},

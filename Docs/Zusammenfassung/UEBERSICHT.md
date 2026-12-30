@@ -1,5 +1,7 @@
 # 🌌 Celestia Nova · Projektübersicht
 
+📦 **[Portfolio im Monorepo](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo)** · In **Plan → F2 Controls → F3 Pin Git** den gemeinsamen Commit prüfen. Laravel und Astro erhalten je einen Build-Ordner, eine Domain und eine eigene Laufzeitdatei. [Testumfang](../Done.md#portfolio-im-monorepo)
+
 [💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
 🖥️ **Terminal** · [Startmenü](../Abbildungen/celestia-menu.png) · [Dienstkarte](../Abbildungen/plan-topologie.png) · [Abhängigkeiten](../Abbildungen/plan-details.png) · [Netzkarte](../Abbildungen/mesh-topologie.png) · [Serverliste](../Abbildungen/mesh-serverliste.png) · [Bedienung](../CLIENT-MODI.md#karte-und-liste)
