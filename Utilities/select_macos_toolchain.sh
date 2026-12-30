@@ -2,17 +2,26 @@
 # A working compiler frontend does not imply that ld understands the SDK's
 # text-based dylib stubs. Test both languages with the exact target and SDK.
 nova_link_macos_probes() (
-  local work
+  # This is already a subshell. Bash 3.2 can unwind a function's locals
+  # before an EXIT trap runs on failure. Keep the path in the subshell and
+  # finish both success and failure through the same cleanup path.
   work=$(mktemp -d "${TMPDIR:-/tmp}/celestia-link.XXXXXXXX") || exit 1
   trap 'rm -f "$work/c" "$work/cxx"; rmdir "$work"' EXIT
   export DEVELOPER_DIR="$1" SDKROOT="$2"
-  "$3" -arch "$5" -isysroot "$2" -x c - -o "$work/c" <<'C' || exit 1
+  result=0
+  "$3" -arch "$5" -isysroot "$2" -x c - -o "$work/c" <<'C' || result=$?
 int main(void) { return 0; }
 C
-  "$4" -arch "$5" -isysroot "$2" -std=c++17 -x c++ - -o "$work/cxx" <<'CPP'
+  if [ "$result" -eq 0 ]; then
+    "$4" -arch "$5" -isysroot "$2" -std=c++17 -x c++ - -o "$work/cxx" <<'CPP' || result=$?
 #include <filesystem>
 int main() { return std::filesystem::current_path().empty(); }
 CPP
+  fi
+  rm -f "$work/c" "$work/cxx"
+  rmdir "$work"
+  trap - EXIT
+  return "$result"
 )
 
 nova_macos_sdks() {
