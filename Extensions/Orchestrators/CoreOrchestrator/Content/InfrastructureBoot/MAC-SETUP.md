@@ -50,6 +50,23 @@ Für jede Quelle einen relativen Build-Kontext, einen relativen Dockerfile-Pfad 
 
 **Set up server** erfordert alle aktivierten Quellen und die privaten Einstellungen. Optionale Websites können für eine Teilinstallation deaktiviert werden, solange keine aktivierte Abhängigkeit sie braucht. Vor der ersten Installation entscheiden, welche Dienste mitgehen. Ein erneuter Komplettlauf zur Aktualisierung ist gesperrt.
 
+### Wenn „Validate plan“ oder „Set up server“ abbricht
+
+**Bestehenden Entwurf behalten.** Nach einem Update mit `bash Celestia.command` den Client neu bauen und **Plan → F2 Controls → Edit services** öffnen. Beim Speichern mit **Save draft** ergänzt Celestia für GitHub-Projektadressen das fehlende `.git`, setzt Hex-Buchstaben der Commit-ID auf Kleinschreibung und übernimmt aus `https://Site.Example.org/` den Hostnamen `site.example.org`. Die Originaldatei im Download-Ordner bleibt unverändert. Kontrolliere die gespeicherten Werte, bevor du den Server einrichtest.
+
+**Validate plan** und **Set up server** verwenden für den Katalog `owner` dieselbe lokale Prüfung. Sie nennt bei Fehlern den Dienst und das betroffene Feld. Eingetragene Werte und die Rohmeldungen von Node.js gelangen dabei nicht in den Fehlertext. Code und Zugangsdaten gehören nicht in die Eingabefelder.
+
+| Meldung | Im Editor korrigieren |
+| --- | --- |
+| Repository oder Commit | GitHub-Clone-URL verwenden. Bei einem Tree-Link oder einem Branch-Namen im Commit-Feld den Commit leeren, speichern und **F3 Pin Git** nutzen. Einen absichtlich gewählten gültigen Commit beibehalten. |
+| Domain | Nur den Hostnamen ohne Port oder Unterpfad eintragen. API und Website brauchen unterschiedliche Namen, auch auf demselben Server. |
+| Container port | Den internen Port der Build-Vorlage eintragen, etwa `8080` für Laravel oder `4321` für Astro. |
+| Environment file | Pro Dienst eine eigene Datei unter `env/` wählen. |
+| Disabled dependency | Den genannten benötigten Dienst aktivieren oder den davon abhängigen optionalen Dienst deaktivieren. |
+| Plan validated … Missing | Der Entwurf ist strukturell gültig. Die aufgeführten Angaben ergänzen oder die optionalen Dienste deaktivieren. |
+
+Danach **Validate plan** wiederholen, mit **Prepare files** die fehlenden Vorlagen anlegen und die privaten Dateien aus Abschnitt 2 prüfen. Erst dann **Set up server** wählen. Eine erfolgreiche lokale Prüfung bestätigt weder Git-Zugang noch Erreichbarkeit des Hosts.
+
 ### Portfolio aus einem Monorepo
 
 Im [Ubuntu-Plan](examples/ubuntu22-owner.infraboot) teilen sich beide Dienste `https://github.com/Epgenix/Portfolio.git`. Ordnernamen sind auf dem Linux-Server schreibungsabhängig.

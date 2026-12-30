@@ -45,45 +45,82 @@ const path = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 // Tree links are draft inputs only. Pin Git resolves their branch before a build.
 const treeLink = /^https:\/\/github\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/tree\/([A-Za-z0-9_][A-Za-z0-9_.-]*)\/(.+)$/;
+// Messages of this type may cross into the native menu. Only use catalog
+// identifiers, known field names and constant hints. Never echo plan values.
+export class OwnerIssue extends Error {}
+
 export function validateOwner(plan, ready=false) {
-    const domains = new Set();
+    const domains = new Map();
     const enabled = new Set();
-    const envFiles = new Set();
+    const envFiles = new Map();
     const pending = [];
-    for(const node of plan.nodes) {
-        const {id,source:s}=node;
-        const expected=placements.find(o=>o.id===id);
-        const invalid=()=>{throw new Error('Review owner placement or Git settings for '+id+'.')};
-        if(!expected || node.install!==expected.install || node.target!==host ||
-           Object.keys(node).some(k=>!['id','source','target','install'].includes(k))) invalid();
-        if(!sources[id]) {if(s!==undefined)invalid();enabled.add(id);continue}
-        if(!s || typeof s!=='object' || Object.keys(s).length!==8 || typeof s.enabled!=='boolean' ||
-           ['repository','context','dockerfile','domain','ref','env_file','port'].some(k=>typeof s[k]!=='string'||s[k].length>256||/[^ -~]/.test(s[k]))) invalid();
+    for (const {id, source:s, ...node} of plan.nodes) {
+        const expected = placements.find(o => o.id === id);
+        if (!expected) throw new OwnerIssue('Unknown service. Import the current Ubuntu example.');
+        const invalid = hint => { throw new OwnerIssue(id + ' / ' + hint); };
+        if (node.install !== expected.install || node.target !== host ||
+                Object.keys(node).some(k => !['target','install'].includes(k))) {
+            invalid('Placement must match the Ubuntu catalog.');
+        }
+        if (!sources[id]) {
+            if (s !== undefined) invalid('This service cannot have a Git source.');
+            enabled.add(id);
+            continue;
+        }
+        if (!s || typeof s !== 'object' || Object.keys(s).length !== 8 || typeof s.enabled !== 'boolean') {
+            invalid('Restore the eight source fields from the Ubuntu example.');
+        }
+        for (const key of ['repository','context','dockerfile','domain','ref','env_file','port']) {
+            if (typeof s[key] !== 'string' || s[key].length > 256 || /[^ -~]/.test(s[key])) {
+                invalid(key + ' must be printable ASCII text up to 256 characters.');
+            }
+        }
         const tree = s.repository.match(treeLink);
-        if(tree && (ready || s.ref || !path.test(tree[2]) || tree[1].includes('..') ||
-                tree[1].endsWith('.') || tree[1].endsWith('.lock'))) invalid();
-        if((s.repository && !tree && !/^(?:https:\/\/github\.com\/|git@github\.com:)[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.git$/.test(s.repository)) ||
-           (s.ref && !/^[0-9a-f]{40}$/.test(s.ref)) ||
-           (s.domain && (!domain.test(s.domain)||s.domain.length>253)) ||
-           (s.port && (!/^[1-9][0-9]{0,4}$/.test(s.port)||Number(s.port)>65535)) ||
-           (s.context && s.context!=='.'&&!path.test(s.context)) ||
-           (s.dockerfile && !(s.dockerfile===sources[id].dockerfile || path.test(s.dockerfile) ||
-               (id==='studio-web' && s.dockerfile==='@celestia/astro'))) ||
-           (s.env_file && (!path.test(s.env_file)||!s.env_file.startsWith('env/')||!s.env_file.endsWith('.env')))) invalid();
-        const recipePort = s.dockerfile==='@celestia/astro' ? '4321' : sources[id].port;
-        if (s.dockerfile.startsWith('@celestia/') && s.port && s.port!==recipePort)invalid();
+        if (tree) {
+            if (!path.test(tree[2]) || tree[1].includes('..') || tree[1].endsWith('.') || tree[1].endsWith('.lock')) {
+                invalid('Repository needs a valid /tree/branch/folder path.');
+            }
+            if (s.ref || ready) invalid('Repository tree link requires an empty Commit. Save, then F3 Pin Git.');
+        } else if (s.repository && !/^(?:https:\/\/github\.com\/|git@github\.com:)[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.git$/.test(s.repository)) {
+            invalid('Repository needs a GitHub clone URL ending in .git or a /tree/branch/folder link. Check Edit services and save.');
+        }
+        if (s.ref && !/^[0-9a-f]{40}$/.test(s.ref)) {
+            invalid('Commit needs 40 lowercase hex digits. Clear the field, save and use F3 Pin Git for HEAD.');
+        }
+        if (s.domain && (!domain.test(s.domain) || s.domain.length > 253)) {
+            invalid('Domain needs a lowercase hostname without scheme, port or path. Check Edit services and save.');
+        }
+        if (s.port && (!/^[1-9][0-9]{0,4}$/.test(s.port) || Number(s.port) > 65535)) {
+            invalid('Container port must be between 1 and 65535.');
+        }
+        if (s.context && s.context !== '.' && !path.test(s.context)) invalid('Build context needs . or a relative directory.');
+        if (s.dockerfile && !(s.dockerfile === sources[id].dockerfile || path.test(s.dockerfile) ||
+                (id === 'studio-web' && s.dockerfile === '@celestia/astro'))) {
+            invalid('Dockerfile needs the matching preset or a relative file path.');
+        }
+        const recipePort = s.dockerfile === '@celestia/astro' ? '4321' : sources[id].port;
+        if (s.dockerfile.startsWith('@celestia/') && s.port && s.port !== recipePort) {
+            invalid('Container port for this preset must be ' + recipePort + '.');
+        }
         if (s.env_file) {
-            const file=s.env_file.toLowerCase();
-            if (placements.some(p=>p.id!==id && file==='env/'+p.id+'.env') || envFiles.has(file)) invalid();
-            envFiles.add(file);
+            if (!path.test(s.env_file) || !s.env_file.startsWith('env/') || !s.env_file.endsWith('.env')) {
+                invalid('Environment file must be a relative path under env/ ending in .env.');
+            }
+            const file = s.env_file.toLowerCase();
+            const other = placements.find(p => p.id !== id && file === 'env/' + p.id + '.env')?.id ?? envFiles.get(file);
+            if (other) invalid('Environment file conflicts with ' + other + '. Use a separate file.');
+            envFiles.set(file,id);
         }
         if (!s.enabled) continue;
         enabled.add(id);
-        if(s.domain && domains.has(s.domain))invalid();
-        if(s.domain)domains.add(s.domain);
-        for(const [key,value] of Object.entries(s))if(value==='')pending.push(id+'.'+key);
+        if (s.domain && domains.has(s.domain)) invalid('Domain already used by ' + domains.get(s.domain) + '. Choose a distinct hostname.');
+        if (s.domain) domains.set(s.domain,id);
+        for (const [key,value] of Object.entries(s)) if (value === '') pending.push(id + '.' + key);
     }
-    for (const id of enabled) if(graph[id].some(dep=>!enabled.has(dep)))throw new Error('A dependency of '+id+' is disabled.');
-    if (ready && pending.length)throw new Error('Complete the plan first: '+pending.join(', '));
+    for (const id of enabled) {
+        const missing = graph[id].find(dep => !enabled.has(dep));
+        if (missing) throw new OwnerIssue(id + ' requires disabled dependency ' + missing + '. Enable it in Edit services.');
+    }
+    if (ready && pending.length) throw new OwnerIssue('Complete the plan first: ' + pending.join(', '));
     return pending;
 }

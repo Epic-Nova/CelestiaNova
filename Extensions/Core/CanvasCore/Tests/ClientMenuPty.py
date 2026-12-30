@@ -510,6 +510,42 @@ def discard_service_changes(see, plan, copy):
     assert copy.read_bytes() == original
 
 
+def custom_owner_sources(root, folder):
+    """Both paths diagnose imported web URLs. Explicit Save fixes plain host/repo links."""
+    private = folder / "edited owner"
+    private.mkdir(mode=0o700)
+    copy = private / "owner.infraboot"
+    plan = root / "Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot"
+    data = json.loads(plan.read_bytes())
+    for node in data["nodes"]:
+        source = node.get("source")
+        if source and "" in source.values():
+            source["enabled"] = False
+        if node["id"] == "novaverse":
+            source.update(repository="https://github.com/example/sample/", domain="https://Site.Example.test/")
+    copy.write_text(json.dumps(data))
+    copy.chmod(0o600)
+    with client(root, width=108, workspace=private, installed=True) as see:
+        see("Connect to network")
+        see("Ubuntu owner plan", DOWN * 2 + ENTER)
+        see("Existing owner draft", F2)
+        see("novaverse / Repository", TAB * 5 + ENTER)
+        see("novaverse / Repository", TAB * 4 + ENTER)
+        see("Service map", ENTER)
+        see("Build in the selected folder", REVERSE_TAB * 3 + ENTER)
+        see("Review normalized Git", REVERSE_TAB * 2 + ENTER)
+        see("Plan validated.", REVERSE_TAB + ENTER)
+        see("Fehlende lokale Vorlagen", TAB * 4 + ENTER)
+        see("Press Enter to return", b"n\r")
+        see("Setup cancelled.", ENTER)
+        see("Local workspace", BACK)
+        see("ShutdownModule", BACK)
+    assert set(private.iterdir()) == {copy, private / ".lock"}
+    entry = next(n["source"] for n in json.loads(copy.read_bytes())["nodes"] if n["id"] == "novaverse")
+    assert entry["repository"] == "https://github.com/example/sample.git"
+    assert entry["domain"] == "site.example.test"
+
+
 def import_and_cancel(root, folder, *, installed=False):
     """Use the real local UI, validation and setup dispatcher. Decline before SSH."""
     plan = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot")
@@ -643,6 +679,7 @@ if __name__ == "__main__":
             installed_extensions(runtime)
             installed_responsibilities(runtime)
             import_and_cancel(runtime, folder, installed=True)
+            custom_owner_sources(runtime, folder)
         print("Installed client passed home, settings, network gate, 12 extensions, managed roles and Plan. Cancelled before SSH.")
         raise SystemExit(0)
     with tempfile.TemporaryDirectory() as directory:

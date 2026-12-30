@@ -81,6 +81,40 @@ inline void CheckField(const std::string& key, const std::string& value) {
     }
 }
 
+// Canonicalize pasted display URLs only on an explicit Save. Full validation
+// still runs against the locally trusted owner catalog, including Git pins.
+inline std::string CanonicalField(std::string_view key, std::string value) {
+    if (value.empty()) return value;
+    if (key == "repository" || key == "domain" || key == "ref") {
+        value.erase(0, value.find_first_not_of(' '));
+        value.erase(value.find_last_not_of(' ') + 1);
+    }
+    if (key == "domain" || key == "ref") {
+        for (char& ch : value) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+    }
+    if (key == "domain") {
+        auto host = value;
+        if (host.rfind("https://", 0) == 0) host.erase(0, 8);
+        if (!host.empty() && host.back() == '/') host.pop_back();
+        if (!host.empty() && host.back() == '.') host.pop_back();
+        if (!host.empty() && host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") == host.npos)
+            return host;
+    }
+    if (key == "repository") {
+        const auto start = value.rfind("https://github.com/", 0) == 0 ? 19u :
+                           value.rfind("git@github.com:", 0) == 0 ? 15u : 0u;
+        if (start) {
+            if (value.back() == '/') value.pop_back();
+            const auto slash = value.find('/', start);
+            if (slash != value.npos && slash > start && slash + 1 < value.size() &&
+                value.find('/', slash + 1) == value.npos &&
+                value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._/", start) == value.npos &&
+                value.compare(value.size() - 4, 4, ".git") != 0) value += ".git";
+        }
+    }
+    return value;
+}
+
 inline constexpr std::size_t Limit = 262144;
 
 class Draft {
@@ -153,13 +187,18 @@ public:
         });
     }
 
-    void Save() {
-        for (const auto& entry : services) {
+    bool Save() {
+        auto normalized = services;
+        bool changed = false;
+        for (auto& entry : normalized) {
             auto& target = document_.at("nodes").at(entry.node).at("source");
             target.at("enabled") = entry.enabled;
             for (std::size_t n = 0; n < Fields.size(); ++n) {
-                CheckField(Fields[n].key, entry.values[n]);
-                target.at(Fields[n].key) = entry.values[n];
+                auto value = CanonicalField(Fields[n].key, entry.values[n]);
+                CheckField(Fields[n].key, value);
+                changed |= (entry.values[n] != value);
+                entry.values[n] = value;
+                target.at(Fields[n].key) = value;
             }
         }
         const auto bytes = document_.dump(2) + "\n";
@@ -191,6 +230,10 @@ public:
         }
 #endif
         original_ = bytes;
+        // FTXUI inputs hold pointers to these strings. Keep their addresses.
+        for (std::size_t n = 0; n < services.size(); ++n)
+            services[n].values = std::move(normalized[n].values);
+        return changed;
     }
 
 private:

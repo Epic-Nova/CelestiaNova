@@ -50,14 +50,9 @@ def require(ok, message):
 
 def validate(workspace, path):
     try:
-        proc = subprocess.run(["node", HERE/"control.mjs", workspace, "validate", path, "owner"],
-                              cwd=HERE, capture_output=True, stdin=subprocess.DEVNULL, timeout=15)
-    except FileNotFoundError:
-        raise Invalid("Node.js fehlt. Installiere Node.js und öffne das Menü erneut.") from None
-    except subprocess.TimeoutExpired:
-        raise Invalid("Die Prüfung hat zu lange gedauert. Bitte erneut versuchen.") from None
-    require(proc.returncode == 0,
-            "Der Plan passt nicht zum aktuellen Katalog. Prüfe Abhängigkeiten, Domains und Build-Vorlagen.")
+        owner_sources.check_draft(workspace, path)
+    except owner_sources.BuildInputError as exc:
+        raise Invalid(str(exc)) from None
 
 
 def read_private(path):

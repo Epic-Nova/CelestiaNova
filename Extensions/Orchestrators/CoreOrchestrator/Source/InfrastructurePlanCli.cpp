@@ -21,6 +21,9 @@
 #include <windows.h>
 #else
 #include <cerrno>
+#include <cstdio>
+#include <fcntl.h>
+#include <memory>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -119,7 +122,7 @@ bool ExecuteNode(std::vector<std::string> arguments) {
     return success;
 }
 #else
-int ExecuteChild(std::vector<std::string> arguments) {
+int ExecuteChild(std::vector<std::string> arguments, posix_spawn_file_actions_t* actions = nullptr) {
     std::vector<char*> argv;
     for (auto& arg : arguments) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -129,12 +132,38 @@ int ExecuteChild(std::vector<std::string> arguments) {
 #else
     auto** environment = environ;
 #endif
-    if (posix_spawnp(&child, argv.front(), nullptr, nullptr, argv.data(), environment) != 0) return -1;
+    if (posix_spawnp(&child, argv.front(), actions, nullptr, argv.data(), environment) != 0) return -1;
     int status{};
     while (waitpid(child, &status, 0) < 0) {
         if (errno != EINTR) return -1;
     }
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+// Owner checks emit a bounded, value-free diagnostic on stdout. Never
+// render stderr, which can include paths, stack traces or configuration.
+std::string CheckOwner(const fs::path& script, const std::string& workspace,
+                       const std::string& file) {
+    constexpr auto failure = "Plan check unavailable. Check Node.js 22+ and rebuild the client.";
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> output(std::tmpfile(), &std::fclose);
+    if (!output) return "Cannot create a temporary plan check file. Check TMPDIR.";
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions) != 0) return failure;
+    const auto cleanup = [](posix_spawn_file_actions_t* a) { posix_spawn_file_actions_destroy(a); };
+    const std::unique_ptr<posix_spawn_file_actions_t, decltype(cleanup)> guard(&actions, cleanup);
+    if (posix_spawn_file_actions_adddup2(&actions, fileno(output.get()), STDOUT_FILENO) != 0 ||
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) != 0)
+        return failure;
+    const int status = ExecuteChild({"node", script.string(), workspace, "owner-check", file, "owner"}, &actions);
+    std::rewind(output.get());
+    std::array<char, 1024> buf{};
+    const auto length = std::fread(buf.data(), 1, buf.size(), output.get());
+    if (!length || length == buf.size() || buf[length - 1] != '\n') return failure;
+    const std::string line(buf.data(), length - 1);
+    for (unsigned char ch : line) if (ch < 32 || ch > 126) return failure;
+    if (status == 0 && line.rfind("Plan validated. ", 0) == 0) return line;
+    if (status == 1 && line.rfind("Plan rejected. ", 0) == 0) return line;
+    return failure;
 }
 
 bool ExecuteNode(std::vector<std::string> arguments) {
@@ -244,6 +273,9 @@ std::string InteractivePlan(bool create, const std::string& workspace, const std
             return "Use absolute workspace and .infraboot paths and a catalog origin or local.";
         const auto descriptor = fs::canonical(Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(std::string(Owner)));
         const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts/control.mjs";
+#if !defined(_WIN32)
+        if (!create && catalog == "owner") return CheckOwner(script, workspace, planFile);
+#endif
         std::vector<std::string> arguments{script.string(), workspace, create ? "canvas-create" : "canvas-validate", planFile, catalog};
         if (!offerings.empty()) arguments.push_back(offerings);
         if (!fs::is_regular_file(script) || !ExecuteNode(std::move(arguments)))

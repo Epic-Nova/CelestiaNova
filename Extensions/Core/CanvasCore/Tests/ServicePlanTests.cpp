@@ -142,6 +142,14 @@ int main(int argc, char** argv) {
     const auto root = fs::canonical(argv[2]);
     assert(fs::is_empty(root));
     testImport(argv[1], root);
+    assert(CanonicalField("domain", " https://My.Site.Example./ ") == "my.site.example");
+    assert(CanonicalField("domain", "https://site.test/path") == "https://site.test/path");
+    assert(CanonicalField("domain", "https://site.test:123") == "https://site.test:123");
+    assert(CanonicalField("repository", "https://github.com/team/site/") == "https://github.com/team/site.git");
+    assert(CanonicalField("repository", "git@github.com:team/site") == "git@github.com:team/site.git");
+    assert(CanonicalField("repository", "https://github.com/team/site/tree/master/Backend/") ==
+           "https://github.com/team/site/tree/master/Backend");
+    assert(CanonicalField("ref", std::string(40, 'A')) == std::string(40, 'a'));
     auto plan = root / "draft.infraboot";
     fs::copy_file(argv[1], plan);
     fs::permissions(plan, fs::perms::owner_read | fs::perms::owner_write);

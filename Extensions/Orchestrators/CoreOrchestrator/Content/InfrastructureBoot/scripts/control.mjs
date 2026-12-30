@@ -1,4 +1,4 @@
-import { ownerCatalog, ownerPlan, validateOwner } from './owner-catalog.mjs';
+import { ownerCatalog, ownerPlan, validateOwner, OwnerIssue } from './owner-catalog.mjs';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
@@ -847,6 +847,34 @@ export async function currentPlanCatalog(plan, operatorBase, load = discoverCata
     return load(selected);
 }
 
+// This private, local-only action is used by both the GUI and the setup
+// launcher. Keep diagnostics short and never relay raw exceptions to the UI.
+function checkOwnerFile(filename) {
+    let plan;
+    try {
+        plan = JSON.parse(readBoundedFile(filename, maximumPlanBytes).toString('utf8'));
+    } catch {
+        throw new OwnerIssue('Check file permissions, JSON and the 256 KiB size limit.');
+    }
+    const catalog = ownerCatalog();
+    if (plan?.version !== 2 || plan.catalog?.base_url !== catalog.base_url ||
+            plan.catalog?.fingerprint !== catalog.fingerprint) {
+        throw new OwnerIssue('Catalog mismatch. Import the current Ubuntu example in a new private workspace.');
+    }
+    // Reject unexpected node fields before generic validation can invoke
+    // a parameter provider. A source may never select an executable.
+    if (!Array.isArray(plan.nodes) || plan.nodes.some(n => !isRecord(n) || Object.hasOwn(n, 'configuration'))) {
+        throw new OwnerIssue('Restore the Ubuntu service list. No custom configuration fields are supported.');
+    }
+    validatePlan(plan, undefined, catalog);
+    const pending = validateOwner(plan);
+    const next = pending.length
+        ? 'Missing ' + pending.slice(0, 4).join(', ') + (pending.length > 4 ? ' and ' + (pending.length-4) + ' more' : '') +
+            '. Edit services or disable unused apps. F3 pins Git commits.'
+        : 'No missing source fields. Check deployment files next.';
+    console.log('Plan validated. ' + plan.nodes.length + ' services, ' + plan.edges.length + ' dependencies. ' + next);
+}
+
 // Fullscreen Canvas renders its own summary after the child exits. Keep
 // stdout and stderr intact for all ordinary command-line invocations.
 const canvasAction = ['create', 'validate'].find(name => process.argv[3] === 'canvas-' + name);
@@ -854,6 +882,19 @@ async function main() {
     requireWorkspace();
     const [requested, argument, operatorBase, offeringId, ...extra] = process.argv.slice(3);
     const action = canvasAction ?? requested;
+    if (action === 'owner-check') {
+        try {
+            if (!argument || !isAbsolute(argument) || operatorBase !== 'owner' || offeringId !== undefined || extra.length) {
+                throw new OwnerIssue('Choose an absolute plan path and trusted catalog owner.');
+            }
+            checkOwnerFile(argument);
+            return 0;
+        } catch (error) {
+            console.log('Plan rejected. ' + (error instanceof OwnerIssue ? error.message :
+                'Check the Ubuntu service list, required connections and target against the bundled example.'));
+            return 1;
+        }
+    }
     if (action === 'describe-parameters') {
         console.log('\nCELESTIA_INFRASTRUCTURE_PARAMETERS ' + JSON.stringify(describeParameters(argument)));
         return 0;

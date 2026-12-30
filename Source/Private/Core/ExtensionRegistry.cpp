@@ -75,6 +75,11 @@ std::array<std::string, 3> LibraryNames(const std::string& filename) {
     if (stem.compare(0, 3, "lib") == 0 && stem.size() > 3) stem.erase(0, 3);
 #elif defined(__APPLE__)
     const std::string suffix = ".dylib";
+    // Packaged descriptors also carry the Linux filename. Prefer the
+    // matching native client build before probing that fallback on macOS.
+    if (fs::path(filename).extension() == ".so") {
+        return {stem + "-" BUILD_CONFIGURATION + suffix, stem + suffix, filename};
+    }
 #else
     const std::string suffix = ".so";
 #endif

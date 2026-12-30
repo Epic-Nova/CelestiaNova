@@ -148,7 +148,13 @@ function(nova_install_selected_extension folder descriptor target)
 	if(UNIX AND NOT APPLE)
 		set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "$ORIGIN")
 	elseif(APPLE)
+		# The local client always loads its sibling dylibs from Binaries.
+		# Link with the final rpath so repeated installs do not ask
+		# install_name_tool to remove a build path from an already patched file.
 		set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@loader_path")
+		if(NOVA_LOCAL_PLAN_CLIENT)
+			set_property(TARGET ${target} PROPERTY BUILD_WITH_INSTALL_RPATH TRUE)
+		endif()
 	endif()
 	install(TARGETS ${target}
 		RUNTIME DESTINATION Binaries COMPONENT CelestiaRuntime

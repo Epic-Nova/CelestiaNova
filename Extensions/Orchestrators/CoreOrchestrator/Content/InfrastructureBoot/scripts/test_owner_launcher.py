@@ -109,7 +109,7 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(cmd, ['node', app.HERE/'control.mjs', self.root, 'apply', self.path, 'owner'])
                 self.operations.append('apply')
                 return subprocess.CompletedProcess(cmd, 0)
-            self.assertIn(cmd[3], ('create', 'validate'))
+            self.assertIn(cmd[3], ('create', 'owner-check'))
             return real(cmd, **kwargs)
 
         def ask(prompt):
@@ -297,6 +297,23 @@ class SetupTests(unittest.TestCase):
                                 check=True, stdout=subprocess.DEVNULL)
         digest = hashlib.sha256(json.dumps([app.enabled(self.plan), self.images], sort_keys=True).encode()).hexdigest()
         self.assertEqual(self.output.getvalue(), 'installed '+digest+'\n')
+
+    def test_diagnostics_name_fields_without_repeating_their_values(self):
+        for changes, reason in [
+                (dict(domain="https://test.invalid/private-value"), "Domain needs"),
+                (dict(repository="https://private-value@github.com/org/site.git"), "Repository needs"),
+                (dict(ref="private-value"), "Commit needs"),
+                (dict(domain="epicnova.net"), "Domain already used"),
+                (dict(port="443"), "Container port for this preset must be 8080"),
+                (dict(env_file="env/redis.env"), "Environment file conflicts with redis")]:
+            with self.subTest(patch=changes), patch.dict(app.enabled(self.plan)["everything-gorgeous-api"], changes):
+                self.path.write_text(json.dumps(self.plan))
+                with self.assertRaises(app.SetupError) as err:
+                    app.selected(self.root, self.path)
+                self.assertIn("everything-gorgeous-api / " + reason, str(err.exception))
+                self.assertNotIn("private-value", str(err.exception))
+                self.assertFalse(self.root.exists())
+        self.fetch.assert_not_called()
 
     def test_cli_errors_do_not_echo_unrecognized_values(self):
         for inputs in (['--unknown', 'fake-password'], [self.root, '--setup', 'fake-password']):

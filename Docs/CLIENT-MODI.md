@@ -127,6 +127,7 @@ Für geschützte Fernaktionen gelten die [Regeln für Mesh-Zugriff](../Extension
 
 - **Create new plan** speichert eine neue `.infraboot`-Datei. Vorhandene Dateien bleiben unverändert. Ohne Auswahl enthält der lokale Plan KeyForge, MariaDB, Redis, RabbitMQ, Auth-API, Gateway, Celestia und Registry.
 - **Offerings** akzeptiert IDs wie `cdn,storage-api`. Die Auswahl `storage-api` zieht das CDN als Abhängigkeit nach. Für weitere Angebote ist ein vertrauenswürdiger API-Katalog nötig. Die Schreibweise `gateway@host.example@native` plant einen externen Rechner. Der lokale Compose-Auftrag akzeptiert ausschließlich lokale Container.
+- Für bearbeitete Ubuntu-Pläne zeigen **Validate plan** und **Set up server** die betroffene Quelle und eine Korrektur an. [Git, Domains und abhängige Dienste prüfen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#wenn-validate-plan-oder-set-up-server-abbricht).
 - **Validate plan** prüft unter anderem die Version, den Katalog-Fingerabdruck, erforderliche Dienste und Abhängigkeiten. Die Vorschau zeigt die gewählten Dienste. Die Ausführung erfolgt separat.
 
 Der gleiche Ablauf über die CLI erzeugt einen Plan für die lokale Entwicklung mit Storage und CDN.

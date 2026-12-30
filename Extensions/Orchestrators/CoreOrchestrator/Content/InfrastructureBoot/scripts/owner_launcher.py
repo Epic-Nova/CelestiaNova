@@ -138,10 +138,11 @@ def read_plan(path):
 
 def selected(workspace, path, *, draft=False):
     raw = read_plan(path)
-    result = subprocess.run(['node', HERE/'control.mjs', workspace, 'validate', path, 'owner'],
-                            stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
-    require(result.returncode == 0 and raw == read_plan(path),
-            'Plan ungültig oder geändert. Prüfe den Katalog „owner“, Abhängigkeiten, Domains und Git-Quellen.')
+    try:
+        owner.owner_sources.check_draft(workspace, path)
+    except owner.owner_sources.BuildInputError as exc:
+        raise SetupError(str(exc)) from None
+    require(raw == read_plan(path), 'Plan während der Prüfung geändert. Öffne den Entwurf erneut.')
     plan = json.loads(raw)
     sources = enabled(plan)
     missing = [app+'.'+field for app, source in sources.items() for field, value in source.items() if value == '']

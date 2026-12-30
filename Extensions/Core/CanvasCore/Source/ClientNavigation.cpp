@@ -429,7 +429,13 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         try {
             const OwnerPlan::Draft checked(fs::u8path(file));
             if (action == Core::OwnerAction::SetupServer && checked.Incomplete()) {
-                message = "Setup paused. Open Edit services to complete or disable the entries marked *.";
+                for (const auto& service : checked.services) {
+                    const auto missing = service.Missing();
+                    if (missing.empty()) continue;
+                    message = "Setup paused. " + service.id + " / Missing " + missing +
+                              ". Edit services or disable unused apps. F3 pins Git commits.";
+                    break;
+                }
                 return;
             }
             requested = action;
@@ -479,9 +485,10 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     const auto save = [&] {
         if (!local() || !draft) return;
         try {
-            draft->Save();
+            const bool normalized = draft->Save();
             page = 0;
-            message = "Draft saved. Incomplete services " + std::to_string(draft->Incomplete()) +
+            message = std::string(normalized ? "Draft saved. Review normalized Git and domain fields. " : "Draft saved. ") +
+                      "Incomplete services " + std::to_string(draft->Incomplete()) +
                       ". Select Validate plan to check the catalog and dependencies.";
             if (editingFromMap) showMap();
             editingFromMap = false;
