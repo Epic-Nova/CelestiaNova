@@ -15,8 +15,11 @@
 #include <ftxui/screen/terminal.hpp>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <future>
+#include <iostream>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include "NetworkDirectory.h"
@@ -223,11 +226,38 @@ void Options(const Definition& schema, Preferences& prefs, Core::INetworkClientS
 
 using Allowed = std::function<bool()>;
 
+std::string ChoosePlan(const std::string& path) {
+#ifdef __APPLE__
+    // The dialog returns data on stdout. No user path is substituted into AppleScript.
+    auto* dialog = popen("/usr/bin/osascript -e 'try' "
+                         "-e 'return POSIX path of (choose file with prompt \"Import an Ubuntu .infraboot plan\")' "
+                         "-e 'on error number -128' -e 'return \"\"' -e 'end try'", "r");
+    if (!dialog) throw std::runtime_error("File chooser unavailable");
+    std::string file;
+    char buffer[1024];
+    while (std::fgets(buffer, sizeof(buffer), dialog)) file += buffer;
+    if (pclose(dialog) != 0) throw std::runtime_error("File chooser failed");
+    if (!file.empty() && file.back() == '\n') file.pop_back();
+    return file;
+#else
+    return path;
+#endif
+}
+
 void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& local) {
     auto screen = ScreenInteractive::Fullscreen();
     screen.TrackMouse(mouse);
     std::string workspace, file, catalog = "local", offerings, message;
     if (const auto* configured = std::getenv("INFRA_CELESTIA_WORKSPACE")) workspace = configured;
+    if (!workspace.empty()) {
+        std::error_code ec;
+        const auto saved = fs::u8path(workspace) / "owner.infraboot";
+        if (fs::is_regular_file(fs::symlink_status(saved, ec))) {
+            file = saved.string();
+            catalog = "owner";
+            message = "Existing owner draft selected. Use Edit services to continue.";
+        }
+    }
     std::future<std::string> pending;
     const auto field = [](std::string& value, const std::string& title, const std::string& placeholder) {
         InputOption options;
@@ -246,6 +276,45 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         });
     };
     int page = 0, selected = 0;
+    std::optional<Core::OwnerAction> requested;
+    auto* setup = dynamic_cast<Core::IOwnerServerSetup*>(&planner);
+    const auto importPlan = [&] {
+        if (pending.valid() || !local()) return;
+        try {
+            const auto chosen = ChoosePlan(file);
+            if (chosen.empty()) {
+                message = "No file selected. Your draft is unchanged.";
+                return;
+            }
+            if (!local()) return;
+            file = OwnerPlan::ImportOwnerPlan(workspace, chosen);
+            catalog = "owner";
+            offerings.clear();
+            const auto missing = OwnerPlan::Draft(fs::u8path(file)).Incomplete();
+            message = "Plan imported. " + std::to_string(missing) +
+                      " incomplete services. Use Edit services to review your copy.";
+        } catch (const std::exception&) {
+            message = "Import failed. Check the owner plan and workspace. Use a new folder for a different draft.";
+        }
+    };
+    const auto runSetup = [&](Core::OwnerAction action) {
+        if (pending.valid() || !local()) return;
+        if (!setup || catalog != "owner" || file.empty()) {
+            message = "Import an Ubuntu owner plan before setup. A compatible CoreOrchestrator is required.";
+            return;
+        }
+        try {
+            const OwnerPlan::Draft checked(fs::u8path(file));
+            if (action == Core::OwnerAction::SetupServer && checked.Incomplete()) {
+                message = "Setup paused. Open Edit services to complete or disable the entries marked *.";
+                return;
+            }
+            requested = action;
+            screen.Exit();
+        } catch (const std::exception&) {
+            message = "Check your private .infraboot file and import it again if needed.";
+        }
+    };
     std::unique_ptr<OwnerPlan::Draft> draft;
     std::vector<std::string> names;
     auto fields = Container::Tab({}, &selected);
@@ -291,15 +360,23 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             message = "Save failed. Check source values, permissions and external file changes.";
         }
     };
+    auto planActions = Container::Horizontal({
+        Button("Create new plan", [&] { submit(true); }),
+        Button("Validate plan", [&] { submit(false); }),
+        Button("Edit services", edit)});
+    auto ownerActions = Container::Horizontal({
+        Button("Import .infraboot", importPlan),
+#ifndef _WIN32
+        Button("Prepare files", [&] { runSetup(Core::OwnerAction::PrepareFiles); }),
+        Button("Set up server", [&] { runSetup(Core::OwnerAction::SetupServer); }),
+#endif
+        Button("Back", [&] { screen.Exit(); })});
     auto form = Container::Vertical({
         field(workspace, "Workspace", "Absolute directory"),
         field(file, "Plan file", "Absolute .infraboot path"),
         field(catalog, "Trusted catalog", "local, owner or trusted HTTPS origin"),
         field(offerings, "Offerings for a new plan", "Leave blank for owner. Local example: cdn,storage-api"),
-        Container::Horizontal({Button("Create new plan", [&] { submit(true); }),
-                               Button("Validate plan", [&] { submit(false); }),
-                               Button("Edit services", edit),
-                               Button("Back", [&] { screen.Exit(); })}),
+        planActions, ownerActions
     });
     auto columns = Container::Horizontal({services, fields});
     auto actions = Container::Horizontal({Button("Save draft", save), Button("Discard", discard)});
@@ -332,14 +409,31 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         for (std::string line; std::getline(input, line);) lines.push_back(paragraph(line));
         return Panel("Plan", "Infrastructure Boot",
             vbox({form->Render(), separatorLight(),
-                  paragraph("For Ubuntu 22.04 enter owner as the trusted catalog, leave offerings blank and create a new plan.") | color(Accent),
+#ifdef __APPLE__
+                  paragraph("Ubuntu 22.04 · Import a plan, review services and select Set up server.") | color(Accent),
+#else
+                  paragraph("Ubuntu 22.04 · Enter an absolute Plan file path before importing.") | color(Accent),
+#endif
                   vbox(std::move(lines)) | flex}),
-            "Tab Move    Esc Back    Creation and validation are local planning actions");
+            "Tab Move    Esc Back    Setup asks before changing the server");
     });
-    Repaint poll(screen);
-    screen.Loop(CatchEvent(view, [&](Event event) {
+    auto controls = CatchEvent(view, [&](Event event) {
         if (pending.valid()) return event != Event::Custom;
         if (!local()) { screen.Exit(); return true; }
+        // FTXUI wraps Tab inside each horizontal group. Keep a single focus
+        // order through all fields and both action rows instead.
+        if (page == 0 && (event == Event::Tab || event == Event::TabReverse)) {
+            Components order;
+            for (std::size_t n = 0; n < 4; ++n) order.push_back(form->ChildAt(n));
+            for (const auto& group : {planActions, ownerActions})
+                for (std::size_t n = 0; n < group->ChildCount(); ++n) order.push_back(group->ChildAt(n));
+            for (std::size_t n = 0; n < order.size(); ++n) {
+                if (!order[n]->Focused()) continue;
+                const auto step = event == Event::Tab ? 1 : order.size() - 1;
+                order[(n + step) % order.size()]->TakeFocus();
+                return true;
+            }
+        }
         if (page == 1) {
             if (event == Event::Escape) { discard(); return true; }
             if (services->Focused() && (event == Event::Return || event == Event::ArrowRight || event == Event::Tab)) {
@@ -364,7 +458,33 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         }
         if (event == Event::Escape) { screen.Exit(); return true; }
         return false;
-    }));
+    });
+    while (local()) {
+        requested.reset();
+        {
+            Repaint poll(screen);
+            screen.Loop(controls);
+        }
+        if (!requested || !setup || !local()) return;
+        // Leave the alternate screen and stop the input loop before handing
+        // the terminal to the installer. Resume the same draft afterwards.
+        switch (setup->RunOwnerAction(*requested, workspace, file)) {
+            case Core::OwnerSetupResult::Completed:
+                message = *requested == Core::OwnerAction::PrepareFiles
+                    ? "Workspace ready. Complete owner.json, env/ and secrets/ before server setup."
+                    : "Server setup complete. Keep your WireGuard profile private.";
+                break;
+            case Core::OwnerSetupResult::Cancelled:
+                message = "Setup cancelled. Your draft is still available.";
+                break;
+            default:
+                message = "Setup stopped. Check the last terminal message before retrying.";
+                break;
+        }
+        std::cout << '\n' << message << "\nPress Enter to return to Plan." << std::flush;
+        std::string line;
+        if (!std::getline(std::cin, line)) return;
+    }
 }
 
 // Admin views are native remote-only components. They never enter the generic

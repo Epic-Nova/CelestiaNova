@@ -40,7 +40,7 @@ fi
     trap 'rm -f -- "$stage"' EXIT
     cat > "$stage" <<'PYTHON'
 #!/usr/bin/python3 -I
-"""Server-side owner enrollment. The SSH client can invoke only commit and confirm."""
+"""Owner enrollment and read-only verification of the confirmed control plane."""
 import base64
 import fcntl
 import grp
@@ -185,7 +185,7 @@ table inet {TABLE} {{
         tcp dport 22 drop
         ct direction reply ct state established,related accept
         {public} udp dport {{ 53, {cfg['port']} }} accept
-        iifname "br-cn-app" ip saddr 172.30.241.13 ip daddr 172.30.241.1 tcp dport 443 accept
+        iifname "br-cn-app" ip saddr {{ 172.30.241.13, 172.30.241.14 }} ip daddr 172.30.241.1 tcp dport 443 accept
         iifname "br-cn-portal" ip saddr 172.30.242.10 ip daddr {ip} tcp dport 443 accept
         iifname "br-cn-data" ip saddr 172.30.240.0/24 ip daddr 172.30.240.1 tcp dport {{ 3306, 5432 }} accept
         iifname "{wan}" udp sport 67 udp dport 68 accept
@@ -203,6 +203,10 @@ table inet {TABLE} {{
     }}
 }}
 """
+
+
+def owner_key(cfg):
+    return f'restrict,pty,verify-required,from="{CLIENT}" {cfg["key"]}\n'
 
 
 def ssh_policy(cfg):
@@ -348,7 +352,7 @@ AllowedIPs = {CLIENT}/32
     check(user.pw_uid >= 1000 and user.pw_dir == str(home) and not home.is_symlink() and
           home.stat().st_uid == user.pw_uid and run("passwd", "-S", owner).split()[1] == "L")
     check(run("id", "-Gn", owner) == owner, "Bootstrap owner must not belong to privileged groups")
-    line = f'restrict,pty,verify-required,from="{CLIENT}" {cfg["key"]}\n'
+    line = owner_key(cfg)
     put(KEY, line, 0o640, user.pw_gid)
     # The initial SSH daemon retains its existing configuration until the
     # independent login. Alternate key providers would invalidate this proof.
@@ -381,12 +385,17 @@ def address(raw):
     return str(getattr(ip, "ipv4_mapped", None) or ip)
 
 
+def verify_peer(cfg):
+    check(run("wg", "show", WG, "peers") == cfg["peer"] and
+          run("wg", "show", WG, "allowed-ips").split() == [cfg["peer"], CLIENT+"/32"],
+          "The WireGuard peer or allowed addresses have changed")
+
+
 def session(cfg):
     # Never trust SSH_CONNECTION, which can be unset by sudo or spoofed by
     # a local caller. Check an actual sshd ancestor's established socket.
     check(os.environ.get("SUDO_USER") == cfg["owner"])
-    check(run("wg", "show", WG, "peers") == cfg["peer"])
-    check(run("wg", "show", WG, "allowed-ips").split() == [cfg["peer"], CLIENT+"/32"])
+    verify_peer(cfg)
     sockets = set()
     for name in ("tcp", "tcp6"):
         table = Path("/proc/net") / name
@@ -438,8 +447,37 @@ def verified_rules():
 def ssh_ready():
     run("sshd", "-t")
     run("systemctl", "is-active", "--quiet", "ssh.service")
-    listeners = run("ss", "-Hltn4", "sport", "=", "22").splitlines()
-    return len(listeners) == 1 and listeners[0].split()[3] == SERVER+":22" and not run("ss", "-Hltn6", "sport", "=", "22")
+    # Inspect both IP families and the owning process. Reject an additional
+    # sshd on a different port, even if the expected tunnel listener is up.
+    listeners = [row for row in run("ss", "-Hltpn").splitlines()
+                 if row.split()[3].endswith(":22") or '("sshd",' in row]
+    return (len(listeners) == 1 and listeners[0].split()[3] == SERVER+":22"
+            and '("sshd",' in listeners[0])
+
+
+def verify_control_plane(state):
+    cfg = state["config"]
+    check(state.get("firewall") and state.get("server_public"),
+          "Enrollment has no verification baseline. Check the provider console")
+    for service in (FIREWALL, TUNNEL):
+        run("systemctl", "is-active", "--quiet", service)
+    check(not RULES.is_symlink() and RULES.read_text() == firewall(cfg, True) and
+          verified_rules() == state["firewall"], "The enrolled firewall has changed")
+    verify_peer(cfg)
+    check(run("wg", "show", WG, "public-key") == state["server_public"] and
+          run("wg", "show", WG, "listen-port") == str(cfg["port"]),
+          "The WireGuard server identity or port has changed")
+    links = json.loads(run("ip", "-j", "-4", "address", "show", "dev", WG))
+    check(len(links) == 1 and links[0]["ifname"] == WG and "UP" in links[0]["flags"] and
+          [(addr["local"], addr["prefixlen"]) for addr in links[0]["addr_info"]] == [(SERVER, 32)],
+          "The WireGuard interface is down or has unexpected addresses")
+    routes = json.loads(run("ip", "-j", "-4", "route", "get", CLIENT))
+    check(len(routes) == 1 and routes[0].get("dev") == WG and routes[0].get("prefsrc") == SERVER,
+          "The owner route does not use WireGuard")
+    check(not SSH.is_symlink() and SSH.read_text() == ssh_policy(cfg) and
+          not KEY.is_symlink() and KEY.read_text() == owner_key(cfg),
+          "The SSH configuration or enrolled key has changed")
+    check(ssh_ready(), "SSH is not exclusively bound to the tunnel")
 
 
 def lockdown(cfg, connection):
@@ -464,7 +502,9 @@ def lockdown(cfg, connection):
         else:
             raise Refused("SSH did not bind exclusively to the WireGuard address")
         after = int(time.clock_gettime(time.CLOCK_BOOTTIME) * os.sysconf("SC_CLK_TCK"))
-        save(cfg, "pending", **window, firewall=fingerprint, after=after)
+        public = run("wg", "show", WG, "public-key")
+        check(public and public != "(none)", "Missing WireGuard server identity")
+        save(cfg, "pending", **window, firewall=fingerprint, server_public=public, after=after)
     except Exception:
         restore(cfg, False)
         raise
@@ -478,8 +518,12 @@ def transition(command):
         if phase == "pending":
             restore(cfg, command == "recover")
         return
-    connection, created = session(cfg)
+    if command == "verify":
+        check(phase == "locked", "Enrollment has not been confirmed")
+    else:
+        connection, created = session(cfg)
     if phase == "locked":
+        verify_control_plane(state)
         print("locked")
         return
     if command == "commit":
@@ -492,27 +536,33 @@ def transition(command):
     check(phase == "pending" and state["deadline"] > time.monotonic() and state["connection"] != connection
           and "after" in state and created >= state["after"],
           "Reconnect using a new SSH session within the verification window")
-    check(SSH.read_text() == ssh_policy(cfg) and RULES.read_text() == firewall(cfg, True))
-    check(ssh_ready(), "SSH is not exclusively bound to the tunnel")
-    check(verified_rules() == state["firewall"] and time.monotonic() < state["deadline"])
+    verify_control_plane(state)
+    check(time.monotonic() < state["deadline"])
     sudo(cfg, full=True)
-    save(cfg, "locked")
+    save(cfg, "locked", firewall=state["firewall"], server_public=state["server_public"])
     run("systemctl", "stop", TIMER)
     print("locked")
 
 
 def main():
     check(os.geteuid() == 0 and len(sys.argv) == 2 and
-          sys.argv[1] in ("prepare", "commit", "confirm", "rollback", "recover"))
+          sys.argv[1] in ("prepare", "commit", "confirm", "rollback", "recover", "verify"))
     os.umask(0o077)
-    BASE.mkdir(mode=0o700, exist_ok=True)
+    verify = sys.argv[1] == "verify"
+    if not verify:
+        BASE.mkdir(mode=0o700, exist_ok=True)
     check(not BASE.is_symlink() and BASE.stat().st_uid == 0 and BASE.stat().st_mode & 0o777 == 0o700)
-    with (BASE / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with (BASE / "lock").open("r" if verify else "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH if verify else fcntl.LOCK_EX)
         if sys.argv[1] == "prepare":
             prepare(inputs(os.environ))
         else:
             transition(sys.argv[1])
+    if sys.argv[1] == "prepare":
+        # The boot recovery service obtains the same lock. Start only after
+        # releasing it, so a first install works without a reboot or deadlock.
+        run("systemctl", "start", FIREWALL, timeout=60)
+        run("systemctl", "is-active", "--quiet", FIREWALL)
 
 
 if __name__ == "__main__":

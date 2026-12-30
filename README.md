@@ -12,6 +12,16 @@ For the hosting extensions see the [mail and DNS staging guide](Docs/MAIL-DNS-ST
 [deployment naming and inventory](Docs/NETWORK-ROUTING.md), the [CoreDNS plugin selection](Docs/COREDNS-PLUGINS.md)
 and [remaining dashboard tasks](Docs/DASHBOARD-BACKLOG.md).
 
+## Build and open the Mac client
+
+From the source root, with Apple Command Line Tools and Homebrew installed, run
+
+```bash
+bash Celestia.command
+```
+
+The [launcher](Celestia.command) installs missing Homebrew dependencies, builds the native Celestia Nova client and checks the bundled Ubuntu plan. Use **Plan → Import .infraboot** to select the [single-server plan](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot). Review **Edit services**, use **Prepare files** for local templates and complete the [private configuration](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) before **Set up server**. Use `--build-only` to stop after the build and plan check.
+
 ## Linux production package (VM/staging)
 
 This is the authoritative command for the VM hosting slice. It configures,

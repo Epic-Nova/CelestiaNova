@@ -2,6 +2,7 @@
 import base64
 import fcntl
 import hashlib
+import http.client
 import ipaddress
 import json
 import secrets
@@ -9,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,8 @@ EXTERNAL={'document-center':'docs','portfolio-web':'web','studio-web':'studio','
 ORDER=('keyforge','redis','rabbitmq','celestia','provider-host','auth-api','package-service',
        'fleet-registry','coredns','stalwart','gateway','network-portal','novaverse','document-center',
        'everything-gorgeous-api','portfolio-api','portfolio-web','studio-web')
+# Preserve existing bridge addresses. Seed OAuth clients before the host's first heartbeat.
+START_ORDER=ORDER[:3]+('auth-api','provider-host','celestia')+ORDER[6:]
 VOLUMES={'redis':'/data','rabbitmq':'/var/lib/rabbitmq','document-center':'/app/data',
          'stalwart':'/opt/stalwart','celestia':'/state','gateway':'/state','keyforge':'/state',
          'fleet-registry':'/state','package-service':'/state','coredns':'/state'}
@@ -55,6 +59,9 @@ def put(path, data):
 def host():
     release=Path('/etc/os-release').read_text().splitlines()
     require('ID=ubuntu' in release and 'VERSION_ID="22.04"' in release and os.geteuid()==0,'Ubuntu 22.04 required')
+    check=subprocess.run(['/usr/local/sbin/celestia-bootstrap','verify'],stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+    require(check.returncode==0 and check.stdout==b'locked\n','Verify live SSH, WireGuard and firewall before installation')
     state=json.loads(STATE.read_text())
     require(state['phase']=='locked' and state['config']['owner']==os.environ.get('SUDO_USER'),
             'Finish verified owner enrollment first')
@@ -62,7 +69,6 @@ def host():
     require(ip.is_global and not ip.is_multicast,'Public address required')
     run('systemctl','is-active','--quiet','celestia-bootstrap-firewall.service')
     run('wg','show','wg-celestia','public-key')
-    require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
     return str(ip)
 
 
@@ -141,9 +147,20 @@ def settings(req):
         (ROOT/sub).mkdir(mode=0o700,parents=True,exist_ok=True)
     for name,data in req['env'].items():
         put(ROOT/'env'/(name+'.env'),data)
+    # Keep read-only mounts exact, including when a failed installation is retried.
+    inputs={'provider-input':{'provider-contracts.json','auth-gateway.token','mesh-reader-id','mesh-reader-secret',
+                              'mesh-writer-id','mesh-writer-secret'}, 'provider-packages':set()}
+    for group,allowed in inputs.items():
+        names={name.split('/',1)[1] for name in req['files'] if name.startswith(group+'/')}
+        if group=='provider-packages':
+            require(len(names)==2 and all(re.fullmatch(r'[a-f0-9]{64}\.php',n) for n in names),'Invalid provider packages')
+            allowed.update(names)
+        folder=ROOT/'secrets'/group
+        require(names==allowed and (not folder.exists() or {p.name for p in folder.iterdir()}<=allowed),
+                'Unexpected provider input set')
     for name,encoded in req['files'].items():
         group,leaf=name.split('/')
-        require(group in {*ORDER,'edge','database'} and re.fullmatch('[a-zA-Z0-9_-][a-zA-Z0-9_.-]*',leaf),'Invalid mount')
+        require(group in {*ORDER,*inputs,'edge','database'} and re.fullmatch('[a-zA-Z0-9_-][a-zA-Z0-9_.-]*',leaf),'Invalid mount')
         folder=ROOT/'keyforge' if group=='database' else ROOT/'secrets'/group
         put(folder/leaf,base64.b64decode(encoded,validate=True))
     for name,domain,cert in tls_hosts(req):
@@ -163,7 +180,9 @@ def build(req, work):
         run('docker','pull',ref,timeout=1200)
         config=json.loads(run('docker','image','inspect','--format','{{json .Config}}',ref))
         health=(config.get('Healthcheck') or {}).get('Test',[])
-        require(health and health[0] in ('CMD','CMD-SHELL'), 'Expected role image with HEALTHCHECK: '+name)
+        # The provider image has no built-in probe. Supply its TLS probe in launch().
+        require(name=='provider-host' or health and health[0] in ('CMD','CMD-SHELL'),
+                'Expected role image with HEALTHCHECK: '+name)
         require(config.get('Cmd') or config.get('Entrypoint'),'Missing default runtime command: '+name)
         if name in ('gateway','celestia') and 'CelestiaNova' in str(config.get('Entrypoint')):
             require(config.get('Cmd'),'Provide role arguments in your Celestia image: '+name)
@@ -223,12 +242,27 @@ def launch(name,image,public,req,migrate=False):
             if numeric:
                 os.chown(path,numeric,-1)
             args.extend(('-v',str(path)+':/run/gateway.'+ext+':ro','-e','GATEWAY_TLS_'+setting+'_FILE=/run/gateway.'+ext))
-    if name=='celestia':
+    if name in ('celestia','provider-host'):
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':172.30.241.1'))
+    if name=='provider-host':
+        require(numeric>0,'Expected unprivileged provider host')
+        packages=ROOT/'secrets/provider-packages'
+        for path in [packages,*packages.iterdir()]:
+            os.chown(path,numeric,-1)
+        probe=('python3 -c "import ssl,urllib.request; '
+               'c=ssl.create_default_context(cafile=\'/run/secrets/provider-ca.pem\'); '
+               'r=urllib.request.urlopen(\'https://provider-host:8094/health\',context=c,timeout=2); '
+               'raise SystemExit(r.status!=200)"')
+        args.extend(('-v',str(packages)+':/run/provider-packages:ro','--read-only','--init','--cap-drop','ALL',
+                     '--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777,size=16m',
+                     '--health-cmd',probe,'--health-interval','5s','--health-timeout','4s','--health-retries','12'))
     if name=='network-portal':
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':'+public))
     if name=='auth-api':
-        args.extend(('-e','CELESTIA_AUTH_REPLICA='+('0' if migrate else '1')))
+        args.extend(('-e','CELESTIA_AUTH_REPLICA='+('0' if migrate else '1'),
+                     '--add-host',req['sources']['auth-api']['domain']+':'+networks('gateway')[0][1],
+                     '-v',str(ROOT/'secrets/provider-input')+':/run/provider-input:ro',
+                     '--tmpfs','/run/auth:rw,noexec,nosuid,nodev,mode=0700'))
     if name in req['sources']:
         src=req['sources'][name]
         args.extend(('-e','APP_URL=https://'+src['domain'],'-e','PORT='+src['port'],'-e','APP_DEBUG=false','-e','APP_ENV=production'))
@@ -240,7 +274,10 @@ def launch(name,image,public,req,migrate=False):
     if not migrate:
         args.extend(('--restart','unless-stopped'))
     args.append(image)
-    if migrate and name!='auth-api':
+    if migrate and name=='novaverse':
+        args.extend(('sh','-ec','php artisan migrate --force --no-interaction && '
+                     'php artisan migrate --database=status --path=database/migrations/status --force --no-interaction'))
+    elif migrate and name!='auth-api':
         args.extend(('php','artisan','migrate','--force','--no-interaction'))
     run(*args)
     for network,ip in links[1:]:
@@ -287,13 +324,16 @@ def proxy_config(req,public):
         path=str(ROOT/'secrets/edge'/cert)
         lines.append('server { listen '+ip+':443 ssl default_server; ssl_certificate '+path+'.crt; '
                      'ssl_certificate_key '+path+'.key; ssl_protocols TLSv1.2 TLSv1.3; return 421; }')
-    # A private, source-restricted endpoint lets the Primary validate Nova ID sessions
-    # without publishing the raw authentication interface.
+    # Split the reader and heartbeat writer by bridge address as well as OAuth scope.
     certificate=str(ROOT/'secrets/edge/gateway')
     lines.extend(['server {','listen 172.30.241.1:443 ssl;', 'server_name '+req['sources']['auth-api']['domain']+';',
                   'ssl_certificate '+certificate+'.crt;', 'ssl_certificate_key '+certificate+'.key;',
-                  'ssl_protocols TLSv1.2 TLSv1.3;', 'allow 172.30.241.13;', 'deny all;',
-                  'location = /api/v1/authentication/validate { proxy_pass http://172.30.240.10:8080; }',
+                  'ssl_protocols TLSv1.2 TLSv1.3;',
+                  'if ($host != '+req['sources']['auth-api']['domain']+') { return 421; }',
+                  'location = /api/v1/authentication/validate { allow 172.30.241.13; deny all; proxy_pass http://172.30.240.10:8080; }',
+                  'location = /api/v1/oauth/token { allow 172.30.241.13; allow 172.30.241.14; deny all; proxy_pass http://172.30.240.10:8080; }',
+                  'location = /api/v1/celestia-instances { allow 172.30.241.13; deny all; proxy_pass http://172.30.240.10:8080; }',
+                  'location = /api/v1/celestia-instances/heartbeat { allow 172.30.241.14; deny all; proxy_pass http://172.30.240.10:8080; }',
                   'location / { return 404; }', '}'])
     for name,domain,cert in tls_hosts(req):
         private=name=='network-portal'
@@ -309,7 +349,8 @@ def proxy_config(req,public):
         if private:
             lines.extend(['allow 10.77.240.2;', 'deny all;', 'location = / { return 302 /network/control/; }'])
         if name=='auth-api':
-            lines.extend(['location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
+            lines.extend(['location ^~ /providers/ { return 404; }',
+                          'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
                           'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
                           'proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;',
                           'location / { proxy_pass https://'+networks('gateway')[0][1]+':443; }'])
@@ -339,13 +380,48 @@ WantedBy=multi-user.target
     run('systemctl','is-active','--quiet','celestia-portal.service')
 
 
+def await_providers():
+    # A healthy worker alone does not prove that the private OAuth registry,
+    # Primary and approved PHP package agree. Check each release before success.
+    credentials=ROOT/'secrets/gateway'
+    context=ssl.create_default_context(cafile=str(credentials/'provider-ca.pem'))
+    token=(credentials/'gateway-primary.token').read_text().strip()
+    packages=json.loads((ROOT/'secrets/provider-host/host.json').read_text())['providers']
+    deadline=time.monotonic()+120
+    for package in packages:
+        while time.monotonic()<deadline:
+            connection=http.client.HTTPSConnection('celestia',8093,timeout=5,context=context)
+            try:
+                # The host cannot use Docker DNS. Pin the bridge IP while verifying TLS name.
+                with socket.create_connection((networks('celestia')[-1][1],8093),timeout=5) as raw:
+                    connection.sock=context.wrap_socket(raw,server_hostname='celestia')
+                    connection.request('POST','/providers/v1/ensure',json.dumps({'provider_id':package['provider_id']}),
+                                       {'Content-Type':'application/json','Authorization':'Bearer '+token})
+                    response=connection.getresponse()
+                    require(response.status in (200,503),'Provider placement denied')
+                    if response.status==200:
+                        require(json.loads(response.read(4097))==dict(package,state='ready',host_id='provider-host'),
+                                'Unexpected provider release or host')
+                        break
+            except ssl.SSLError:
+                raise RuntimeError('Provider placement TLS validation failed') from None
+            except (OSError,http.client.HTTPException):
+                pass
+            finally:
+                connection.close()
+            time.sleep(2)
+        else:
+            raise RuntimeError('Provider placement timed out. Check private Auth, Mesh heartbeat and PHP workers.')
+
+
 def main():
     os.umask(0o077)
+    public=host()
     ROOT.mkdir(mode=0o700,exist_ok=True)
     require(ROOT.stat().st_uid==0 and not ROOT.is_symlink() and ROOT.stat().st_mode&0o077==0,'Unsafe owner directory')
     with (ROOT/'.deployment.lock').open('a') as lock, tempfile.TemporaryDirectory() as tmp:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        public=host()
+        require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
         req=receive(sys.stdin.buffer,Path(tmp))
         settings(req)
         print('Ubuntu packages and private bridges',flush=True)
@@ -355,7 +431,7 @@ def main():
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
         req['attempt']=secrets.token_hex(16)
         try:
-            for name in ORDER:
+            for name in START_ORDER:
                 if name not in images:
                     continue
                 print('Starting',name,flush=True)
@@ -363,6 +439,8 @@ def main():
                     launch(name,images[name],public,req,True)
                 launch(name,images[name],public,req)
             publish(req,public)
+            print('Checking provider placement',flush=True)
+            await_providers()
             put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources']},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)

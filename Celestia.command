@@ -1,0 +1,100 @@
+#!/bin/bash
+# Keep compatible with the /bin/bash shipped by Apple.
+set -euo pipefail
+umask 077
+root=$(cd -P -- "$(dirname -- "$0")" && pwd)
+cd "$root"
+build_only=0
+case "${1:-}" in
+  --help|-h)
+    echo 'bash Celestia.command [--build-only]   Build the native Celestia Nova client and open its local menu.'
+    exit 0 ;;
+  --build-only) build_only=1; shift ;;
+esac
+if [ "$#" -ne 0 ]; then
+  echo 'Open Plan → Import .infraboot in Celestia Nova to select a plan.' >&2
+  exit 2
+fi
+platform=$(uname -s)
+arch=$(uname -m)
+build="$root/Intermediate/client-$platform-$arch"
+prefix="$build/Install"
+options=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+die() { echo "$*" >&2; exit 1; }
+case "$platform" in
+  Darwin)
+    xcode-select -p >/dev/null 2>&1 && xcrun --find clang++ >/dev/null 2>&1 ||
+      die "Install Apple's Command Line Tools with xcode-select --install and run this command again."
+    if [ "$arch" = arm64 ]; then
+      export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    else
+      export PATH="/usr/local/bin:$PATH"
+    fi
+    command -v brew >/dev/null || die 'Install Homebrew from https://brew.sh and run this command again.'
+    brew_root=$(brew --prefix)
+    export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/python/libexec/bin:$brew_root/opt/node/bin:$brew_root/bin:$PATH"
+    missing=()
+    for formula in cmake ninja openssl@3 node python openssh wireguard-tools; do
+      if ! brew list --versions "$formula" >/dev/null 2>&1; then
+        missing+=("$formula")
+      fi
+    done
+    if [ "${#missing[@]}" -ne 0 ]; then
+      printf 'Installing dependencies with Homebrew · %s\n' "${missing[*]}"
+      brew install "${missing[@]}"
+      hash -r
+    fi
+    options+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" "-DCMAKE_OSX_ARCHITECTURES=$arch"
+              -DCPPTRACE_GET_SYMBOLS_WITH_LIBDL=ON)
+    jobs=$(sysctl -n hw.logicalcpu)
+    ;;
+  Linux)
+    options+=(-DCPPTRACE_GET_SYMBOLS_WITH_ADDR2LINE=ON)
+    jobs=$(getconf _NPROCESSORS_ONLN)
+    ;;
+  *) die "Unsupported client build platform · $platform" ;;
+esac
+for tool in cmake ninja python3 node git; do
+  command -v "$tool" >/dev/null || die "Missing prerequisite · $tool"
+done
+python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' || die 'Python 3.10+ required.'
+node -e 'process.exit(+process.versions.node.split(".")[0] < 22 ? 1 : 0)' || die 'Node.js 22+ required.'
+if [ "$jobs" -gt 4 ]; then jobs=4; fi
+printf '\nCelestia Nova · Native client · %s / %s\n' "$platform" "$arch"
+cmake -S "$root" -B "$build" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_CONFIGURATION=Production \
+  -DNOVA_SHIPPING_EXTENSIONS=coreorchestrator -DNOVA_LOCAL_PLAN_CLIENT=ON \
+  -DNOVA_GENERATE_EXTENSION_CMAKELISTS_AT_CONFIGURE=OFF \
+  "-DBUILD_OUTPUT_DIR=$build/out" "-DINTERMEDIATE_PLATFORM_DIR=$build/modules" \
+  "${options[@]}"
+cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$jobs}"
+cmake --install "$build" --prefix "$prefix" --component CelestiaRuntime --config Release >"$build/install.log"
+client="$prefix/bin/CelestiaNova"
+[ -x "$client" ] || die 'Celestia Nova executable missing.'
+if [ -e "$prefix/share/celestianova/shipping-extensions.json" ]; then
+  die 'This installation has a managed role. Use a fresh source directory for the local client.'
+fi
+cd "$prefix"
+export CELESTIA_LOCAL_UI_CLIENT=0
+example=Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot
+# Exercise the packaged client and its real extension loader before launching.
+echo 'Checking the bundled Ubuntu plan with Celestia Nova…'
+check=$(mktemp -d "${TMPDIR:-/tmp}/celestia-plan.XXXXXXXX")
+trap 'rmdir "$check" 2>/dev/null || true' EXIT
+if ! "$client" --run-once --load-extension coreorchestrator \
+  --infrastructure-workspace "$(cd -P "$check" && pwd)" --infrastructure-catalog-base owner \
+  --validate-infrastructure-plan "$prefix/$example" >"$build/plan-check.log" 2>&1; then
+  tail -n 25 "$build/plan-check.log" >&2
+  die "Cannot open the bundled plan. See $build/plan-check.log"
+fi
+rmdir "$check"
+trap - EXIT
+printf '\nBuilt Celestia Nova · %s\n' "$client"
+if [ "$build_only" = 1 ]; then exit 0; fi
+export INFRA_CELESTIA_WORKSPACE="${INFRA_CELESTIA_WORKSPACE:-$HOME/.celestia-owner}"
+case "$INFRA_CELESTIA_WORKSPACE" in /*) ;; *) die 'Use an absolute INFRA_CELESTIA_WORKSPACE path.' ;; esac
+if [ ! -e "$INFRA_CELESTIA_WORKSPACE" ]; then mkdir -m 700 "$INFRA_CELESTIA_WORKSPACE"; fi
+if [ ! -d "$INFRA_CELESTIA_WORKSPACE" ] || [ -L "$INFRA_CELESTIA_WORKSPACE" ]; then
+  die 'Select a private local folder for INFRA_CELESTIA_WORKSPACE.'
+fi
+exec "$client"

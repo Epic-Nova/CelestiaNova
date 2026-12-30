@@ -26,6 +26,7 @@ If the second connection fails, allow two minutes plus service startup time. The
 | Public IPv4 to Docker | Only the same service ports, same protocol and port on both sides of DNAT. No public SSH or WireGuard forwarding |
 | br-cn-portal 172.30.242.10 → public host IPv4 | HTTPS TCP 443 to reach Auth via the host listener. The WireGuard address remains blocked |
 | br-cn-data 172.30.240.0/24 → 172.30.240.1 | TCP 3306 and 5432, still subject to database authorization |
+| br-cn-app 172.30.241.13 and 172.30.241.14 → 172.30.241.1 | TCP 443 to the private Auth listener for Celestia Primary and the provider host |
 | Docker networks | IPv4 egress, replies and same-bridge traffic within br-cn-app, br-cn-data or br-cn-portal |
 | Other ingress and forwarding | Default drop for IPv4 and IPv6 with loopback, return traffic, DHCP and limited ICMP control exceptions |
 
@@ -35,4 +36,4 @@ The dashboard must bind only 10.77.240.1:443, never a wildcard or public Docker 
 
 Run `python3 -B -m unittest -v test_server_bootstrap` from this directory. The offline tests use temporary files, a public-only synthetic FIDO key, OpenSSH configuration inspection when available, and simulated transitions. They do not authenticate a physical key or deploy a VM. Validate a real deployment from the Mac, a second public network and the provider console, including the rollback path, reboot, wrong key rejection and dashboard isolation.
 
-The Celestia Primary uses the internal bridge endpoint at 172.30.241.1:443 for Auth validation. The firewall allows only its app-bridge address 172.30.241.13 on that interface. The portal uses its own bridge for the public TLS origin. Neither rule permits traffic to the owner's WireGuard address.
+After confirmation, the Mac and the Ubuntu installer run `sudo -n /usr/local/sbin/celestia-bootstrap verify` to check the live SSH policy, WireGuard interface and firewall against the locked state. An active oneshot unit alone cannot establish that its rules remain loaded. An older installation without a saved firewall fingerprint requires review through the provider console. The app and portal bridges continue to deny access to the owner's WireGuard address.

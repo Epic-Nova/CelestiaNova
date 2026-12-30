@@ -1,8 +1,8 @@
 # 🌌 Celestia Nova · Projektübersicht
 
-[💻 Mac → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Git-Editor mit Testdaten](../Abbildungen/mac-editor.png) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
+[💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
-🟡 **Einzelserver** · Menüs, Git-Abrufe und Sicherheitsprüfungen im Labor bestanden. Der echte Mac, YubiKey und Zielserver sowie die Rollenimages und produktiven Zugangsdaten stehen aus.
+🟡 **Einzelserver** · Mit `bash Celestia.command` im Quellordner bauen und starten. In **Plan** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Tests laufen im Linux-Labor. Der echte Mac, YubiKey und Zielserver sowie die Rollenimages und produktiven Zugangsdaten stehen aus.
 
 [🖥️ Dashboard](../Abbildungen/network-control.png) · [🔐 VPN](../Abbildungen/network-vpn.png) · [Menü-Schemas](../CONTROL-CENTER.md#vpn-und-weitere-menüs) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
 

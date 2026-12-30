@@ -60,14 +60,19 @@ def prepare(root, binaries, *, transport=False):
 
 
 @contextlib.contextmanager
-def client(root, *args, mesh=False, width=98, trust_file=None):
+def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, installed=False):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 28, width, 0, 0))
     env = {"TERM": "xterm-256color", "HOME": str(root), "LD_LIBRARY_PATH": str(root / "Binaries/Libraries"),
            "PATH": os.environ["PATH"], "CELESTIA_FLEET_ROOT": str(root / "fleet"), "LC_ALL": "C.UTF-8", "CELESTIA_LOCAL_UI_CLIENT": "1" if mesh else "0"}
     if trust_file:
         env["SSL_CERT_FILE"] = str(trust_file)
-    proc = subprocess.Popen(["./Binaries/CelestiaNova", *args], env=env, cwd=root,
+    if workspace:
+        env["INFRA_CELESTIA_WORKSPACE"] = str(workspace)
+    if installed:
+        del env["LD_LIBRARY_PATH"]
+    binary = "./bin/CelestiaNova" if installed else "./Binaries/CelestiaNova"
+    proc = subprocess.Popen([binary, *args], env=env, cwd=root,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
 
@@ -241,13 +246,60 @@ def check_directory(root):
             thread.join(timeout=3)
 
 
+def import_and_cancel(root, folder, *, installed=False):
+    """Use the real local UI, validation and setup dispatcher. Decline before SSH."""
+    plan = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot")
+    if installed:
+        plan = root / plan
+    for incomplete in (True, False):
+        private = folder / ("private draft" if incomplete else "private setup")
+        source = folder / ("download draft.infraboot" if incomplete else "selected plan.infraboot")
+        data = json.loads(plan.read_bytes())
+        if not incomplete:
+            for node in data["nodes"]:
+                if "source" in node and "" in node["source"].values():
+                    node["source"]["enabled"] = False
+        source.write_text(json.dumps(data))
+        source.chmod(0o644)
+        with client(root, width=98, workspace=private, installed=installed) as see:
+            see("Connect to network")
+            see("Import .infraboot", b"\x1b[B\x1b[B\r")
+            see("Plan imported.", b"\t" + str(source).encode() + b"\t" * 6 + b"\r")
+            copy = private / "owner.infraboot"
+            assert copy.read_bytes() == source.read_bytes()
+            assert copy.stat().st_mode & 0o777 == 0o600
+            if incomplete:
+                see("Setup paused.", b"\t\t\r")
+                assert list(private.iterdir()) == [copy]
+                see("Press Enter to return", b"\x1b[Z\r")
+                assert (private / "owner.json").stat().st_mode & 0o777 == 0o600
+                assert (private / "env/auth-api.env").is_file()
+                assert (private / "secrets/network-portal/session-key").is_file()
+                see("Workspace ready.", b"\r")
+            else:
+                see("Fehlende lokale Vorlagen", b"\t\t\r")
+                see("Press Enter to return", b"n\r")
+                see("Setup cancelled.", b"\r")
+                assert list(private.iterdir()) == [copy]
+            see("Local workspace", b"\x1b")
+            see("ShutdownModule", b"\x1b")
+        assert copy.read_bytes() == source.read_bytes()
+        with client(root, width=80, workspace=private, installed=installed) as see:
+            see("Connect to network")
+            see("Existing owner draft", b"\x1b[B\x1b[B\r")
+            see("Local workspace", b"\x1b")
+            see("ShutdownModule", b"\x1b")
+
+
 def planner(root, binaries):
     """Use the same packaged provider from the CLI and the FTXUI form."""
     modules(root, binaries, (*TRANSPORT, "Core/ContentForge", "Core/SyncForge", "Orchestrators/CoreOrchestrator"))
     scripts = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot")
     shutil.copytree(scripts / "scripts", root / scripts / "scripts")
+    shutil.copytree(scripts / "examples", root / scripts / "examples")
     (root / scripts / "deploy").mkdir()
     shutil.copy(scripts / "deploy/infrastructure-bindings.json", root / scripts / "deploy")
+    import_and_cancel(root, root)
 
     target = root / "cli.infraboot"
     for action in ("create", "validate"):
@@ -296,8 +348,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binaries", type=Path, default=Path("Binaries"))
     parser.add_argument("--planner", action="store_true")
+    parser.add_argument("--installed-client", type=Path, help="Local planner install prefix to test in isolation")
     parser.add_argument("--directory", action="store_true")
     args = parser.parse_args()
+    if args.installed_client:
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            runtime = folder / "Installed Client"
+            shutil.copytree(args.installed_client, runtime)
+            import_and_cancel(runtime, folder, installed=True)
+        print("Installed client opened Plan, imported and resumed private drafts, blocked incomplete setup and cancelled before SSH.")
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory() as directory:
         runtime = Path(directory)
         prepare(runtime, args.binaries)

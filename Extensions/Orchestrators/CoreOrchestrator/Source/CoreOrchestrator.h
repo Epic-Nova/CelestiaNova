@@ -19,10 +19,12 @@ class COREORCHESTRATOR_API CoreOrchestratorModule :
     public Core::IExtensionCliProvider,
     public Core::IOrchestratorSetupProfileProvider,
     public Core::IInfrastructurePlanner,
-    public Core::IOrchestratorInteractionLifecycleProvider {
+    public Core::IOrchestratorInteractionLifecycleProvider,
+    public Core::IOwnerServerSetup {
 public:
     CoreOrchestratorModule();
     ~CoreOrchestratorModule() override;
+    Core::OwnerSetupResult RunOwnerAction(Core::OwnerAction action, const std::string& workspace, const std::string& planFile) override;
 
     std::string PreviewInfrastructurePlan(const std::string& workspace, const std::string& planFile,
                                            const std::string& catalog) override;

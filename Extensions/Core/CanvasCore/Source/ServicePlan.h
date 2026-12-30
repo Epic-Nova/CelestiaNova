@@ -4,6 +4,8 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <string_view>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -16,6 +18,7 @@
 #endif
 #include <windows.h>
 #include <sddl.h>
+#include <aclapi.h>
 #else
 #include "Utils/PrivateDirectory.h"
 #endif
@@ -78,25 +81,45 @@ inline void CheckField(const std::string& key, const std::string& value) {
     }
 }
 
+inline constexpr std::size_t Limit = 262144;
+
 class Draft {
 public:
     std::vector<Service> services;
 
-    explicit Draft(const fs::path& file) : path_(file), original_(Read()) {
+    explicit Draft(const fs::path& file)
+        : path_(file), original_(Read()), document_(Parse(original_, services)) {}
+
+    static void ValidateImport(const std::string& bytes) {
+        std::vector<Service> entries;
+        Parse(bytes, entries);
+    }
+
+private:
+    static Json Parse(const std::string& bytes, std::vector<Service>& services) {
+        Check(!bytes.empty() && bytes.size() <= Limit && bytes.find('\0') == bytes.npos);
         std::vector<std::set<std::string>> keys;
-        document_ = Json::parse(original_, [&](int depth, Json::parse_event_t event, Json& item) {
+        const auto document = Json::parse(bytes, [&](int depth, Json::parse_event_t event, Json& item) {
             Check(depth <= 16);
             if (event == Json::parse_event_t::object_start) keys.emplace_back();
             if (event == Json::parse_event_t::key) Check(keys.back().insert(item.get<std::string>()).second);
             if (event == Json::parse_event_t::object_end) keys.pop_back();
             return true;
         });
-        Check(document_.at("version") == 2 && document_.at("catalog").at("base_url") == "https://owner.invalid");
-        const auto& nodes = document_.at("nodes");
+        Check(document.is_object() && document.size() == 4 &&
+              document.at("version").is_number_integer() && document.at("version") == 2);
+        const auto& catalog = document.at("catalog");
+        Check(catalog.is_object() && catalog.size() == 2 && catalog.at("base_url") == "https://owner.invalid");
+        const auto pin = catalog.at("fingerprint").get<std::string>();
+        Check(pin.size() == 64 && pin.find_first_not_of("0123456789abcdef") == pin.npos);
+        const auto& nodes = document.at("nodes");
         Check(nodes.is_array() && nodes.size() <= 128);
         std::set<std::string> ids;
         for (std::size_t i = 0; i < nodes.size(); ++i) {
             const auto& node = nodes.at(i);
+            Check(node.is_object() && node.size() == (node.contains("source") ? 4u : 3u) &&
+                  (node.at("install") == "container" || node.at("install") == "native") &&
+                  node.at("target") == "10.77.240.1");
             const auto id = node.at("id").get<std::string>();
             Check(!id.empty() && id.size() <= 48 && ids.insert(id).second &&
                   id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == id.npos);
@@ -111,8 +134,19 @@ public:
             services.push_back(std::move(service));
         }
         Check(!services.empty());
+        const auto& edges = document.at("edges");
+        Check(edges.is_array() && edges.size() <= 1024);
+        std::set<std::pair<std::string, std::string>> links;
+        for (const auto& edge : edges) {
+            Check(edge.is_object() && edge.size() == 2);
+            const auto from = edge.at("from").get<std::string>();
+            const auto to = edge.at("to").get<std::string>();
+            Check(from != to && ids.count(from) && ids.count(to) && links.emplace(from, to).second);
+        }
+        return document;
     }
 
+public:
     std::size_t Incomplete() const {
         return std::count_if(services.begin(), services.end(), [](const auto& entry) {
             return !entry.Missing().empty();
@@ -160,7 +194,6 @@ public:
     }
 
 private:
-    static constexpr std::size_t Limit = 262144;
     fs::path path_;
     std::string original_;
     Json document_;
@@ -185,5 +218,191 @@ private:
 #endif
     }
 };
+
+namespace Import {
+inline fs::path Path(const std::string& value) {
+    Check(!value.empty() && value.find_first_of("\r\n\0", 0, 3) == value.npos);
+#if defined(__cpp_char8_t)
+    fs::path path(std::u8string(value.begin(), value.end()));
+#else
+    auto path = fs::u8path(value);
+#endif
+    Check(path.is_absolute() && path == path.lexically_normal() && path != path.root_path() &&
+          std::distance(path.begin(), path.end()) <= 128);
+    if (!path.has_filename()) path = path.parent_path();
+#ifdef _WIN32
+    Check(path.root_name().native().size() == 2 && path.root_name().native()[1] == L':' &&
+          path.relative_path().native().find(L':') == std::wstring::npos);
+#endif
+    return path;
+}
+
+#ifndef _WIN32
+using Descriptor = Core::PrivateDirectory::Descriptor;
+
+// Anchor every component, including the parent of the selected download.
+// A path check followed by a separate open would allow symlink substitution.
+inline int Directory(const fs::path& path, bool create = false) {
+    constexpr int flags = O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW;
+    if (path == path.root_path()) return open(path.c_str(), flags);
+    const Descriptor parent(Directory(path.parent_path()));
+    const auto name = path.filename();
+    if (create) Check(mkdirat(parent.Get(), name.c_str(), 0700) == 0 || errno == EEXIST);
+    return openat(parent.Get(), name.c_str(), flags);
+}
+
+inline std::string Read(int directory, const char* name, bool privateCopy) {
+    struct stat status{};
+    Check(fstatat(directory, name, &status, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(status.st_mode));
+    const Descriptor file(openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+    Check(fstat(file.Get(), &status) == 0 && S_ISREG(status.st_mode) && status.st_uid == geteuid() &&
+          status.st_nlink == 1 && status.st_size > 0 && status.st_size <= static_cast<off_t>(Limit) &&
+          !(status.st_mode & 0022) && (!privateCopy || (status.st_mode & 0777) == 0600));
+    std::string bytes;
+    char buffer[8192];
+    for (;;) {
+        const auto count = read(file.Get(), buffer, sizeof(buffer));
+        if (count < 0 && errno == EINTR) continue;
+        Check(count >= 0 && bytes.size() + static_cast<std::size_t>(count) <= Limit);
+        if (!count) break;
+        bytes.append(buffer, static_cast<std::size_t>(count));
+    }
+    Check(bytes.size() == static_cast<std::size_t>(status.st_size));
+    return bytes;
+}
+
+inline std::string ReadSource(const fs::path& source) {
+    const Descriptor folder(Directory(source.parent_path()));
+    return Read(folder.Get(), source.filename().c_str(), false);
+}
+
+inline void Publish(const fs::path& destination, std::string_view bytes) {
+    const Descriptor folder(Directory(destination.parent_path(), true));
+    const int dir = folder.Get();
+    struct stat status{};
+    Check(fstat(dir, &status) == 0 && S_ISDIR(status.st_mode) &&
+          status.st_uid == geteuid() && !(status.st_mode & 0022));
+    const auto target = destination.filename();
+    if (fstatat(dir, target.c_str(), &status, AT_SYMLINK_NOFOLLOW) == 0) {
+        Check(Read(dir, target.c_str(), true) == bytes);
+        return;
+    }
+    Check(errno == ENOENT);
+    const auto temporary = ".import-owner-" + std::to_string(getpid());
+    const Descriptor file(openat(dir, temporary.c_str(),
+        O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600));
+    try {
+        Check(fchmod(file.Get(), 0600) == 0);
+        while (!bytes.empty()) {
+            const auto count = write(file.Get(), bytes.data(), bytes.size());
+            if (count < 0 && errno == EINTR) continue;
+            Check(count > 0);
+            bytes.remove_prefix(static_cast<std::size_t>(count));
+        }
+        // linkat publishes a complete file and atomically refuses any existing name.
+        Check(fsync(file.Get()) == 0 && linkat(dir, temporary.c_str(), dir, target.c_str(), 0) == 0);
+    } catch (...) {
+        unlinkat(dir, temporary.c_str(), 0);
+        throw;
+    }
+    Check(unlinkat(dir, temporary.c_str(), 0) == 0 && fsync(dir) == 0);
+}
+#else
+struct Handle {
+    HANDLE value;
+    ~Handle() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); }
+};
+struct Security {
+    PSECURITY_DESCRIPTOR value = nullptr;
+    ~Security() { if (value) LocalFree(value); }
+};
+
+inline void CheckOwner(HANDLE file, bool privateCopy) {
+    Handle token{nullptr};
+    Check(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token.value));
+    DWORD length = 0;
+    GetTokenInformation(token.value, TokenUser, nullptr, 0, &length);
+    Check(length > 0);
+    std::vector<BYTE> buffer(length);
+    Check(GetTokenInformation(token.value, TokenUser, buffer.data(), length, &length));
+    PSID owner = nullptr;
+    PACL acl = nullptr;
+    Security descriptor;
+    Check(GetSecurityInfo(file, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                          &owner, nullptr, &acl, nullptr, &descriptor.value) == ERROR_SUCCESS);
+    Check(owner && EqualSid(owner, reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid));
+    if (privateCopy) {
+        void* entry = nullptr;
+        Check(acl && acl->AceCount == 1 && GetAce(acl, 0, &entry));
+        const auto ace = static_cast<ACCESS_ALLOWED_ACE*>(entry);
+        Check(ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE &&
+              (EqualSid(owner, &ace->SidStart) || IsWellKnownSid(&ace->SidStart, WinCreatorOwnerRightsSid)));
+    }
+}
+
+inline std::string Read(const fs::path& path, bool privateCopy) {
+    Check(fs::canonical(path) == path && fs::is_regular_file(fs::symlink_status(path)));
+    Handle file{CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                            FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+    BY_HANDLE_FILE_INFORMATION info{};
+    Check(file.value != INVALID_HANDLE_VALUE && GetFileType(file.value) == FILE_TYPE_DISK &&
+          GetFileInformationByHandle(file.value, &info) && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+          info.nNumberOfLinks == 1 && !info.nFileSizeHigh && info.nFileSizeLow && info.nFileSizeLow <= Limit);
+    CheckOwner(file.value, privateCopy);
+    std::string bytes(info.nFileSizeLow, '\0');
+    DWORD count = 0;
+    Check(ReadFile(file.value, bytes.data(), info.nFileSizeLow, &count, nullptr) && count == info.nFileSizeLow);
+    return bytes;
+}
+
+inline std::string ReadSource(const fs::path& source) { return Read(source, false); }
+
+inline void Publish(const fs::path& destination, std::string_view bytes) {
+    const auto folder = destination.parent_path();
+    Check(fs::canonical(folder.parent_path()) == folder.parent_path());
+    Security security;
+    Check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          L"D:P(A;;FA;;;OW)", SDDL_REVISION_1, &security.value, nullptr));
+    SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), security.value, FALSE};
+    Check(CreateDirectoryW(folder.c_str(), &attributes) || GetLastError() == ERROR_ALREADY_EXISTS);
+    Check(fs::canonical(folder) == folder && fs::is_directory(fs::symlink_status(folder)));
+    Handle directory{CreateFileW(folder.c_str(), READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+    Check(directory.value != INVALID_HANDLE_VALUE &&
+          !(GetFileAttributesW(folder.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT));
+    CheckOwner(directory.value, false);
+    if (fs::exists(fs::symlink_status(destination))) {
+        Check(Read(destination, true) == bytes);
+        return;
+    }
+    const auto temporary = destination.wstring() + L".import";
+    const auto file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, &attributes, CREATE_NEW,
+                                  FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    Check(file != INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    const bool ok = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)
+                 && written == bytes.size() && FlushFileBuffers(file);
+    if (!CloseHandle(file) || !ok || !MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(temporary.c_str());
+        Check(false);
+    }
+}
+#endif
+} // namespace Import
+
+inline std::string ImportOwnerPlan(const std::string& workspace, const std::string& source) {
+    try {
+        const auto destination = Import::Path(workspace) / "owner.infraboot";
+        const auto selected = Import::Path(source);
+        Check(selected.extension() == ".infraboot");
+        const auto bytes = Import::ReadSource(selected);
+        Draft::ValidateImport(bytes);
+        Import::Publish(destination, bytes);
+        const auto utf8 = destination.u8string();
+        return std::string(utf8.begin(), utf8.end());
+    } catch (const std::exception&) {
+        throw std::runtime_error("Cannot import this owner plan. Check the file, permissions and workspace for an existing draft.");
+    }
+}
 
 } // namespace CanvasCore::Client::OwnerPlan

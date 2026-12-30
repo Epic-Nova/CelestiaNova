@@ -10,6 +10,10 @@ project(CelestiaNova)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 set(NOVA_SHIPPING_EXTENSIONS "" CACHE STRING "Semicolon-separated root extension IDs for a role-specific runtime")
+option(NOVA_LOCAL_PLAN_CLIENT "Install the local planner without assigning a managed server role" OFF)
+if(NOVA_LOCAL_PLAN_CLIENT AND NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "coreorchestrator")
+  message(FATAL_ERROR "The local Plan client requires the coreorchestrator extension closure.")
+endif()
 
 # Disable global Vcpkg integration to prevent include pollution from system-installed ftxui
 set(CMAKE_VS_GLOBALS 
@@ -142,6 +146,9 @@ if(CMAKE_CONFIGURATION_TYPES AND EXISTS "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 endif()
 
 include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 # Configure FetchContent to use an intermediate folder to avoid "in-source build" errors 
 # in dependencies when the primary solution is generated at the repository root.
 if(NOT DEFINED FETCHCONTENT_BASE_DIR)
@@ -150,21 +157,29 @@ endif()
 
 FetchContent_Declare(
   cpptrace
-  URL https://github.com/jeremy-rifkin/cpptrace/archive/refs/tags/v1.0.4.tar.gz
+  URL https://codeload.github.com/jeremy-rifkin/cpptrace/tar.gz/refs/tags/v1.0.4
+  DOWNLOAD_NAME cpptrace-1.0.4.tar.gz
+  URL_HASH SHA256=5c9f5b301e903714a4d01f1057b9543fa540f7bfcc5e3f8bd1748e652e24f9ea
 )
 
 FetchContent_Declare(
   ftxui
-  URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/heads/main.tar.gz
+  URL https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/485a71504c6bd7125d77947019efeaac04b692c3
+  DOWNLOAD_NAME ftxui-485a715.tar.gz
+  URL_HASH SHA256=4c378f20c38b65c8845f2f029ac27fca0cfe72f014d480cffbb66bd9069a7e24
 )
 
 # Populate cpptrace and patch its in-source build guard to allow 
 # placing the Visual Studio solution at the repository root.
-FetchContent_GetProperties(cpptrace)
-if(NOT cpptrace_POPULATED)
-  FetchContent_Populate(cpptrace)
-  file(WRITE "${cpptrace_SOURCE_DIR}/cmake/PreventInSourceBuilds.cmake" "# Guard disabled by Celestia Nova for root-level solution support\n")
-  add_subdirectory("${cpptrace_SOURCE_DIR}" "${cpptrace_BINARY_DIR}")
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  FetchContent_GetProperties(cpptrace)
+  if(NOT cpptrace_POPULATED)
+    FetchContent_Populate(cpptrace)
+    file(WRITE "${cpptrace_SOURCE_DIR}/cmake/PreventInSourceBuilds.cmake" "# Guard disabled by Celestia Nova for root-level solution support\n")
+    add_subdirectory("${cpptrace_SOURCE_DIR}" "${cpptrace_BINARY_DIR}")
+  endif()
+else()
+  FetchContent_MakeAvailable(cpptrace)
 endif()
 
 FetchContent_MakeAvailable(ftxui)
@@ -563,12 +578,35 @@ if(NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "")
 	nova_select_extension_closure("${HOST_EXTENSIONS_ROOT}" "${PLUGIN_FOLDERS}" "${NOVA_SHIPPING_EXTENSIONS}"
 		_shipping_ids PLUGIN_FOLDERS)
 	message(STATUS "Shipping extensions: ${_shipping_ids}")
+	# The owner installer reads these assets relative to Extensions. A Mac
+	# controller ships the server recipes without loading server modules.
+	if("coreorchestrator" IN_LIST _shipping_ids)
+		foreach(recipe IN ITEMS
+				Services/NovaServices/NovaAuthenticationProviderService/Content/InfrastructureBoot
+				Orchestrators/Hosting/Frameworks/LaravelOrchestrator/Content/InfrastructureBoot)
+			install(DIRECTORY "${HOST_EXTENSIONS_ROOT}/${recipe}/" DESTINATION "Extensions/${recipe}"
+				COMPONENT CelestiaRuntime)
+		endforeach()
+		foreach(migration IN ITEMS Core/MeshCore/Content/RegistryLease
+				Services/Infrastructure/NovaGatewayService/Content/Workload
+				Services/Infrastructure/NovaLoadBalancerService/Content/Coordination)
+			install(FILES "${HOST_EXTENSIONS_ROOT}/${migration}/install.sql"
+				DESTINATION "Extensions/${migration}" COMPONENT CelestiaRuntime)
+		endforeach()
+	endif()
 	string(JOIN "\", \"" _shipping_manifest_roots ${NOVA_SHIPPING_EXTENSIONS})
 	string(JOIN "\", \"" _shipping_manifest_ids ${_shipping_ids})
 	file(WRITE "${CMAKE_BINARY_DIR}/shipping-extensions.json"
 		"{\n  \"schema_version\": 1,\n  \"requested\": [\"${_shipping_manifest_roots}\"],\n  \"extensions\": [\"${_shipping_manifest_ids}\"]\n}\n")
-	install(FILES "${CMAKE_BINARY_DIR}/shipping-extensions.json"
-		DESTINATION share/celestianova COMPONENT CelestiaRuntime)
+	# HostAssignments interprets shipping-extensions.json as an instruction
+	# to open the server role. A local planner needs the normal home menu.
+	if(NOVA_LOCAL_PLAN_CLIENT)
+		install(FILES "${CMAKE_BINARY_DIR}/shipping-extensions.json"
+			DESTINATION share/celestianova RENAME client-extensions.json COMPONENT CelestiaRuntime)
+	else()
+		install(FILES "${CMAKE_BINARY_DIR}/shipping-extensions.json"
+			DESTINATION share/celestianova COMPONENT CelestiaRuntime)
+	endif()
 
 	# A build on a newer distribution can require symbols missing from the
 	# target image's OpenSSL 3.x. Bundle the exact linked pair only on request.

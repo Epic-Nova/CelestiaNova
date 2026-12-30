@@ -14,7 +14,7 @@ namespace KeyForge {
 class OAuthAccessTokenCache {
 public:
     using Clock = std::chrono::steady_clock;
-    struct Result { std::string token; unsigned status = 0; };
+    struct Result { std::string token; unsigned long status = 0; };
     using Callback = std::function<void(Result)>;
 
     static std::chrono::seconds Lifetime(unsigned serverSeconds, unsigned requestedSeconds) {

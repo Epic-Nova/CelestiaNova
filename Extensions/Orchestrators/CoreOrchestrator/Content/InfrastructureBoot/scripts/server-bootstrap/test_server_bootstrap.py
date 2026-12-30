@@ -97,6 +97,16 @@ class ServerTests(unittest.TestCase):
             self.assertLess(host.index("ip daddr 10.77.240.1 drop"), host.index("br-cn-portal"))
             self.assertEqual(rules.count("172.30.242.10"), 1)
 
+    def test_only_primary_and_provider_host_can_reach_private_auth_proxy(self):
+        for locked in (True, False):
+            rules = self.b.firewall(CFG, locked)
+            host = rules.partition("chain input")[2].partition("chain forward")[0]
+            self.assertEqual([line.strip() for line in host.splitlines()
+                              if "br-cn-app" in line or "172.30.241." in line], [
+                'iifname "br-cn-app" ip saddr { 172.30.241.13, 172.30.241.14 } '
+                'ip daddr 172.30.241.1 tcp dport 443 accept'])
+            self.assertLess(host.index("ip daddr 10.77.240.1 drop"), host.index("br-cn-app"))
+
     def test_ssh_policy(self):
         config = self.b.ssh_policy(CFG)
         for line in ("ListenAddress 10.77.240.1", "PermitRootLogin no", "PasswordAuthentication no",
@@ -122,9 +132,10 @@ class HandoffTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         b = self.b = load()
         b.BASE = Path(tmp.name)
-        for name in ("SSH", "SUDO", "STATE", "RULES"):
+        for name in ("SSH", "SUDO", "STATE", "RULES", "KEY"):
             setattr(b, name, b.BASE / name)
         b.SSH.write_text("original\n")
+        b.KEY.write_text(b.owner_key(CFG))
         b.RULES.write_text(b.firewall(CFG, False))
         b.session = lambda cfg: ("socket:first", 1)
         self.history = []
@@ -132,6 +143,20 @@ class HandoffTests(unittest.TestCase):
         self.active = ("hook prerouting priority -300;\nhook input priority -10; policy drop;\n"
                        "hook forward priority -10; policy drop;\ntcp dport 22 drop\n"
                        'iifname "wg-celestia" ip saddr 10.77.240.2 ip daddr 10.77.240.1 tcp dport { 22, 443 } accept')
+        self.addr = ("ip", "-j", "-4", "address", "show", "dev", b.WG)
+        self.route = ("ip", "-j", "-4", "route", "get", b.CLIENT)
+        self.sockets = ("ss", "-Hltpn")
+        self.live = {
+            ("wg", "show", b.WG, "public-key"): "server-public-key",
+            ("wg", "show", b.WG, "peers"): CFG["peer"],
+            ("wg", "show", b.WG, "allowed-ips"): CFG["peer"]+"\t"+b.CLIENT+"/32",
+            ("wg", "show", b.WG, "listen-port"): str(CFG["port"]),
+            self.addr: json.dumps([dict(ifname=b.WG, flags=["UP"],
+                                        addr_info=[dict(local=b.SERVER, prefixlen=32)])]),
+            self.route: json.dumps([dict(dev=b.WG, prefsrc=b.SERVER)]),
+            self.sockets: ('LISTEN 0 128 10.77.240.1:22 0.0.0.0:* users:(("sshd",pid=321,fd=3))\n'
+                           'LISTEN 0 128 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=432,fd=4))')
+        }
 
         def run(*cmd, **kwargs):
             self.history.append(cmd)
@@ -139,9 +164,7 @@ class HandoffTests(unittest.TestCase):
                 raise b.Refused("injected failure")
             if cmd[:2] == ("nft", "-snn"):
                 return self.active
-            if cmd[:2] == ("ss", "-Hltn4"):
-                return "LISTEN 0 128 10.77.240.1:22 0.0.0.0:*"
-            return ""
+            return self.live.get(cmd, "")
 
         b.run = run
         fchown = patch.object(os, "fchown")
@@ -224,6 +247,100 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(b.SSH.read_text(), b.ssh_policy(CFG))
         self.assertEqual(b.STATE.stat().st_mode & 0o777, 0o600)
         self.assertEqual(b.SUDO.stat().st_mode & 0o777, 0o440)
+
+    def lock(self):
+        self.call("commit")
+        self.b.session = lambda cfg: ("socket:fresh", 10**16)
+        self.call("confirm")
+        self.history.clear()
+
+    def test_read_only_verification_uses_live_state(self):
+        b = self.b
+        self.lock()
+        lock = b.BASE / "lock"
+        actual = Path.stat
+
+        def stat(path, **kw):
+            st = actual(path, **kw)
+            return types.SimpleNamespace(st_mode=st.st_mode, st_uid=0) if path == b.BASE else st
+
+        def files():
+            return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in b.BASE.iterdir()}
+
+        with patch.object(b, "session", side_effect=AssertionError), patch.object(b, "put", side_effect=AssertionError), \
+                patch.object(b.sys, "argv", [str(b.HELPER), "verify"]), patch.object(b.os, "geteuid", return_value=0), \
+                patch.object(b.os, "umask"), patch.object(Path, "stat", stat), redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(FileNotFoundError):
+                b.main()
+            self.assertFalse(lock.exists())
+            lock.touch()
+            before = files()
+            b.main()
+            self.assertEqual(out.getvalue(), "locked\n")
+            self.assertEqual(files(), before)
+        self.assertIn(("nft", "-snn", "list", "table", "inet", b.TABLE), self.history)
+        self.assertTrue(set(self.live).issubset(self.history))
+        for cmd in self.history:
+            self.assertIn(cmd[:2], {("systemctl", "is-active"), ("sshd", "-t"), self.sockets,
+                                    ("nft", "-snn"), ("wg", "show"), ("ip", "-j")})
+
+    def test_verify_failure_never_commits_or_disables_rollback(self):
+        b = self.b
+        with self.assertRaises(b.Refused):
+            self.call("verify")
+        self.call("commit")
+        b.session = lambda cfg: ("socket:fresh", 10**16)
+        with self.assertRaises(b.Refused):
+            self.call("verify")
+        self.live[self.route] = '[{"dev":"ens3","prefsrc":"10.77.240.1"}]'
+        with self.assertRaises(b.Refused):
+            self.call("confirm")
+        self.assertNotIn(("systemctl", "stop", b.TIMER), self.history)
+        self.assertNotIn("NOPASSWD: ALL", b.SUDO.read_text())
+        self.call("rollback")
+        self.assertEqual(b.SSH.read_text(), "original\n")
+
+    def test_verify_rejects_firewall_drift_even_when_systemd_is_active(self):
+        b = self.b
+        self.lock()
+        original = self.active
+        for active in ("", original + "\nextra rule", original.replace("hook forward", "hook output")):
+            self.active = active
+            for command in ("verify", "commit", "confirm"):
+                with self.subTest(active=active, command=command), self.assertRaises(b.Refused):
+                    self.call(command)
+        self.active = original
+        for path in (b.SSH, b.KEY, b.RULES):
+            text = path.read_text()
+            path.write_text(text+"changed\n")
+            with self.subTest(path=path.name), self.assertRaises(b.Refused):
+                self.call("verify")
+            path.write_text(text)
+        b.save(CFG, "locked")
+        with self.assertRaises(b.Refused):
+            self.call("verify")
+
+    def test_verify_rejects_wrong_wireguard_or_ssh_state(self):
+        b = self.b
+        self.lock()
+        sockets = self.live[self.sockets]
+        for command, output in (
+            (("wg", "show", b.WG, "public-key"), "changed"),
+            (("wg", "show", b.WG, "peers"), CFG["peer"]+"\nextra"),
+            (("wg", "show", b.WG, "allowed-ips"), CFG["peer"]+"\t0.0.0.0/0"),
+            (("wg", "show", b.WG, "listen-port"), "51821"),
+            (self.addr, self.live[self.addr].replace('"UP"', '"DOWN"')),
+            (self.addr, self.live[self.addr].replace("32", "24")),
+            (self.route, self.live[self.route].replace(b.WG, CFG["wan"])),
+            (self.route, self.live[self.route].replace(b.SERVER, CFG["address"])),
+            (self.sockets, sockets.replace("sshd", "other")),
+            (self.sockets, sockets.replace("10.77.240.1", "0.0.0.0")),
+            (self.sockets, sockets+'\nLISTEN 0 128 [::]:22 [::]:*'),
+            (self.sockets, sockets+'\nLISTEN 0 128 *:2222 *:* users:(("sshd",pid=123,fd=3))')
+        ):
+            with self.subTest(command=command), patch.dict(self.live, {command: output}), self.assertRaises(b.Refused):
+                self.call("verify")
+        self.assertEqual(self.call("verify"), "locked\n")
 
     def test_missing_rollback_timer_keeps_original_access(self):
         self.failure = ("systemctl", "restart")

@@ -82,8 +82,23 @@ inline std::string Read(const fs::path& path, std::size_t limit = 1024 * 1024) {
 // The caller holds the directory lock for the entire read/modify/write operation.
 inline void Write(const fs::path& path, std::string_view contents) {
     const auto parent = path.parent_path();
+#if defined(__APPLE__)
+    // Darwin has no mkostemp. Open atomically with O_CLOEXEC so a concurrent
+    // spawn can never inherit a descriptor to a protected file.
+    unsigned char nonce[16];
+    arc4random_buf(nonce, sizeof nonce);
+    constexpr char hex[] = "0123456789abcdef";
+    std::string name = ".write-";
+    for (auto byte : nonce) {
+        name += hex[byte >> 4];
+        name += hex[byte & 15];
+    }
+    const auto temporary = parent / name;
+    Descriptor file(open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+#else
     std::string temporary = (parent / ".write-XXXXXX").string();
     Descriptor file(mkostemp(temporary.data(), O_CLOEXEC));
+#endif
     try {
         while (!contents.empty()) {
             const auto count = write(file.Get(), contents.data(), contents.size());

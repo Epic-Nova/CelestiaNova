@@ -12,12 +12,128 @@ template <class F> void reject(F attempt) {
     try { attempt(); } catch (const std::exception&) { return; }
     throw std::logic_error("Unsafe owner plan accepted");
 }
+
+std::string bytes(const fs::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+void testImport(const fs::path& example, const fs::path& root) {
+    const auto downloads = root / "Downloads";
+    fs::create_directory(downloads);
+    const auto source = downloads / "Plan 'from downloads'.infraboot";
+    fs::copy_file(example, source);
+#ifndef _WIN32
+    fs::permissions(source, static_cast<fs::perms>(0644));
+    reject([&] { Draft notPrivate(source); });
+#endif
+    const auto original = bytes(source);
+    const auto workspace = root / "Private workspace";
+    const auto target = workspace / "owner.infraboot";
+    const auto import = [&](const fs::path& file) {
+        return Import::Path(ImportOwnerPlan(workspace.string(), file.string()));
+    };
+    const auto imported = import(source);
+    assert(imported == target && !fs::equivalent(source, target));
+    assert(bytes(target) == original && bytes(source) == original);
+    assert(import(source) == imported && fs::hard_link_count(target) == 1);
+    Draft editor(imported);
+    assert(editor.Incomplete() > 0);
+#ifndef _WIN32
+    assert((fs::status(source).permissions() & fs::perms::all) == static_cast<fs::perms>(0644));
+    assert((fs::status(target).permissions() & fs::perms::all) == static_cast<fs::perms>(0600));
+    assert((fs::status(workspace).permissions() & fs::perms::all) == static_cast<fs::perms>(0700));
+#endif
+    editor.services.back().enabled = !editor.services.back().enabled;
+    editor.Save();
+    const auto edited = bytes(target);
+    assert(edited != original);
+    reject([&] { import(source); });
+    assert(bytes(target) == edited && bytes(source) == original);
+
+    const auto untouched = root / "Unused";
+    const auto invalid = [&](const fs::path& file) {
+        try {
+            ImportOwnerPlan(untouched.string(), file.string());
+        } catch (const std::runtime_error&) {
+            assert(!fs::exists(untouched));
+            return;
+        }
+        throw std::logic_error("Invalid download imported");
+    };
+    invalid(root);
+    invalid("file.infraboot");
+    invalid(root / "Downloads/../Downloads" / source.filename());
+    reject([&] { ImportOwnerPlan("relative", source.string()); });
+    reject([&] { ImportOwnerPlan(workspace.string(), source.string() + std::string("\0.infraboot", 11)); });
+    const auto wrong = downloads / "owner.json";
+    fs::copy_file(source, wrong);
+    invalid(wrong);
+    const auto bad = downloads / "invalid.infraboot";
+    const auto malformed = [&](const std::string& data) {
+        std::ofstream(bad, std::ios::binary) << data;
+        invalid(bad);
+    };
+    malformed("");
+    malformed(std::string(Limit + 1, ' '));
+    malformed(original + '\0');
+    malformed("{\"version\":2," + original.substr(original.find('{') + 1));
+    const auto valid = Json::parse(original);
+    const auto changed = [&](auto change) {
+        auto document = valid;
+        change(document);
+        malformed(document.dump());
+    };
+    changed([](Json& plan) { plan["version"] = 1; });
+    changed([](Json& plan) { plan["catalog"]["base_url"] = "https://other.invalid"; });
+    changed([](Json& plan) { plan["catalog"]["fingerprint"] = "broken"; });
+    changed([](Json& plan) { plan["nodes"][0]["target"] = "external.invalid"; });
+    changed([](Json& plan) { plan["nodes"][0]["secret"] = "secret"; });
+    changed([](Json& plan) { plan["nodes"].back()["source"]["env_file"] = "env/../../data.env"; });
+    changed([](Json& plan) { plan["edges"][0]["to"] = "missing"; });
+    changed([](Json& plan) { plan["edges"].push_back(plan["edges"][0]); });
+#ifndef _WIN32
+    fs::create_symlink(source, downloads / "linked.infraboot");
+    invalid(downloads / "linked.infraboot");
+    fs::create_directory_symlink(downloads, root / "alias");
+    invalid(root / "alias" / source.filename());
+    fs::create_hard_link(source, downloads / "hard.infraboot");
+    invalid(source);
+    fs::remove(downloads / "hard.infraboot");
+    fs::permissions(source, static_cast<fs::perms>(0666));
+    invalid(source);
+    fs::permissions(source, static_cast<fs::perms>(0644));
+    const auto fifo = downloads / "blocked.infraboot";
+    if (mkfifo(fifo.c_str(), 0600)) throw std::runtime_error("Cannot create test FIFO");
+    invalid(fifo);
+    const auto unsafe = root / "unsafe";
+    fs::create_directory(unsafe);
+    fs::permissions(unsafe, static_cast<fs::perms>(0777));
+    reject([&] { ImportOwnerPlan(unsafe.string(), source.string()); });
+    assert(fs::is_empty(unsafe));
+    fs::permissions(unsafe, static_cast<fs::perms>(0700));
+    fs::create_directory_symlink(unsafe, root / "linked-workspace");
+    reject([&] { ImportOwnerPlan((root / "linked-workspace").string(), source.string()); });
+    reject([&] { ImportOwnerPlan((root / "linked-workspace/new").string(), source.string()); });
+    assert(fs::is_empty(unsafe));
+    const auto occupied = unsafe / "owner.infraboot";
+    fs::create_symlink(target, occupied);
+    reject([&] { ImportOwnerPlan(unsafe.string(), source.string()); });
+    assert(fs::is_symlink(occupied) && bytes(target) == edited);
+    fs::remove(occupied);
+    fs::copy_file(source, occupied);
+    fs::permissions(occupied, static_cast<fs::perms>(0644));
+    reject([&] { ImportOwnerPlan(unsafe.string(), source.string()); });
+    assert(bytes(occupied) == original);
+#endif
+}
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc != 3) throw std::logic_error("Pass the example plan and an empty private test directory.");
     const auto root = fs::canonical(argv[2]);
     assert(fs::is_empty(root));
+    testImport(argv[1], root);
     auto plan = root / "draft.infraboot";
     fs::copy_file(argv[1], plan);
     fs::permissions(plan, fs::perms::owner_read | fs::perms::owner_write);
@@ -57,5 +173,5 @@ int main(int argc, char** argv) {
     reject([&] { editor.Save(); });
     assert(fs::is_symlink(plan));
 #endif
-    std::cout << "Owner plan round-trip, disabled services, missing fields and protected saves passed.\n";
+    std::cout << "Owner plan private import, round-trip, disabled services, missing fields and protected saves passed.\n";
 }

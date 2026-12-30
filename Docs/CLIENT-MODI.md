@@ -87,22 +87,26 @@ plan="$INFRA_CELESTIA_WORKSPACE/dev.infraboot"
 
 ## Ubuntu-Server vom Mac aus planen
 
-Im unverbundenen Client **Plan** öffnen. Den Katalog `owner` verwenden. **Edit services** bearbeitet Git-Quellen, Revision, Build-Kontext, Dockerfile, Port, Domain und den lokalen Pfad zur Umgebungsdatei. Fehlende Werte sind als Entwurf zulässig. Der eigenständige Mac-Starter bietet zusätzlich die Einrichtung des YubiKey- und WireGuard-Zugangs.
+Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unverbundenen Client **Plan → Import .infraboot** öffnen. Der Import setzt den Katalog `owner` und erzeugt eine private Arbeitskopie. **Edit services** bearbeitet Git-Quellen, Revision, Build-Kontext, Dockerfile, Port, Domain und den lokalen Pfad zur Umgebungsdatei. Fehlende Werte sind als Entwurf zulässig. **Prepare files** legt die lokalen Vorlagen an. **Set up server** startet die Einrichtung mit YubiKey, WireGuard und geschütztem SSH aus demselben Menü.
 
 [Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [Native Menübedienung](../Extensions/Core/CanvasCore/Tests/ServicePlan.md) · [Plan](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot)
 
-![Grafischer Editor mit ausschließlich synthetischen Testprojekten](Abbildungen/mac-editor.png)
+[Optionaler separater Tk-Editor mit Testprojekten](Abbildungen/mac-editor.png)
 
 ```mermaid
 flowchart TD
-    M["Mac · Plan und Git"] --> V["Entwurf prüfen"]
-    M --> Y["YubiKey · PIN und Berührung"]
+    B["bash Celestia.command"] --> M["Celestia Nova · Plan"]
+    M --> I["Import .infraboot · private Kopie"]
+    I --> E1["Edit services · Git und Domains"]
+    E1 --> V["Prepare files · private Einstellungen ergänzen"]
+    V --> S["Set up server · Plan prüfen"]
+    S -->|Unvollständig| E1
+    S -->|Freigabe| Y["YubiKey · PIN und Berührung"]
     Y --> W["WireGuard auf dem Mac aktivieren"]
     W --> T["Zwei unabhängige SSH-Verbindungen"]
     T -->|Bestätigt| L["Nur SSH im VPN · Eigentümer"]
     T -->|Frist abgelaufen| R["Bisherigen SSH-Zugang wiederherstellen"]
     L --> D["Geschützte Erstinstallation"]
-    V -->|Alle Pflichtwerte vorhanden| D
     D --> DB["MariaDB und PostgreSQL · nativ"]
     D --> C["Dienstimages und Git-Builds"]
     C --> E["Öffentliche Websites, API, Mail und DNS"]

@@ -16,6 +16,7 @@ import uuid
 import owner_sources
 import owner_receiver
 import owner_databases
+import owner_providers
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE/'mac-bootstrap'))
@@ -80,16 +81,27 @@ def create(path, content):
             out.write(content)
 
 
-def init(root):
+def init(root, *, create_plan=True, draft=None):
+    # draft has passed the owner catalog validator. Never take role names from
+    # the file or interpolate arbitrary fields into a Docker environment.
+    apps = {n['id']: n['source'] for n in (draft or {}).get('nodes', []) if 'source' in n}
+    def domain(service, fallback):
+        value = apps.get(service, {}).get('domain') or fallback
+        if not re.fullmatch(r'[a-z0-9.-]+', value):
+            raise ValueError('Unsafe service domain')
+        return value
+
+    auth = domain('auth-api', 'auth.api.epicnova.net')
+    portal = domain('network-portal', 'dashboard.network.epicnova.net')
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Choose a private workspace with permissions 0700")
     for folder in ("env","secrets","secrets/keyforge","secrets/edge","secrets/database"):
         (root/folder).mkdir(mode=0o700,exist_ok=True)
-        if (root/folder).is_symlink():
-            raise ValueError("Refusing symbolic workspace directories")
+        if (root/folder).is_symlink() or (root/folder).stat().st_mode & 0o077:
+            raise ValueError("Expected private workspace directories")
     plan = root/'owner.infraboot'
-    if not plan.exists():
+    if create_plan and not plan.exists():
         subprocess.run(["node",HERE/'control.mjs',root,"create",plan,"owner"],check=True)
     create(root/'owner.json',json.dumps(dict(identity="",host_key="host.pub",images={k:"" for k in CORE}), indent=2)+"\n")
     for k in list(CORE)+[r['id'] for r in json.loads((HERE/'../examples/ubuntu22-owner.infraboot').read_text())['nodes'] if 'source' in r]:
@@ -97,8 +109,22 @@ def init(root):
         directory.mkdir(mode=0o700,exist_ok=True)
         if directory.is_symlink() or directory.stat().st_mode&0o077:
             raise ValueError('Unsafe service secret directory')
-        create(root/'env'/(k+'.env'),"# "+k+" · Docker env-file · read only at runtime\n"+TEMPLATES.get(k,"").replace("IDENTITY_UUID=\n","IDENTITY_UUID="+str(uuid.uuid4())+"\n"))
+        name = apps.get(k, {}).get('env_file') or 'env/'+k+'.env'
+        if not re.fullmatch(r'env/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.env',name):
+            raise ValueError("Invalid environment file for "+k)
+        folder = root
+        for component in Path(name).parts[:-1]:
+            folder /= component
+            folder.mkdir(mode=0o700, exist_ok=True)
+            info = folder.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise ValueError("Expected private environment directory for "+k)
+        template = TEMPLATES.get(k,"").replace("IDENTITY_UUID=\n","IDENTITY_UUID="+str(uuid.uuid4())+"\n")
+        template = re.sub(r'auth\.api\.epicnova\.net|dashboard\.network\.epicnova\.net',
+                          lambda m: auth if m[0].startswith('auth.') else portal, template)
+        create(root/name, "# "+k+" · Docker env-file · read only at runtime\n"+template)
     create(root/'secrets/network-portal/session-key',secrets.token_urlsafe(32)+"\n")
+    owner_providers.init(root)
     create(root/'.gitignore',"*\n")
 
 
@@ -178,6 +204,8 @@ def collect(root,plan):
     files['gateway/authority']=files['auth-api/infra_workload_verifier']
     if not re.fullmatch(rb'[A-Za-z0-9_-]{43}',base64.b64decode(files['gateway/authority']).strip()):
         raise ValueError('Invalid gateway token')
+    if not re.fullmatch(rb'[A-Za-z0-9_-]{43}(?:\r?\n)?',base64.b64decode(files['auth-api/infra_portal_client_secret'])):
+        raise ValueError('Invalid Nova ID portal client secret')
     files['network-portal/client-secret']=files['auth-api/infra_portal_client_secret']
     env['network-portal']+='\nEPIC_NOVA_NOVA_ID_CLIENT_ID='+client+'\n'
     expected=sources['auth-api']['domain']
@@ -190,6 +218,7 @@ def collect(root,plan):
     for service,values in bindings.items():
         if any((key+'='+value) not in env[service].splitlines() for key,value in values.items()):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
+    owner_providers.configure(root,private,env,files,expected,client)
     return identity,pin,dict(images=images,sources=sources,env=env,files=files)
 
 

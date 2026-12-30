@@ -41,7 +41,13 @@ if(WIN32)
   target_link_libraries(CelestiaNova PRIVATE DbgHelp)
 endif()
 
-if (UNIX)
+if (APPLE)
+  target_link_options(CelestiaNova PRIVATE "-Wl,-export_dynamic")
+  set_target_properties(CelestiaNova PROPERTIES
+    BUILD_RPATH "@executable_path/Libraries"
+    INSTALL_RPATH "@executable_path/../Binaries"
+  )
+elseif (UNIX)
   # Export symbols so plugins can resolve against the host binary
   target_link_options(CelestiaNova PRIVATE "-Wl,--export-dynamic")
 endif()

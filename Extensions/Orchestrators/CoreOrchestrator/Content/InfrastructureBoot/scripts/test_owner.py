@@ -13,6 +13,7 @@ from unittest.mock import patch
 import owner
 import owner_receiver as receiver
 import owner_sources as sources
+from test_owner_providers import provider_fixture
 
 BASE=Path(__file__).resolve().parents[1]
 
@@ -103,6 +104,7 @@ class TestOwner(unittest.TestCase):
 
     def test_full_manifest_with_nonce_credentials(self):
         owner.init(self.root)
+        provider_fixture(self.root)
         p=plan()
         for node in p["nodes"]:
             if node["id"] in {"portfolio-web","portfolio-api","studio-web"}:
@@ -125,6 +127,9 @@ class TestOwner(unittest.TestCase):
         for target in ('gateway','network-portal','novaverse','document-center','everything-gorgeous-api'):
             for ext in ('.crt','.key'):
                 (self.root/'secrets/edge'/(target+ext)).write_text('local-only')
+        with self.assertRaisesRegex(ValueError,'portal client secret'):
+            owner.collect(self.root,p)
+        (self.root/'secrets/auth-api/infra_portal_client_secret').write_text('p'*43)
         _,_,settings=owner.collect(self.root,p)
         self.assertEqual(len(settings['sources']),5)
         self.assertEqual(settings['files']['network-portal/client-secret'],settings['files']['auth-api/infra_portal_client_secret'])
@@ -158,6 +163,8 @@ class TestOwner(unittest.TestCase):
                     self.assertNotIn('cn-data',cmd)
                 if name=='auth-api':
                     self.assertIn('172.30.240.10',cmd)
+                    self.assertIn('auth.example.test:172.30.240.17',cmd)
+                    self.assertIn(str(self.root/'secrets/provider-input')+':/run/provider-input:ro',cmd)
                     self.assertEqual('-migration.env' in ' '.join(cmd),migration)
                     self.assertIn('CELESTIA_AUTH_REPLICA='+('0' if migration else '1'),cmd)
                 if name=='stalwart':

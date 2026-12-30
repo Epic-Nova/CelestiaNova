@@ -33,7 +33,7 @@
             {
               "id": "openPlan",
               "label": "Plan",
-              "description": "Create an Infrastructure Boot plan from selected offerings or validate a plan before deployment.",
+              "description": "Import an .infraboot file, edit services and set up an Ubuntu server. You can also create a local plan.",
               "type": "ActionButton",
               "defaultValue": "plan",
               "valueStorage": "RuntimeOnly"

@@ -23,6 +23,7 @@
 #include <cerrno>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #else
@@ -118,8 +119,7 @@ bool ExecuteNode(std::vector<std::string> arguments) {
     return success;
 }
 #else
-bool ExecuteNode(std::vector<std::string> arguments) {
-    arguments.insert(arguments.begin(), "node");
+int ExecuteChild(std::vector<std::string> arguments) {
     std::vector<char*> argv;
     for (auto& arg : arguments) argv.push_back(arg.data());
     argv.push_back(nullptr);
@@ -129,12 +129,17 @@ bool ExecuteNode(std::vector<std::string> arguments) {
 #else
     auto** environment = environ;
 #endif
-    if (posix_spawnp(&child, argv.front(), nullptr, nullptr, argv.data(), environment) != 0) return false;
+    if (posix_spawnp(&child, argv.front(), nullptr, nullptr, argv.data(), environment) != 0) return -1;
     int status{};
     while (waitpid(child, &status, 0) < 0) {
-        if (errno != EINTR) return false;
+        if (errno != EINTR) return -1;
     }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+bool ExecuteNode(std::vector<std::string> arguments) {
+    arguments.insert(arguments.begin(), "node");
+    return ExecuteChild(std::move(arguments)) == 0;
 }
 #endif
 
@@ -269,4 +274,32 @@ std::string CoreOrchestratorModule::PreviewInfrastructurePlan(const std::string&
 std::string CoreOrchestratorModule::CreateInfrastructurePlan(const std::string& workspace,
         const std::string& planFile, const std::string& catalog, const std::string& offerings) {
     return InteractivePlan(true, workspace, planFile, catalog, offerings);
+}
+
+Core::OwnerSetupResult CoreOrchestratorModule::RunOwnerAction(
+        Core::OwnerAction action, const std::string& workspace, const std::string& planFile) {
+    using Result = Core::OwnerSetupResult;
+#if !defined(_WIN32)
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
+        !SafeArgument(workspace, 4096) || !SafeArgument(planFile, 4096)) return Result::Failed;
+    try {
+        const auto folder = fs::u8path(workspace);
+        const auto plan = fs::u8path(planFile);
+        if (!folder.is_absolute() || !fs::is_directory(folder) || fs::canonical(folder) != folder ||
+            !plan.is_absolute() || plan.extension() != ".infraboot" || !fs::is_regular_file(plan) ||
+            fs::canonical(plan) != plan || fs::file_size(plan) > 262144) return Result::Failed;
+        const auto descriptor = fs::canonical(Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(std::string(Owner)));
+        const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts/owner_launcher.py";
+        if (!fs::is_regular_file(script) || fs::canonical(script) != script) return Result::Failed;
+        // Inherit the restored terminal for OpenSSH/FIDO prompts. Neither a
+        // shell nor a command from the imported document is involved.
+        const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" : "--prepare-files";
+        const int status = ExecuteChild({"python3", "-B", "-E", "-s", script.string(), workspace, option, planFile});
+        if (status == 0) return Result::Completed;
+        if (status == 2) return Result::Cancelled;
+    } catch (const std::exception&) {
+        return Result::Failed;
+    }
+#endif
+    return Result::Failed;
 }
