@@ -672,3 +672,13 @@ foreach(p ${PLUGIN_FOLDERS})
 		unset(PLUGIN_DESCRIPTOR_PATH)
 	endif()
 endforeach()
+
+# Compile and link the actual TLS trust path before starting a long client build.
+# This binary is never executed or packaged.
+if(NOVA_LOCAL_PLAN_CLIENT AND UNIX)
+	add_executable(NovaClientLinkCheck EXCLUDE_FROM_ALL Utilities/Tests/ClientLinkCheck.cpp)
+	target_link_libraries(NovaClientLinkCheck PRIVATE NovaHttpTls)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+		target_compile_options(NovaClientLinkCheck PRIVATE -O0)
+	endif()
+endif()

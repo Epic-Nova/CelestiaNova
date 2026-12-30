@@ -137,6 +137,26 @@ class TestOwner(unittest.TestCase):
         self.assertEqual(receiver.networks('celestia')[-1][1],'172.30.241.13')
         compile(owner.owner_databases.install_payload(),'<setup>','exec')
 
+        # A Finder-created file is neither a credential nor a reason to block
+        # a deployment. A regular credential with this mode would be rejected.
+        folder = self.root/'secrets/auth-api'
+        metadata = folder/'.DS_Store'
+        metadata.write_bytes(b'local Finder data')
+        metadata.chmod(0o644)
+        with patch.object(owner, 'private', wraps=owner.private) as read:
+            self.assertEqual(owner.collect(self.root, p)[2], settings)
+        self.assertFalse(any(Path(call.args[1]).name == metadata.name for call in read.call_args_list))
+        metadata.unlink()
+        for name in ('.DS_Store.extra', '.ds_store', '.env'):
+            hidden = folder/name
+            hidden.write_text('fixture')
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Only named secret files'):
+                owner.collect(self.root, p)
+            hidden.unlink()
+        metadata.symlink_to(folder/'infra_auth_jwk')
+        with self.assertRaisesRegex(ValueError, 'Only named secret files'):
+            owner.collect(self.root, p)
+
     def test_wire_data_detects_corruption(self):
         raw=b'git'
         one={'length':len(raw),'digest':hashlib.sha256(raw).hexdigest()}

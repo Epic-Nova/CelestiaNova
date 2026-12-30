@@ -182,6 +182,10 @@ def collect(root,plan):
         if folder.is_symlink() or folder.resolve()!=folder or folder.stat().st_mode & 0o077:
             raise ValueError('Unsafe secret directory')
         for path in folder.iterdir():
+            # Finder creates these files during normal navigation. Never open
+            # or transmit their contents. Symlinks and other dotfiles still fail.
+            if path.name == '.DS_Store' and stat.S_ISREG(path.lstat().st_mode):
+                continue
             if not re.fullmatch('[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,80}',path.name):
                 raise ValueError("Only named secret files are supported in "+k)
             data=private(root,str(path.relative_to(root)))

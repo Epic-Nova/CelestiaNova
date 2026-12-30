@@ -5,11 +5,18 @@ umask 077
 root=$(cd -P -- "$(dirname -- "$0")" && pwd)
 cd "$root"
 build_only=0
+check_only=0
+test_client=0
 case "${1:-}" in
   --help|-h)
-    echo 'bash Celestia.command [--build-only]   Build the native Celestia Nova client and open its local menu.'
+    echo 'bash Celestia.command                 Build and open the native client.'
+    echo 'bash Celestia.command --check         Check the toolchain and link the TLS probe without launching.'
+    echo 'bash Celestia.command --build-only    Build, install and validate the bundled plan without launching.'
+    echo 'bash Celestia.command --test          Build and test the installed client in an isolated terminal.'
     exit 0 ;;
   --build-only) build_only=1; shift ;;
+  --check) check_only=1; shift ;;
+  --test) test_client=1; shift ;;
 esac
 if [ "$#" -ne 0 ]; then
   echo 'Open Plan → Import .infraboot in Celestia Nova to select a plan.' >&2
@@ -76,6 +83,24 @@ cmake -S "$root" -B "$build" -G Ninja \
   -DNOVA_GENERATE_EXTENSION_CMAKELISTS_AT_CONFIGURE=OFF \
   "-DBUILD_OUTPUT_DIR=$build/out" "-DINTERMEDIATE_PLATFORM_DIR=$build/modules" \
   "${options[@]}"
+if [ "$check_only" = 1 ] || [ "$test_client" = 1 ]; then
+  # Include the static Apple checks on Linux too. These fixtures never
+  # change xcode-select or the active SDK.
+  (
+    if [ "$platform" = Darwin ]; then
+      export CMAKE_PREFIX_PATH="$(brew --prefix openssl@3)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+    fi
+    python3 -B -m unittest discover -s Utilities/Tests -v
+  )
+fi
+if [ "$platform" = Darwin ] || [ "$check_only" = 1 ] || [ "$test_client" = 1 ]; then
+  echo 'Checking native TLS and system certificate linkage…'
+  cmake --build "$build" --target NovaClientLinkCheck
+  if [ "$check_only" = 1 ]; then
+    echo 'Toolchain and TLS link checks passed. Run bash Celestia.command for the full client.'
+    exit 0
+  fi
+fi
 cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$jobs}"
 cmake --install "$build" --prefix "$prefix" --component CelestiaRuntime --config Release >"$build/install.log"
 client="$prefix/bin/CelestiaNova"
@@ -90,7 +115,7 @@ example=Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/exa
 echo 'Checking the bundled Ubuntu plan with Celestia Nova…'
 check=$(mktemp -d "${TMPDIR:-/tmp}/celestia-plan.XXXXXXXX")
 trap 'rmdir "$check" 2>/dev/null || true' EXIT
-if ! "$client" --run-once --load-extension coreorchestrator \
+if ! CELESTIA_DISABLE_DESKTOP_SESSION=1 "$client" --run-once --load-extension coreorchestrator \
   --infrastructure-workspace "$(cd -P "$check" && pwd)" --infrastructure-catalog-base owner \
   --validate-infrastructure-plan "$prefix/$example" >"$build/plan-check.log" 2>&1; then
   tail -n 25 "$build/plan-check.log" >&2
@@ -99,6 +124,11 @@ fi
 rmdir "$check"
 trap - EXIT
 printf '\nBuilt Celestia Nova · %s\n' "$client"
+if [ "$test_client" = 1 ]; then
+  cd "$root"
+  python3 -B Extensions/Core/CanvasCore/Tests/ClientMenuPty.py --installed-client "$prefix"
+  exit 0
+fi
 if [ "$build_only" = 1 ]; then exit 0; fi
 export INFRA_CELESTIA_WORKSPACE="${INFRA_CELESTIA_WORKSPACE:-$HOME/.celestia-owner}"
 case "$INFRA_CELESTIA_WORKSPACE" in /*) ;; *) die 'Use an absolute INFRA_CELESTIA_WORKSPACE path.' ;; esac

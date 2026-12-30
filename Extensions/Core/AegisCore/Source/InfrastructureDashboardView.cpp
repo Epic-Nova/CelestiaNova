@@ -4,7 +4,9 @@
 #include "ExtensionSpecific/INetworkClientSession.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 
+#include "Utils/ConsoleStyle.h"
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/string.hpp>
 #include <ftxui/screen/terminal.hpp>
@@ -125,7 +127,7 @@ public:
         if (const auto* client = dynamic_cast<const Core::INetworkClientSession*>(&session))
             Origin_ = client->GatewayOrigin();
         auto filters = Container::Horizontal({
-            Button("Refresh network", [this] { Reload(); }),
+            Button("Refresh network", [this] { Reload(); }, Utils::ConsoleStyle::Action()),
             Maybe(Dropdown(&Sections_, &Section_), [this] { return Sections_.size() > 1; }),
             Maybe(Dropdown(&Networks_, &Network_), [this] { return Networks_.size() > 1; }),
         });
@@ -141,33 +143,34 @@ public:
                 list->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 35) | flex,
                 separatorLight(),
                 vbox({hbox({text(row->name) | ftxui::bold, filler(), text(" " + row->status) |
-                                color(row->status == "healthy" ? Color::Green : Color::Yellow)}),
-                      text(row->network + " / " + row->kind) | color(Color::Cyan),
+                                color(row->status == "healthy" ? Utils::ConsoleStyle::Success : Utils::ConsoleStyle::Notice)}),
+                      text(row->network + " / " + row->kind) | color(Utils::ConsoleStyle::Accent),
                       paragraph(row->detail), details->Render() | vscroll_indicator | yframe | flex}) | flex
             }) | size(HEIGHT, LESS_THAN, 10);
         });
         ActionPicker_ = Dropdown(&Commands_, &Command_);
         auto choose = Container::Horizontal({
             ActionPicker_,
-            Button("Open action", [this] { Edit(); })
+            Button("Open action", [this] { Edit(); }, Utils::ConsoleStyle::Action())
         });
         auto browse = Container::Vertical({filters, Maybe(panel, [this] { return Current() != nullptr; }),
                                        Maybe(choose, [this] { return !Commands_.empty(); })});
-        auto form = Container::Vertical({Maybe(Fields_, [this] { return !Inputs_.empty(); }), Container::Horizontal({
-            Button("Back", [this] { Cancel(); }),
-            Button(&SubmitLabel_, [this] { Submit(); })
-        })});
-        CancelReview_ = Button("Cancel", [this] { Cancel(); });
+        FormButtons_ = Container::Horizontal({
+            Button("Back", [this] { Cancel(); }, Utils::ConsoleStyle::Action()),
+            Button(&SubmitLabel_, [this] { Submit(); }, Utils::ConsoleStyle::Action())
+        });
+        auto form = Container::Vertical({Maybe(Fields_, [this] { return !Inputs_.empty(); }), FormButtons_});
+        CancelReview_ = Button("Cancel", [this] { Cancel(); }, Utils::ConsoleStyle::Action());
         auto confirm = Container::Horizontal({
             CancelReview_,
-            Maybe(Button("Previous", [this] { if (ReviewPage_) --ReviewPage_; }),
+            Maybe(Button("Previous", [this] { if (ReviewPage_) --ReviewPage_; }, Utils::ConsoleStyle::Action()),
                   [this] { return ReviewPage_ > 0; }),
-            Maybe(Button("Read more", [this] { if (ReviewPage_ + 1 < ReviewPages_.size()) ++ReviewPage_; }),
+            Maybe(Button("Read more", [this] { if (ReviewPage_ + 1 < ReviewPages_.size()) ++ReviewPage_; }, Utils::ConsoleStyle::Action()),
                   [this] { return ReviewPage_ + 1 < ReviewPages_.size(); }),
-            Maybe(Button("Confirm change", [this] { Confirm(); }),
+            Maybe(Button("Confirm change", [this] { Confirm(); }, Utils::ConsoleStyle::Action(true)),
                   [this] { return ReviewPage_ + 1 == ReviewPages_.size(); }),
         });
-        auto busy = Maybe(Button("Cancel upload", [this] { if (Upload_) Upload_->stop = true; }),
+        auto busy = Maybe(Button("Cancel upload", [this] { if (Upload_) Upload_->stop = true; }, Utils::ConsoleStyle::Action()),
                           [this] { return Upload_ != nullptr; });
         Add(Container::Tab({browse, form, confirm, busy}, &Page_));
     }
@@ -180,6 +183,29 @@ public:
 private:
     enum Page { Browse, EditForm, Approval, Busy };
     enum class Request { View, Review, Confirm, Download };
+
+    bool OnEvent(Event event) override {
+        if (event == Event::Escape && (Page_ == EditForm || Page_ == Approval)) {
+            Cancel();
+            return true;
+        }
+        // Labels occupy the even entries. Leave the field group at either
+        // boundary instead of cycling between inputs indefinitely.
+        if (Page_ == EditForm && !Inputs_.empty() && (event == Event::Tab || event == Event::TabReverse)) {
+            auto first = Fields_->ChildAt(1);
+            auto last = Fields_->ChildAt(Fields_->ChildCount() - 1);
+            auto back = FormButtons_->ChildAt(0);
+            auto submit = FormButtons_->ChildAt(1);
+            if (event == Event::Tab) {
+                if (last->Focused()) { back->TakeFocus(); return true; }
+                if (submit->Focused()) { first->TakeFocus(); return true; }
+            } else {
+                if (first->Focused()) { submit->TakeFocus(); return true; }
+                if (back->Focused()) { last->TakeFocus(); return true; }
+            }
+        }
+        return ComponentBase::OnEvent(event);
+    }
 
     const Resource* Current() const {
         if (static_cast<std::size_t>(Selected_) >= Matches_.size()) return nullptr;
@@ -269,7 +295,7 @@ private:
                 label += "   Absolute ZIP or HTML path (up to 16 MiB) or staged SHA-256";
                 SubmitLabel_ = "Stage and review";
             }
-            Fields_->Add(Renderer([label] { return text(label) | color(Color::Cyan); }));
+            Fields_->Add(Renderer([label] { return text(label) | color(Utils::ConsoleStyle::Accent); }));
             if (field.type == "select") {
                 input.options = field.options;
                 input.options.insert(input.options.begin(), "Select a value");
@@ -430,34 +456,34 @@ private:
             Filter();
             if (!Inventory_.sections.empty()) {
                 lines.push_back(text(Scope_ + "   ·   " + std::to_string(Matches_.size()) + " / " + std::to_string(Inventory_.resources.size()) +
-                    " resources   ·   " + std::to_string(Networks_.size() - 1) + " networks") | color(Color::Cyan));
+                    " resources   ·   " + std::to_string(Networks_.size() - 1) + " networks") | color(Utils::ConsoleStyle::Accent));
             }
         } else if (Page_ == Approval || Page_ == EditForm) {
-            lines.push_back(paragraph(Heading_) | ftxui::bold | color(Danger_ ? Color::Red : Color::Cyan));
+            lines.push_back(paragraph(Heading_) | ftxui::bold | color(Danger_ ? Utils::ConsoleStyle::Failure : Utils::ConsoleStyle::Accent));
         }
         if (Page_ == Approval) {
             Elements preview;
             for (const auto& part : ReviewPages_.at(ReviewPage_)) preview.push_back(text(part));
             lines.push_back(vbox(std::move(preview)) | borderRounded);
             lines.push_back(text("Expires in " + std::to_string(std::chrono::ceil<std::chrono::seconds>(
-                Expires_ - Clock::now()).count()) + " seconds") | color(Color::Yellow));
+                Expires_ - Clock::now()).count()) + " seconds") | color(Utils::ConsoleStyle::Notice));
         } else if (Upload_) {
             const auto pct = Upload_->percent.load();
             lines.push_back(text("Uploading website   " + std::to_string(pct) + "%"));
-            lines.push_back(gauge(pct / 100.f));
+            lines.push_back(gauge(static_cast<float>(pct) / 100.f));
             if (Upload_->throttled)
-                lines.push_back(text("Gateway busy. Waiting to retry this block…") | color(Color::Yellow));
+                lines.push_back(text("Gateway busy. Waiting to retry this block…") | color(Utils::ConsoleStyle::Notice));
         } else if (Page_ == Browse && Section_ > 0) {
             const auto& menu = Inventory_.sections.at(Section_ - 1);
-            if (!menu.description.empty()) lines.push_back(paragraph(menu.description) | color(Color::Cyan));
+            if (!menu.description.empty()) lines.push_back(paragraph(menu.description) | color(Utils::ConsoleStyle::Accent));
             if (Matches_.empty()) {
                 const auto message = menu.empty.empty() ? "No matching resources in this selection." : menu.empty;
                 const auto prefix = menu.state == "unavailable" ? "Unavailable. " : "";
-                lines.push_back(paragraph(prefix + message) | color(Color::Yellow));
-            } else lines.push_back(paragraph(Notice_) | color(Color::Cyan));
+                lines.push_back(paragraph(prefix + message) | color(Utils::ConsoleStyle::Notice));
+            } else lines.push_back(paragraph(Notice_) | color(Utils::ConsoleStyle::Accent));
         } else if (Page_ == Browse && Matches_.empty() && !Inventory_.resources.empty()) {
-            lines.push_back(text("No matching resources. Change the section or network.") | color(Color::Yellow));
-        } else lines.push_back(paragraph(Notice_) | color(Color::Cyan));
+            lines.push_back(text("No matching resources. Change the section or network.") | color(Utils::ConsoleStyle::Notice));
+        } else lines.push_back(paragraph(Notice_) | color(Utils::ConsoleStyle::Accent));
         lines.push_back(ChildAt(0)->Render());
         return vbox(std::move(lines)) | yframe;
     }
@@ -473,7 +499,7 @@ private:
     std::vector<std::size_t> Matches_;
     std::vector<std::vector<std::string>> ReviewPages_;
     std::size_t ReviewPage_ = 0;
-    Component ActionPicker_, CancelReview_, Fields_ = Container::Vertical({});
+    Component ActionPicker_, CancelReview_, FormButtons_, Fields_ = Container::Vertical({});
     std::vector<Entry> Inputs_;
     Inventory Inventory_;
     Review Review_;

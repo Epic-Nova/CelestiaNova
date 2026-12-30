@@ -276,12 +276,17 @@ inline std::string ReadSource(const fs::path& source) {
     return Read(folder.Get(), source.filename().c_str(), false);
 }
 
+inline void CheckWorkspace(int dir) {
+    struct stat status{};
+    Check(fstat(dir, &status) == 0 && S_ISDIR(status.st_mode) &&
+          status.st_uid == geteuid() && (status.st_mode & 0777) == 0700);
+}
+
 inline void Publish(const fs::path& destination, std::string_view bytes) {
     const Descriptor folder(Directory(destination.parent_path(), true));
     const int dir = folder.Get();
+    CheckWorkspace(dir);
     struct stat status{};
-    Check(fstat(dir, &status) == 0 && S_ISDIR(status.st_mode) &&
-          status.st_uid == geteuid() && !(status.st_mode & 0022));
     const auto target = destination.filename();
     if (fstatat(dir, target.c_str(), &status, AT_SYMLINK_NOFOLLOW) == 0) {
         Check(Read(dir, target.c_str(), true) == bytes);
@@ -389,6 +394,16 @@ inline void Publish(const fs::path& destination, std::string_view bytes) {
 }
 #endif
 } // namespace Import
+
+#ifndef _WIN32
+// Match the owner's setup requirements before handing over the terminal.
+inline std::string SetupWorkspace(const std::string& workspace) {
+    const auto path = Import::Path(workspace);
+    const Import::Descriptor dir(Import::Directory(path));
+    Import::CheckWorkspace(dir.Get());
+    return path.string();
+}
+#endif
 
 inline std::string ImportOwnerPlan(const std::string& workspace, const std::string& source) {
     try {

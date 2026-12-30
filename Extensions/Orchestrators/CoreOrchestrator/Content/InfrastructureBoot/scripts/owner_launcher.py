@@ -53,7 +53,8 @@ def main(workspace):
                 if not handles.exists() and input('SSH-Identitäten vom YubiKey einlesen? [j/N] ').strip().lower()=='j':
                     run(BOOT,'identity','--directory',handles)
                 if handles.is_dir():
-                    print('Verfügbare Dateien:', *sorted(str(p) for p in handles.iterdir() if not p.name.endswith('.pub')),sep='\n')
+                    print('Verfügbare Dateien:', *sorted(str(p) for p in handles.iterdir()
+                                                        if p.name != '.DS_Store' and not p.name.endswith('.pub')),sep='\n')
                 path=Path(input('Pfad zum gewählten FIDO-Schlüsselhandle › ').strip()).expanduser()
                 owner.bootstrap.check_identity(path)
                 save_identity(workspace,path.absolute())
@@ -174,7 +175,7 @@ def identity(workspace, settings):
     if handles.exists():
         owner.bootstrap.secure_directory(handles)
         for file in sorted(handles.iterdir()):
-            if file.suffix != '.pub' and file.name.isprintable() and not file.is_symlink() and file.is_file():
+            if file.name != '.DS_Store' and file.suffix != '.pub' and file.name.isprintable() and not file.is_symlink() and file.is_file():
                 available.append(file)
                 print(f'  {len(available)}   {file.name}')
     answer = input('Nummer oder absoluter Pfad zum FIDO-Handle [Enter beendet] › ').strip()
@@ -408,7 +409,7 @@ def cli(argv=None):
                 _, plan = selected(workspace, args.prepare_files, draft=True)
                 prepare_files(workspace, plan)
                 print('Lokale Vorlagen liegen in', workspace)
-                if sys.platform == 'darwin':
+                if sys.platform == 'darwin' and os.environ.get('CELESTIA_DISABLE_DESKTOP_SESSION') != '1':
                     subprocess.run(['/usr/bin/open', str(workspace)], check=False)
             else:
                 setup(workspace, args.setup)

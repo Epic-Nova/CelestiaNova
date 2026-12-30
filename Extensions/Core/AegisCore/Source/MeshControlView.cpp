@@ -1,5 +1,6 @@
 #include "MeshControlProtocol.h"
 #include "Core/ExtensionRegistry.h"
+#include "Utils/ConsoleStyle.h"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <charconv>
@@ -18,20 +19,20 @@ public:
         Add(Container::Vertical({
             Maybe(Container::Vertical({
                 Container::Horizontal({
-                    Button("Load targets", [this] { Load(); }),
-                    Maybe(Button("Previous", [this] { Move(-1); }), browse),
-                    Maybe(Button("Next", [this] { Move(1); }), browse),
+                    Button("Load targets", [this] { Load(); }, Utils::ConsoleStyle::Action()),
+                    Maybe(Button("Previous", [this] { Move(-1); }, Utils::ConsoleStyle::Action()), browse),
+                    Maybe(Button("Next", [this] { Move(1); }, Utils::ConsoleStyle::Action()), browse),
                 }),
                 Maybe(Container::Horizontal({
                     Input(&Weight_, "Weight 1-100"),
-                    Button("Review weight", [this] { Review("weight"); }),
+                    Button("Review weight", [this] { Review("weight"); }, Utils::ConsoleStyle::Action()),
                 }), [this] { return Can("weight"); }),
-                Maybe(Button("Review offline", [this] { Review("offline"); }), [this] { return Can("offline"); }),
-                Maybe(Button("Review restore", [this] { Review("restore"); }), [this] { return Can("restore"); }),
+                Maybe(Button("Review offline", [this] { Review("offline"); }, Utils::ConsoleStyle::Action(true)), [this] { return Can("offline"); }),
+                Maybe(Button("Review restore", [this] { Review("restore"); }, Utils::ConsoleStyle::Action()), [this] { return Can("restore"); }),
             }), idle),
             Maybe(Container::Horizontal({
-                Button("Cancel", [this] { Ticket_.clear(); Status_ = "Cancelled. No change was sent."; }),
-                Button("Confirm change", [this] { Confirm(); }),
+                Button("Cancel", [this] { Ticket_.clear(); Status_ = "Cancelled. No change was sent."; }, Utils::ConsoleStyle::Action()),
+                Button("Confirm change", [this] { Confirm(); }, Utils::ConsoleStyle::Action(true)),
             }), [this] { return !Ticket_.empty(); }),
         }));
     }
@@ -153,7 +154,7 @@ private:
                 item.change.service + "/" + item.change.id + "  " + item.state + "  " + item.health +
                 "  weight " + std::to_string(item.weight)) | ftxui::bold);
         }
-        rows.push_back(paragraph(Status_) | color(Ticket_.empty() ? Color::Cyan : Color::Yellow));
+        rows.push_back(paragraph(Status_) | color(Ticket_.empty() ? Utils::ConsoleStyle::Accent : Utils::ConsoleStyle::Notice));
         rows.push_back(ChildAt(0)->Render());
         return vbox(std::move(rows));
     }

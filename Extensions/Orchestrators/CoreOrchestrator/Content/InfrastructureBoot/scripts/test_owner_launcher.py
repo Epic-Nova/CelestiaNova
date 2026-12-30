@@ -154,6 +154,33 @@ class SetupTests(unittest.TestCase):
             app.prepare_files(self.root, self.plan)
         self.assertFalse((self.base/'identity.env').exists())
 
+    def test_prepare_files_opens_finder_only_in_desktop_session(self):
+        args = [str(self.root), '--prepare-files', str(self.path)]
+        for headless in (True, False):
+            with self.subTest(headless=headless), patch.object(app.sys, 'platform', 'darwin'), \
+                    patch.dict(os.environ), patch.object(app, 'selected', return_value=(None, self.plan)), \
+                    patch.object(subprocess, 'run') as command, redirect_stdout(self.output):
+                if headless:
+                    os.environ['CELESTIA_DISABLE_DESKTOP_SESSION'] = '1'
+                else:
+                    os.environ.pop('CELESTIA_DISABLE_DESKTOP_SESSION', None)
+                self.assertEqual(app.cli(args), 0)
+                self.assertEqual((self.root/'owner.json').stat().st_mode & 0o777, 0o600)
+                if headless:
+                    command.assert_not_called()
+                else:
+                    command.assert_called_once_with(['/usr/bin/open', str(self.root)], check=False)
+
+    def test_finder_metadata_is_not_a_fido_handle(self):
+        handles = self.root/'keys'
+        handles.mkdir(mode=0o700, parents=True)
+        (handles/'.DS_Store').write_text('fixture')
+        handle = handles/'operator key'
+        handle.write_text('private-key-fixture')
+        with patch('builtins.input', return_value='1'), redirect_stdout(self.output):
+            self.assertEqual(app.identity(self.root, {}), handle)
+        self.assertNotIn('.DS_Store', self.output.getvalue())
+
     def test_selected_file_full_import_prepare_confirm_apply(self):
         self.workspace(keys=False)
         old = {file: file.read_bytes() for file in

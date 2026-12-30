@@ -1,10 +1,8 @@
 if(NOT WIN32)
-    find_package(OpenSSL 3.0 REQUIRED)
     find_package(Threads REQUIRED)
     set(transport_third_party "${CMAKE_CURRENT_LIST_DIR}/../../../../../Source/ServiceThirdParty")
-    target_include_directories(${NOVA_PLUGIN_TARGET_NAME} PRIVATE "${transport_third_party}")
-    target_compile_definitions(${NOVA_PLUGIN_TARGET_NAME} PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
-    target_link_libraries(${NOVA_PLUGIN_TARGET_NAME} PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+    include("${transport_third_party}/HttpTls.cmake")
+    target_link_libraries(${NOVA_PLUGIN_TARGET_NAME} PRIVATE NovaHttpTls Threads::Threads)
     install(FILES "${transport_third_party}/httplib.LICENSE"
         DESTINATION share/licenses/celestianova COMPONENT CelestiaRuntime)
 endif()

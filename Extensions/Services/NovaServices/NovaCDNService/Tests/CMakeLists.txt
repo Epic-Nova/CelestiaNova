@@ -19,11 +19,11 @@ if(UNIX)
             CdnHttpTestHost.cpp ../Source/CdnRuntime.cpp ../Source/CdnIndex.cpp ../Source/CdnMetadata.cpp ../Source/RegistryArtifacts.cpp
         )
         target_compile_features(CdnHttpTestHost PRIVATE cxx_std_17)
-        target_compile_definitions(CdnHttpTestHost PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+        include("${CMAKE_CURRENT_LIST_DIR}/../../../../../Source/ServiceThirdParty/HttpTls.cmake")
         target_include_directories(CdnHttpTestHost PRIVATE
-            ../Source ../../../../../Source/Public ../../../../../Source/ThirdParty ../../../../../Source/ServiceThirdParty
+            ../Source ../../../../../Source/Public ../../../../../Source/ThirdParty
         )
-        target_link_libraries(CdnHttpTestHost PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+        target_link_libraries(CdnHttpTestHost PRIVATE NovaHttpTls Threads::Threads)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             find_package(SQLite3 3.31 REQUIRED)
             target_link_libraries(CdnHttpTestHost PRIVATE SQLite::SQLite3)

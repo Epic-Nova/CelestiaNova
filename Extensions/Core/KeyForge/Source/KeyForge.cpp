@@ -22,6 +22,7 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <cstdlib>
 #include <chrono>
 #include <ctime>
@@ -40,6 +41,13 @@
 #endif
 
 namespace {
+
+// An isolated client check must never touch a developer's real desktop vault.
+// In particular, changing HOME does not isolate the login keychain on macOS.
+bool DesktopSessionDisabled() {
+    const auto* value = std::getenv("CELESTIA_DISABLE_DESKTOP_SESSION");
+    return value && std::string_view(value) == "1";
+}
 
 std::string MeasurementTimeUtc() {
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
@@ -495,6 +503,7 @@ std::string KeyForgeModule::VaultPath() const {
 }
 
 bool KeyForgeModule::SaveOperatorSession(const std::string& session) {
+    if (DesktopSessionDisabled()) return false;
     if (session.empty() || session.size() > 16384 || session.find('\0') != std::string::npos) return false;
 #ifndef _WIN32
     return KeyForge::DesktopSession::Save(session);
@@ -508,6 +517,7 @@ bool KeyForgeModule::SaveOperatorSession(const std::string& session) {
 }
 
 std::optional<std::string> KeyForgeModule::ReadOperatorSession() const {
+    if (DesktopSessionDisabled()) return std::nullopt;
 #ifdef _WIN32
     return ReadSecret("keyforge://aegis/native-operator-session");
 #else
@@ -516,6 +526,7 @@ std::optional<std::string> KeyForgeModule::ReadOperatorSession() const {
 }
 
 void KeyForgeModule::ClearOperatorSession() {
+    if (DesktopSessionDisabled()) return;
 #ifdef _WIN32
     StoreSecret("keyforge://aegis/native-operator-session", "{}");
 #else

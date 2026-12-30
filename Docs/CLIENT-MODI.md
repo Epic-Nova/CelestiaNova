@@ -9,6 +9,20 @@
 | Mehrere zugewiesene Extensions | Responsibilities | Pro Aufgabe ein Menüeintrag |
 | Netzwerk ausgewählt, verbundener Mesh-Client oder `CELESTIA_LOCAL_UI_CLIENT=1` | Netzauswahl bzw. Nova-ID-Anmeldung | Geschützte Ansichten erst nach bestätigter Administratorrolle |
 
+## Navigation
+
+![Lokaler Celestia-Client mit dem violetten Epic-Nova-Orbit und fünf Aktionen](Abbildungen/celestia-menu.png)
+
+Terminalausgabe des lokalen Clients mit 104 Spalten. Der Orbit folgt der Auswahl. Unter 74 Spalten steht die Beschreibung unter der Liste. Bei wenig Höhe entfällt die Grafik. Der Pfeil › markiert die Auswahl auch ohne Farbdarstellung.
+
+| Ansicht | Tastatur |
+|---|---|
+| Local workspace | 1–5 wählen einen Eintrag, Enter öffnet ihn. Esc beendet den lokalen Client. |
+| Listen | ↑ und ↓, Tab und Shift+Tab wechseln den Eintrag. Home, End und die Bildtasten springen durch lange Listen. Die Maus zeigt die Vorschau, ein Klick öffnet den Eintrag. |
+| Plan | Tab und Shift+Tab führen durch die Felder und beide Aktionszeilen. Im Diensteditor verwirft Esc die Änderungen am Entwurf. |
+| Mesh | F6 wechselt zwischen Inhalt und Verbindungsaktionen. Nach bestätigter Rolle ist dort das Dashboard erreichbar. |
+| Kommandozeile | `--celest` öffnet die Konsole. Tab übernimmt einen Vorschlag. `--celest progress` zeigt den Fortschritt ohne Erweiterungsstart. Esc schließt beide Ansichten. |
+
 ## Host zuweisen
 
 ```bash
@@ -146,6 +160,10 @@ node Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/script
 ```
 
 ## Nachweise und Grenzen
+
+Im Projektordner startet `bash Celestia.command --check` die SDK- und Linkprüfungen. Für einen vollständigen lokalen Test inklusive Installation `bash Celestia.command --test` verwenden. Der [Terminaltest](../Extensions/Core/CanvasCore/Tests/ClientMenuPty.py) arbeitet in einer temporären Kopie. Er prüft die Startansichten der zwölf mitgelieferten Erweiterungen, die Netzwerkauswahl, lokale Einstellungen, Zuweisungen, Konsole und Fortschrittsanzeige sowie Planimport, Bearbeitung und Setup-Abbruch vor SSH. Das deckt die Einstiegspunkte ab. Einzelne Provider-Aktionen benötigen eigene Integrationstests.
+
+Der [Mesh-Test](../Extensions/Core/AegisCore/Tests/MeshClientPty.py) verwendet getrennt davon lokale Testdienste für Auth und Gateway. Er prüft unter anderem die Navigation bei verzögerten Antworten. Nach dem Wechsel einer Aktion darf ein verspätetes Ergebnis kein altes Formular öffnen.
 
 Die Modus- und Katalogtests prüfen Zuweisungen, Ursprungsbindung und Menüschema. Der Offline-Test signiert echte Verzeichnisdaten und prüft Manipulation, Ablauf und Rollback mit dem C++-Client. Der Linux-Terminaltest nutzt vorbereitete Status- und Fleet-Dateien und die kompilierten Erweiterungen. `--directory` prüft den HTTPS-Abruf von einem temporären lokalen Server und die Ablehnung einer manipulierten Antwort. Die Plantests prüfen die lokale Dateierzeugung, die zusammengesetzte Compose-Konfiguration und den TLS-Abbruch bei ungültigem Material.
 

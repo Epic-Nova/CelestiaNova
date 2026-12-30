@@ -10,6 +10,7 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 #include "Utils/CommandLineParsing.h"
+#include "Utils/ConsoleStyle.h"
 #include "Utils/ExtensionParameterDescription.h"
 #include "Utils/TerminalUtils.h"
 #include <atomic>
@@ -182,13 +183,7 @@ CelestInvocation ParseCelestInvocation(int argc, const char* argv[]) {
 
 void RenderCelestProgress() {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
-    std::atomic<bool> monitoring{true};
-    std::thread refresh([&] {
-        while (monitoring.load(std::memory_order_relaxed)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            screen.PostEvent(ftxui::Event::Custom);
-        }
-    });
+    ConsoleStyle::Repaint refresh(screen);
     auto view = ftxui::Renderer([&] {
         const auto progress = Core::ProgressTracker::Read();
         const auto state = progress.active ? "running" : (progress.failed ? "failed" : "completed");
@@ -202,24 +197,23 @@ void RenderCelestProgress() {
         }
         if (activity.empty()) activity.push_back(ftxui::text("  Waiting for the first reported operation.") | ftxui::dim);
         return ftxui::vbox({
-            ftxui::text(" CELESTIA NOVA / LIVE PROGRESS ") | ftxui::bold | ftxui::color(ftxui::Color::Cyan),
-            ftxui::separator(),
-            ftxui::gauge(progress.percent / 100.0f) | ftxui::color(progress.failed ? ftxui::Color::Red : ftxui::Color::Green),
+            ConsoleStyle::Header("Live progress", "Local daemon"),
+            ftxui::separatorLight() | ftxui::color(ConsoleStyle::Rule),
+            ftxui::gauge(static_cast<float>(progress.percent) / 100.0f) |
+                ftxui::color(progress.failed ? ConsoleStyle::Failure : ConsoleStyle::Brand),
             ftxui::text(spinner + "  " + std::to_string(progress.percent) + "%  " + state),
             ftxui::text(progress.owner + ": " + progress.phase),
-            ftxui::separator(),
-            ftxui::text("Recent operation activity") | ftxui::bold,
-            ftxui::vbox(std::move(activity)) | ftxui::border,
-            ftxui::text("Updates every 250 ms  •  Esc exits") | ftxui::dim,
-        }) | ftxui::border;
+            ftxui::separatorLight() | ftxui::color(ConsoleStyle::Rule),
+            ftxui::text("  Recent activity") | ftxui::bold | ftxui::color(ConsoleStyle::Accent),
+            ftxui::vbox(std::move(activity)) | ftxui::flex,
+            ftxui::text("  Updates every 250 ms    Esc Exit") | ftxui::color(ConsoleStyle::Muted) | ftxui::bgcolor(ConsoleStyle::Surface),
+        }) | ftxui::color(ConsoleStyle::Ice) | ftxui::bgcolor(ConsoleStyle::Ink);
     });
     auto interactive = ftxui::CatchEvent(view, [&](ftxui::Event event) {
         if (event == ftxui::Event::Escape) { screen.Exit(); return true; }
         return false;
     });
     screen.Loop(interactive);
-    monitoring.store(false, std::memory_order_relaxed);
-    refresh.join();
 }
 
 void PrintCelestHelp() {
@@ -259,16 +253,10 @@ std::vector<std::string> SplitCelestLine(const std::string& line) {
 void RunInteractiveCelestConsole() {
     using namespace ftxui;
     std::string commandLine;
-    std::string transcript = "Ready. Type a command; Tab accepts the first suggestion; Esc exits.";
+    std::string transcript = "Type help for available commands.";
     std::vector<std::string> suggestions;
     auto screen = ScreenInteractive::Fullscreen();
-    std::atomic<bool> consoleRunning{true};
-    std::thread progressRefresh([&] {
-        while (consoleRunning.load(std::memory_order_relaxed)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            screen.PostEvent(Event::Custom);
-        }
-    });
+    ConsoleStyle::Repaint progressRefresh(screen);
     auto input = Input(&commandLine, "command");
 
     auto refreshSuggestions = [&]() {
@@ -283,21 +271,18 @@ void RunInteractiveCelestConsole() {
         if (suggestions.empty()) matches.push_back(text("no matching command"));
         else for (const auto& suggestion : suggestions) matches.push_back(text("  " + suggestion));
         const auto progress = Core::ProgressTracker::Read();
-        const int filled = std::max(0, std::min(24, progress.percent * 24 / 100));
         return vbox({
-            text(" CELESTIA NOVA / CELEST COMMAND CONSOLE ") | ftxui::bold | color(Color::Cyan),
-            separator(),
-            hbox(text("node  ") | ftxui::bold, text("local daemon command surface")),
-            hbox(text("work  ") | ftxui::bold, text(progress.owner.empty() ? "idle" : progress.owner + " — " + progress.phase)),
-            gauge(progress.percent / 100.0f) | color(progress.active ? Color::Green : Color::GrayLight),
-            separator(),
+            ConsoleStyle::Header("Command console", "Local daemon"),
+            separatorLight() | color(ConsoleStyle::Rule),
+            hbox(text("  Work   ") | ftxui::bold | color(ConsoleStyle::Accent),
+                 text(progress.owner.empty() ? "Idle" : progress.owner + " — " + progress.phase)),
+            gauge(static_cast<float>(progress.percent) / 100.0f) | color(progress.active ? ConsoleStyle::Brand : ConsoleStyle::Rule),
             text(transcript) | flex,
-            separator(),
-            hbox(text("celest> ") | ftxui::bold | color(Color::Green), input->Render()),
-            text("suggestions") | dim,
-            vbox(std::move(matches)) | border | color(Color::GrayLight),
-            text("Enter executes  •  Tab completes  •  Esc exits") | dim,
-        }) | border | flex;
+            hbox(text("  celest> ") | ftxui::bold | color(ConsoleStyle::Focus), input->Render() | xflex) | bgcolor(ConsoleStyle::Raised),
+            text("  Suggestions") | color(ConsoleStyle::Accent) | ftxui::bold,
+            vbox(std::move(matches)) | color(ConsoleStyle::Muted),
+            text("  Enter Run    Tab Complete    Esc Exit") | color(ConsoleStyle::Muted) | bgcolor(ConsoleStyle::Surface),
+        }) | color(ConsoleStyle::Ice) | bgcolor(ConsoleStyle::Ink) | flex;
     });
 
     auto interactive = CatchEvent(renderer, [&](Event event) {
@@ -351,8 +336,6 @@ void RunInteractiveCelestConsole() {
         return handled;
     });
     screen.Loop(interactive);
-    consoleRunning.store(false, std::memory_order_relaxed);
-    progressRefresh.join();
 }
 
 ServiceModeOptions ParseServiceModeOptions(int argc, const char* argv[]) {

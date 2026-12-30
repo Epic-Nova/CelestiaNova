@@ -1,6 +1,7 @@
-"""Offline smoke tests for the shipped Linux launcher and real Canvas menus.
+"""Offline smoke tests for real Canvas menus on Linux and macOS.
 
-Run from the checkout after a Production build. Only the test directory
+Use --installed-client PREFIX for a packaged local planner on either platform.
+For raw Linux binaries, run from the checkout after a Production build. Only the test directory
 receives a copy of the binary, three extensions and a sample network list.
 The minimal login fixture omits the transport, so it cannot make a network request.
 Add --planner to include CoreOrchestrator, or --directory for real loopback TLS.
@@ -20,6 +21,7 @@ import ssl
 import struct
 import threading
 import subprocess
+import sys
 import tempfile
 import termios
 import time
@@ -27,9 +29,11 @@ import time
 from NetworkDirectory import signed
 
 
+MACOS = sys.platform == "darwin"
 TRANSPORT = ("Core/KeyForge", "Core/Agents/HTTPAgent", "Core/Agents/TerminalAgent",
              "Core/Agents/PrivilegeEscalationAgent", "Core/Agents/PackageManagerAgent",
              "Services/Infrastructure/NovaHttpTransportService")
+DOWN, UP, ENTER, BACK, TAB, REVERSE_TAB = b"\x1b[B", b"\x1b[A", b"\r", b"\x1b", b"\t", b"\x1b[Z"
 
 
 def modules(root, binaries, names):
@@ -64,7 +68,9 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 28, width, 0, 0))
     env = {"TERM": "xterm-256color", "HOME": str(root), "LD_LIBRARY_PATH": str(root / "Binaries/Libraries"),
-           "PATH": os.environ["PATH"], "CELESTIA_FLEET_ROOT": str(root / "fleet"), "LC_ALL": "C.UTF-8", "CELESTIA_LOCAL_UI_CLIENT": "1" if mesh else "0"}
+           "PATH": os.environ["PATH"], "CELESTIA_FLEET_ROOT": str(root / "fleet"),
+           "CELESTIA_DISABLE_DESKTOP_SESSION": "1",
+           "LC_ALL": "en_US.UTF-8" if MACOS else "C.UTF-8", "CELESTIA_LOCAL_UI_CLIENT": "1" if mesh else "0"}
     if trust_file:
         env["SSL_CERT_FILE"] = str(trust_file)
     if workspace:
@@ -79,7 +85,8 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
     def see(expect, keys=b""):
         if keys:
             os.write(master, keys)
-        end = time.monotonic() + 6
+        # A cold hosted Mac may need to load the dylibs, Python and Node.
+        end = time.monotonic() + (30 if MACOS else 6)
         buf = b""
         while time.monotonic() < end and select.select([master], [], [], max(0, end - time.monotonic()))[0]:
             try:
@@ -90,13 +97,17 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
                 break
             buf += part
             text = re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))
-            if expect in text:
+            if expect is not None and expect in text:
                 return text
+        if expect is None:
+            # Keep draining the final frame and terminal reset. Waiting for
+            # exit with a full PTY can block the writer on a large screen.
+            return
         raise AssertionError((expect, re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))[-2600:]))
 
     try:
         yield see
-        assert proc.wait(timeout=5) == 0
+        assert proc.wait(timeout=15 if MACOS else 5) == 0
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -246,6 +257,169 @@ def check_directory(root):
             thread.join(timeout=3)
 
 
+def installed_shortcuts(root):
+    with client(root, installed=True, width=58) as see:
+        see("Esc Quit    1/5")
+        see("› Plan", b"3")
+        page = see("Esc Back", ENTER)
+        for action in ("Edit services", "Import .infraboot", "Prepare files", "Set up server"):
+            assert action in page, action
+        see("No file selected.", TAB * 7 + ENTER)
+        see("› Plan", BACK)
+        see("ShutdownModule", BACK)
+    with client(root, "--celest", installed=True) as see:
+        see("Command console")
+        see("Built-ins", b"help\r")
+        see("ShutdownModule", BACK)
+    with client(root, "--celest", "progress", installed=True) as see:
+        see("Live progress")
+        # Progress runs without loading extensions and has no shutdown log.
+        see(None, BACK)
+
+
+def installed_preferences(root):
+    """Only alter reversible UI preferences in the private copy, never login retention."""
+    prefs = root / "Configs/client-options.json"
+    for before, after in (("x", " "), (" ", "x")):
+        with client(root, installed=True, width=136) as see:
+            page = see("Esc Quit    1/5")
+            for label in ("Local workspace", "› Connect to network", "Extensions", "Plan", "Options", "Quit"):
+                assert label in page, label
+            see("› Options", UP * 2)
+            see("› [ ] Remember login", ENTER)
+            for label in ("Mouse navigation", "Confirm extension launch"):
+                see(f"› [{before}] {label}", DOWN)
+                see(f"› [{after}] {label}", ENTER)
+            see("› Back", DOWN)
+            see("› Options", ENTER)
+            see("› Quit", DOWN)
+            see("ShutdownModule", ENTER)
+        assert json.loads(prefs.read_text()) == {"mouse": after == "x", "confirmLaunch": after == "x"}
+
+
+def installed_network_gate(root):
+    """Do not activate a gateway, refresh the directory or enter any credentials."""
+    def selection(page):
+        for label in ("› Epic Nova", "Local development", "Sign in with a network", "administrator", "Options", "Back"):
+            assert label in page, label
+        assert "Network Dashboard" not in page
+
+    with client(root, installed=True, width=136) as see:
+        see("› Connect to network")
+        selection(see("Esc Back    1/4", ENTER))
+        see("› Local development", DOWN)
+        see("› Options", DOWN)
+        see("› [ ] Remember login", ENTER)
+        see("› Back", UP)
+        see("› Options", ENTER)
+        see("› Back", DOWN)
+        see("› Connect to network", ENTER)
+        see("ShutdownModule", BACK)
+
+    with client(root, installed=True, width=136, mesh=True) as see:
+        page = see("Esc Back    1/4")
+        selection(page)
+        for label in ("Local workspace", "› Extensions", "› Plan"):
+            assert label not in page, label
+        see("ShutdownModule", BACK)
+
+    # Mesh mode must reject a local CLI action before extension startup.
+    refusal = subprocess.run(
+        ["./bin/CelestiaNova", "--load-extension", "signalcore"], cwd=root,
+        env={"HOME": str(root), "PATH": os.environ["PATH"], "CELESTIA_DISABLE_DESKTOP_SESSION": "1",
+             "CELESTIA_LOCAL_UI_CLIENT": "1", "CELESTIA_FLEET_ROOT": str(root / "fleet")},
+        timeout=30, capture_output=True)
+    assert refusal.returncode == 2 and b"does not accept local CLI" in refusal.stderr
+
+    # A broken local directory must disable the chooser, not silently use a
+    # fallback gateway. Never proceed from the main menu to a login attempt.
+    catalog = root / "Configs/networks.json"
+    with catalog.open("x") as stream:
+        json.dump({"schema_version": 1, "networks": [{"invalid": True}]}, stream)
+    try:
+        with client(root, installed=True, width=146) as see:
+            see("Network access disabled")
+            see("Network login requires AegisCore and a valid network catalogue.", ENTER)
+            see("ShutdownModule", BACK)
+    finally:
+        catalog.unlink()
+
+
+def installed_responsibilities(root):
+    with client(root, "--load-extension", "signalcore", installed=True) as see:
+        page = see("› Refresh status")
+        assert "Local workspace" not in page and "Responsibilities" not in page
+        see("ShutdownModule", BACK)
+    with client(root, "--load-extension", "signalcore", "--load-extension", "coreorchestrator",
+                installed=True, width=66) as see:
+        page = see("Esc Back    1/2")
+        assert "Responsibilities" in page and "› SignalCore" in page and "CoreOrchestrator" in page
+        see("› CoreOrchestrator", DOWN)
+        see("› Refresh status", ENTER)
+        see("› CoreOrchestrator", BACK)
+        see("ShutdownModule", BACK)
+
+
+def installed_extensions(root):
+    # The same menus expose real actions. Select only list rows and status or
+    # CLI help, never the buttons that send HTTP, open a shell or install software.
+    menus = [
+        ("AegisCore", "› Epic Nova"),
+        ("CanvasCore", "› [ ] Remember login"),
+        ("ContentForge", "Package Registry"),
+        ("CoreOrchestrator", "› Refresh status"),
+        ("HTTPAgent", "HTTP Network Agent"),
+        ("KeyForge", "› Refresh status"),
+        ("NovaHttpTransportService", "› Refresh status"),
+        ("PackageManagerAgent", "System Installation Progress"),
+        ("PrivilegeEscalationAgent", "Administrator permissions"),
+        ("SignalCore", "› Refresh status"),
+        ("SyncForge", "› Refresh status"),
+        ("TerminalAgent", "Terminal Environment"),
+    ]
+    with client(root, installed=True, width=136) as see:
+        see("› Connect to network")
+        see("Browse installed", b"\x1b[<35;9;6M")
+        page = see(f"Esc Back    1/{len(menus)}", ENTER)
+        assert all(name in page for name, _ in menus)
+        assert "› AegisCore" in page and "aegiscore  · " in page
+        for index, (name, title) in enumerate(menus):
+            cursor = "› " + name
+            if index:
+                see(cursor, DOWN)
+            see(title, ENTER)
+            if name == "CoreOrchestrator":
+                see("› --describe-infrastructure-offering", DOWN)
+                see("This operation requires the local CLI.", ENTER)
+            elif name == "SignalCore":
+                see("› Refresh status", ENTER)
+                see("› Back", DOWN)
+                see(cursor, ENTER)
+                continue
+            see(cursor, BACK)
+        see("› Extensions", BACK)
+        see("ShutdownModule", BACK)
+
+
+def discard_service_changes(see, plan, copy):
+    """Edit a domain and port in memory, checking forward and reverse focus order."""
+    original = copy.read_bytes()
+    sources = [row["source"] for row in plan["nodes"] if "source" in row]
+    missing = next(n for n, src in enumerate(sources) if src["enabled"] and not src["domain"])
+    see("Environment file is a path", REVERSE_TAB + ENTER)
+    see("Missing Domain", DOWN * missing)
+    see("draft.example.test", ENTER + TAB * 6 + b"draft.example.test")
+    see("Draft discarded.", TAB * 3 + ENTER)
+    assert copy.read_bytes() == original
+    see("Environment file is a path", ENTER)
+    missing_port = next(n for n, src in enumerate(sources) if src["enabled"] and not src["port"])
+    see("Missing Repository", DOWN * missing_port)
+    # Services → Discard → Save draft → last field (Container port).
+    see("45678", REVERSE_TAB * 3 + b"45678")
+    see("Draft discarded.", BACK)
+    assert copy.read_bytes() == original
+
+
 def import_and_cancel(root, folder, *, installed=False):
     """Use the real local UI, validation and setup dispatcher. Decline before SSH."""
     plan = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot")
@@ -269,7 +443,10 @@ def import_and_cancel(root, folder, *, installed=False):
             assert copy.read_bytes() == source.read_bytes()
             assert copy.stat().st_mode & 0o777 == 0o600
             if incomplete:
-                see("Setup paused.", b"\t\t\r")
+                if installed:
+                    discard_service_changes(see, data, copy)
+                # Discard returns to Edit services. Otherwise focus remains on Import.
+                see("Setup paused.", TAB * (3 if installed else 2) + ENTER)
                 assert list(private.iterdir()) == [copy]
                 see("Press Enter to return", b"\x1b[Z\r")
                 assert (private / "owner.json").stat().st_mode & 0o777 == 0o600
@@ -287,6 +464,8 @@ def import_and_cancel(root, folder, *, installed=False):
         with client(root, width=80, workspace=private, installed=installed) as see:
             see("Connect to network")
             see("Existing owner draft", b"\x1b[B\x1b[B\r")
+            if installed and incomplete:
+                see("Plan validated.", TAB * 5 + ENTER)
             see("Local workspace", b"\x1b")
             see("ShutdownModule", b"\x1b")
 
@@ -353,11 +532,23 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.installed_client:
         with tempfile.TemporaryDirectory() as temp:
-            folder = Path(temp)
+            # macOS aliases /var and /tmp to /private. The actual import path
+            # intentionally rejects symlinks in any parent of a selected file.
+            folder = Path(temp).resolve(strict=True)
             runtime = folder / "Installed Client"
-            shutil.copytree(args.installed_client, runtime)
+            # Never inherit a developer's saved preferences, network catalogue
+            # or active service assignments from a previously used installation.
+            def skip_state(source, _names):
+                return {"Configs", "Runtime", "fleet"} if Path(source) == args.installed_client else set()
+
+            shutil.copytree(args.installed_client, runtime, ignore=skip_state)
+            installed_shortcuts(runtime)
+            installed_preferences(runtime)
+            installed_network_gate(runtime)
+            installed_extensions(runtime)
+            installed_responsibilities(runtime)
             import_and_cancel(runtime, folder, installed=True)
-        print("Installed client opened Plan, imported and resumed private drafts, blocked incomplete setup and cancelled before SSH.")
+        print("Installed client passed home, settings, network gate, 12 extensions, managed roles and Plan. Cancelled before SSH.")
         raise SystemExit(0)
     with tempfile.TemporaryDirectory() as directory:
         runtime = Path(directory)

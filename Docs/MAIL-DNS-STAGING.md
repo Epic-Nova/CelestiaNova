@@ -10,6 +10,14 @@ Im Paket liegen die Linux-Binärdateien und die Erweiterungen mit ihren Anleitun
 4. Vor der ersten Reservierung für Staging [native Datenbanken](Zusammenfassung/12-Setup-und-Staging.md) mit `STALWART_REGISTRY=native` wählen. Für separate Labortests [verwaltete Mailgruppe](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md) oder externen Cluster wählen. `STALWART_REGISTRY=managed` und `STALWART_CLUSTER=west` aktivieren die Verwaltung auf einem Docker-Host. Bestehende Standalone-Datenbanken werden nicht automatisch migriert. Jeder Knoten braucht eine eigene Bind-Adresse, eigene WireGuard-Schlüssel und ein eigenes Tunnelnetz.
 5. Die Beispielnamen `mlsrv1.epicnova.net` und `mlsrv2.epicnova.net` werden im lokalen Inventar reserviert. Daraus entstehen keine öffentlichen DNS-Einträge. Den öffentlichen Maildienst und die interne Auflösung zum VPN-Panel getrennt prüfen.
 
+### Reverse DNS für den Versand
+
+Für den ersten Mailserver empfiehlt sich `mlsrv1.epicnova.net` als stabiler SMTP-Name. Der Provider setzt den PTR der tatsächlichen öffentlichen **Versand-IP** auf diesen Namen. Der öffentliche A-Eintrag muss wieder diese IPv4-Adresse liefern. Für ausgehendes IPv6 auch PTR und AAAA prüfen. Den ausgehenden SMTP-Client mit demselben EHLO-Namen konfigurieren. Der MX der Empfängerdomain bestimmt unabhängig davon, wo eingehende Mail ankommt.
+
+Ein gemeinsamer Host darf für Web und Mail dieselbe IP verwenden. Auch `gateway.epicnova.net` kann als PTR dienen, wenn der Name stabil auf die Versand-IP zurückzeigt und der SMTP-Versender dazu passt. Bei GeoDNS, wechselnden Adressen oder einem vorgeschalteten Web-CDN einen eigenen Mailnamen vorziehen. Port 25 per TCP an Stalwart zustellen. HTTPS-Routing allein transportiert kein SMTP. Bei einem Proxy die ursprüngliche Client-IP über eine beidseitig unterstützte, vertrauenswürdige Konfiguration erhalten. Das private Verwaltungsportal bleibt im VPN.
+
+Vor der Freigabe den PTR beim Provider und die öffentliche Vorwärtsauflösung von außerhalb des VPN prüfen. Die Versand-IP und den EHLO-Namen beim empfangenden Testserver kontrollieren. Für den Empfang einen MX-Zielnamen mit direktem A- oder AAAA-Eintrag verwenden und dessen TLS-Zertifikat testen.
+
 ## Netzwerkinventar und privater Resolver
 
 Die [Namens- und Routinganleitung](NETWORK-ROUTING.md) enthält den Test mit einem Offline-Export am Primary. Für interne Auflösung das zweite Image-Archiv mit `docker image load -i private-resolvers.tar.gz` laden und das [private Profil](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Private/README.md) einrichten. Die [Plugin-Liste](COREDNS-PLUGINS.md) dokumentiert alle Entscheidungen. Der mDNS-Browser ist optional und auf eine lokale Schnittstelle beschränkt.

@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <memory>
 #include <sstream>
+#include "Utils/ConsoleStyle.h"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
 
@@ -282,6 +283,11 @@ bool AegisCoreModule::AdminAccessLocked() const {
                 {AegisDashboard::OperationHeader, "authentication.validate"}, {"Authorization", "Bearer " + Session_.accessToken}};
             CheckStarted_ = now;
             AdminOperation_ = transport->DispatchSecureHttpsFuture(request);
+            if (!AdminOperation_.valid()) {
+                AdminUntil_ = {};
+                Session_.message = "Administrator verification unavailable. Check the connection.";
+                return false;
+            }
         }
         return now < AdminUntil_;
     } catch (...) {
@@ -345,6 +351,7 @@ void AegisCoreModule::StartLogin() {
         }
         Session_.phase = AegisLogin::Phase::Starting;
         LoginOperation_ = transport->DispatchSecureHttpsFuture(*request);
+        if (!LoginOperation_.valid()) FailLogin("Sign-in could not be queued. Try again.");
     } catch (...) {
         FailLogin("Could not start network sign-in. Try again.");
     }
@@ -484,6 +491,7 @@ void AegisCoreModule::AdvanceLogin() {
         }
         Session_.timing->nextPoll = now + Session_.timing->interval;
         LoginOperation_ = transport->DispatchSecureHttpsFuture(*request);
+        if (!LoginOperation_.valid()) FailLogin("Approval could not be checked. Start a new sign-in.");
     } catch (...) {
         FailLogin("Could not check device approval. Start a new sign-in.");
     }
@@ -607,15 +615,15 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
         if (operatorSession()) MeshRegistryAction(action);
     };
     const auto signInButtons = Container::Horizontal({
-        Maybe(Button("Sign in with Nova ID", [this] { StartLogin(); }), [pending, signedIn] { return !pending() && !signedIn(); }),
-        Maybe(Button("Open Nova ID in browser", [this] { OpenApprovalBrowser(); }), canOpenBrowser),
-        Maybe(Button("Cancel sign-in", [this] { CancelPendingLogin(); }), pending),
-        Maybe(Button("Sign out", [this] { Logout(true); }), signedIn),
+        Maybe(Button("Sign in with Nova ID", [this] { StartLogin(); }, Utils::ConsoleStyle::Action()), [pending, signedIn] { return !pending() && !signedIn(); }),
+        Maybe(Button("Open Nova ID in browser", [this] { OpenApprovalBrowser(); }, Utils::ConsoleStyle::Action()), canOpenBrowser),
+        Maybe(Button("Cancel sign-in", [this] { CancelPendingLogin(); }, Utils::ConsoleStyle::Action()), pending),
+        Maybe(Button("Sign out", [this] { Logout(true); }, Utils::ConsoleStyle::Action(true)), signedIn),
     });
     const auto meshButtons = Container::Horizontal({
-        Maybe(Button("Refresh Mesh nodes", [registryAction] { registryAction("meshcore.registry.refresh"); }), operatorSession),
-        Maybe(Button("Previous", [registryAction] { registryAction("meshcore.registry.previous"); }), operatorSession),
-        Maybe(Button("Next", [registryAction] { registryAction("meshcore.registry.next"); }), operatorSession),
+        Maybe(Button("Refresh Mesh nodes", [registryAction] { registryAction("meshcore.registry.refresh"); }, Utils::ConsoleStyle::Action()), operatorSession),
+        Maybe(Button("Previous", [registryAction] { registryAction("meshcore.registry.previous"); }, Utils::ConsoleStyle::Action()), operatorSession),
+        Maybe(Button("Next", [registryAction] { registryAction("meshcore.registry.next"); }, Utils::ConsoleStyle::Action()), operatorSession),
     });
     auto actions = Container::Vertical({signInButtons});
     Component localTest;
@@ -637,15 +645,26 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
             }),
         });
         localTest = Maybe(Collapsible("Local test sign-in", Renderer(fields, [fields, form] {
-            return vbox({fields->Render(), paragraph(form->message) | color(Color::Yellow)});
+            return vbox({fields->Render(), paragraph(form->message) | color(Utils::ConsoleStyle::Notice)});
         })), [pending, operatorSession] { return !pending() && !operatorSession(); });
         actions->Add(localTest);
     }
-    actions->Add(Maybe(meshButtons, operatorSession));
-    auto controls = Maybe(Collapsible("Manage network traffic", AegisDashboard::BuildMeshControls(*this)), operatorSession);
+    // The local Plan client includes the Gateway dashboard but no MeshCore.
+    // Expose local registry and traffic controls only if their providers exist.
+    const auto registryAvailable = [] {
+        auto* mesh = MeshExtension();
+        return dynamic_cast<Core::IMenuActionProvider*>(mesh) &&
+               dynamic_cast<Core::ICanvasLiveFieldProvider*>(mesh);
+    };
+    actions->Add(Maybe(meshButtons, [operatorSession, registryAvailable] {
+        return operatorSession() && registryAvailable();
+    }));
+    auto controls = Maybe(Collapsible("Manage network traffic", AegisDashboard::BuildMeshControls(*this)),
+        [operatorSession] { return operatorSession() && dynamic_cast<Core::IMeshOperator*>(MeshExtension()); });
     actions->Add(controls);
 
-    auto render = [this, signInButtons, localTest, meshButtons, controls, registryGeneration = std::uint64_t{0}]() mutable -> Element {
+    auto render = [this, signInButtons, localTest, meshButtons, controls, registryAvailable,
+                   registryGeneration = std::uint64_t{0}]() mutable -> Element {
         AdvanceLogin();
         Phase phase;
         std::string address;
@@ -674,7 +693,7 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
                 break;
             case Phase::AwaitingApproval:
                 rows.push_back(text("Approve the sign-in") | ftxui::bold);
-                rows.push_back(paragraph(address) | hyperlink(address) | underlined | color(Color::Cyan));
+                rows.push_back(paragraph(address) | hyperlink(address) | underlined | color(Utils::ConsoleStyle::Accent));
                 rows.push_back(paragraph("Sign in to Nova ID in your browser and confirm the code below."));
                 rows.push_back(text("User code: " + userCode) | ftxui::bold);
                 rows.push_back(text("Waiting for browser approval. Code expires in " +
@@ -693,12 +712,12 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
                 rows.push_back(paragraph("You are signed in to the local test environment."));
                 break;
         }
-        if (!message.empty()) rows.push_back(paragraph(message) | color(Color::Yellow));
+        if (!message.empty()) rows.push_back(paragraph(message) | color(Utils::ConsoleStyle::Notice));
         rows.push_back(signInButtons->Render());
         if (localTest) rows.push_back(localTest->Render());
 
         const auto generation = OperatorSessionGeneration();
-        if (generation != 0) {
+        if (generation != 0 && registryAvailable()) {
             if (registryGeneration != generation) {
                 registryGeneration = generation;
                 MeshRegistryAction("meshcore.registry.refresh");
@@ -712,6 +731,10 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
             std::istringstream lines(registry);
             for (std::string line; std::getline(lines, line);) rows.push_back(paragraph(line));
             rows.push_back(meshButtons->Render());
+        } else if (generation != 0) {
+            rows.push_back(paragraph("Open Dashboard to manage this network through its Gateway."));
+        }
+        if (generation != 0) {
             rows.push_back(controls->Render());
         }
         return vbox(std::move(rows)) | yframe;

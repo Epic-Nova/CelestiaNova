@@ -1,4 +1,5 @@
 #include "CanvasCore.h"
+#include "Utils/ConsoleStyle.h"
 #include "HostAssignments.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 #include "MenuSchema/CanvasMenuRuntime.h"
@@ -12,16 +13,16 @@
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <ftxui/dom/canvas.hpp>
 #include <ftxui/screen/terminal.hpp>
-#include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <future>
 #include <iostream>
 #include <optional>
 #include <sstream>
-#include <thread>
 #include "NetworkDirectory.h"
 #include "ServicePlan.h"
 
@@ -31,38 +32,55 @@ using namespace CanvasCore::Client;
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
 using Definition = CanvasCore::MenuSchema::FCanvasMenuDefinition;
-const auto Ink = Color::RGB(11, 20, 33);
-const auto Ice = Color::RGB(233, 241, 251);
-const auto Muted = Color::RGB(151, 176, 202);
-const auto Accent = Color::RGB(91, 217, 209);
-const auto Notice = Color::RGB(249, 191, 102);
+namespace Theme = Utils::ConsoleStyle;
 
 struct Item {
     std::string id, label, detail;
 };
 
-// Periodic repaint only while the user is waiting on asynchronous work.
-// Never run a terminal callback after the screen has been destroyed.
-class Repaint {
-    std::atomic<bool> stop_{false};
-    std::thread worker_;
-public:
-    explicit Repaint(ScreenInteractive& screen) : worker_([this, &screen] {
-        while (!stop_.load()) {
-            std::this_thread::sleep_for(250ms);
-            if (!stop_.load()) screen.PostEvent(Event::Custom);
-        }
-    }) {}
-    ~Repaint() { stop_ = true; worker_.join(); }
-};
-
 Element Panel(const std::string& title, const std::string& mode, Element body, const std::string& hint) {
     return vbox({
-        hbox({text("  Celestia Nova") | ftxui::bold | color(Accent), text("  /  ") | color(Muted),
-              text(title) | ftxui::bold, filler(), text(mode + "  ") | color(Accent)}),
-        separatorLight() | color(Muted), std::move(body) | flex,
-        separatorLight() | color(Muted), text("  " + hint) | color(Muted)
-    }) | color(Ice) | bgcolor(Ink) | borderRounded | color(Muted) | flex;
+        Theme::Header(title, mode), separatorLight() | color(Theme::Rule), std::move(body) | flex,
+        separatorLight() | color(Theme::Rule), text("  " + hint) | color(Theme::Muted) | bgcolor(Theme::Surface)
+    }) | color(Theme::Ice) | bgcolor(Theme::Ink) | flex;
+}
+
+// Each home action owns one stop on the orbit. Redraw only on input or resize.
+// The inner two arms follow the Epic Nova mark in a 2-by-4 dot terminal grid.
+Element Orbit(int selected, int count, int columns, int rows) {
+    return canvas(columns * 2, rows * 4, [=](Canvas& image) {
+        constexpr double turn = 6.283185307179586;
+        const double radius = std::min(rows * 1.33, columns * 0.41);
+        const auto dot = [&](double x, double y, const Color& tint) {
+            image.DrawPoint(columns + static_cast<int>(std::lround(x * radius)),
+                            rows * 2 + static_cast<int>(std::lround(y * radius)), true, tint);
+        };
+        for (int step = 0; step < 480; ++step) {
+            const double a = turn * step / 480;
+            const double x = 2.14 * std::cos(a), y = 0.83 * std::sin(a) - 0.29 * x;
+            dot(x, y, Theme::Rule);
+            if (step % 6 == 0) dot(x * 1.09, y * 1.09, Theme::Rule);
+        }
+        for (int arm : {-1, 1}) {
+            for (int step = 0; step < 180; ++step) {
+                const double t = step / 180.0;
+                const double a = 0.65 + 4.65 * t;
+                const double r = 0.22 + 0.82 * t;
+                const auto tint = t < 0.35 ? Theme::Focus : t < 0.7 ? Theme::Brand : Color::RGB(181, 60, 127);
+                for (int n = 0; n < 6; ++n) {
+                    const double width = n * 0.075 * std::sin(turn * t / 2);
+                    dot(arm * (r + width) * std::cos(a), arm * (r + width) * std::sin(a), tint);
+                }
+            }
+        }
+        for (int i = 0; i < count; ++i) {
+            const double a = turn * (i + 0.5) / count;
+            const double x = 2.14 * std::cos(a), y = 0.83 * std::sin(a) - 0.29 * x;
+            image.DrawPointCircleFilled(columns + static_cast<int>(std::lround(radius * x)),
+                rows * 2 + static_cast<int>(std::lround(radius * y)), i == selected ? 3 : 1,
+                i == selected ? Theme::Focus : Theme::Brand);
+        }
+    });
 }
 
 // A directory fetch is an explicit action. Startup and restoration only
@@ -81,7 +99,7 @@ std::string RefreshNetworks(Core::IHTTPAgent* agent, bool mouse) {
         if (!future.valid()) return "Directory transport unavailable.";
         auto screen = ScreenInteractive::Fullscreen();
         screen.TrackMouse(mouse);
-        Repaint repaint(screen);
+        Theme::Repaint repaint(screen);
         const auto timeout = std::chrono::steady_clock::now() + 6s;
         bool cancelled = false;
         auto view = Renderer([&] {
@@ -110,7 +128,7 @@ std::string RefreshNetworks(Core::IHTTPAgent* agent, bool mouse) {
 // Render only the visible rows. Their actual terminal boxes are used for both
 // hover and click, so scrolling never applies an independent mouse offset.
 std::string Pick(const std::string& title, const std::string& mode, const std::vector<Item>& items,
-                 bool mouse, int& cursor, const std::string& notice = {}) {
+                 bool mouse, int& cursor, const std::string& notice = {}, const std::string& stats = {}) {
     if (items.empty()) return {};
     auto screen = ScreenInteractive::Fullscreen();
     screen.TrackMouse(mouse);
@@ -119,31 +137,58 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
     cursor = std::clamp(cursor, 0, count - 1);
     int top = 0, page = 1;
     std::vector<Box> boxes;
+    const bool home = mode == "Local" && items.front().id == "connect";
     const auto accept = [&] { choice = items[cursor].id; screen.Exit(); };
     auto view = Renderer([&] {
         const auto terminal = Terminal::Size();
         const bool narrow = terminal.dimx < 74;
-        page = std::clamp(terminal.dimy - (narrow ? 15 : 9), 1, count);
+        const int room = std::max(1, terminal.dimy - (narrow ? 13 : 7));
+        const bool spaced = count <= 8 && room >= 2 * count;
+        page = std::min(room, count);
         top = std::clamp(top, std::max(0, cursor - page + 1), std::min(cursor, count - page));
         boxes.resize(static_cast<std::size_t>(page));
         Elements list;
         for (int i = 0; i < page; ++i) {
             const bool current = i + top == cursor;
-            auto cell = hbox({text(current ? "  › " : "    "), text(items[i + top].label), filler()});
-            list.push_back((current ? cell | color(Ink) | bgcolor(Accent) | ftxui::bold : cell) | reflect(boxes[i]));
+            const auto& item = items[i + top];
+            auto cell = hbox({
+                text((current ? "  › " : "    ") + item.label) | xflex,
+                text(home ? "  " + std::to_string(i + top + 1) + "  " : "  ")
+            });
+            if (current) cell = cell | color(Theme::Ink) | bgcolor(Theme::Focus) | ftxui::bold;
+            list.push_back(cell | reflect(boxes[i]));
+            if (spaced && i + 1 < page) list.push_back(text(""));
         }
+        const int left = std::min(home ? 38 : 46, terminal.dimx / 2);
+        const int right = terminal.dimx - left - 7;
+        const auto& item = items[cursor];
+        Elements preview;
+        if (home && !narrow && terminal.dimy >= 22 && notice.empty()) {
+            const int height = std::min({18, terminal.dimy - 14, right / 3});
+            preview.push_back(Orbit(cursor, count, std::min(76, right), height) | hcenter);
+            preview.push_back(text(""));
+        }
+        preview.push_back(text(item.label) | color(Theme::Accent) | ftxui::bold);
+        if (!narrow && terminal.dimy >= 20) preview.push_back(text(""));
+        if (!notice.empty()) preview.push_back(paragraph(notice) | color(Theme::Notice));
+        preview.push_back(paragraph(item.detail) | color(Theme::Muted));
+        preview.push_back(filler());
+        auto detail = vbox(std::move(preview)) | size(WIDTH, LESS_THAN, 73);
         auto rows = vbox(std::move(list));
-        auto detail = vbox({
-            text(items[cursor].label) | color(Accent) | ftxui::bold,
-            paragraph(items[cursor].detail),
-            filler(),
-            paragraph(notice) | color(Notice),
-        });
-        auto body = narrow ? vbox({rows, separatorLight(), detail | flex})
-                           : hbox({rows | size(WIDTH, EQUAL, std::min(44, terminal.dimx / 2)),
-                                   separatorLight() | color(Muted), text("  "), detail | flex, text("  ")});
+        Elements rail{rows, filler()};
+        if (home && !narrow && terminal.dimy >= 20 && !stats.empty()) {
+            rail.push_back(text("  " + stats) | color(Theme::Muted));
+            rail.push_back(text(""));
+        }
+        auto body = narrow
+            ? vbox({rows, separatorLight() | color(Theme::Rule), hbox({text("  "), detail | flex, text(" ")}) | flex})
+            : hbox({vbox(std::move(rail)) | size(WIDTH, EQUAL, left) | bgcolor(Theme::Surface),
+                    text("   "), detail | flex, text("   ")});
+        const std::string keys = terminal.dimx < 52 ? "↑↓ Move  Enter  Esc " :
+            home && terminal.dimx >= 75 ? "↑↓ or 1–" + std::to_string(count) + " Select    Enter Open    Esc " :
+            mode == "Device" ? "↑↓ Select    Enter Change    Esc " : "↑↓ Select    Enter Open    Esc ";
         return Panel(title, mode, vbox({text(""), body | flex}),
-            "↑↓ Select    Enter Open    Esc Back    " + std::to_string(cursor + 1) + "/" + std::to_string(count));
+            keys + (home ? "Quit" : "Back") + "    " + std::to_string(cursor + 1) + "/" + std::to_string(count));
     });
     screen.Loop(CatchEvent(view, [&](Event event) {
         if (event == Event::Escape) screen.Exit();
@@ -154,6 +199,9 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
         else if (event == Event::PageUp) cursor = std::max(0, cursor - page);
         else if (event == Event::Home) cursor = 0;
         else if (event == Event::End) cursor = count - 1;
+        else if (home && event.is_character() && event.character().size() == 1 &&
+                 event.character()[0] >= '1' && event.character()[0] <= '9' &&
+                 event.character()[0] - '1' < count) cursor = event.character()[0] - '1';
         else if (mouse && event.is_mouse()) {
             const auto& m = event.mouse();
             if (m.button == Mouse::WheelUp) cursor = std::max(0, cursor - 1);
@@ -177,23 +225,48 @@ struct Preferences {
     static fs::path Path() { return "Configs/client-options.json"; }
 
     void Read() {
+        if (fs::is_symlink(Path().parent_path()) || fs::is_symlink(Path()))
+            throw std::invalid_argument("Invalid preferences.");
         if (!fs::exists(Path())) return;
-        if (!fs::is_regular_file(fs::symlink_status(Path())) || fs::file_size(Path()) > 4096)
+        if (!fs::is_regular_file(fs::symlink_status(Path())) || fs::hard_link_count(Path()) != 1 ||
+            fs::file_size(Path()) > 4096)
             throw std::invalid_argument("Invalid preferences.");
         std::ifstream input(Path());
         const auto options = nlohmann::json::parse(input);
-        mouse = options.value("mouse", true);
-        confirmLaunch = options.value("confirmLaunch", true);
+        const auto nextMouse = options.value("mouse", true);
+        const auto nextConfirm = options.value("confirmLaunch", true);
+        mouse = nextMouse;
+        confirmLaunch = nextConfirm;
     }
 
     bool Save() const {
-        std::error_code ec;
-        fs::create_directories(Path().parent_path(), ec);
-        if (ec || fs::is_symlink(Path(), ec)) return false;
-        std::ofstream output(Path());
-        output << nlohmann::json{{"mouse", mouse}, {"confirmLaunch", confirmLaunch}}.dump(2) << '\n';
-        output.close();
-        return static_cast<bool>(output);
+        try {
+            const auto directory = Path().parent_path();
+            fs::create_directories(directory);
+            if (!fs::is_directory(fs::symlink_status(directory))) return false;
+            const auto status = fs::symlink_status(Path());
+            if (fs::exists(status) && (!fs::is_regular_file(status) || fs::hard_link_count(Path()) != 1))
+                return false;
+            const auto data = nlohmann::json{{"mouse", mouse}, {"confirmLaunch", confirmLaunch}}.dump(2) + "\n";
+#ifndef _WIN32
+            Core::PrivateDirectory::Lock lock(directory);
+            Core::PrivateDirectory::Write(Path(), data);
+#else
+            const auto temporary = Path().wstring() + L".tmp";
+            const auto file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                          FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return false;
+            DWORD written = 0;
+            const bool ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr)
+                         && written == data.size() && FlushFileBuffers(file);
+            if (!CloseHandle(file) || !ok || !MoveFileExW(temporary.c_str(), Path().c_str(),
+                                                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+                DeleteFileW(temporary.c_str());
+                return false;
+            }
+#endif
+            return true;
+        } catch (const std::exception&) { return false; }
     }
 };
 
@@ -226,8 +299,13 @@ void Options(const Definition& schema, Preferences& prefs, Core::INetworkClientS
 
 using Allowed = std::function<bool()>;
 
-std::string ChoosePlan(const std::string& path) {
+std::string ChoosePlan(const std::string& path, [[maybe_unused]] const std::string& selectedDraft) {
 #ifdef __APPLE__
+    // A typed path works in Terminal and over SSH. An untouched draft should
+    // still let the operator choose a different download in the file dialog.
+    if (!path.empty() && path != selectedDraft) return path;
+    if (const auto* disabled = std::getenv("CELESTIA_DISABLE_DESKTOP_SESSION");
+        disabled && std::string_view(disabled) == "1") return {};
     // The dialog returns data on stdout. No user path is substituted into AppleScript.
     auto* dialog = popen("/usr/bin/osascript -e 'try' "
                          "-e 'return POSIX path of (choose file with prompt \"Import an Ubuntu .infraboot plan\")' "
@@ -247,13 +325,14 @@ std::string ChoosePlan(const std::string& path) {
 void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& local) {
     auto screen = ScreenInteractive::Fullscreen();
     screen.TrackMouse(mouse);
-    std::string workspace, file, catalog = "local", offerings, message;
+    std::string workspace, file, selectedDraft, catalog = "local", offerings, message;
     if (const auto* configured = std::getenv("INFRA_CELESTIA_WORKSPACE")) workspace = configured;
     if (!workspace.empty()) {
         std::error_code ec;
         const auto saved = fs::u8path(workspace) / "owner.infraboot";
         if (fs::is_regular_file(fs::symlink_status(saved, ec))) {
             file = saved.string();
+            selectedDraft = file;
             catalog = "owner";
             message = "Existing owner draft selected. Use Edit services to continue.";
         }
@@ -262,9 +341,15 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     const auto field = [](std::string& value, const std::string& title, const std::string& placeholder) {
         InputOption options;
         options.multiline = false;
+        options.transform = [](InputState state) {
+            return state.element | color(state.is_placeholder ? Theme::Muted : Theme::Ice) |
+                   bgcolor(state.focused ? Theme::Raised : Theme::Surface);
+        };
         auto input = Input(&value, placeholder, options);
         return Renderer(input, [title, input] {
-            return vbox({text("  " + title) | color(Accent), hbox({text("  "), input->Render() | flex})});
+            const auto focused = input->Focused();
+            return vbox({text("  " + title) | color(focused ? Theme::Focus : Theme::Muted),
+                         hbox({text(focused ? "› " : "  ") | color(Theme::Brand), input->Render() | xflex})});
         });
     };
     const auto submit = [&](bool create) {
@@ -281,20 +366,21 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     const auto importPlan = [&] {
         if (pending.valid() || !local()) return;
         try {
-            const auto chosen = ChoosePlan(file);
+            const auto chosen = ChoosePlan(file, selectedDraft);
             if (chosen.empty()) {
                 message = "No file selected. Your draft is unchanged.";
                 return;
             }
             if (!local()) return;
             file = OwnerPlan::ImportOwnerPlan(workspace, chosen);
+            selectedDraft = file;
             catalog = "owner";
             offerings.clear();
             const auto missing = OwnerPlan::Draft(fs::u8path(file)).Incomplete();
             message = "Plan imported. " + std::to_string(missing) +
                       " incomplete services. Use Edit services to review your copy.";
         } catch (const std::exception&) {
-            message = "Import failed. Check the owner plan and workspace. Use a new folder for a different draft.";
+            message = "Import failed. Check the owner plan and private workspace (0700). Use a new folder for a different draft.";
         }
     };
     const auto runSetup = [&](Core::OwnerAction action) {
@@ -303,6 +389,14 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             message = "Import an Ubuntu owner plan before setup. A compatible CoreOrchestrator is required.";
             return;
         }
+#ifndef _WIN32
+        try {
+            workspace = OwnerPlan::SetupWorkspace(workspace);
+        } catch (const std::exception&) {
+            message = "Choose your own private workspace (0700), without symbolic links.";
+            return;
+        }
+#endif
         try {
             const OwnerPlan::Draft checked(fs::u8path(file));
             if (action == Core::OwnerAction::SetupServer && checked.Incomplete()) {
@@ -361,16 +455,16 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         }
     };
     auto planActions = Container::Horizontal({
-        Button("Create new plan", [&] { submit(true); }),
-        Button("Validate plan", [&] { submit(false); }),
-        Button("Edit services", edit)});
+        Button("Create new plan", [&] { submit(true); }, Theme::Action()),
+        Button("Validate plan", [&] { submit(false); }, Theme::Action()),
+        Button("Edit services", edit, Theme::Action())});
     auto ownerActions = Container::Horizontal({
-        Button("Import .infraboot", importPlan),
+        Button("Import .infraboot", importPlan, Theme::Action()),
 #ifndef _WIN32
-        Button("Prepare files", [&] { runSetup(Core::OwnerAction::PrepareFiles); }),
-        Button("Set up server", [&] { runSetup(Core::OwnerAction::SetupServer); }),
+        Button("Prepare files", [&] { runSetup(Core::OwnerAction::PrepareFiles); }, Theme::Action()),
+        Button("Set up server", [&] { runSetup(Core::OwnerAction::SetupServer); }, Theme::Action()),
 #endif
-        Button("Back", [&] { screen.Exit(); })});
+        Button("Back", [&] { screen.Exit(); }, Theme::Action())});
     auto form = Container::Vertical({
         field(workspace, "Workspace", "Absolute directory"),
         field(file, "Plan file", "Absolute .infraboot path"),
@@ -379,7 +473,7 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         planActions, ownerActions
     });
     auto columns = Container::Horizontal({services, fields});
-    auto actions = Container::Horizontal({Button("Save draft", save), Button("Discard", discard)});
+    auto actions = Container::Horizontal({Button("Save draft", save, Theme::Action()), Button("Discard", discard, Theme::Action(true))});
     auto editor = Container::Vertical({columns, actions});
     auto pages = Container::Tab({form, editor}, &page);
     auto view = Renderer(pages, [&] {
@@ -393,12 +487,13 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             const auto status = !service.enabled ? "Disabled" :
                 missing.empty() ? "All fields entered" : "Missing " + missing;
             return Panel("Edit services", "Owner plan", vbox({
-                paragraph(service.id + "  /  " + status) | color(missing.empty() ? Accent : Notice),
-                text("  Environment file is a path under the workspace. Its contents stay private.") | color(Muted),
+                paragraph(service.id + "  /  " + status) | color(missing.empty() ? Theme::Accent : Theme::Notice),
+                paragraph("Environment file is a path under the workspace. Its contents stay private.") | color(Theme::Muted),
                 hbox({services->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 30),
-                      separatorLight() | color(Muted), fields->Render() | yframe | flex}) | flex,
-                paragraph(message) | color(Notice), actions->Render()}),
-                "↑↓ Service    Enter Edit    Tab Move    * Incomplete    Esc Discard");
+                      separatorLight() | color(Theme::Muted), fields->Render() | yframe | flex}) | flex,
+                paragraph(message) | color(Theme::Notice), actions->Render()}),
+                Terminal::Size().dimx < 70 ? "↑↓ Service  Tab Move  Esc Discard" :
+                    "↑↓ Service    Enter Edit    Tab Move    * Incomplete    Esc Discard");
         }
         if (pending.valid() && pending.wait_for(0ms) == std::future_status::ready) {
             try { message = pending.get(); }
@@ -407,14 +502,35 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         Elements lines;
         std::istringstream input(message);
         for (std::string line; std::getline(input, line);) lines.push_back(paragraph(line));
-        return Panel("Plan", "Infrastructure Boot",
-            vbox({form->Render(), separatorLight(),
+        const auto terminal = Terminal::Size();
+        const bool roomy = terminal.dimy >= 25;
+        Elements sections;
+        if (roomy) sections.push_back(text(""));
+        for (std::size_t n = 0; n < 4; ++n) {
+            sections.push_back(form->ChildAt(n)->Render());
+            if (roomy) sections.push_back(text(""));
+        }
+        if (!roomy && terminal.dimy >= 20) sections.push_back(text(""));
+        for (const auto& group : {planActions, ownerActions}) {
+            if (terminal.dimx >= 56) sections.push_back(group->Render());
+            else {
+                Elements row;
+                for (std::size_t i = 0; i < group->ChildCount(); ++i)
+                    row.push_back(group->ChildAt(i)->Render());
+                sections.push_back(hflow(std::move(row)));
+            }
+            if (roomy) sections.push_back(text(""));
+        }
+        auto contents = vbox({vbox(std::move(sections)) | yframe | flex_shrink, separatorLight() | color(Theme::Rule),
 #ifdef __APPLE__
-                  paragraph("Ubuntu 22.04 · Import a plan, review services and select Set up server.") | color(Accent),
+                  paragraph("Ubuntu 22.04 · Enter an absolute path or choose a file on import.") | color(Theme::Accent),
 #else
-                  paragraph("Ubuntu 22.04 · Enter an absolute Plan file path before importing.") | color(Accent),
+                  paragraph("Ubuntu 22.04 · Enter an absolute Plan file path before importing.") | color(Theme::Accent),
 #endif
-                  vbox(std::move(lines)) | flex}),
+                  vbox(std::move(lines)) | flex});
+        if (terminal.dimx >= 78) contents = hbox({text("  "), contents | flex, text("  ")});
+        return Panel("Plan", "Infrastructure Boot", contents,
+            terminal.dimx < 65 ? "Tab Move  Enter Select  Esc Back" :
             "Tab Move    Esc Back    Setup asks before changing the server");
     });
     auto controls = CatchEvent(view, [&](Event event) {
@@ -436,6 +552,10 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         }
         if (page == 1) {
             if (event == Event::Escape) { discard(); return true; }
+            if (services->Focused() && event == Event::TabReverse) {
+                actions->ChildAt(1)->TakeFocus();
+                return true;
+            }
             if (services->Focused() && (event == Event::Return || event == Event::ArrowRight || event == Event::Tab)) {
                 fields->ActiveChild()->ChildAt(0)->TakeFocus();
                 return true;
@@ -455,6 +575,10 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
                 services->TakeFocus();
                 return true;
             }
+            if (actions->Focused() && event == Event::TabReverse && actions->ChildAt(0)->Focused()) {
+                fields->ActiveChild()->ChildAt(OwnerPlan::Fields.size())->TakeFocus();
+                return true;
+            }
         }
         if (event == Event::Escape) { screen.Exit(); return true; }
         return false;
@@ -462,7 +586,7 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     while (local()) {
         requested.reset();
         {
-            Repaint poll(screen);
+            Theme::Repaint poll(screen);
             screen.Loop(controls);
         }
         if (!requested || !setup || !local()) return;
@@ -503,22 +627,36 @@ bool NetworkView(Core::INetworkClientSession& session, Core::ICanvasMenuBodyProv
             if (showDashboard || authorized()) { switchPage = true; screen.Exit(); }
         };
         auto controls = Container::Horizontal({
-            Maybe(Button(showDashboard ? "Network" : "Dashboard", open),
+            Maybe(Button(showDashboard ? "Network" : "Dashboard", open, Theme::Action()),
                   [&] { return showDashboard || authorized(); }),
-            Button("Disconnect", [&] { disconnect = true; screen.Exit(); }),
-            Button("Quit", [&] { quit = true; screen.Exit(); }),
+            Button("Disconnect", [&] { disconnect = true; screen.Exit(); }, Theme::Action()),
+            Button("Quit", [&] { quit = true; screen.Exit(); }, Theme::Action(true)),
         });
         auto page = Container::Vertical({body, controls});
         auto view = Renderer(page, [&] {
             if (showDashboard && !authorized()) return text("Access expired. Sign in again.");
             return Panel(showDashboard ? "Dashboard" : "Connect to network", "Mesh",
-                vbox({paragraph(session.NetworkStatus()) | color(Accent), body->Render() | flex, controls->Render()}),
-                "Tab Move    Enter Select    Esc Back");
+                vbox({paragraph(session.NetworkStatus()) | color(Theme::Accent), body->Render() | flex, controls->Render()}),
+                "Tab Move    F6 Switch panes    Enter Select    Esc Back");
         });
-        Repaint poll(screen);
+        Theme::Repaint poll(screen);
         screen.Loop(CatchEvent(view, [&](Event event) {
             if (showDashboard && !authorized()) { switchPage = true; screen.Exit(); return true; }
+            // Nested FTXUI containers wrap Tab within the active group.
+            // Keep the connection controls reachable from every form.
+            if (event == Event::F6) {
+                if (controls->Focused() && body->Focusable()) body->TakeFocus();
+                else {
+                    for (std::size_t n = 0; n < controls->ChildCount(); ++n) {
+                        if (!controls->ChildAt(n)->Focusable()) continue;
+                        controls->ChildAt(n)->TakeFocus();
+                        break;
+                    }
+                }
+                return true;
+            }
             if (event == Event::Escape) {
+                if (showDashboard && body->OnEvent(event)) return true;
                 switchPage = showDashboard;
                 disconnect = !showDashboard;
                 screen.Exit();
@@ -732,7 +870,9 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
             openExtension(id, false);
             continue;
         }
-        const auto choice = Pick(home.Title, "Local", actions, prefs.mouse, cursor, notice);
+        const auto stats = std::to_string(registry.ListExtensionDescriptors().size()) + " extensions   ·   " +
+            std::to_string(networks.size()) + (networks.size() == 1 ? " network" : " networks");
+        const auto choice = Pick(home.Title, "Local", actions, prefs.mouse, cursor, notice, stats);
         if (choice.empty() || choice == "quit") return true;
         if (!local()) continue;
         notice.clear();

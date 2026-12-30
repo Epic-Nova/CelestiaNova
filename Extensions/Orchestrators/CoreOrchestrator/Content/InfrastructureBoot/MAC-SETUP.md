@@ -18,7 +18,19 @@ Der Starter prüft das SDK und den Linker zuerst mit einem C- und einem C++17-Pr
 
 Der erste Lauf installiert über Homebrew fehlende Pakete für CMake, Ninja, OpenSSL 3, Node, Python, OpenSSH und WireGuard. CMake lädt FTXUI und cpptrace mit festgelegten SHA-256-Prüfsummen. Der Befehl erzeugt einen lokalen Production-Build, prüft den Beispielplan mit der kompilierten Anwendung und öffnet das Hauptmenü. Die Ausführung mit `--build-only` endet nach der Prüfung und zeigt den Binärpfad. Weitere Aufrufe verwenden den vorhandenen Build. Wird der Quellordner verschoben, für einen neuen Build ein frisch entpacktes Quellpaket verwenden.
 
-1. Im unverbundenen Client **Plan → Import .infraboot** wählen. Im Dateidialog [ubuntu22-owner.infraboot](examples/ubuntu22-owner.infraboot) oder einen eigenen Ubuntu-22.04-Plan mit Katalog `owner` wählen. Der Dateipfad wird lokal verarbeitet und an keinen Server übermittelt. Im Linux-Client den absoluten Quellpfad unter **Plan file** eintragen und dann importieren.
+### Build und Menüs prüfen
+
+| Befehl im Projektordner | Ergebnis |
+|---|---|
+| `bash Celestia.command --check` | Prüft die Werkzeugauswahl, mögliche Namenskonflikte mit Apple-Headern und die CMake-Abhängigkeiten. Kompiliert und linkt den TLS-Prüfcode, ohne ihn zu starten. |
+| `bash Celestia.command --test` | Baut zusätzlich den Client, prüft den Beispielplan und bedient eine isolierte Installation per Pseudoterminal. Der Lauf verwendet Testdaten und bricht vor SSH ab. |
+| `bash Celestia.command` | Prüft auf macOS bei jedem Build auch die TLS-Verknüpfung, baut den Client und öffnet das [Menü](../../../../../Docs/CLIENT-MODI.md#navigation). |
+
+Bei fehlenden `_Sec…`- oder `_CF…`-Symbolen beim Linken von `NovaHttpTransportService` den Quellstand aktualisieren und `--check` wiederholen. Die gemeinsame [TLS-Konfiguration](../../../../../Source/ServiceThirdParty/HttpTls.cmake) bindet Security und CoreFoundation direkt an die Verbraucher von cpp-httplib. Unter Linux prüft der Test die generierten Apple-Linkbefehle und linkt die lokale OpenSSL-Variante. Nur ein macOS-Lauf prüft die echten Apple-Frameworks.
+
+### Plan importieren
+
+1. Im unverbundenen Client **Plan → Import .infraboot** wählen. Im Dateidialog [ubuntu22-owner.infraboot](examples/ubuntu22-owner.infraboot) oder einen eigenen Ubuntu-22.04-Plan mit Katalog `owner` wählen. Alternativ in **Plan file** einen neuen absoluten Quellpfad eintragen und importieren. So funktioniert der Import auch ohne Dateidialog und unter Linux. Der Dateipfad bleibt lokal.
 2. Celestia übernimmt den Plan als `~/.celestia-owner/owner.infraboot` mit Modus 0600. Bestehende Änderungen bleiben erhalten. Bei einem neuen Aufruf wird der Entwurf vorausgewählt. Für einen zweiten Server unter **Workspace** einen eigenen absoluten Pfad angeben. Ein leeres Verzeichnis mit Modus 0700 und ohne symbolische Links verwenden. Der Vorgabepfad lässt sich mit `INFRA_CELESTIA_WORKSPACE` ändern.
 3. **Edit services** öffnet die Git-Quellen. Ein Stern kennzeichnet fehlende Pflichtangaben. Mit Pfeiltasten den Dienst wählen, mit Enter bearbeiten und mit Tab zwischen Feldern wechseln. **Save draft** schreibt nur die private Kopie. **Validate plan** prüft Struktur, Version, Katalog und Abhängigkeiten. Ein gültiger Entwurf darf noch Lücken enthalten.
 4. **Prepare files** legt die privaten Vorlagen an und öffnet den Ordner im Finder. Die Dateien in Abschnitt 2 vervollständigen. Bereits vorhandene Werte bleiben erhalten. Das Anlegen der Dateien benötigt weder SSH noch einen laufenden Server.

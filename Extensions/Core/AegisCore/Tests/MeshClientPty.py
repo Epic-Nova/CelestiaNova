@@ -46,6 +46,26 @@ class Gateway(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         assert self.headers["Authorization"] == "Bearer " + control.TOKEN
+        discovery = "/api/auth/v1/discovery/endpoints"
+        if self.path == discovery + "?page=1&per_page=1":
+            self.reply({"schema_version": 1, "route_binding": 1, "dashboard": {"version": 1, "sections": [
+                {"id": "roles", "label": "Roles", "operations": [
+                    {"operation": "roles.list", "label": "List roles", "kind": "list"},
+                    {"operation": "roles.detail", "label": "Role detail", "kind": "detail", "resultPath": "data"}]}]}})
+            return
+        if self.path in (discovery + "/roles.list", discovery + "/roles.detail"):
+            op = self.path.rsplit("/", 1)[-1]
+            if op == "roles.list" and not self.server.release["contract"].wait(5):
+                self.send_error(503)
+                return
+            self.reply({"schema_version": 1, "data": {"operation": op, "method": "GET",
+                        "path": "/api/auth/v1/roles/detail", "authentication": "required", "required": [],
+                        "optional": [], "returns": {"content_type": "application/json"}}})
+            return
+        if self.path == "/api/auth/v1/roles/detail":
+            assert self.headers[control.AUTH_HEADER] == "roles.detail"
+            self.reply({"data": "Approved role"})
+            return
         assert self.path == "/api/auth/v1/network-admin/mesh/snapshot"
         assert self.headers[control.AUTH_HEADER] == "network-admin.mesh.snapshot"
         self.reply({"instances": [], "policy": {"minimum_quorum": 1}})
@@ -99,6 +119,44 @@ class Gateway(http.server.BaseHTTPRequestHandler):
             self.send(result.read(), result.status)
         finally:
             conn.close()
+
+
+def local_dashboard(root, binaries, server, ca):
+    """The local planner has no MeshCore. The Gateway dashboard must still work."""
+    prepare(root, binaries, transport=True)
+    config = {"schema_version": 1, "local_dev_gateway": f"https://127.0.0.1:{server.server_port}", "networks": []}
+    (root / "Configs/networks.json").write_text(json.dumps(config))
+    with client(root, mesh=True, width=118, trust_file=ca) as see:
+        see("Local development")
+        see("ABCDE-23456", b"\x1b[B\r")
+        server.approved.set()
+        page = see("Open Dashboard to manage")
+        assert "Refresh Mesh nodes" not in page and "Manage network traffic" not in page
+        see("Select a resource", b"\x1b[17~\r")  # F6 reaches connection controls from a nested pane.
+        see("Routing weight", b"\x1b[B\x1b[B\x1b[B\r\x1b[B\r\x1b[C\r")
+        # Escape backs out of the editor first. It must not issue a change or disconnect.
+        see("Cancelled. No changes were confirmed.", b"\x1b")
+        see("Open Dashboard to manage", b"\x1b")
+        # Withhold the first operation's contract while the operator selects
+        # another item. A late reply must not open the obsolete form.
+        see("Select a resource", b"\x1b[17~\r")
+        down, up, right = b"\x1b[B", b"\x1b[A", b"\x1b[C"
+        # The previous pane starts with "Select" on the same row. The
+        # terminal renderer can reuse that prefix in a partial repaint.
+        see("Auth or CDN to load", right)
+        see("Select and open an operation", down + b"\r")
+        see("Waiting for the gateway", down * 2 + b"\r")
+        see("Role detail", up + b"\r" + down + b"\r")
+        server.release["contract"].set()
+        see("The selection changed while loading")
+        see("GET roles.detail", down + b"\r")
+        see("Approved role", right + b"\r")
+        see("Open Dashboard to manage", b"\x1b")
+        see("Local development", b"\x1b")
+        see("ShutdownModule", b"\x1b")
+    assert server.actions == ["view", "view"]
+    server.actions.clear()
+    server.approved.clear()
 
 
 def run(root, binaries, server, ca):
@@ -248,12 +306,14 @@ if __name__ == "__main__":
             server.primary, server.auth, server.peer = primary, auth, peer
             server.actions, server.blocks = [], []
             server.approved = threading.Event()
-            server.release = {name: threading.Event() for name in ("list", "prepare", "confirm", "view", "upload", "download")}
+            server.release = {name: threading.Event() for name in (
+                "list", "prepare", "confirm", "view", "upload", "download", "contract")}
             for key in ("view", "upload", "download"):
                 server.release[key].set()
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
+                local_dashboard(Path(work) / "local", Path("Binaries"), server, ca)
                 run(Path(work), Path("Binaries"), server, ca)
             finally:
                 server.shutdown()

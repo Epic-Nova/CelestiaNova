@@ -1,4 +1,5 @@
 #include "CanvasCore.h"
+#include "Utils/ConsoleStyle.h"
 
 #include <algorithm>
 #include <cctype>
@@ -45,6 +46,7 @@
 #endif
 
 namespace {
+namespace Theme = Utils::ConsoleStyle;
 
 using CanvasCoreResolveRequest = Core::RequirementResolver::CoreRequirementResolveRequest;
 using CanvasCoreResolveResult = Core::RequirementResolver::CoreRequirementResolveResult;
@@ -74,7 +76,7 @@ std::string NowUtcIso8601() {
 #if defined(_WIN32)
     gmtime_s(&utc, &timestamp);
 #else
-    utc = *std::gmtime(&timestamp);
+    if (!gmtime_r(&timestamp, &utc)) return {};
 #endif
 
     std::ostringstream stream;
@@ -1284,7 +1286,6 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             screen.ExitLoopClosure()();
         };
 
-        const auto loopStart = std::chrono::steady_clock::now();
 
         Core::CanvasStatusPillSnapshot status = menuFrame.Chrome.StatusPill;
         std::vector<Core::CanvasPersistentInfoWidget> persistentInfos = menuFrame.Chrome.PersistentInfos;
@@ -1374,43 +1375,13 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             return true;
         };
 
-        auto makePixelButton = [&](const std::string& label,
-                                   const std::string& description,
-                                   const std::function<void()>& callback,
-                                   Color bg,
-                                   Color fg,
-                                   Color bgActive,
-                                   Color fgActive) {
-            auto option = ButtonOption::Animated(bg, fg, bgActive, fgActive);
-            option.transform = [description](const EntryState& state) {
-                const auto now = std::chrono::steady_clock::now().time_since_epoch();
-                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-                bool blink = (ms / 300) % 2 == 0;
-
-                auto label_element = text(state.label) | ftxui::bold;
-                if (state.focused) {
-                    label_element = hbox({
-                        text(blink ? " > " : "   ") | color(Color::Yellow),
-                        label_element | color(Color::White) | inverted,
-                        text(blink ? " < " : "   ") | color(Color::Yellow),
-                    });
-                } else {
-                    label_element = text(" [ " + state.label + " ] ");
-                }
-
-                auto base = vbox({
-                    label_element | center,
-                });
-
-                if (!description.empty() && state.focused) {
-                    base = vbox({
-                        base,
-                        text("  ░▒ " + description) | color(Color::GrayLight) | size(HEIGHT, EQUAL, 1),
-                    });
-                }
-
-                return base | center | borderStyled(state.focused ? BorderStyle::DOUBLE : BorderStyle::LIGHT) | 
-                       color(state.focused ? Color::Yellow : Color::GrayDark);
+        std::string actionHelp;
+        auto menuButton = [&](const std::string& label, const std::string& description,
+                              const std::function<void()>& callback, bool danger = false) {
+            auto option = Theme::Action(danger);
+            option.transform = [&, description, render = option.transform](const EntryState& state) {
+                if (state.focused) actionHelp = description;
+                return render(state);
             };
             return Button(label, callback, option);
         };
@@ -1452,9 +1423,9 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
         for (const auto& section : menuFrame.Menu.Sections) {
             contentComponents.push_back(Renderer([section] {
                 Elements rows;
-                rows.push_back(text(section.Title.empty() ? std::string("Section") : section.Title) | color(Color::Yellow) | ftxui::bold);
+                rows.push_back(text(section.Title.empty() ? std::string("Section") : section.Title) | color(Theme::Accent) | ftxui::bold);
                 if (!section.Description.empty()) {
-                    rows.push_back(paragraph(section.Description) | color(Color::GrayLight));
+                    rows.push_back(paragraph(section.Description) | color(Theme::Muted));
                 }
                 return vbox(std::move(rows));
             }));
@@ -1478,11 +1449,11 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                     contentComponents.push_back(Renderer([label = field.Label, description = field.Description] {
                         Elements rows;
                         rows.push_back(hbox({
-                            text(" ▓ ") | color(Color::Yellow),
+                            text(" ▓ ") | color(Utils::ConsoleStyle::Notice),
                             text(label.empty() ? std::string("FIELD_ID") : label) | ftxui::bold,
                         }));
                         if (!description.empty()) {
-                            rows.push_back(text("   ░▒ " + description) | color(Color::GrayDark));
+                            rows.push_back(text("   ░▒ " + description) | color(Utils::ConsoleStyle::Muted));
                         }
                         return vbox(std::move(rows));
                     }));
@@ -1504,7 +1475,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                             });
                         }
 
-                        auto buttonComponent = makePixelButton(
+                        auto buttonComponent = menuButton(
                             field.Label.empty() ? std::string("RUN_EXEC") : field.Label,
                             field.Description,
                             [&, actionTarget, fieldId = field.Id]() {
@@ -1561,11 +1532,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
                                 requestRebuild = true;
                                 exitCurrentMenu();
-                            },
-                            Color::Black,
-                            Color::Cyan,
-                            Color::Cyan,
-                            Color::Black);
+                            });
 
                         if (usesInvokeVisibility) {
                             contentComponents.push_back(Maybe(buttonComponent, invokeVisible.get()));
@@ -1590,7 +1557,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                                 ? "Resolver returned no options."
                                 : resolveResult.ErrorMessage;
                             contentComponents.push_back(Renderer([errorLine] {
-                                return text("[resolver] " + errorLine) | color(Color::Red);
+                                return text("[resolver] " + errorLine) | color(Utils::ConsoleStyle::Failure);
                             }));
                             break;
                         }
@@ -1654,7 +1621,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                                 ? "Resolver returned no options."
                                 : resolveResult.ErrorMessage;
                             contentComponents.push_back(Renderer([errorLine] {
-                                return text("[resolver] " + errorLine) | color(Color::Red);
+                                return text("[resolver] " + errorLine) | color(Utils::ConsoleStyle::Failure);
                             }));
                             break;
                         }
@@ -1788,7 +1755,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                                     Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(ownerExtensionId));
                                 if (provider) provider->ReadCanvasLiveField(key, value);
                             }
-                            return paragraph(value) | color(Color::White);
+                            return paragraph(value) | color(Utils::ConsoleStyle::Ice);
                         }));
                         break;
                     }
@@ -1803,7 +1770,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                         }
                         
                         contentComponents.push_back(Renderer([textSource] { 
-                            return paragraph(*textSource) | color(Color::GrayLight); 
+                            return paragraph(*textSource) | color(Utils::ConsoleStyle::Muted);
                         }));
                         break;
                     }
@@ -1859,8 +1826,8 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                             }
                             // Terminal style: monospace (if supported by terminal), vertical scrolling, 8-bit look
                             return vbox({
-                                paragraph(*textSource) | color(Color::GreenLight)
-                            }) | borderDouble | color(Color::Green) | vscroll_indicator | frame | size(HEIGHT, EQUAL, 12);
+                                paragraph(*textSource) | color(Utils::ConsoleStyle::Success)
+                            }) | borderDouble | color(Utils::ConsoleStyle::Success) | vscroll_indicator | frame | size(HEIGHT, EQUAL, 12);
                         }));
                         break;
                     }
@@ -1912,8 +1879,8 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                             }
 
                             return vbox({
-                                text(renderedLabel.empty() ? std::string("Gauge") : renderedLabel) | color(Color::White) | ftxui::bold,
-                                meter | color(Color::Green),
+                                text(renderedLabel.empty() ? std::string("Gauge") : renderedLabel) | color(Utils::ConsoleStyle::Ice) | ftxui::bold,
+                                meter | color(Utils::ConsoleStyle::Success),
                             });
                         }));
                         break;
@@ -1926,9 +1893,9 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                             const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - spinnerStart).count();
                             const std::size_t frameIndex = static_cast<std::size_t>((ageMs / 120) % 10);
                             return hbox({
-                                       text(label.empty() ? std::string("Spinner") : label) | color(Color::White),
+                                       text(label.empty() ? std::string("Spinner") : label) | color(Utils::ConsoleStyle::Ice),
                                        text(" "),
-                                       spinner(0, frameIndex) | color(Color::Cyan),
+                                       spinner(0, frameIndex) | color(Utils::ConsoleStyle::Accent),
                                    }) |
                                    border;
                         }));
@@ -1949,7 +1916,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                         const std::string body = field.Description.empty()
                             ? std::string("Collapsible content")
                             : field.Description;
-                        auto child = Renderer([body] { return paragraph(body) | color(Color::GrayLight); });
+                        auto child = Renderer([body] { return paragraph(body) | color(Utils::ConsoleStyle::Muted);});
                         contentComponents.push_back(Collapsible(field.Label.empty() ? std::string("Details") : field.Label, child, false));
                         break;
                     }
@@ -1963,7 +1930,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                     default: {
                         const std::string placeholder = "FTXUI element mapped for type: " + FieldTypeLabel(field.Type);
                         contentComponents.push_back(Renderer([placeholder] {
-                            return text(placeholder) | color(Color::GrayDark) | ftxui::italic;
+                            return text(placeholder) | color(Utils::ConsoleStyle::Muted) | ftxui::italic;
                         }));
                         break;
                     }
@@ -1988,8 +1955,8 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
         auto contentContainer = Container::Vertical(std::move(contentComponents));
 
-        auto applyButton = makePixelButton(
-            "APPLY",
+        auto applyButton = menuButton(
+            "Apply",
             "Apply the changes from this menu.",
             [&]() {
                 auto collectedValues = collectSubmitValues();
@@ -2064,26 +2031,18 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 }
 
                 exitCurrentMenu();
-            },
-            Color::Black,
-            Color::Green,
-            Color::Green,
-            Color::Black);
+            });
 
-        auto refreshButton = makePixelButton(
-            "REFRESH",
+        auto refreshButton = menuButton(
+            "Refresh",
             "Reload active menu schema and sync local state.",
             [&]() {
                 requestRebuild = true;
                 exitCurrentMenu();
-            },
-            Color::Black,
-            Color::Cyan,
-            Color::Cyan,
-            Color::Black);
+            });
 
-        auto backButton = makePixelButton(
-            "BACK",
+        auto backButton = menuButton(
+            "Back",
             "Return to the previous navigation node.",
             [&]() {
                 // CancelAction in the menu definition overrides the default
@@ -2094,23 +2053,15 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                     requestBack = true;
                 }
                 exitCurrentMenu();
-            },
-            Color::Black,
-            Color::Yellow,
-            Color::Yellow,
-            Color::Black);
+            });
 
-        auto quitButton = makePixelButton(
-            "QUIT",
+        auto quitButton = menuButton(
+            "Quit",
             "Terminate the current session and exit.",
             [&]() {
                 shouldQuit = true;
                 exitCurrentMenu();
-            },
-            Color::Black,
-            Color::Red,
-            Color::Red,
-            Color::White);
+            }, true);
 
         const auto canApply = !menuFrame.Menu.SubmitAction.empty() ||
             std::any_of(menuFrame.Menu.Sections.begin(), menuFrame.Menu.Sections.end(), [](const auto& section) {
@@ -2138,7 +2089,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 const int mAge = t.Toast.DisplayDurationMs > 0 ? t.Toast.DisplayDurationMs : 4200;
                 t.ReceivedAt = std::chrono::steady_clock::now() - std::chrono::milliseconds(mAge - 300);
             }
-        }, ButtonOption::Animated(Color::Black, Color::Green, Color::Green, Color::Black));
+        }, Theme::Action());
 
         bool showAckButton = false;
         auto maybeAck = Maybe(ackButton, &showAckButton);
@@ -2172,7 +2123,6 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             persistentInfos = GetCanvasPersistentInfos(activeMenuId);
 
             const auto tNow = std::chrono::steady_clock::now();
-            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(tNow - loopStart).count();
 
             // Check if we have an active interactive toast that blocks new ones
             bool bBlockingActive = false;
@@ -2214,69 +2164,20 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
             // Note: We move erase logic later to ensure we don't skip the last frame of animation.
 
-            // 8-bit Rainbow Color Logic
-            auto get_rainbow_color = [&](int offset) -> Color {
-                int color_cycle = (elapsed / 100) % 360;
-                int hue = (color_cycle + offset) % 360;
-                if (hue < 60) return Color::Red;
-                else if (hue < 120) return Color::Yellow; 
-                else if (hue < 180) return Color::Green;
-                else if (hue < 240) return Color::Cyan;
-                else if (hue < 300) return Color::Blue;
-                else return Color::Magenta;
-            };
-
-            Color statusColor = Color::Yellow;
-            if (status.ModeLabel == "HOST") {
-                statusColor = Color::Green;
-            } else if (status.ModeLabel == "CLIENT") {
-                statusColor = Color::Cyan;
-            } else if (status.ModeLabel == "LOCAL") {
-                statusColor = Color::White;
-            }
-
-            Element statusPill = hbox({
-                text(" ▓▒░ "),
-                text(status.ModeLabel.empty() ? std::string("SYSTEM") : status.ModeLabel) | color(statusColor) | ftxui::bold,
-                text(" | MESH_NODES "),
-                text(std::to_string(status.ConnectedInstanceCount)) | color(get_rainbow_color(45)) | ftxui::bold,
-                text(" ░▒▓ "),
-            }) | center;
-
-            // Arcade Header
-            auto header = vbox({
-                hbox({
-                    text(" [ "),
-                    text("CELESTIA NOVA") | ftxui::bold | color(get_rainbow_color(0)),
-                    text(" ] "),
-                }) | center,
-                hbox({
-                    text(" < "),
-                    text(menuFrame.Menu.Title.empty() ? "MAIN_BOARD" : menuFrame.Menu.Title) | ftxui::bold | color(get_rainbow_color(90)),
-                    text(" > "),
-                }) | center,
-                separatorDouble() | color(get_rainbow_color(180)),
-            });
-
+            const auto header = Theme::Header(menuFrame.Menu.Title.empty() ? activeMenuId : menuFrame.Menu.Title,
+                                              status.ModeLabel.empty() ? "Local" : status.ModeLabel);
+            actionHelp.clear();
+            auto content = contentContainer->Render();
+            auto footer = actions->Render();
             Elements infoRows;
-            infoRows.push_back(text(" [ DIAGNOSTIC_BUS ] ") | color(Color::Yellow) | ftxui::bold);
-            if (persistentInfos.empty()) {
-                infoRows.push_back(text("  STATUS: GREEN_LIGHT") | color(Color::Green));
-            } else {
-                const std::size_t visibleInfos = persistentInfos.size() > 3 ? 3 : persistentInfos.size();
-                for (std::size_t index = 0; index < visibleInfos; ++index) {
-                    const auto& info = persistentInfos[persistentInfos.size() - 1 - index];
-                    std::string line = "  ! " + info.Code + ": " + info.Message;
-                    if (line.size() > 88) {
-                        line = line.substr(0, 85) + "...";
-                    }
-                    infoRows.push_back(text(line) | color(Color::Red));
-                }
+            const auto visible = std::min<std::size_t>(3, persistentInfos.size());
+            for (std::size_t i = 0; i < visible; ++i) {
+                const auto& info = persistentInfos[persistentInfos.size() - 1 - i];
+                infoRows.push_back(text("  " + info.Code + "  " + info.Message) | color(Theme::Notice));
             }
 
             Element notificationLayer = text("");
             bool showNotification = false;
-            bool hasActiveNotification = false;
             if (!activeToasts.empty()) {
                 auto& toastState = activeToasts.front(); 
                 
@@ -2292,10 +2193,8 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 float animScale = 0.0f;
                 if (ageMs < 0) {
                     animScale = 0.0f; // Still waiting in queue
-                    hasActiveNotification = true;
                 } else if (ageMs < 300) {
                     animScale = (float)ageMs / 300.0f;
-                    hasActiveNotification = true; 
                 } else {
                     // Decide if we should fade out or stay visible
                     bool bShouldFadeOut = false;
@@ -2311,17 +2210,16 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                     } else {
                         animScale = 1.0f; // Sticky or middle of duration
                     }
-                    hasActiveNotification = true;
                 }
 
                 if (animScale > 0.01f) {
                     showNotification = true;
-                    Color severityColor = Color::Cyan;
+                    Color severityColor = Utils::ConsoleStyle::Accent;
                     std::string severityTag = "INFO";
                     switch (toastState.Toast.Severity) {
-                        case Core::CanvasNotificationSeverity::Success: severityColor = Color::Green; severityTag = "SUCCESS"; break;
-                        case Core::CanvasNotificationSeverity::Warning: severityColor = Color::Yellow; severityTag = "WARNING"; break;
-                        case Core::CanvasNotificationSeverity::Error: severityColor = Color::Red; severityTag = "FAILURE"; break;
+                        case Core::CanvasNotificationSeverity::Success: severityColor = Utils::ConsoleStyle::Success; severityTag = "SUCCESS"; break;
+                        case Core::CanvasNotificationSeverity::Warning: severityColor = Utils::ConsoleStyle::Notice; severityTag = "WARNING"; break;
+                        case Core::CanvasNotificationSeverity::Error: severityColor = Utils::ConsoleStyle::Failure; severityTag = "FAILURE"; break;
                         default: break;
                     }
 
@@ -2338,14 +2236,14 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                         hbox({
                             text(" ⚡ ") | color(severityColor) | ftxui::bold,
                             text("[" + severityTag + "] ") | ftxui::bold | color(severityColor),
-                            text(toastState.Toast.Title) | ftxui::bold | color(Color::White),
+                            text(toastState.Toast.Title) | ftxui::bold | color(Utils::ConsoleStyle::Ice),
                         }) | hcenter,
                         separatorEmpty(),
-                        paragraph(toastState.Toast.Message) | color(Color::White) | hcenter,
+                        paragraph(toastState.Toast.Message) | color(Utils::ConsoleStyle::Ice) | hcenter,
                         showAckButton ? separatorEmpty() : text(""),
                         showAckButton ? (text("") | size(HEIGHT, EQUAL, 1)) : text("") // Keep space for the interactive button
-                    }) | size(WIDTH, LESS_THAN, 100) | bgcolor(Color::Black) | clear_under | borderDouble | color(severityColor) | 
-                         size(HEIGHT, EQUAL, (int)(animScale * targetHeight));
+                    }) | size(WIDTH, LESS_THAN, 100) | bgcolor(Utils::ConsoleStyle::Raised) | clear_under | borderDouble | color(severityColor) |
+                         size(HEIGHT, EQUAL, static_cast<int>(animScale * static_cast<float>(targetHeight)));
                     
                     notificationLayer = notificationLayer | hcenter;
                 }
@@ -2366,30 +2264,18 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 }),
                 activeToasts.end());
 
-            // Keep the arcade UI alive for rainbow cycling and background toast checks
-            screen.RequestAnimationFrame();
-
+            if (!activeToasts.empty()) screen.RequestAnimationFrame();
+            const auto tips = actionHelp.empty() ? "Tab Move    Enter Select    Esc Back" : actionHelp;
+            // Keep hit boxes and displayed fields in the same coordinate system.
             auto mainApp = vbox({
-                               header,
-                               // Do not place interactive fields inside an FTXUI frame. A frame
-                               // scrolls the visual tree independently of component event boxes,
-                               // which produces vertically offset mouse hit targets.
-                               contentContainer->Render() | flex | border | color(get_rainbow_color(270)),
-                               separatorLight() | color(get_rainbow_color(300)),
-                               hbox({
-                                   vbox(std::move(infoRows)) | flex,
-                               }) | size(HEIGHT, EQUAL, 6) | borderStyled(BorderStyle::LIGHT) | color(get_rainbow_color(315)),
-                               separatorDouble() | color(get_rainbow_color(330)),
-                               hbox({
-                                   statusPill | flex,
-                                   separatorLight(),
-                                   actions->Render() | center,
-                               }),
-                           }) |
-                           borderStyled(BorderStyle::DOUBLE) |
-                           color(get_rainbow_color(0)) |
-                           size(WIDTH, EQUAL, 110) |
-                           clear_under;
+                header, separatorLight() | color(Theme::Rule),
+                hbox({text("  "), content | flex, text("  ")}) | flex,
+                vbox(std::move(infoRows)),
+                separatorLight() | color(Theme::Rule),
+                hbox({text("  "), footer, filler(),
+                      text("Peers " + std::to_string(status.ConnectedInstanceCount) + "  ") | color(Theme::Muted)}),
+                text("  " + tips) | color(Theme::Muted)
+            }) | color(Theme::Ice) | bgcolor(Theme::Ink) | flex | clear_under;
 
             auto interactiveLayer = interactiveOverlay->Render();
 
@@ -2433,7 +2319,10 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             return false;
         });
 
-        screen.Loop(withEvents);
+        {
+            Theme::Repaint liveFields(screen);
+            screen.Loop(withEvents);
+        }
 
         if (shouldQuit) {
             break;

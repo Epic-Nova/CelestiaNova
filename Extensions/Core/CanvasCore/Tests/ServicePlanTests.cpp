@@ -35,6 +35,10 @@ void testImport(const fs::path& example, const fs::path& root) {
     };
     const auto imported = import(source);
     assert(imported == target && !fs::equivalent(source, target));
+#ifndef _WIN32
+    assert(SetupWorkspace(workspace.string() + "/") == workspace.string());
+    assert(ImportOwnerPlan(workspace.string() + "/", source.string()) == target.string());
+#endif
     assert(bytes(target) == original && bytes(source) == original);
     assert(import(source) == imported && fs::hard_link_count(target) == 1);
     Draft editor(imported);
@@ -110,9 +114,13 @@ void testImport(const fs::path& example, const fs::path& root) {
     fs::create_directory(unsafe);
     fs::permissions(unsafe, static_cast<fs::perms>(0777));
     reject([&] { ImportOwnerPlan(unsafe.string(), source.string()); });
+    fs::permissions(unsafe, static_cast<fs::perms>(0755));
+    reject([&] { ImportOwnerPlan(unsafe.string() + "/", source.string()); });
+    reject([&] { SetupWorkspace(unsafe.string() + "/"); });
     assert(fs::is_empty(unsafe));
     fs::permissions(unsafe, static_cast<fs::perms>(0700));
     fs::create_directory_symlink(unsafe, root / "linked-workspace");
+    reject([&] { SetupWorkspace((root / "linked-workspace").string() + "/"); });
     reject([&] { ImportOwnerPlan((root / "linked-workspace").string(), source.string()); });
     reject([&] { ImportOwnerPlan((root / "linked-workspace/new").string(), source.string()); });
     assert(fs::is_empty(unsafe));

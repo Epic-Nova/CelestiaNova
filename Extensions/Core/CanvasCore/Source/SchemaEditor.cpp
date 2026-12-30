@@ -1,6 +1,7 @@
 #include "CanvasCore.h"
 #include "json.hpp"
 
+#include "Utils/ConsoleStyle.h"
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/screen_interactive.hpp>
@@ -92,12 +93,12 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
                 else value = property.contains("default") ? "default " + Display(property.at("default")) : "—";
             }
             auto row = hbox({text(" " + label) | size(WIDTH, EQUAL, array ? 7 : 23), text(value) | flex});
-            if (i == page.selection) row = row | inverted | focus;
+            if (i == page.selection) row = row | color(Utils::ConsoleStyle::Ink) | bgcolor(Utils::ConsoleStyle::Focus) | ftxui::bold | focus;
             rows.push_back(row);
         }
         if (rows.empty()) rows.push_back(text(" No entries. Press a to add one.") | dim);
         Elements body{
-            text(request.title) | ftxui::bold | color(Color::Cyan), text(path), separator(),
+            Utils::ConsoleStyle::Header(request.title, "Schema editor"), text(path), separatorLight() | color(Utils::ConsoleStyle::Rule),
             vbox(std::move(rows)) | vscroll_indicator | yframe | flex, separator()};
         if (mode == Mode::Field) {
             const auto& property = Resolve(schema, page.schema->at("properties").at(field));
@@ -119,8 +120,8 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
                                 mode == Mode::Delete ? "Delete the selected entry?  y / n" :
                                                        "Discard the entire draft?  y / n") | ftxui::bold);
         }
-        if (!message.empty()) body.push_back(paragraph(message) | color(Color::Yellow));
-        return vbox(std::move(body)) | border;
+        if (!message.empty()) body.push_back(paragraph(message) | color(Utils::ConsoleStyle::Notice));
+        return vbox(std::move(body)) | color(Utils::ConsoleStyle::Ice) | bgcolor(Utils::ConsoleStyle::Ink);
     });
     view = CatchEvent(view, [&](Event event) {
         auto& page = pages.back();

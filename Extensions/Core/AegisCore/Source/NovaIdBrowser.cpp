@@ -1,13 +1,14 @@
 #include "NovaIdBrowser.h"
 #include "NovaIdDeviceProtocol.h"
 
+#include <cstdlib>
 #include <string_view>
 
 #if defined(_WIN32)
 #include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -17,7 +18,11 @@
 #include <thread>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+#include <crt_externs.h>
+#else
 extern char** environ;
+#endif
 #endif
 
 namespace AegisNativeLogin {
@@ -49,7 +54,7 @@ bool IsBrowserTarget(std::string_view url) {
     return true;
 }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 bool OpenDesktopAssociation(std::string url) {
     struct SpawnActions {
         posix_spawn_file_actions_t actions;
@@ -67,11 +72,22 @@ bool OpenDesktopAssociation(std::string url) {
 #endif
 
     // Keep a newly opened browser independent of the short-lived launcher.
+    pid_t child = 0;
+#if defined(__APPLE__)
+    char executable[] = "/usr/bin/open";
+    char* arguments[] = {executable, url.data(), nullptr};
+    posix_spawnattr_t attributes;
+    if (posix_spawnattr_init(&attributes) != 0) return false;
+    const bool launched = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT) == 0 &&
+        posix_spawn(&child, executable, &spawn.actions, &attributes, arguments, *_NSGetEnviron()) == 0;
+    posix_spawnattr_destroy(&attributes);
+    if (!launched) return false;
+#else
     char executable[] = "/usr/bin/gio";
     char command[] = "open";
     char* arguments[] = {executable, command, url.data(), nullptr};
-    pid_t child = 0;
     if (posix_spawn(&child, executable, &spawn.actions, nullptr, arguments, environ) != 0) return false;
+#endif
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     int status = 0;
@@ -82,7 +98,7 @@ bool OpenDesktopAssociation(std::string url) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     } while (std::chrono::steady_clock::now() < deadline);
 
-    // A timeout owns only the gio process, even if it has started the browser.
+    // A timeout owns only the launcher, even if it has started the browser.
     kill(child, SIGKILL);
     while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
     return false;
@@ -92,6 +108,8 @@ bool OpenDesktopAssociation(std::string url) {
 } // namespace
 
 bool OpenBrowser(const std::string& approvedUrl) {
+    const auto* disabled = std::getenv("CELESTIA_DISABLE_DESKTOP_SESSION");
+    if (disabled && std::string_view(disabled) == "1") return false;
     if (!IsBrowserTarget(approvedUrl)) return false;
 
 #if defined(_WIN32)
@@ -108,7 +126,7 @@ bool OpenBrowser(const std::string& approvedUrl) {
     const auto opened = ShellExecuteExW(&launch) != FALSE;
     if (SUCCEEDED(apartment)) CoUninitialize();
     return opened;
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
     return OpenDesktopAssociation(approvedUrl);
 #else
     return false;
