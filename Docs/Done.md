@@ -6,6 +6,10 @@ Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanlei
 
 ## Mac-Steuerung und Ubuntu-Einzelserver
 
+- [Nativer macOS-Lauf für 64eb5b3](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394) auf Apple Silicon mit Xcode 16.4 und AppleClang 17.0.0.17000013. Die sieben Prüfungen zur SDK-Auswahl, Apple-Namenskonflikten und den Linkbefehlen bestanden. Der Build hat den TLS-Prüfcode gelinkt. `otool` bestätigt Security und CoreFoundation in NovaHttpTransportService und KeyForge.
+- [Terminal und Bedienung](CLIENT-MODI.md#navigation) mit gemeinsamer Farbpalette, sichtbarem Fokus und kompaktem Layout. Der installierte Client bestand unter macOS und Linux die Terminaltests für die zwölf Erweiterungseinstiege, Rollen, Netzwerkauswahl, Einstellungen, Konsole, Fortschritt und Plan. Die Tests erzeugten private Vorlagen und beendeten das Setup vor SSH. Der Finder-Dialog und der echte Login-Schlüsselbund blieben im Test deaktiviert.
+- Die [Mesh-Tests](../Extensions/Core/AegisCore/Tests/MeshClientPty.py) unter Linux prüften den Wechsel zwischen Netzwerkaktionen auch bei verzögerten Antworten eines lokalen Test-Gateways. Die [Plan-Tests](../Extensions/Core/CanvasCore/Tests/ClientMenuPty.py) verglichen die CLI- und Menü-Ausgaben byteweise.
+
 [Menü und Ablauf](CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · Linux-Labortests für FTXUI, Tk 8.6 und 9, lokale Git-Archive, SSH-Konfiguration, Firewall-Regeln, HTTPS-Trennung und Datenbank-Provisionierung. Ein Teil der Tests verwendet simulierte Dienstaufrufe. Die vollständige Installation auf echter Hardware bleibt offen.
 
 ## Netzwerksteuerung und Website-Releases

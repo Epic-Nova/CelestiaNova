@@ -2,7 +2,9 @@
 
 [💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
-🖥️ **Terminal** · [Menü ansehen](../Abbildungen/celestia-menu.png) · [Navigation und Bedienung](../CLIENT-MODI.md#navigation) · [Apple-Silicon-Test auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/workflows/macos-client.yml?query=branch%3Afeature%2Fmail-dns-keyforge)
+🖥️ **Terminal** · [Menü ansehen](../Abbildungen/celestia-menu.png) · [Navigation und Bedienung](../CLIENT-MODI.md#navigation) · [Apple-Silicon-Test auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394)
+
+🟢 **macOS 15 auf Apple Silicon** · Mit Xcode 16.4 und AppleClang 17 gebaut. Die sieben Vorprüfungen, die zwölf Erweiterungseinstiege und der Plan-Ablauf bis vor SSH sind bestanden. Security und CoreFoundation sind in beiden geprüften Bibliotheken verknüpft.
 
 Im Projektordner prüft `bash Celestia.command --check` die Toolchain und die TLS-Verknüpfung. `bash Celestia.command --test` baut zusätzlich den Client und prüft die Menüs an einer isolierten Installation. Der Test endet vor SSH.
 
