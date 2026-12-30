@@ -33,6 +33,7 @@ MACOS = sys.platform == "darwin"
 TRANSPORT = ("Core/KeyForge", "Core/Agents/HTTPAgent", "Core/Agents/TerminalAgent",
              "Core/Agents/PrivilegeEscalationAgent", "Core/Agents/PackageManagerAgent",
              "Services/Infrastructure/NovaHttpTransportService")
+F1, F2 = b"\x1bOP", b"\x1bOQ"
 DOWN, UP, ENTER, BACK, TAB, REVERSE_TAB = b"\x1b[B", b"\x1b[A", b"\r", b"\x1b", b"\t", b"\x1b[Z"
 
 
@@ -261,7 +262,8 @@ def installed_shortcuts(root):
     with client(root, installed=True, width=58) as see:
         see("Esc Quit    1/5")
         see("› Plan", b"3")
-        page = see("Esc Back", ENTER)
+        see("Ubuntu owner", ENTER)
+        page = see("Service map", F2)
         for action in ("Edit services", "Import .infraboot", "Prepare files", "Set up server"):
             assert action in page, action
         see("No file selected.", TAB * 7 + ENTER)
@@ -275,6 +277,49 @@ def installed_shortcuts(root):
         see("Live progress")
         # Progress runs without loading extensions and has no shutdown log.
         see(None, BACK)
+
+
+def installed_topology(root, folder):
+    private = folder / "map workspace"
+    private.mkdir(mode=0o700)
+    with client(root, installed=True, width=116, workspace=private) as see:
+        see("Esc Quit")
+        see("Ubuntu owner example", b"3" + ENTER)
+        see("Topology controls", b"?")
+        see("Preview only", BACK)
+        see("4 results", b"!")
+        see("Data 4", BACK)
+        # Inspect a row by mouse and verify that details intercept input.
+        see("Name", TAB)
+        see("Import example", b"\x1b[<0;8;5M")
+        see("Preview only", BACK)
+        see("Nothing matches", b"/nothing-here")
+        see("Data 4", BACK)
+        see("1 result", b"/auth-api" + ENTER)
+        page = see("Import example", ENTER)
+        assert "Requires" in page and "Used by" in page
+        see("Application databases", b"\x1b[C")
+        see("Identity and permissions", b"\x1b[D")
+        see("Preview only", BACK)
+        see("11 results", b" ")
+        see("Data 4", BACK)
+        assert not list(private.iterdir())
+        # The example is imported only after a separate action in details.
+        see("Import example", b"/portfolio-api" + ENTER * 2)
+        see("Plan imported.", ENTER)
+        copy = private / "owner.infraboot"
+        original = copy.read_bytes()
+        assert copy.stat().st_mode & 0o777 == 0o600
+        see("Edit service", ENTER)
+        see("portfolio-api  /  Missing", ENTER)
+        see("Draft discarded.", BACK)
+        assert copy.read_bytes() == original and list(private.iterdir()) == [copy]
+        see("Create new plan", F2)
+        see("Your workspace", F1)
+        see("Create new plan", BACK)
+        see("Ubuntu owner plan", F2)
+        see("Local workspace", BACK)
+        see("ShutdownModule", BACK)
 
 
 def installed_preferences(root):
@@ -388,14 +433,54 @@ def installed_extensions(root):
             if index:
                 see(cursor, DOWN)
             see(title, ENTER)
+            if name == "HTTPAgent":
+                see("Shift+Tab goes back", F1)
+                see("F1 Info", BACK)
             if name == "CoreOrchestrator":
-                see("› --describe-infrastructure-offering", DOWN)
-                see("This operation requires the local CLI.", ENTER)
+                see("› Plan infrastructure", DOWN)
+                see("› Setup profiles", DOWN)
+                see("› Auto", ENTER)
+                see("› Expert", UP * 2)
+                see("› Enable scaling for this service", ENTER)
+                see("› Expert", BACK)
+                see("› Setup profiles", BACK)
+                see("› Lifecycle actions", DOWN)
+                see("› Validate config", ENTER)
+                see("confirmation required", DOWN)
+                see("› Lifecycle actions", BACK)
+                see("› CLI reference", DOWN * 3)
+                see("› --describe-infrastructure-offering", ENTER)
+                see("› Close", ENTER)
+                see("› --describe-infrastructure-offering", BACK)
+                see("› CLI reference", BACK)
+            elif name == "KeyForge":
+                see("› Test login challenge", DOWN)
+                see("Local challenge generated and discarded.", ENTER)
+                see("› Configuration inputs", DOWN)
+                see("KEYFORGE_ROOT_KEY_FILE", ENTER)
+                see("› Configuration inputs", BACK)
+            elif name == "NovaHttpTransportService":
+                see("› Capabilities", DOWN)
+                see("› Secure HTTPS", ENTER)
+                see("› Verified downloads", DOWN)
+                see("› Capabilities", BACK)
             elif name == "SignalCore":
                 see("› Refresh status", ENTER)
-                see("› Back", DOWN)
+                see("› Recent signals", DOWN)
+                see("› Information", ENTER)
+                see("› Recent signals", BACK)
+                see("› Connections", DOWN)
+                see("› Uses  AegisCore", ENTER)
+                see("› Close", ENTER)
+                see("› Uses  AegisCore", BACK)
+                see("› Connections", BACK)
+                see("› Back", DOWN * 2)
                 see(cursor, ENTER)
                 continue
+            elif name == "SyncForge":
+                see("› Capabilities", DOWN)
+                see("› updates.check", ENTER)
+                see("› Capabilities", BACK)
             see(cursor, BACK)
         see("› Extensions", BACK)
         see("ShutdownModule", BACK)
@@ -437,7 +522,8 @@ def import_and_cancel(root, folder, *, installed=False):
         source.chmod(0o644)
         with client(root, width=98, workspace=private, installed=installed) as see:
             see("Connect to network")
-            see("Import .infraboot", b"\x1b[B\x1b[B\r")
+            see("Ubuntu owner example", DOWN * 2 + ENTER)
+            see("Service map", F2)
             see("Plan imported.", b"\t" + str(source).encode() + b"\t" * 6 + b"\r")
             copy = private / "owner.infraboot"
             assert copy.read_bytes() == source.read_bytes()
@@ -463,7 +549,8 @@ def import_and_cancel(root, folder, *, installed=False):
         assert copy.read_bytes() == source.read_bytes()
         with client(root, width=80, workspace=private, installed=installed) as see:
             see("Connect to network")
-            see("Existing owner draft", b"\x1b[B\x1b[B\r")
+            see("Ubuntu owner plan", DOWN * 2 + ENTER)
+            see("Existing owner draft", F2)
             if installed and incomplete:
                 see("Plan validated.", TAB * 5 + ENTER)
             see("Local workspace", b"\x1b")
@@ -492,7 +579,8 @@ def planner(root, binaries):
 
     with client(root, width=116) as see:
         see("Connect to network")
-        see("Create new plan", b"\x1b[B\x1b[B\r")
+        see("Ubuntu owner example", DOWN * 2 + ENTER)
+        see("Create new plan", F2)
         form = root / "form.infraboot"
         request = (str(root) + "\t" + str(form) + "\t\tstorage-api\t\r").encode()
         assert "InfrastructureBoot plan" not in see("Plan saved.", request)
@@ -503,7 +591,8 @@ def planner(root, binaries):
 
     with client(root, width=116) as see:
         see("Connect to network")
-        see("Create new plan", b"\x1b[B\x1b[B\r")
+        see("Ubuntu owner example", DOWN * 2 + ENTER)
+        see("Create new plan", F2)
         owner = root / "owner.infraboot"
         request = (str(root) + "\t" + str(owner) + "\t\x05" + "\x7f" * 5 + "owner\t\t\r").encode()
         see("Plan saved.", request)
@@ -543,6 +632,7 @@ if __name__ == "__main__":
 
             shutil.copytree(args.installed_client, runtime, ignore=skip_state)
             installed_shortcuts(runtime)
+            installed_topology(runtime, folder)
             installed_preferences(runtime)
             installed_network_gate(runtime)
             installed_extensions(runtime)

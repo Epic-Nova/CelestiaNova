@@ -237,7 +237,8 @@ Json Execute(const Json& request, const Credential& secret) {
 }
 }
 
-Json Manage(const std::string& flag, const std::string& value, const std::string& schema, const Credential& secret) {
+Json Manage(const std::string& flag, const std::string& value, const std::string& schema,
+            const Credential& secret, const std::function<bool()>& local) {
     Json request;
     if (flag == "stalwart-edit") {
         Require(Token(value, 32) && isatty(STDIN_FILENO) && isatty(STDOUT_FILENO), "Supply a profile and use a terminal.");
@@ -250,13 +251,14 @@ Json Manage(const std::string& flag, const std::string& value, const std::string
                 catch (const std::invalid_argument& error) { return error.what(); }
                 catch (...) { return "Invalid management request."; }
             }});
-        if (!edit) return {{"status", "cancelled"}};
+        if (!edit || (local && !local())) return {{"status", "cancelled"}};
         request = Json::parse(*edit);
     } else {
         request = Json::parse(Private::Read(value, 8192), nullptr, false);
     }
     try {
         Validate(request);
+        if (local && !local()) return {{"status", "cancelled"}};
         return Execute(request, secret);
     } catch (const Json::exception&) {
         throw std::runtime_error("Invalid mail request or unexpected registry response.");

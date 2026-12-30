@@ -23,6 +23,8 @@ sys.path.insert(0, "Extensions/Orchestrators/CoreOrchestrator/Content/Infrastruc
 from ClientMenuPty import client, modules, prepare
 import test_mesh_control as control
 
+F2 = b"\x1bOQ"
+
 
 def encoded(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
@@ -132,18 +134,32 @@ def local_dashboard(root, binaries, server, ca):
         server.approved.set()
         page = see("Open Dashboard to manage")
         assert "Refresh Mesh nodes" not in page and "Manage network traffic" not in page
-        see("Select a resource", b"\x1b[17~\r")  # F6 reaches connection controls from a nested pane.
-        see("Routing weight", b"\x1b[B\x1b[B\x1b[B\r\x1b[B\r\x1b[C\r")
+        # A second service exists, but this operator only has a grant for blue.
+        page = see("Network topology", b"\x1b[17~\r")
+        assert "green" not in page
+        see("Host", b"\t")
+        # A filter may not recover a service which was never granted.
+        see("Nothing matches", b"/green")
+        see("auth-api", b"\x1b")
+        see("Select a resource", b"\x1b")
+        see("Network topology", F2)
+        server.release["view"].clear()
+        see("Waiting for the Primary", b"r")
+        server.release["view"].set()
+        see("Network topology")
+        see("Select a resource", F2)
+        see("Routing weight", b"\x1b[B\x1b[B\r\x1b[B\r\x1b[C\r")
         # Escape backs out of the editor first. It must not issue a change or disconnect.
         see("Cancelled. No changes were confirmed.", b"\x1b")
         see("Open Dashboard to manage", b"\x1b")
         # Withhold the first operation's contract while the operator selects
         # another item. A late reply must not open the obsolete form.
-        see("Select a resource", b"\x1b[17~\r")
+        see("Network topology", b"\x1b[17~\r")
+        see("Select a resource", F2)
         down, up, right = b"\x1b[B", b"\x1b[A", b"\x1b[C"
         # The previous pane starts with "Select" on the same row. The
         # terminal renderer can reuse that prefix in a partial repaint.
-        see("Auth or CDN to load", right)
+        see("Auth or CDN to load", up + right)
         see("Select and open an operation", down + b"\r")
         see("Waiting for the gateway", down * 2 + b"\r")
         see("Role detail", up + b"\r" + down + b"\r")
@@ -154,7 +170,7 @@ def local_dashboard(root, binaries, server, ca):
         see("Open Dashboard to manage", b"\x1b")
         see("Local development", b"\x1b")
         see("ShutdownModule", b"\x1b")
-    assert server.actions == ["view", "view"]
+    assert server.actions == ["view", "view", "view"]
     server.actions.clear()
     server.approved.clear()
 
@@ -190,8 +206,14 @@ def run(root, binaries, server, ca):
         assert server.actions == ["list", "prepare", "confirm"]
         # Open the shared, generated dashboard through the same login. Select
         # the weight form on the first resource, then review and confirm.
-        see("Select a resource", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
-        see("Routing weight", b"\x1b[B\x1b[B\x1b[B\r\x1b[B\r\x1b[C\r")
+        see("Network topology", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
+        see("Browse services", b"\x1b[B\r")
+        see("All servers", b"\r")
+        see("Network topology", F2)
+        see("Open controls", b"\x1b[B\r")
+        see("Open action", b"\r")
+        assert server.actions == ["list", "prepare", "confirm", "view"]
+        see("Routing weight", b"\r\x1b[B\r\x1b[C\r")
         see("Waiting for the Primary", b"\x05\x7f\x7f45\x1b[B\x1b[C\r")
         see("Confirm change")
         assert server.primary.control.registry.snapshot()["instances"][0]["weight"] == 25
@@ -222,8 +244,9 @@ def sites(root, see, server):
             "account_url": "https://portal.example.test/network/?account-settings=open"}}
     control.write_json(root / "dashboard.json", settings)
     down, right = b"\x1b[B", b"\x1b[C"
-    see("Add a website", down * 10 + b"\x1b[D\x1b[D\r")
-    see("Project name", down * 3 + right + b"\r")
+    see("Network topology", down * 10 + b"\x1b[D\x1b[D\r")
+    see("Select a resource", F2)
+    see("Project name", down * 2 + right + b"\r")
     see("Confirm change", b"example.test" + down + b"Example" + down + right + b"\r")
     assert not (folder / domain).exists()
     see("Site created", right + b"\r")
@@ -231,8 +254,9 @@ def sites(root, see, server):
     see("Manage network traffic", b"\x1b")
     page = root / "index.html"
     page.write_text("<html><body>" + ("x" * 12300) + "</body></html>")
-    see("Add a website", down * 10 + b"\x1b[D\x1b[D\r")
-    see("Static website", down * 3)
+    see("Network topology", down * 10 + b"\x1b[D\x1b[D\r")
+    see("Select a resource", F2)
+    see("Static website", down * 2)
     see("Add Nova login", down + b"\r" + down + b"\r" + right + b"\r")
     # Enable Legal while leaving Login off. A blank page selects the default.
     see("Waiting to retry this block", str(page).encode() + down + b"\r\x1b[F\r" + down * 4 + right + b"\r")
@@ -263,8 +287,9 @@ def certificate(root, ca, see, server):
         "operators": {control.OWNER: {"networks": ["internal"], "keys": True}},
         "networks": {"internal": {"party": "internal", "label": "Private"}},
         "keys": {"root": str(root), "pki": str(root), "roots": {"internal": fingerprint}}})
-    see("Internal root CA", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
-    see("a new file under", b"\x1b[B"*3 + b"\x1b[C\r")
+    see("Network topology", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
+    see("Select a resource", F2)
+    see("a new file under", b"\x1b[B"*2 + b"\x1b[C\r")
     see("CelestiaDownloads/root-ca.pem", b"\x1b[C\r")
     saved = root / "CelestiaDownloads/root-ca.pem"
     assert saved.read_bytes() == pem and saved.stat().st_mode & 0o777 == 0o600
@@ -280,8 +305,10 @@ def empty_menus(root, see, server):
         "networks": {"internal": {"party": "internal", "label": "Private"}}})
     down, right = b"\x1b[B", b"\x1b[C"
     before = len(server.actions)
-    see("No assigned resources", down * 10 + b"\x1b[D\x1b[D\r")
-    see("VPN profiles", down + right + b"\r")
+    page = see("No assigned resources", down * 10 + b"\x1b[D\x1b[D\r")
+    assert "Internal root CA" not in page
+    see("Refresh network", F2)
+    see("VPN profiles", right + b"\r")
     rendered = see("No personal WireGuard", down + b"\r")
     assert "Open action" not in rendered and "Internal root CA" not in rendered
     assert server.actions[before:] == ["view"]
@@ -318,4 +345,4 @@ if __name__ == "__main__":
             finally:
                 server.shutdown()
                 worker.join()
-    print("Mesh sign-in, shared menus, empty VPN view and explicit confirmation passed.")
+    print("Mesh sign-in, scoped topology, shared menus, empty VPN view and explicit confirmation passed.")

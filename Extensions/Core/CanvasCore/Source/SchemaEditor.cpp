@@ -14,6 +14,7 @@
 
 namespace {
 using Json = nlohmann::json;
+namespace Style = Utils::ConsoleStyle;
 
 const Json& Resolve(const Json& schema, const Json& field) {
     if (!field.contains("$ref")) return field;
@@ -68,14 +69,39 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
     Mode mode = Mode::Browse;
     std::optional<std::string> submitted;
     std::string message, entry, field;
-    auto input = Input(&entry, "Value");
-    auto view = Renderer(input, [&] {
+    InputOption inputOptions;
+    inputOptions.multiline = false;
+    auto input = Input(&entry, "Value", inputOptions);
+    Style::InfoSheet info;
+    std::vector<Box> hitRows;
+    Box confirm{}, cancel{}, help{};
+    bool reviewVisible = false;
+    auto view = Renderer(input, [&]() -> Element {
+        if (info.Visible()) return info.Render();
         const auto& page = pages.back();
         const auto fields = page.Fields();
         const bool array = page.data->is_array();
-        std::string path;
-        for (const auto& section : pages) path += " / " + section.title;
+        std::string path = "  " + pages.front().title;
+        for (std::size_t n = 1; n < pages.size(); ++n) path += "  ›  " + pages[n].title;
+        const auto location = hbox({text(path) | color(Style::Accent) | ftxui::bold | xflex,
+            text("  F1 Info  ") | color(Style::Focus) | reflect(help)}) | bgcolor(Style::Surface);
+        if (mode == Mode::Save || mode == Mode::Discard || mode == Mode::Delete) {
+            reviewVisible = true;
+            const auto question = mode == Mode::Save ? "Publish the validated changes?" :
+                                  mode == Mode::Delete ? "Delete the selected entry?" : "Discard the entire draft?";
+            const auto explanation = mode == Mode::Save ? "This submits the whole draft to the service." :
+                mode == Mode::Delete ? "Remove entry " + std::to_string(page.selection + 1) + " from the draft. Save to apply it." :
+                std::string("All edits made in this session will be lost.");
+            return vbox({Style::Header(request.title, "Review"), location, filler(),
+                text(question) | color(Style::Focus) | ftxui::bold | hcenter,
+                paragraph(explanation) | color(Style::Muted) | hcenter, text(""),
+                hbox({text("  Esc  Go back  ") | bgcolor(Style::Raised) | reflect(cancel), text("   "),
+                      text("  y  Confirm  ") | bgcolor(mode == Mode::Save ? Style::Focus : Style::Notice) |
+                          color(Style::Ink) | ftxui::bold | reflect(confirm)}) | hcenter, filler()})
+                    | color(Style::Ice) | bgcolor(Style::Ink) | flex;
+        }
         Elements rows;
+        hitRows.resize(page.Count());
         for (std::size_t i = 0; i < page.Count(); ++i) {
             std::string label, value;
             if (array) {
@@ -92,13 +118,14 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
                 if (page.data->contains(label)) value = Display(page.data->at(label));
                 else value = property.contains("default") ? "default " + Display(property.at("default")) : "—";
             }
-            auto row = hbox({text(" " + label) | size(WIDTH, EQUAL, array ? 7 : 23), text(value) | flex});
+            auto row = hbox({text(i == page.selection ? " › " : "   "),
+                text(label) | size(WIDTH, EQUAL, array ? 7 : 23), text(value) | xflex});
             if (i == page.selection) row = row | color(Utils::ConsoleStyle::Ink) | bgcolor(Utils::ConsoleStyle::Focus) | ftxui::bold | focus;
-            rows.push_back(row);
+            rows.push_back(row | reflect(hitRows[i]));
         }
         if (rows.empty()) rows.push_back(text(" No entries. Press a to add one.") | dim);
         Elements body{
-            Utils::ConsoleStyle::Header(request.title, "Schema editor"), text(path), separatorLight() | color(Utils::ConsoleStyle::Rule),
+            Style::Header(request.title, "Schema editor"), location, separatorLight() | color(Style::Rule),
             vbox(std::move(rows)) | vscroll_indicator | yframe | flex, separator()};
         if (mode == Mode::Field) {
             const auto& property = Resolve(schema, page.schema->at("properties").at(field));
@@ -115,19 +142,40 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
         } else if (mode == Mode::Browse) {
             body.push_back(text(array ? "Enter open   a add   x remove   Esc back" : "Enter edit   Esc back"));
             body.push_back(text("s validate and save   q cancel") | dim);
-        } else {
-            body.push_back(text(mode == Mode::Save ? "Publish the validated changes?  y / n" :
-                                mode == Mode::Delete ? "Delete the selected entry?  y / n" :
-                                                       "Discard the entire draft?  y / n") | ftxui::bold);
         }
         if (!message.empty()) body.push_back(paragraph(message) | color(Utils::ConsoleStyle::Notice));
         return vbox(std::move(body)) | color(Utils::ConsoleStyle::Ice) | bgcolor(Utils::ConsoleStyle::Ink);
     });
     view = CatchEvent(view, [&](Event event) {
+        if (info.Handle(event)) return true;
         auto& page = pages.back();
         const bool array = page.data->is_array();
         auto& pos = page.selection;
         auto& object = *page.data;
+        const bool click = event.is_mouse() && event.mouse().button == Mouse::Left &&
+                           event.mouse().motion == Mouse::Pressed;
+        if (event == Event::F1 || (click && help.Contain(event.mouse().x, event.mouse().y))) {
+            info.Show(request.title, {
+                {"Path", "Follow the breadcrumb to see which collection and entry you are editing."},
+                {"Browse", "Choose a row with ↑ and ↓ or click to open it. Esc goes up one level. In lists, a adds an entry and x removes the selected entry."},
+                {"Fields", "Type a value or pick an option with ↑ and ↓. Enter accepts the value. Esc cancels this edit."},
+                {"Review", "Press s to validate all changes or q to discard the draft. Only y or Confirm approves the displayed decision."}});
+            return true;
+        }
+        if (mode == Mode::Browse && event.is_mouse()) {
+            const auto& m = event.mouse();
+            if (m.button == Mouse::WheelUp) event = Event::ArrowUp;
+            else if (m.button == Mouse::WheelDown) event = Event::ArrowDown;
+            else {
+                for (std::size_t i = 0; i < std::min(hitRows.size(), page.Count()); ++i) {
+                    if (!hitRows[i].Contain(m.x, m.y)) continue;
+                    pos = i;
+                    if (click) event = Event::Return;
+                    break;
+                }
+                if (!click || event != Event::Return) return true;
+            }
+        }
         if (mode == Mode::Field) {
             if (event == Event::Escape) { mode = Mode::Browse; message.clear(); return true; }
             const auto& property = Resolve(schema, page.schema->at("properties").at(field));
@@ -174,6 +222,8 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
             return true;
         }
         if (mode != Mode::Browse) {
+            if (click && reviewVisible && cancel.Contain(event.mouse().x, event.mouse().y)) event = Event::Escape;
+            else if (click && reviewVisible && confirm.Contain(event.mouse().x, event.mouse().y)) event = Event::Character('y');
             if (event == Event::Character('y')) {
                 if (mode == Mode::Delete) {
                     object.erase(pos);
@@ -183,12 +233,15 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
                     quit();
                 }
             } else if (event != Event::Escape && event != Event::Character('n')) return true;
+            reviewVisible = false;
             mode = Mode::Browse;
             return true;
         }
         message.clear();
         if (event == Event::ArrowUp && pos) --pos;
         else if (event == Event::ArrowDown && pos + 1 < page.Count()) ++pos;
+        else if (event == Event::Home) pos = 0;
+        else if (event == Event::End && page.Count()) pos = page.Count() - 1;
         else if (event == Event::Character('s')) {
             message = request.validate(draft.dump());
             if (message.empty()) mode = Mode::Save;

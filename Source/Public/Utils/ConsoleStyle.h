@@ -4,6 +4,9 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <algorithm>
+#include <utility>
+#include <vector>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
@@ -74,4 +77,52 @@ inline ftxui::ButtonOption Action(bool danger = false) {
     };
     return options;
 }
+
+// Keep a single interactive screen. A full-screen sheet owns input until
+// dismissed, so closing it cannot also submit the form behind it.
+class InfoSheet {
+    std::string title_;
+    std::vector<std::pair<std::string,std::string>> sections_;
+    int current_ = 0;
+    ftxui::Box close_{};
+public:
+    bool Visible() const { return !sections_.empty(); }
+    void Show(std::string title, std::vector<std::pair<std::string,std::string>> sections) {
+        title_ = std::move(title);
+        sections_ = std::move(sections);
+        current_ = 0;
+    }
+    bool Handle(ftxui::Event event) {
+        using namespace ftxui;
+        if (!Visible()) return false;
+        if (event == Event::Escape || event == Event::Return || event == Event::F1 ||
+            (event.is_mouse() && event.mouse().motion == Mouse::Pressed && event.mouse().button == Mouse::Left &&
+             close_.Contain(event.mouse().x, event.mouse().y))) {
+            sections_.clear();
+            return true;
+        }
+        if (event == Event::ArrowDown || event == Event::Tab || event == Event::PageDown ||
+            (event.is_mouse() && event.mouse().button == Mouse::WheelDown)) ++current_;
+        if (event == Event::ArrowUp || event == Event::TabReverse || event == Event::PageUp ||
+            (event.is_mouse() && event.mouse().button == Mouse::WheelUp)) --current_;
+        current_ = std::clamp(current_, 0, static_cast<int>(sections_.size()) - 1);
+        return true;
+    }
+    ftxui::Element Render() {
+        using namespace ftxui;
+        Elements rows;
+        for (int i = 0; i < static_cast<int>(sections_.size()); ++i) {
+            const auto& item = sections_[i];
+            auto section = vbox({text(""), text(item.first) | color(i == current_ ? Focus : Accent) | ftxui::bold,
+                                 paragraph(item.second) | color(Muted), text("")});
+            if (i == current_) section = section | focus;
+            rows.push_back(section);
+        }
+        return vbox({Header(title_, "Info"), separatorLight() | color(Rule),
+            hbox({text("   "), vbox(std::move(rows)) | vscroll_indicator | yframe | flex, text("   ")}) | flex,
+            hbox({text("  Esc  Close  ") | ftxui::bold | color(Ink) | bgcolor(Focus) | reflect(close_),
+                  text("   ↑↓ Sections") | color(Muted), filler()}) | bgcolor(Surface)})
+            | color(Ice) | bgcolor(Ink) | flex;
+    }
+};
 } // namespace Utils::ConsoleStyle

@@ -1,4 +1,5 @@
 #include "InfrastructureDashboard.h"
+#include "InfrastructureTopology.h"
 
 #include <openssl/evp.h>
 
@@ -56,11 +57,50 @@ int main() {
     Check(!snapshot.cursor && snapshot.resources.size() == 2);
     Check(snapshot.sections.size() == 2 && snapshot.sections[1].empty == "No profiles assigned.");
     Check(snapshot.networks.size() == 1 && snapshot.networks[0].first == "first");
+    // Only the Primary's scoped observations can add server nodes. Equal
+    // host names in another site or tenant must never share a drilldown.
+    auto topology = sample;
+    topology["networks"].push_back({{"id","staff"}, {"label","Private"}, {"party","internal"}});
+    topology["networks"].push_back({{"id","vendor"}, {"label","Partner"}, {"party","second"}});
+    topology["networks"].push_back({{"id","site"}, {"label","Website"}, {"party","third"}});
+    auto observed = sample["resources"][0];
+    observed["attributes"] = Json::array({Json{{"label","Host"},{"value","node-1"}},
+                                           Json{{"label","Site"},{"value","west"}}});
+    topology["resources"] = Json::array({observed});
+    observed["id"] = "mesh:api:blue";
+    topology["resources"].push_back(observed);
+    observed["id"] = "mesh:api:green";
+    observed["attributes"][1]["value"] = "east";
+    topology["resources"].push_back(observed);
+    observed["id"] = "mesh:api:staff";
+    observed["network"] = "staff";
+    topology["resources"].push_back(observed);
+    observed["id"] = "ops:pool";
+    observed["network"] = "vendor";
+    topology["resources"].push_back(observed);
+    Inventory linked;
+    linked.Append(topology);
+    TopologyIndex index;
+    auto map = index.Build(linked, "laboratory");
+    Check(map.nodes.size() == 12 && index.servers.size() == 3 && index.targets.size() == 12);
+    Check(map.nodes[0].layer == "Internal" && map.nodes[1].layer == "First party" &&
+          map.nodes[2].layer == "Second party" && map.nodes[3].layer == "Third party");
+    Check(index.targets.at("network/staff").network == 2);
+    Check(index.targets.at("ops:pool").server.empty());
+    Check(index.targets.at("mesh:auth:blue").server == index.targets.at("mesh:api:blue").server);
+    Check(index.targets.at("mesh:api:blue").server != index.targets.at("mesh:api:green").server);
+    Check(index.targets.at("mesh:api:staff").server != index.targets.at("mesh:api:green").server);
+    for (const auto& node : map.nodes) {
+        Check(index.targets.count(node.id) == 1);
+        for (const auto& parent : node.links) Check(index.targets.at(node.id).network == index.targets.at(parent).network);
+    }
     auto emptyPage = sample;
     emptyPage["resources"] = Json::array();
     Inventory empty;
     empty.Append(emptyPage);
     Check(empty.resources.empty() && empty.sections.size() == 2 && empty.sections[1].id == "vpn");
+    Check(index.Build(empty, "").nodes.size() == 1 && index.targets.size() == 1 && index.servers.empty());
+    Check(index.Build({}, "").nodes.empty() && index.targets.empty());
     auto invalidMenu = emptyPage;
     invalidMenu["sections"][1]["description"] = "Unsafe\x1b[2J";
     Reject([&] { Inventory{}.Append(invalidMenu); });

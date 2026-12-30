@@ -146,7 +146,7 @@ nlohmann::json SetupDns(const std::string& profile, const std::string& depth) {
     return setup.context;
 }
 
-nlohmann::json Edit() {
+nlohmann::json Edit(const CanvasCore::LocalAccess& local = {}) {
     using namespace NovaCoreDNS;
     using namespace Core::PrivateDirectory;
     const auto root = Require(RuntimeRoot());
@@ -171,10 +171,11 @@ nlohmann::json Edit() {
             catch (const std::exception& e) { return e.what(); }
         }
     });
-    if (!draft) return {{"status", "cancelled"}};
+    if (!draft || (local && !local())) return {{"status", "cancelled"}};
     const auto plan = ParsePlan(*draft);
     if (plan.specification == snapshot.at("specification")) return {{"status", "unchanged"}, {"revision", revision}};
     const Lock lock(root);
+    if (local && !local()) return {{"status", "cancelled"}};
     if (bound) {
         if (Show(root, "active").at("revision") != revision)
             throw std::runtime_error("The active revision changed during editing.");
@@ -299,6 +300,20 @@ CoreDNSOrchestratorModule::~CoreDNSOrchestratorModule() = default;
 
 void CoreDNSOrchestratorModule::StartupModule() {}
 void CoreDNSOrchestratorModule::ShutdownModule() {}
+
+#ifndef _WIN32
+CanvasCore::LocalEditResult CoreDNSOrchestratorModule::EditLocal(
+        const std::string& target, const CanvasCore::LocalAccess& local) {
+    using CanvasCore::EditOutcome;
+    if (!target.empty() || !local()) return {EditOutcome::Cancelled, {}};
+    const auto receipt = Edit(local);
+    const auto status = receipt.value("status", "");
+    if (status == "cancelled") return {EditOutcome::Cancelled, {}};
+    if (status == "unchanged") return {EditOutcome::Unchanged, {}};
+    if (status != "active") return {EditOutcome::Failed, "Check the primary and replication status."};
+    return {EditOutcome::Completed, "Active DNS revision " + std::to_string(receipt.at("revision").get<std::uint32_t>())};
+}
+#endif
 
 std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliArgDescriptors() const {
     return {{PlanFlag, "Render a validated authoritative CoreDNS plan from a JSON file.", true},

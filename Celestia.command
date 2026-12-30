@@ -126,7 +126,10 @@ rmdir "$check"
 trap - EXIT
 printf '\nBuilt Celestia Nova · %s\n' "$client"
 if [ "$test_client" = 1 ]; then
+  cmake --build "$build" --target NovaPlanTopologyTests NovaExtensionExplorerTests
+  "$build/checks/NovaPlanTopologyTests"
   cd "$root"
+  "$build/checks/NovaExtensionExplorerTests"
   python3 -B Extensions/Core/CanvasCore/Tests/ClientMenuPty.py --installed-client "$prefix"
   exit 0
 fi

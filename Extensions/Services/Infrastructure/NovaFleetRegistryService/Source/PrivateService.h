@@ -7,6 +7,7 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "SchemaEditor.h"
+#include "LocalManagementEditor.h"
 #include "json.hpp"
 
 #include <chrono>
@@ -33,6 +34,9 @@ namespace fs = std::filesystem;
 // Service workers run in an isolated interpreter. CLI requests are limited to
 // public action identifiers. Only the worker opens the private credentials.
 class Service : public IExtensionInterface, public Core::IExtensionCliProvider,
+#ifdef __linux__
+                public CanvasCore::ILocalManagementEditor,
+#endif
                 public Core::INovaCapabilityProvider {
     const std::string id, prefix;
     const char* const configKey;
@@ -158,7 +162,7 @@ class Service : public IExtensionInterface, public Core::IExtensionCliProvider,
         }
     }
 
-    Json command(const Core::FExtensionCliArg& arg) {
+    Json command(const Core::FExtensionCliArg& arg, const CanvasCore::LocalAccess& local = {}) {
         const auto descriptor = Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(id);
         if (descriptor.empty()) throw std::runtime_error("Missing deployment assets.");
         const auto content = fs::path(descriptor).parent_path() / "Content";
@@ -176,12 +180,13 @@ class Service : public IExtensionInterface, public Core::IExtensionCliProvider,
                     catch (const std::invalid_argument& e) { return e.what(); }
                     catch (...) { return "Invalid management action."; }
                 }});
-            if (!result) return {{"status", "cancelled"}};
+            if (!result || (local && !local())) return {{"status", "cancelled"}};
             request = action(Json::parse(*result));
         } else if (arg.Flag == prefix + "-admin") {
             request = action(Json::parse(readFile(arg.Value)));
         } else if (!serve) throw std::invalid_argument("Unknown service operation.");
         std::lock_guard lock(guard);
+        if (local && !local()) return {{"status", "cancelled"}};
         return run(content / "Runtime" / (prefix + "_service.py"), serve, request);
     }
 #endif
@@ -198,6 +203,34 @@ public:
 #endif
     }
 
+#ifdef __linux__
+    CanvasCore::LocalEditResult EditLocal(const std::string& target, const CanvasCore::LocalAccess& local) override {
+        using CanvasCore::EditOutcome;
+        if (!target.empty() || !local()) return {EditOutcome::Cancelled, {}};
+        const auto result = command({prefix + "-edit", ""}, local);
+        if (result.value("status", "") == "cancelled") return {EditOutcome::Cancelled, {}};
+        if (prefix == "fleet" && result.contains("items")) {
+            const auto& items = result.at("items");
+            CanvasCore::LocalEditResult reply{EditOutcome::Completed, std::to_string(items.size()) + " host roles."};
+            for (const auto& item : items) {
+                const auto version = [&](const char* key) {
+                    return item.at(key).is_null() ? std::string("none") : item.at(key).get<std::string>();
+                };
+                reply.entries.emplace_back(item.at("host").get<std::string>() + " · " + item.at("role").get<std::string>(),
+                    std::string(item.at("assigned").get<bool>() ? "Assigned" : "Unassigned") +
+                    " · Active " + version("activeVersion") + " · Target " + version("targetVersion"));
+            }
+            return reply;
+        }
+        if (prefix == "package" && result.contains("release")) {
+            const auto& release = result.at("release");
+            if (release.is_null()) return {EditOutcome::Completed, "No release available for this role."};
+            return {EditOutcome::Completed, release.at("package").get<std::string>() + " · " +
+                    release.at("version").get<std::string>() + " · " + release.at("channel").get<std::string>()};
+        }
+        return {EditOutcome::Completed, "Private " + prefix + " request completed."};
+    }
+#endif
     std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override {
         return {{prefix + "-serve", "Start the private " + prefix + " service in service mode.", false},
                 {prefix + "-admin", "Apply one " + prefix + " action from a JSON file.", true},

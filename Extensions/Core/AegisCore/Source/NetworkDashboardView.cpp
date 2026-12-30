@@ -539,10 +539,16 @@ Component BuildInfrastructureView(const Core::IAegisOperatorSession& session);
 Component BuildView(const Core::IAegisOperatorSession& session) {
     auto selected = std::make_shared<int>(0);
     auto switcher = Toggle(std::vector<std::string>{"Infrastructure", "Auth & CDN"}, selected.get());
-    auto contents = Container::Tab({BuildInfrastructureView(session), Make<Dashboard>(session)}, selected.get());
+    auto infrastructure = BuildInfrastructureView(session);
+    auto contents = Container::Tab({infrastructure, Make<Dashboard>(session)}, selected.get());
     auto navigation = Container::Vertical({switcher, contents});
-    return Renderer(navigation, [selected, switcher, contents] {
+    contents->TakeFocus();
+    auto view = Renderer(navigation, [selected, switcher, contents] {
         return vbox({switcher->Render(), separatorLight(), contents->Render() | flex});
+    });
+    return CatchEvent(view, [selected, switcher, infrastructure](Event event) {
+        return *selected == 0 && switcher->Focused() && (event == Event::F2 || event == Event::Escape) &&
+               infrastructure->OnEvent(event);
     });
 }
 

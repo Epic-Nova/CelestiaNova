@@ -1,10 +1,12 @@
 #include "InfrastructureDashboard.h"
+#include "InfrastructureTopology.h"
 #include "Core/ExtensionRegistry.h"
 #include "ExtensionSpecific/IMeshOperator.h"
 #include "ExtensionSpecific/INetworkClientSession.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 
 #include "Utils/ConsoleStyle.h"
+#include "Utils/TopologyView.h"
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
@@ -128,19 +130,21 @@ public:
             Origin_ = client->GatewayOrigin();
         auto filters = Container::Horizontal({
             Button("Refresh network", [this] { Reload(); }, Utils::ConsoleStyle::Action()),
+            Maybe(Button("All servers", [this] { Server_.clear(); Filters_ = {-1, -1}; },
+                         Utils::ConsoleStyle::Action()), [this] { return !Server_.empty(); }),
             Maybe(Dropdown(&Sections_, &Section_), [this] { return Sections_.size() > 1; }),
             Maybe(Dropdown(&Networks_, &Network_), [this] { return Networks_.size() > 1; }),
         });
         auto jump = MenuOption::Vertical();
         jump.on_enter = [this] { if (!Commands_.empty()) ActionPicker_->TakeFocus(); };
-        auto list = Menu(&Names_, &Selected_, jump);
+        ResourceList_ = Menu(&Names_, &Selected_, jump);
         auto details = Menu(&Properties_, &Property_, jump);
-        auto columns = Container::Horizontal({list, details});
-        auto panel = Renderer(columns, [this, list, details] {
+        auto columns = Container::Horizontal({ResourceList_, details});
+        auto panel = Renderer(columns, [this, details] {
             auto* row = Current();
             if (!row) return paragraph("No resources match this selection.");
             return hbox({
-                list->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 35) | flex,
+                ResourceList_->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 35) | flex,
                 separatorLight(),
                 vbox({hbox({text(row->name) | ftxui::bold, filler(), text(" " + row->status) |
                                 color(row->status == "healthy" ? Utils::ConsoleStyle::Success : Utils::ConsoleStyle::Notice)}),
@@ -184,7 +188,54 @@ private:
     enum Page { Browse, EditForm, Approval, Busy };
     enum class Request { View, Review, Confirm, Download };
 
+    void OpenSelection() {
+        const auto selected = Index_.targets.find(Map_.SelectedId());
+        if (selected == Index_.targets.end()) return;
+        const auto& target = selected->second;
+        if (Map_.Inspecting()) Map_.Handle(Event::Escape);
+        MapOpen_ = false;
+        Section_ = 0;
+        Network_ = target.network;
+        Server_ = target.resource.empty() ? target.server : std::string{};
+        Filters_ = {-1, -1};
+        Filter();
+        if (!target.resource.empty()) {
+            const auto match = std::find_if(Matches_.begin(), Matches_.end(), [&](std::size_t n) {
+                return Inventory_.resources[n].id == target.resource;
+            });
+            if (match == Matches_.end()) return;
+            Selected_ = static_cast<int>(match - Matches_.begin());
+            Filter();
+            if (!Commands_.empty()) {
+                ActionPicker_->TakeFocus();
+                return;
+            }
+        }
+        if (Current()) ResourceList_->TakeFocus();
+    }
+
     bool OnEvent(Event event) override {
+        if (Page_ == Browse && event == Event::F2 && !Index_.targets.empty()) {
+            MapOpen_ = !MapOpen_;
+            // FTXUI can deliver a navigation key before the next repaint.
+            if (!MapOpen_) Filter();
+            TakeFocus();
+            return true;
+        }
+        if (MapOpen_) {
+            if (event == Event::F6 || (event.is_mouse() && !MapBounds_.Contain(event.mouse().x, event.mouse().y)))
+                return false;
+            using Result = Utils::Topology::Result;
+            switch (Map_.Handle(event)) {
+                case Result::Ignored: return false;
+                case Result::Handled: if (event.is_mouse()) TakeFocus(); break;
+                case Result::Controls:
+                case Result::Close: MapOpen_ = false; Filter(); TakeFocus(); break;
+                case Result::Open: OpenSelection(); break;
+                case Result::Refresh: Reload(); break;
+            }
+            return true;
+        }
         if (event == Event::Escape && (Page_ == EditForm || Page_ == Approval)) {
             Cancel();
             return true;
@@ -228,6 +279,11 @@ private:
 
     void Clear(std::string notice) {
         Cancel();
+        MapOpen_ = false;
+        MapWarning_.clear();
+        Map_.Set({});
+        Index_ = {};
+        Server_.clear();
         Inventory_ = {};
         Section_ = Network_ = Selected_ = Property_ = Command_ = 0;
         Sections_ = {"All sections"};
@@ -249,6 +305,7 @@ private:
 
     void Filter() {
         if (Filters_ != std::make_pair(Section_, Network_)) {
+            if (Filters_.second >= 0 && Filters_.second != Network_) Server_.clear();
             Filters_ = {Section_, Network_};
             Names_.clear();
             Matches_.clear();
@@ -259,6 +316,7 @@ private:
                 const auto& row = Inventory_.resources[i];
                 if (Section_ && row.section != Inventory_.sections.at(Section_ - 1).id) continue;
                 if (Network_ && row.network != NetworkIds_.at(Network_)) continue;
+                if (!Server_.empty() && Index_.targets.at(row.id).server != Server_) continue;
                 Matches_.push_back(i);
                 Names_.push_back(row.name);
             }
@@ -407,8 +465,12 @@ private:
                 Filters_ = {-1, -1};
                 Page_ = Browse;
                 Notice_ = Inventory_.resources.empty() ? "No assigned resources." : "Select a resource. Enter moves to its actions.";
-                for (const auto& warning : data.value("warnings", Json::array()))
+                const auto warnings = data.value("warnings", Json::array());
+                for (const auto& warning : warnings)
                     Notice_ += "  " + SafeText(warning.get<std::string>(), 240);
+                if (!warnings.empty() || Inventory_.resources.empty()) MapWarning_ = Notice_;
+                Map_.Set(Index_.Build(Inventory_, Scope_));
+                MapOpen_ = !Index_.targets.empty();
             } else if (Pending_ == Request::Review) {
                 Review_ = ReadReview(data);
                 Expires_ = Clock::now() + std::chrono::seconds(30);
@@ -451,12 +513,19 @@ private:
         }
         Poll();
         if (Page_ == Approval && Clock::now() >= Expires_) Clear("Approval expired. Refresh the network.");
+        if (MapOpen_) {
+            if (MapWarning_.empty()) return Map_.Render(8) | reflect(MapBounds_);
+            return vbox({Map_.Render(9) | reflect(MapBounds_) | flex,
+                         text(MapWarning_) | color(Utils::ConsoleStyle::Notice) | xflex});
+        }
         Elements lines;
         if (Page_ == Browse) {
             Filter();
-            if (!Inventory_.sections.empty()) {
-                lines.push_back(text(Scope_ + "   ·   " + std::to_string(Matches_.size()) + " / " + std::to_string(Inventory_.resources.size()) +
-                    " resources   ·   " + std::to_string(Networks_.size() - 1) + " networks") | color(Utils::ConsoleStyle::Accent));
+            if (!Index_.targets.empty()) {
+                const auto server = Server_.empty() ? std::string{} : "   ·   Server " + Index_.servers.at(Server_);
+                lines.push_back(text("F2  Topology   " + Scope_ + server + "   ·   " + std::to_string(Matches_.size()) + " / " +
+                    std::to_string(Inventory_.resources.size()) + " resources   ·   " + std::to_string(Networks_.size() - 1) +
+                    " networks") | color(Utils::ConsoleStyle::Accent));
             }
         } else if (Page_ == Approval || Page_ == EditForm) {
             lines.push_back(paragraph(Heading_) | ftxui::bold | color(Danger_ ? Utils::ConsoleStyle::Failure : Utils::ConsoleStyle::Accent));
@@ -499,9 +568,14 @@ private:
     std::vector<std::size_t> Matches_;
     std::vector<std::vector<std::string>> ReviewPages_;
     std::size_t ReviewPage_ = 0;
-    Component ActionPicker_, CancelReview_, FormButtons_, Fields_ = Container::Vertical({});
+    Component ResourceList_, ActionPicker_, CancelReview_, FormButtons_, Fields_ = Container::Vertical({});
     std::vector<Entry> Inputs_;
     Inventory Inventory_;
+    TopologyIndex Index_;
+    Utils::Topology::View Map_;
+    Box MapBounds_{};
+    bool MapOpen_ = false;
+    std::string Server_, MapWarning_;
     Review Review_;
     Clock::time_point Expires_{};
     Request Pending_ = Request::View;

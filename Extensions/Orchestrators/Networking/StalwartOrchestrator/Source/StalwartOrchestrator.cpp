@@ -5,6 +5,7 @@
 #include "Core/ProgressTracker.h"
 #include "json.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -528,7 +529,7 @@ std::string PeerStatus(const fs::path& directory, const std::string& project) {
     return "unavailable";
 }
 
-Json Command(const std::string& flag, const std::string& profile) {
+Json Command(const std::string& flag, const std::string& profile, const CanvasCore::LocalAccess& local = {}) {
     const auto root = Private::Root("CELESTIA_RUNTIME_ROOT");
     const auto mail = Private::Require(root / "stalwart", true);
 #ifdef __linux__
@@ -539,7 +540,7 @@ Json Command(const std::string& flag, const std::string& profile) {
                 const Private::Lock lock(folder);
                 const auto line = Materialize(folder, "VALUE", "keyforge://stalwart/" + reference);
                 return line.substr(6, line.size() - 7);
-            });
+            }, local);
     }
 #endif
     const auto inventory = Setting("STALWART_INVENTORY").empty() ? mail : Private::Root("STALWART_INVENTORY");
@@ -620,6 +621,51 @@ Json Command(const std::string& flag, const std::string& profile) {
 }
 #endif
 } // namespace
+
+#ifdef __linux__
+std::vector<std::string> StalwartOrchestratorModule::LocalEditTargets() const {
+    const auto mail = Private::Require(Private::Root("CELESTIA_RUNTIME_ROOT") / "stalwart");
+    const auto inventory = Setting("STALWART_INVENTORY").empty() ? mail : Private::Root("STALWART_INVENTORY");
+    if (!fs::exists(inventory / "nodes.json")) return {};
+    const auto nodes = Json::parse(Private::Read(inventory / "nodes.json"));
+    if (!nodes.is_object() || nodes.size() > 4096) throw std::runtime_error("Invalid mail inventory.");
+    std::vector<std::string> profiles;
+    for (const auto& entry : nodes.items()) {
+        Identifier(entry.key());
+        const auto directory = mail / entry.key();
+        if (!fs::exists(directory)) continue;
+        const auto file = Private::Require(directory) / "node.json";
+        if (fs::exists(file) && Json::parse(Private::Read(file)).at("profile") == entry.key())
+            profiles.push_back(entry.key());
+    }
+    return profiles;
+}
+
+CanvasCore::LocalEditResult StalwartOrchestratorModule::EditLocal(
+        const std::string& target, const CanvasCore::LocalAccess& local) {
+    using CanvasCore::EditOutcome;
+    if (!local()) return {EditOutcome::Cancelled, {}};
+    Identifier(target);
+    const auto profiles = LocalEditTargets();
+    if (std::find(profiles.begin(), profiles.end(), target) == profiles.end())
+        return {EditOutcome::Failed, "This mail profile is no longer available on this host."};
+    const auto result = Command("stalwart-edit", target, local);
+    const auto status = result.value("status", "");
+    if (status == "cancelled") return {EditOutcome::Cancelled, {}};
+    if (status == "unchanged") return {EditOutcome::Unchanged, {}};
+    if (status == "listed") {
+        const auto& items = result.at("items");
+        CanvasCore::LocalEditResult reply{EditOutcome::Completed, std::to_string(items.size()) + " results on this page."};
+        for (const auto& item : items) {
+            auto detail = item.contains("id") ? "ID " + item.at("id").get<std::string>() : "Alias";
+            if (item.contains("enable")) detail += item.at("enable").get<bool>() ? " · enabled" : " · disabled";
+            reply.entries.emplace_back(item.at("name").get<std::string>(), detail);
+        }
+        return reply;
+    }
+    return {EditOutcome::Completed, "Mail request completed."};
+}
+#endif
 
 std::vector<Core::FExtensionCliArgDescriptor> StalwartOrchestratorModule::GetCliArgDescriptors() const {
     return {

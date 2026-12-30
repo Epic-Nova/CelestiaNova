@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string_view>
 #include <set>
@@ -1197,15 +1198,8 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
         };
     }
 
-    struct FActiveToastState {
-        Core::CanvasToastNotification Toast;
-        std::chrono::steady_clock::time_point ReceivedAt;
-        bool bAcknowledged = false;
-        bool bAnimationStarted = false;
-    };
-    std::vector<FActiveToastState> activeToasts;
-    auto nextAvailableTime = std::chrono::steady_clock::now();
-
+    std::optional<Core::CanvasToastNotification> transient;
+    auto expires = std::chrono::steady_clock::now();
 
     auto menuExists = [&](const std::string& menuId) {
         CanvasCore::MenuSchema::FCanvasMenuDefinition dummy;
@@ -2080,37 +2074,11 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             actions
         });
 
-        // Interactive toast acknowledgement button
-        auto ackButton = Button(" [ OK ] ", [&] {
-            if (!activeToasts.empty()) {
-                auto& t = activeToasts.front();
-                t.bAcknowledged = true;
-                // Reset timing so the toast starts its fade-out phase immediately
-                const int mAge = t.Toast.DisplayDurationMs > 0 ? t.Toast.DisplayDurationMs : 4200;
-                t.ReceivedAt = std::chrono::steady_clock::now() - std::chrono::milliseconds(mAge - 300);
-            }
-        }, Theme::Action());
-
-        bool showAckButton = false;
-        auto maybeAck = Maybe(ackButton, &showAckButton);
-
-        // Overlay layout for interactive components (aligned to top to match toast position)
-        auto interactiveOverlay = Renderer(maybeAck, [&] {
-            return vbox({
-                filler() | size(HEIGHT, EQUAL, 4), // Vertical offset to align with toast content
-                maybeAck->Render() | hcenter,
-                filler()
-            }) | size(HEIGHT, EQUAL, 12);
-        });
-
-        auto mainStack = Container::Stacked({
-            menuRoot,
-            interactiveOverlay
-        });
-
-        auto component = Renderer(mainStack, [&]() -> Element {
-            showAckButton = false; // Reset state for each frame
-
+        // Acknowledgements and menu help own the entire surface and the
+        // input stream. No hidden control can receive the dismissing click.
+        Theme::InfoSheet sheet;
+        auto component = Renderer(menuRoot, [&]() -> Element {
+            if (sheet.Visible()) return sheet.Render();
             for (const auto& callback : visibilityCallbacks) {
                 callback();
             }
@@ -2124,45 +2092,19 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
             const auto tNow = std::chrono::steady_clock::now();
 
-            // Check if we have an active interactive toast that blocks new ones
-            bool bBlockingActive = false;
-            for (const auto& toast : activeToasts) {
-                if (toast.Toast.bRequireAcknowledge && !toast.bAcknowledged) {
-                    bBlockingActive = true;
-                    break;
+            if (tNow >= expires) {
+                transient.reset();
+                const auto pending = ConsumeCanvasToastsForMenu(activeMenuId, 1);
+                if (!pending.empty()) {
+                    const auto& toast = pending.front();
+                    if (toast.bRequireAcknowledge) {
+                        sheet.Show("Notification", {{toast.Title, toast.Message}});
+                        return sheet.Render();
+                    }
+                    transient = toast;
+                    expires = tNow + std::chrono::milliseconds(toast.DisplayDurationMs > 0 ? toast.DisplayDurationMs : 4200);
                 }
             }
-
-            if (nextAvailableTime < tNow) {
-                nextAvailableTime = tNow;
-            }
-
-            if (tNow >= nextAvailableTime && !bBlockingActive) {
-                const auto newToasts = ConsumeCanvasToastsForMenu(activeMenuId, 3);
-                for (const auto& toast : newToasts) {
-                    auto startTime = nextAvailableTime;
-                    const int mAge = toast.DisplayDurationMs > 0 ? toast.DisplayDurationMs : 4200;
-                    
-                    // Set the next available slot to after this toast expires + 2 seconds gap
-                    // Set the next available slot to after this toast expires + a small gap
-                    nextAvailableTime = startTime + std::chrono::milliseconds(mAge + 500);
-                    activeToasts.push_back({toast, startTime, false, false});
-                }
-            }
-            
-            // Critical fix for the "plop" after long blocking:
-            // Ensure nextAvailableTime doesn't trail behind tNow, but also respect
-            // any active toast's remaining time so the next one slides in perfectly.
-            if (!activeToasts.empty()) {
-                const auto& lastToast = activeToasts.back();
-                const int lastMaxAge = lastToast.Toast.DisplayDurationMs > 0 ? lastToast.Toast.DisplayDurationMs : 4200;
-                auto lastEndTime = lastToast.ReceivedAt + std::chrono::milliseconds(lastMaxAge + 500);
-                if (nextAvailableTime < lastEndTime) nextAvailableTime = lastEndTime;
-            }
-
-            if (nextAvailableTime < tNow) nextAvailableTime = tNow;
-
-            // Note: We move erase logic later to ensure we don't skip the last frame of animation.
 
             const auto header = Theme::Header(menuFrame.Menu.Title.empty() ? activeMenuId : menuFrame.Menu.Title,
                                               status.ModeLabel.empty() ? "Local" : status.ModeLabel);
@@ -2176,96 +2118,19 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 infoRows.push_back(text("  " + info.Code + "  " + info.Message) | color(Theme::Notice));
             }
 
-            Element notificationLayer = text("");
-            bool showNotification = false;
-            if (!activeToasts.empty()) {
-                auto& toastState = activeToasts.front(); 
-                
-                // Ensure the animation starts from zero exactly when this toast becomes the front
-                if (!toastState.bAnimationStarted) {
-                    toastState.ReceivedAt = tNow;
-                    toastState.bAnimationStarted = true;
+            if (transient) {
+                auto tint = Theme::Accent;
+                switch (transient->Severity) {
+                    case Core::CanvasNotificationSeverity::Success: tint = Theme::Success; break;
+                    case Core::CanvasNotificationSeverity::Warning: tint = Theme::Notice; break;
+                    case Core::CanvasNotificationSeverity::Error: tint = Theme::Failure; break;
+                    default: break;
                 }
-
-                const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(tNow - toastState.ReceivedAt).count();
-                const int maxAge = toastState.Toast.DisplayDurationMs > 0 ? toastState.Toast.DisplayDurationMs : 4200;
-                
-                float animScale = 0.0f;
-                if (ageMs < 0) {
-                    animScale = 0.0f; // Still waiting in queue
-                } else if (ageMs < 300) {
-                    animScale = (float)ageMs / 300.0f;
-                } else {
-                    // Decide if we should fade out or stay visible
-                    bool bShouldFadeOut = false;
-                    if (!toastState.Toast.bRequireAcknowledge || toastState.bAcknowledged) {
-                        if (ageMs > (maxAge - 300)) {
-                            bShouldFadeOut = true;
-                        }
-                    }
-
-                    if (bShouldFadeOut) {
-                        animScale = (float)(maxAge - ageMs) / 300.0f;
-                        if (animScale < 0.0f) animScale = 0.0f;
-                    } else {
-                        animScale = 1.0f; // Sticky or middle of duration
-                    }
-                }
-
-                if (animScale > 0.01f) {
-                    showNotification = true;
-                    Color severityColor = Utils::ConsoleStyle::Accent;
-                    std::string severityTag = "INFO";
-                    switch (toastState.Toast.Severity) {
-                        case Core::CanvasNotificationSeverity::Success: severityColor = Utils::ConsoleStyle::Success; severityTag = "SUCCESS"; break;
-                        case Core::CanvasNotificationSeverity::Warning: severityColor = Utils::ConsoleStyle::Notice; severityTag = "WARNING"; break;
-                        case Core::CanvasNotificationSeverity::Error: severityColor = Utils::ConsoleStyle::Failure; severityTag = "FAILURE"; break;
-                        default: break;
-                    }
-
-                    int estimatedLines = (int)(toastState.Toast.Message.length() / 45) + 1;
-                    int targetHeight = 3 + estimatedLines; // Title + Spacer + Wrapped lines
-                    if (toastState.Toast.bRequireAcknowledge) targetHeight += 2; // Extra space for button
-                    
-                    if (targetHeight < 4) targetHeight = 4;
-                    if (targetHeight > 12) targetHeight = 12;
-
-                    showAckButton = toastState.Toast.bRequireAcknowledge && animScale > 0.99f && !toastState.bAcknowledged;
-
-                    notificationLayer = vbox({
-                        hbox({
-                            text(" ⚡ ") | color(severityColor) | ftxui::bold,
-                            text("[" + severityTag + "] ") | ftxui::bold | color(severityColor),
-                            text(toastState.Toast.Title) | ftxui::bold | color(Utils::ConsoleStyle::Ice),
-                        }) | hcenter,
-                        separatorEmpty(),
-                        paragraph(toastState.Toast.Message) | color(Utils::ConsoleStyle::Ice) | hcenter,
-                        showAckButton ? separatorEmpty() : text(""),
-                        showAckButton ? (text("") | size(HEIGHT, EQUAL, 1)) : text("") // Keep space for the interactive button
-                    }) | size(WIDTH, LESS_THAN, 100) | bgcolor(Utils::ConsoleStyle::Raised) | clear_under | borderDouble | color(severityColor) |
-                         size(HEIGHT, EQUAL, static_cast<int>(animScale * static_cast<float>(targetHeight)));
-                    
-                    notificationLayer = notificationLayer | hcenter;
-                }
+                infoRows.push_back(hbox({text("  " + transient->Title + "  ") | ftxui::bold,
+                                         paragraph(transient->Message) | xflex})
+                                   | color(tint) | bgcolor(Theme::Raised) | size(HEIGHT, LESS_THAN, 4));
             }
-
-            // Perform cleanup of expired toasts after rendering to avoid flickering/jumps.
-            activeToasts.erase(
-                std::remove_if(activeToasts.begin(), activeToasts.end(), [&](const FActiveToastState& toast) {
-                    // Interactive toasts stay until acknowledged
-                    if (toast.Toast.bRequireAcknowledge && !toast.bAcknowledged) {
-                        return false;
-                    }
-                    
-                    const auto tNow = std::chrono::steady_clock::now();
-                    const auto tAgeMs = std::chrono::duration_cast<std::chrono::milliseconds>(tNow - toast.ReceivedAt).count();
-                    const int tMaxAge = toast.Toast.DisplayDurationMs > 0 ? toast.Toast.DisplayDurationMs : 4200;
-                    return tAgeMs > tMaxAge;
-                }),
-                activeToasts.end());
-
-            if (!activeToasts.empty()) screen.RequestAnimationFrame();
-            const auto tips = actionHelp.empty() ? "Tab Move    Enter Select    Esc Back" : actionHelp;
+            const auto tips = actionHelp.empty() ? std::string("Tab Move    Enter Select    Esc Back") : actionHelp;
             // Keep hit boxes and displayed fields in the same coordinate system.
             auto mainApp = vbox({
                 header, separatorLight() | color(Theme::Rule),
@@ -2274,23 +2139,10 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 separatorLight() | color(Theme::Rule),
                 hbox({text("  "), footer, filler(),
                       text("Peers " + std::to_string(status.ConnectedInstanceCount) + "  ") | color(Theme::Muted)}),
-                text("  " + tips) | color(Theme::Muted)
+                text("  F1 Info    " + tips) | color(Theme::Muted)
             }) | color(Theme::Ice) | bgcolor(Theme::Ink) | flex | clear_under;
 
-            auto interactiveLayer = interactiveOverlay->Render();
-
-            if (showNotification) {
-                return dbox({
-                    mainApp,
-                    vbox({ notificationLayer, filler() }),
-                    interactiveLayer
-                }) | clear_under | center;
-            }
-            
-            return dbox({
-                mainApp,
-                interactiveLayer
-            }) | clear_under | center;
+            return mainApp;
         });
 
         auto withEvents = CatchEvent(component, [&](Event event) {
@@ -2300,6 +2152,21 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 return true;
             }
             if (event.is_mouse() && std::chrono::steady_clock::now() < ignoreMouseEventsUntil) {
+                return true;
+            }
+
+            if (sheet.Handle(event)) return true;
+            if (event == Event::F1) {
+                std::vector<std::pair<std::string,std::string>> topics{
+                    {"Controls", "Tab moves forward, Shift+Tab goes back. Enter selects an action. Esc returns to the previous menu."}};
+                for (const auto& section : menuFrame.Menu.Sections) {
+                    if (!section.Title.empty() || !section.Description.empty())
+                        topics.emplace_back(section.Title, section.Description);
+                    for (const auto& field : section.Fields)
+                        if (field.Type != CanvasCore::MenuSchema::ECanvasFieldType::PasswordString && !field.Description.empty())
+                            topics.emplace_back(field.Label, field.Description);
+                }
+                sheet.Show(menuFrame.Menu.Title.empty() ? activeMenuId : menuFrame.Menu.Title, std::move(topics));
                 return true;
             }
 

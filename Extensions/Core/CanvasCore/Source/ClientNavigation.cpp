@@ -1,5 +1,8 @@
 #include "CanvasCore.h"
 #include "Utils/ConsoleStyle.h"
+#include "Utils/TopologyView.h"
+#include "PlanTopology.h"
+#include "ExtensionExplorer.h"
 #include "HostAssignments.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 #include "MenuSchema/CanvasMenuRuntime.h"
@@ -138,8 +141,10 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
     int top = 0, page = 1;
     std::vector<Box> boxes;
     const bool home = mode == "Local" && items.front().id == "connect";
+    Theme::InfoSheet info;
     const auto accept = [&] { choice = items[cursor].id; screen.Exit(); };
     auto view = Renderer([&] {
+        if (info.Visible()) return info.Render();
         const auto terminal = Terminal::Size();
         const bool narrow = terminal.dimx < 74;
         const int room = std::max(1, terminal.dimy - (narrow ? 13 : 7));
@@ -188,9 +193,17 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
             home && terminal.dimx >= 75 ? "↑↓ or 1–" + std::to_string(count) + " Select    Enter Open    Esc " :
             mode == "Device" ? "↑↓ Select    Enter Change    Esc " : "↑↓ Select    Enter Open    Esc ";
         return Panel(title, mode, vbox({text(""), body | flex}),
-            keys + (home ? "Quit" : "Back") + "    " + std::to_string(cursor + 1) + "/" + std::to_string(count));
+            keys + (home ? "Quit" : "Back") + "    " + std::to_string(cursor + 1) + "/" + std::to_string(count) +
+            (terminal.dimx >= 68 ? "    F1 Info" : ""));
     });
     screen.Loop(CatchEvent(view, [&](Event event) {
+        if (info.Handle(event)) return true;
+        if (event == Event::F1 || event == Event::Character('?')) {
+            info.Show(items[cursor].label, {{title, items[cursor].detail},
+                {"Navigation", "Use the arrow keys to browse. Home and End jump to the beginning and end. Enter opens the selection."},
+                {"Return", "Esc closes this view. The selection stays in place."}});
+            return true;
+        }
         if (event == Event::Escape) screen.Exit();
         else if (event == Event::Return) accept();
         else if (event == Event::ArrowDown || event == Event::Tab) cursor = (cursor + 1) % count;
@@ -338,6 +351,21 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         }
     }
     std::future<std::string> pending;
+    Theme::InfoSheet info;
+    Utils::Topology::View map;
+    bool showingMap = false, editingFromMap = false;
+    Box mapButton{};
+    const auto showMap = [&] {
+        try {
+            map.Set(LoadPlanTopology(file, file.empty()));
+            showingMap = true;
+        } catch (const std::exception&) {
+            showingMap = false;
+            message = file.empty() ? "Example unavailable. Import a plan or create one here." :
+                "Map unavailable. Import a supported plan into your private workspace, then press F2.";
+        }
+    };
+    showMap();
     const auto field = [](std::string& value, const std::string& title, const std::string& placeholder) {
         InputOption options;
         options.multiline = false;
@@ -363,10 +391,10 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     int page = 0, selected = 0;
     std::optional<Core::OwnerAction> requested;
     auto* setup = dynamic_cast<Core::IOwnerServerSetup*>(&planner);
-    const auto importPlan = [&] {
+    const auto importFile = [&](bool example) {
         if (pending.valid() || !local()) return;
         try {
-            const auto chosen = ChoosePlan(file, selectedDraft);
+            const auto chosen = example ? PlanExamplePath() : ChoosePlan(file, selectedDraft);
             if (chosen.empty()) {
                 message = "No file selected. Your draft is unchanged.";
                 return;
@@ -379,6 +407,7 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             const auto missing = OwnerPlan::Draft(fs::u8path(file)).Incomplete();
             message = "Plan imported. " + std::to_string(missing) +
                       " incomplete services. Use Edit services to review your copy.";
+            if (example) showMap();
         } catch (const std::exception&) {
             message = "Import failed. Check the owner plan and private workspace (0700). Use a new folder for a different draft.";
         }
@@ -416,6 +445,8 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     const auto discard = [&] {
         page = 0;
         message = "Draft discarded. File unchanged.";
+        if (editingFromMap) showMap();
+        editingFromMap = false;
     };
     const auto edit = [&] {
         if (pending.valid() || !local()) return;
@@ -429,6 +460,8 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             names.resize(draft->services.size());
             selected = 0;
             for (auto& service : draft->services) {
+                if (editingFromMap && service.id == map.SelectedId())
+                    selected = static_cast<int>(fields->ChildCount());
                 Components controls{Checkbox("Enabled", &service.enabled)};
                 for (std::size_t n = 0; n < OwnerPlan::Fields.size(); ++n) {
                     const auto& spec = OwnerPlan::Fields[n];
@@ -450,6 +483,8 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
             page = 0;
             message = "Draft saved. Incomplete services " + std::to_string(draft->Incomplete()) +
                       ". Select Validate plan to check the catalog and dependencies.";
+            if (editingFromMap) showMap();
+            editingFromMap = false;
         } catch (const std::exception&) {
             message = "Save failed. Check source values, permissions and external file changes.";
         }
@@ -459,7 +494,7 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
         Button("Validate plan", [&] { submit(false); }, Theme::Action()),
         Button("Edit services", edit, Theme::Action())});
     auto ownerActions = Container::Horizontal({
-        Button("Import .infraboot", importPlan, Theme::Action()),
+        Button("Import .infraboot", [&] { importFile(false); }, Theme::Action()),
 #ifndef _WIN32
         Button("Prepare files", [&] { runSetup(Core::OwnerAction::PrepareFiles); }, Theme::Action()),
         Button("Set up server", [&] { runSetup(Core::OwnerAction::SetupServer); }, Theme::Action()),
@@ -477,6 +512,16 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
     auto editor = Container::Vertical({columns, actions});
     auto pages = Container::Tab({form, editor}, &page);
     auto view = Renderer(pages, [&] {
+        if (info.Visible()) return info.Render();
+        if (showingMap) {
+            const auto width = Terminal::Size().dimx;
+            return vbox({Theme::Header("Plan", "Infrastructure Boot"),
+                map.Render(3),
+                text("  " + Utils::Topology::Fit(message.empty()
+                     ? "F2   Import .infraboot, create a plan or set up a server" : message, width - 3))
+                    | color(message.empty() ? Theme::Muted : Theme::Notice),
+                separatorLight() | color(Theme::Rule)}) | bgcolor(Theme::Ink) | flex;
+        }
         if (page == 1) {
             for (std::size_t n = 0; n < names.size(); ++n) {
                 const auto& row = draft->services[n];
@@ -529,13 +574,51 @@ void Plan(Core::IInfrastructurePlanner& planner, bool mouse, const Allowed& loca
 #endif
                   vbox(std::move(lines)) | flex});
         if (terminal.dimx >= 78) contents = hbox({text("  "), contents | flex, text("  ")});
-        return Panel("Plan", "Infrastructure Boot", contents,
-            terminal.dimx < 65 ? "Tab Move  Enter Select  Esc Back" :
-            "Tab Move    Esc Back    Setup asks before changing the server");
+        auto controls = hbox({text("  F2  Service map  ") | reflect(mapButton) | color(Theme::Focus) | ftxui::bold,
+                              text(terminal.dimx >= 74 ? "    Tab Move    Enter Select    F1 Info    Esc Back" :
+                                   " Tab Move   Esc Back") | color(Theme::Muted)}) | bgcolor(Theme::Surface);
+        return vbox({Theme::Header("Plan", "Infrastructure Boot"), separatorLight() | color(Theme::Rule),
+                     contents | flex, separatorLight() | color(Theme::Rule), controls})
+                     | color(Theme::Ice) | bgcolor(Theme::Ink) | flex;
     });
     auto controls = CatchEvent(view, [&](Event event) {
-        if (pending.valid()) return event != Event::Custom;
         if (!local()) { screen.Exit(); return true; }
+        if (pending.valid()) return event != Event::Custom;
+        if (info.Handle(event)) return true;
+        if (page == 0 && (event == Event::F2 || (!showingMap && event.is_mouse() &&
+                event.mouse().button == Mouse::Left && event.mouse().motion == Mouse::Pressed &&
+                mapButton.Contain(event.mouse().x, event.mouse().y)))) {
+            if (showingMap) showingMap = false;
+            else showMap();
+            return true;
+        }
+        if (showingMap) {
+            using R = Utils::Topology::Result;
+            switch (map.Handle(event)) {
+                case R::Close: screen.Exit(); break;
+                case R::Controls: showingMap = false; break;
+                case R::Refresh: showMap(); break;
+                case R::Open:
+                    showingMap = false;
+                    if (file.empty()) importFile(true);
+                    else {
+                        editingFromMap = true;
+                        edit();
+                        if (page != 1) editingFromMap = false;
+                    }
+                    break;
+                default: break;
+            }
+            return true;
+        }
+        if (event == Event::F1) {
+            info.Show("Plan", {
+                {"Service map", "F2 opens the selected plan. When no file is selected the bundled Ubuntu example is read-only until you choose Import example."},
+                {"Your workspace", "Choose an absolute folder you own with mode 0700. Import .infraboot copies the plan into a private draft."},
+                {"Edit services", "Supply the Git source and pinned revision, then review the build, domain and environment path. An asterisk marks incomplete entries."},
+                {"Setup", "Prepare files creates local templates. Set up server asks for confirmation before contacting the host."}});
+            return true;
+        }
         // FTXUI wraps Tab inside each horizontal group. Keep a single focus
         // order through all fields and both action rows instead.
         if (page == 0 && (event == Event::Tab || event == Event::TabReverse)) {
@@ -677,41 +760,6 @@ std::string Kind(std::string path) {
     return "Extension";
 }
 
-void ModuleDetails(const Core::ExtensionDescriptor& descriptor, IExtensionInterface& module,
-                   bool mouse, const Allowed& local) {
-    auto* cli = dynamic_cast<Core::IExtensionCliProvider*>(&module);
-    int index = 0;
-    std::string notice;
-    while (local()) {
-        auto& registry = Core::ExtensionRegistry::Instance();
-        std::string state = "Loaded";
-        for (const auto& status : registry.BuildExtensionStatusSnapshot()) {
-            if (status.id == descriptor.id && !status.healthSummary.empty())
-                state = status.healthStatus + " · " + status.healthSummary;
-        }
-        std::vector<Item> actions{{"status", "Refresh status", state}};
-        if (cli) for (const auto& flag : cli->GetCliArgDescriptors()) {
-            const bool bootstrap = descriptor.id == "dockerorchestrator" && flag.Flag == "docker-bootstrap";
-            actions.push_back({bootstrap ? "bootstrap" : "reference",
-                               bootstrap ? "Install Docker" : "--" + flag.Flag,
-                               flag.Description + (bootstrap ? "" : "  Run this command through the local CLI.")});
-        }
-        actions.push_back({"back", "Back", "Close this extension."});
-        const auto action = Pick(descriptor.name, "Managed", actions, mouse, index, notice);
-        if (action == "back" || action.empty() || !local()) return;
-        if (action == "bootstrap" && cli) {
-            int confirm = 0;
-            if (Pick("Install Docker", "Local host", {{"back", "Cancel", "Leave this host unchanged."},
-                    {"install", "Install", "Run the restricted Docker bootstrap helper on this host."}},
-                     mouse, confirm) == "install" && local()) {
-                cli->ApplyCliArgs({{"docker-bootstrap", ""}});
-                notice = "Docker bootstrap finished. Check the orchestrator log for the result.";
-            }
-        } else if (action == "reference") notice = "This operation requires the local CLI.";
-        else notice.clear();
-    }
-}
-
 } // namespace
 
 bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::string& outError) {
@@ -833,7 +881,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
         const auto menu = Runtime_->GetDefaultMenuIdForExtension(id);
         if (!menu.empty() && Runtime_->GetMenuOwnerExtensionId(menu) == id) {
             RunExtensionMenu(menu, notice, prefs.mouse, local);
-        } else ModuleDetails(descriptor, *instance, prefs.mouse, local);
+        } else CanvasCore::ExtensionExplorer::Run<Item>(descriptor, *instance, prefs.mouse, local, Pick, Plan);
     };
 
     int cursor = 0, explorerCursor = 0;
