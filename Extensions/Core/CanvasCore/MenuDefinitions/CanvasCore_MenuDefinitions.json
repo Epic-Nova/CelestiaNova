@@ -5,78 +5,58 @@
   "menus": [
     {
       "id": "main",
-      "title": "Main Menu",
-      "subtitle": "CanvasCore launch navigation",
+      "title": "Local workspace",
+      "subtitle": "Connect or work on this host",
       "icon": "HOME",
       "pageRequirements": [],
       "sections": [
         {
-          "id": "main_navigation",
-          "title": "Navigation",
-          "description": "Core application menus are owned by CanvasCore and rendered in this order.",
+          "id": "navigation",
+          "title": "Workspace",
           "fields": [
             {
-              "id": "openNetworkDashboard",
-              "label": "Network Dashboard",
-              "description": "Open published Auth and CDN management views.",
+              "id": "connectNetwork",
+              "label": "Connect to network",
+              "description": "Choose a trusted gateway and sign in with Nova ID. Network administration requires a verified role.",
               "type": "ActionButton",
-              "defaultValue": "aegis_network_dashboard",
+              "defaultValue": "connect",
               "valueStorage": "RuntimeOnly"
             },
             {
               "id": "openExtensions",
               "label": "Extensions",
-              "description": "List all installed extensions.",
+              "description": "Browse installed extensions, inspect their capabilities and open a local menu.",
               "type": "ActionButton",
               "defaultValue": "extensions",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.extensions"
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "openPlan",
+              "label": "Plan",
+              "description": "Create an Infrastructure Boot plan from selected offerings or validate a plan before deployment.",
+              "type": "ActionButton",
+              "defaultValue": "plan",
+              "valueStorage": "RuntimeOnly"
             },
             {
               "id": "openOptions",
               "label": "Options",
-              "description": "App-level settings only. Extension-specific settings are located in extension menus.",
+              "description": "Set login retention, pointer navigation and extension launch confirmation.",
               "type": "ActionButton",
               "defaultValue": "options",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.options"
+              "valueStorage": "RuntimeOnly"
             },
             {
-              "id": "openOrchestrators",
-              "label": "Orchestrators",
-              "description": "Interact with installed orchestrators (excluding CoreOrchestrator).",
+              "id": "quit",
+              "label": "Quit",
+              "description": "Close Celestia Nova.",
               "type": "ActionButton",
-              "defaultValue": "orchestrators",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.orchestrators"
-            },
-            {
-              "id": "openServices",
-              "label": "Services",
-              "description": "Interact with installed services (excluding CoreService).",
-              "type": "ActionButton",
-              "defaultValue": "services",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.services"
-            },
-            {
-              "id": "openHelp",
-              "label": "Help",
-              "description": "Extension-participating help generated from installed capabilities and endpoints.",
-              "type": "ActionButton",
-              "defaultValue": "help",
-              "validations": [],
-              "valueStorage": "RuntimeOnly",
-              "outputKey": "navigation.main.help"
+              "defaultValue": "quit",
+              "valueStorage": "RuntimeOnly"
             }
           ]
         }
       ],
-      "submitAction": "menu.navigate",
       "cancelAction": "menu.back"
     },
     {
@@ -143,49 +123,41 @@
     {
       "id": "options",
       "title": "Options",
-      "subtitle": "Application settings only",
+      "subtitle": "On this device",
       "icon": "SETTINGS",
       "pageRequirements": [],
       "sections": [
         {
-          "id": "app_options",
-          "title": "App Settings",
-          "description": "Extension-specific settings are handled in extension menus.",
+          "id": "client",
+          "title": "Client preferences",
           "fields": [
             {
-              "id": "verbose",
-              "label": "Verbose Logging",
-              "description": "Enable verbose logging output for the app runtime.",
+              "id": "rememberLogin",
+              "label": "Remember login",
               "type": "Bool",
+              "description": "Let KeyForge retain the approved session on this device. The gateway still checks your permissions.",
               "defaultValue": "false",
-              "validations": [],
-              "valueStorage": "ConfigJson",
-              "outputKey": "app.options.verboseLogging"
+              "valueStorage": "RuntimeOnly"
             },
             {
-              "id": "scrollableLogAlwaysVisible",
-              "label": "Scrollable Log Always Visible",
-              "description": "Keep the log panel visible while interacting with menus.",
+              "id": "mouse",
+              "label": "Mouse navigation",
               "type": "Bool",
+              "description": "Preview details on hover and choose a row with a click. Keyboard navigation is always available.",
               "defaultValue": "true",
-              "validations": [],
-              "valueStorage": "ConfigJson",
-              "outputKey": "app.options.scrollableLogAlwaysVisible"
+              "valueStorage": "RuntimeOnly"
             },
             {
-              "id": "disableMousePartyMode",
-              "label": "Disable Mouse Party Mode",
-              "description": "Disables the flashy cursor tracking in menus to save resources.",
+              "id": "confirmLaunch",
+              "label": "Confirm extension launch",
               "type": "Bool",
-              "defaultValue": "false",
-              "validations": [],
-              "valueStorage": "ConfigJson",
-              "outputKey": "disableMousePartyMode"
+              "description": "Ask before loading an inactive extension in the local explorer.",
+              "defaultValue": "true",
+              "valueStorage": "RuntimeOnly"
             }
           ]
         }
       ],
-      "submitAction": "app.options.apply",
       "cancelAction": "menu.back"
     },
     {

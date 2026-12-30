@@ -47,6 +47,14 @@ struct CanvasPersistentInfoWidget {
     std::string CreatedAtUtc;
 };
 
+// Separate interface so existing runtime-provider vtables stay compatible.
+// These IDs are explicit requests from the launcher, never discovered dependencies.
+class ICanvasLaunchContext {
+public:
+    virtual ~ICanvasLaunchContext() = default;
+    virtual void SetCanvasResponsibilities(const std::vector<std::string>& extensionIds) = 0;
+};
+
 // Optional extension surface used by live menu renderers to fetch canvas
 // runtime chrome state without hard-linking to CanvasCore internals.
 class NOVA_CORE_API ICanvasRuntimeSurfaceProvider {

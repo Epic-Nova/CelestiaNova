@@ -10,6 +10,7 @@
   "dependencies": [
     "coreservice",
     "signalcore",
+    "valvecore",
     "keyforge",
     "coreorchestrator",
     "contentforge"
@@ -20,5 +21,18 @@
   "targetName": "NovaLoadBalancerService",
   "projectName": "NovaLoadBalancerService",
   "outputName": "NovaLoadBalancerService",
-  "linkNovaCore": true
+  "linkNovaCore": true,
+  "optional": {
+    "rustService": {
+      "capabilities": [
+        "gateway.ingress",
+        "gateway.admission",
+        "gateway.drain",
+        "gateway.endpoint.limits"
+      ],
+      "healthEndpoints": [
+        "/gateway/v1/status"
+      ]
+    }
+  }
 }

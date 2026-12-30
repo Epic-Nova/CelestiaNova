@@ -1,0 +1,10 @@
+# Opt-in overlay for deploy/gateway-pool.compose.yaml. One directory per ingress.
+services:
+  gateway-pool:
+    volumes:
+      - type: bind
+        source: "${CELESTIA_INGRESS_TELEMETRY_DIRECTORY:?Select dedicated private telemetry directory}"
+        target: /run/ingress-telemetry
+        read_only: false
+        bind:
+          create_host_path: false

@@ -1,5 +1,7 @@
 # Drei Netzbereiche und zwei externe Websites
 
+**Aktuelle Domainzuordnung** · [Die Vorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) erfassen interne Dienste, `epicnova.net` samt `employee` und `api`, die Partner `simsalabim.studio` und `auroradreams.studio` sowie die externen Websites `frafdochtom.de`, `slow-motion-dogs.de` und `floetztalspitze.de`. Die letzten beiden Domains teilen ein Webziel. Hostnamen, Zertifikate und Zonen bleiben getrennt. Das nachfolgende ältere Beispiel erklärt weiterhin die Mandantentrennung.
+
 [Übersicht](README.md) · [Zwiebelmodell](Diagramme/07-netzbereiche.svg) · [Beide Websites](Diagramme/08-websites.svg) · [Bearbeitbare Seiten 07 und 08](Diagramme/Celestia-Netzwerk.drawio) · [Staging](12-Setup-und-Staging.md)
 
 **Planungsstand.** Pfotenpfad und Atelier Linde sind fiktive Projekte. Die reservierten `.example`-Namen lassen sich später ersetzen. Es wurden weder öffentliche DNS-Einträge noch Websites, Datenbanken oder Netzwerkfreigaben angelegt.

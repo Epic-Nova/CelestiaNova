@@ -5,22 +5,98 @@
   "menus": [
     {
       "id": "main",
-      "title": "Main Menu",
-      "subtitle": "Placeholder during CanvasCore migration",
+      "title": "Local workspace",
+      "subtitle": "Connect or work on this host",
       "icon": "HOME",
       "pageRequirements": [],
-      "sections": [],
-      "submitAction": "menu.noop",
+      "sections": [
+        {
+          "id": "navigation",
+          "title": "Workspace",
+          "fields": [
+            {
+              "id": "connectNetwork",
+              "label": "Connect to network",
+              "description": "Choose a trusted gateway and sign in with Nova ID. Network administration requires a verified role.",
+              "type": "ActionButton",
+              "defaultValue": "connect",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "openExtensions",
+              "label": "Extensions",
+              "description": "Browse installed extensions, inspect their capabilities and open a local menu.",
+              "type": "ActionButton",
+              "defaultValue": "extensions",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "openPlan",
+              "label": "Plan",
+              "description": "Create an Infrastructure Boot plan from selected offerings or validate a plan before deployment.",
+              "type": "ActionButton",
+              "defaultValue": "plan",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "openOptions",
+              "label": "Options",
+              "description": "Set login retention, pointer navigation and extension launch confirmation.",
+              "type": "ActionButton",
+              "defaultValue": "options",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "quit",
+              "label": "Quit",
+              "description": "Close Celestia Nova.",
+              "type": "ActionButton",
+              "defaultValue": "quit",
+              "valueStorage": "RuntimeOnly"
+            }
+          ]
+        }
+      ],
       "cancelAction": "menu.back"
     },
     {
       "id": "options",
       "title": "Options",
-      "subtitle": "Placeholder during CanvasCore migration",
+      "subtitle": "On this device",
       "icon": "SETTINGS",
       "pageRequirements": [],
-      "sections": [],
-      "submitAction": "menu.noop",
+      "sections": [
+        {
+          "id": "client",
+          "title": "Client preferences",
+          "fields": [
+            {
+              "id": "rememberLogin",
+              "label": "Remember login",
+              "type": "Bool",
+              "description": "Let KeyForge retain the approved session on this device. The gateway still checks your permissions.",
+              "defaultValue": "false",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "mouse",
+              "label": "Mouse navigation",
+              "type": "Bool",
+              "description": "Preview details on hover and choose a row with a click. Keyboard navigation is always available.",
+              "defaultValue": "true",
+              "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "confirmLaunch",
+              "label": "Confirm extension launch",
+              "type": "Bool",
+              "description": "Ask before loading an inactive extension in the local explorer.",
+              "defaultValue": "true",
+              "valueStorage": "RuntimeOnly"
+            }
+          ]
+        }
+      ],
       "cancelAction": "menu.back"
     },
     {

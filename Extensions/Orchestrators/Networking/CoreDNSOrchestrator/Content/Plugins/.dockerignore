@@ -5,3 +5,4 @@
 !Dockerfile
 !snapshot.go
 !postgres.go
+!geo.go

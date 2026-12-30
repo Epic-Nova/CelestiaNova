@@ -453,6 +453,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nova-gateway-pages"
+version = "1.0.0"
+dependencies = [
+ "httpdate",
+ "hyper",
+ "serde_json",
+]
+
+[[package]]
 name = "nova_admission"
 version = "1.0.0"
 dependencies = [
@@ -472,6 +481,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "libc",
+ "nova-gateway-pages",
  "nova_admission",
  "ring",
  "rustls-pemfile",

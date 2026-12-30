@@ -1,0 +1,10 @@
+[Unit]
+Description=Celestia daily database backup for %i
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=yes
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "public": {
+    "nameservers": {
+      "mirai": [],
+      "ns2": []
+    },
+    "first_party": {
+      "epicnova.net": [],
+      "employee.epicnova.net": [],
+      "gateway.api.epicnova.net": [],
+      "portal.epicnova.net": []
+    },
+    "second_party": {
+      "simsalabim.studio": [],
+      "auroradreams.studio": []
+    },
+    "third_party": {
+      "frafdochtom.de": [],
+      "slow-motion-dogs.de": []
+    },
+    "mail": {},
+    "children": {}
+  },
+  "internal": {
+    "nameservers": {
+      "dns": [],
+      "dns2": []
+    },
+    "hosts": {
+      "gtw1": [],
+      "database": [],
+      "redis": [],
+      "rabbitmq": [],
+      "mlsrv1": [],
+      "vpn": []
+    }
+  }
+}

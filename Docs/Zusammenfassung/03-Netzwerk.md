@@ -1,5 +1,7 @@
 # Hostnamen, Gateway und Auth-API
 
+[Regionale Zustellung, ValveCore und VPN-Hinweis](../REGIONALES-ROUTING.md) · [Netzwerkwahl und Mesh-Anmeldung](../CLIENT-MODI.md)
+
 [Gesamtüberblick](README.md) · [Routing und Migration](../NETWORK-ROUTING.md) · [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md)
 
 ## Server Registry in Celestia Nova

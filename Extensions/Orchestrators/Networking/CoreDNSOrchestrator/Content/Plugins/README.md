@@ -1,5 +1,16 @@
 # CoreDNS with Redis and response rate limiting
 
+[Regional routing](../../../../../../Docs/REGIONALES-ROUTING.md) · [Zone profiles](../Presets/README.md)
+
+The optional `nova_geo` handler filters authoritative A and AAAA responses after the shared cache returns them. It matches the resolver source IP against operator-provided prefixes. It ignores EDNS Client Subnet. Prepare the health mount on every node before enabling the policy. Roll out the new binary everywhere first. A record without a fresh eligible destination fails with SERVFAIL.
+
+### PostgreSQL policy rollout
+
+1. Start the [lease collector](../../../../CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/REGIONS.md) on every DNS host. Install the `-pg1-geo2` image and run `--coredns-service up` on each host to reconcile mounts, even if the image is already current. Verify the running image ID, directory mount and read permissions before publishing. Retire any older readers first, since they cannot enforce this barrier.
+2. Before converting an existing unfiltered name, lower its TTL and positive cache lifetime. Wait out previously published DNS and Redis TTLs. Already cached responses can live through a policy change. For strict cutovers use a new name or drain stale listeners until they have refreshed.
+3. Publish through the primary and immediately run `--coredns-sync refresh` on each replica. On a cache miss the reader checks the database generation. Whenever it changes, PostgreSQL returns the rendered zone and its policy from the same statement. The reader checks the active block's names, TTL, resolver prefixes and destinations before accepting those records. A mismatch, including newly enabled or removed GeoDNS, returns SERVFAIL for cache misses in that zone until the listener loads the matching policy. An ordinary change to records with the same policy remains available.
+4. Verify each listener directly with uncached queries for the relevant addresses, including a withdrawal and recovery. The PostgreSQL mode of [GeoSmoke.py](../../Tests/GeoSmoke.py) exercises opposing reader configurations against an isolated database while enabling, changing and removing the policy.
+
 Use this image for [native PostgreSQL deployments](../POSTGRES.md). The C++ orchestrator manages listener configuration and the validated zone catalogue. The Go plugin `nova_postgres` uses lib/pq with TLS hostname validation and a pinned WireGuard address. Its pool is bounded to eight connections. `redis_cache` v1.3.2 handles positive and negative responses. On each miss PostgreSQL confirms the current revision. A timeout produces SERVFAIL. Cache entries are namespaced by cluster, zone and active revision.
 
 The older standalone and Redis snapshot modes described below are explicit alternatives for existing deployments. Only these modes answer from local master files. The long-lived PostgreSQL listener has a reader credential. A short-lived publication container receives the writer credential on the primary.
@@ -13,7 +24,7 @@ CoreDNS 1.15.0 and Redis module checksums against `go.sum`. No image registry
 push is required.
 
 ```bash
-image=celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1
+image=celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1-geo2
 extension=Extensions/Orchestrators/Networking/CoreDNSOrchestrator
 docker build --tag "$image" "$extension/Content/Plugins"
 docker run --rm --network none "$image" -version

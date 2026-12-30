@@ -1,6 +1,10 @@
 # Ein neues Netzwerk mit Celestia Nova einrichten
 
-[Projektübersicht](Zusammenfassung/UEBERSICHT.md) · [Staging auf Debian 12](Zusammenfassung/12-Setup-und-Staging.md) · [Nachweise](Done.md) · [Auth-API](https://github.com/Epic-Nova/Auth-API/tree/247018f4f19897cc6fea7ed9894d507a08ae4a36)
+[Datenübernahme und Staging-Migrationen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) · [Netzwerkzugriff und Rollen](CLIENT-MODI.md)
+
+Für die Staging-Übernahme zuerst die Anwendungsmigrationen im isolierten Ziel ausführen. Anschließend die zusätzliche Zielkennung mit [MariaDB](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/staging.mariadb.sql) oder [PostgreSQL](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/staging.postgresql.sql) erzeugen. Das Profil bindet die Übernahme an genau diese Kennung. Im Produktivsystem werden dafür keine Tabellen angelegt. Die regionalen DNS-Regeln bleiben Bestandteil des vorhandenen Zonenkatalogs. ValveCore verwendet lokale Zähler und benötigt kein Datenbankschema.
+
+[Projektübersicht](Zusammenfassung/UEBERSICHT.md) · [Staging auf Debian 12](Zusammenfassung/12-Setup-und-Staging.md) · [Nachweise](Done.md) · [Auth-API](https://github.com/Epic-Nova/Auth-API/tree/fd61a081b018145959e2846ea034351b97ea23fe)
 
 Für ein neues Netz zuerst Datenbankserver, private Verbindungen, Zertifikate und Dienstidentitäten bereitstellen. Die folgenden Schritte richten die ausgewählten Dienste ein. Die Datenbankadministration bleibt auf dem geschützten Installationsrechner. Ein Infraboot-Plan oder ein Gateway darf keine Administratorzugänge zum Datenbankserver erhalten.
 
@@ -12,7 +16,7 @@ Für ein neues Netz zuerst Datenbankserver, private Verbindungen, Zertifikate un
 | [Gateway-Routen](../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) | Optionale Datenbank mit freigegebenem Inventar und getrennten Rollen für Publikation und Export | Versionsprüfung und SHA-256 vor dem Dateiaustausch. Neue Ziele erfordern eine kontrollierte Neuladung beim Start. |
 | [CoreDNS](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/POSTGRES.md) | Genau ein leerer Katalog mit Revision 0, Leser und separater Writer | Der Seed bewahrt bestehende Zonen und Revisionen. |
 | [Stalwart](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md) | Eigene PostgreSQL-Datenbank und Anwendungsrolle. Stalwart pflegt seine Tabellen selbst. | Die Mailgruppe verwendet denselben Zustand und einen privaten Redis-Koordinator. |
-| [Auth-API](https://github.com/Epic-Nova/Auth-API/blob/247018f4f19897cc6fea7ed9894d507a08ae4a36/README.md#initialize-auth-on-a-fresh-network) | Getrennte MariaDB-Schemata für Auth und Restrictions, Kataloge, reservierter VPN-Profiltyp und optional die private Dienstidentität | Ausstehende Migrationen und fehlende Definitionen. Eine widersprüchliche Identität oder ein geänderter Schutz des VPN-Typs stoppt den Lauf. |
+| [Auth-API](https://github.com/Epic-Nova/Auth-API/blob/fd61a081b018145959e2846ea034351b97ea23fe/README.md#initialize-auth-on-a-fresh-network) | Getrennte MariaDB-Schemata für Auth und Restrictions, Kataloge, reservierter VPN-Profiltyp und optional die private Dienstidentität | Ausstehende Migrationen und fehlende Definitionen. Eine widersprüchliche Identität oder ein geänderter Schutz des VPN-Typs stoppt den Lauf. |
 | [Fleet und Pakete](../Tools/DeploymentKit/registry_migrations.py) | Die Dienste initialisieren ihre SQLite-Tabellen selbst. Die Policy liefert die Zuweisungen. | Ältere unterstützte Tabellen werden ergänzt. Ein unerwarteter Versionsstand sperrt den Start. |
 | CDN und Storage | Die vorhandenen SQLite-Migrationen der Dienste erstellen ihre Metadatenbanken beim Start. | Der Dienst prüft die gespeicherte Schemaversion. |
 
@@ -63,7 +67,7 @@ Der [Installer](../Extensions/Orchestrators/CoreOrchestrator/Content/Infrastruct
 
 ## 2. MariaDB und Auth-API
 
-Den [Auth-Stand mit Installer](https://github.com/Epic-Nova/Auth-API/commit/247018f4f19897cc6fea7ed9894d507a08ae4a36) zusammen mit diesem Celestia-Stand ausrollen. Auf Debian das KeyForge-Paket `api` einmalig anlegen und für das Installationsfenster [eigene Migrationskonten](KEYFORGE.md#temporary-auth-migration-logins) aus `authddl` verwenden. Die Betreiber müssen eine eindeutige Dienstidentität, das öffentliche Profil-PEM, einen gemeinsamen stabilen `APP_KEY` je Auth-Umgebung, die Schlüssel für Token und Verifikation, privates Redis sowie die benötigten Provider-Verträge bereitstellen.
+Den [Auth-Stand mit Installer](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) zusammen mit diesem Celestia-Stand ausrollen. Auf Debian das KeyForge-Paket `api` einmalig anlegen und für das Installationsfenster [eigene Migrationskonten](KEYFORGE.md#temporary-auth-migration-logins) aus `authddl` verwenden. Die Betreiber müssen eine eindeutige Dienstidentität, das öffentliche Profil-PEM, einen gemeinsamen stabilen `APP_KEY` je Auth-Umgebung, die Schlüssel für Token und Verifikation, privates Redis sowie die benötigten Provider-Verträge bereitstellen.
 
 Im Auth-Checkout mit den beiden aufgelösten Migrationsbindungen ausführen.
 

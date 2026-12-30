@@ -14,10 +14,10 @@ use serde_json::json;
 use std::{
     sync::{
         atomic::{AtomicU8, Ordering},
-        Arc, Mutex,
+        Arc,
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     sync::{oneshot, Semaphore},
@@ -33,7 +33,7 @@ pub struct Listener {
 struct Proxy {
     host: Dependencies,
     client: Client<HttpConnector, Full<Bytes>>,
-    rate: Mutex<(Instant, f64)>,
+    valve: celestia_sdk::valve::Valve,
     health: Arc<AtomicU8>,
 }
 
@@ -56,14 +56,21 @@ fn busy() -> Reply {
 }
 impl Proxy {
     async fn dispatch(&self, req: Request<Incoming>) -> Option<Reply> {
+        use celestia_sdk::valve::{Denial, Endpoint};
+        let route = Endpoint::classify(req.method().as_str(), req.uri().path());
+        match self
+            .valve
+            .admit(route, std::net::Ipv4Addr::LOCALHOST.into(), false, false)
         {
-            let mut r = self.rate.lock().ok()?;
-            r.1 = (r.1 + r.0.elapsed().as_secs_f64() * 100. / 60.).min(150.);
-            r.0 = Instant::now();
-            if r.1 < 1. {
-                return Some(json_reply(429, json!({"error":"local_rate_limit"})));
+            Ok(()) => {}
+            Err(Denial::Unavailable) => return Some(busy()),
+            Err(Denial::Retry(wait)) => {
+                let mut reply = json_reply(429, json!({"error":"local_rate_limit"}));
+                reply
+                    .headers_mut()
+                    .insert(hyper::header::RETRY_AFTER, wait.into());
+                return Some(reply);
             }
-            r.1 -= 1.;
         }
         let (mut parts, stream) = req.into_parts();
         if parts.uri.authority().is_some() || parts.uri.scheme().is_some() {
@@ -166,7 +173,7 @@ async fn probe(port: u16) -> bool {
     )
 }
 impl Listener {
-    pub fn start(host: Dependencies) -> Result<Self, String> {
+    pub fn start(host: Dependencies, valve: celestia_sdk::valve::Valve) -> Result<Self, String> {
         if host
             .call("novafirewallservice", "health.v1", b"", 32)
             .as_deref()
@@ -188,7 +195,7 @@ impl Listener {
         let thread = thread::spawn(move || {
             rt.block_on(async move{
             let Ok(listener)=tokio::net::TcpListener::from_std(socket) else{return};
-            let app=Arc::new(Proxy{host,client:Client::builder(TokioExecutor::new()).retry_canceled_requests(false).build_http(),rate:Mutex::new((Instant::now(),150.)),health:bits.clone()});
+            let app=Arc::new(Proxy{host,client:Client::builder(TokioExecutor::new()).retry_canceled_requests(false).build_http(),valve,health:bits.clone()});
             tokio::spawn(async move{loop{
                 let (auth,web)=tokio::join!(probe(8000),probe(80));
                 bits.store(auth as u8 | ((web as u8)<<1),Ordering::Release);

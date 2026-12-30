@@ -1,41 +1,71 @@
-# Native Network Dashboard
+# Native network dashboard
 
-Open **Network Dashboard** from Canvas. Select **Auth** or **CDN**, then
-choose an operation. Published list and detail fields appear as columns.
-Where an operation declares a record binding, select the record from the
-corresponding list before opening the operation. Writes have a separate
-confirmation step. Use **Celestia Instances** to open the Mesh view.
+## Connect a client
 
-Open **Network sign-in** and select **Sign in with Nova ID**. Open the browser
-approval page, sign in with your Nova ID, and confirm the code shown by
-Celestia. When approval arrives, open **Network Dashboard** to load the Auth
-or CDN views available to your Account. The Mesh registry also uses the
-current operator's access. **Local test sign-in** stays available in explicit
-local test mode and creates only a local session.
+1. Open **Connect to network**. Check the displayed gateway before choosing **Epic Nova**, **Local development** or a trusted second-party network.
+2. Open the Nova ID approval page in a browser. Sign in, compare the code with the one displayed by Celestia and approve that device.
+3. After the selected network confirms your administrator role, open **Network Dashboard**. Select **Auth** or **CDN**, then an operation. Select a record first if the operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
 
-Set `CELESTIA_NETWORK_DASHBOARD_ORIGIN` to the Gateway HTTPS origin, with no
-path. Set `CELESTIA_NOVA_ID_PORTAL_ORIGIN` when the browser approval page uses
-a different HTTPS origin. The Windows local launchers default to the loopback
-Gateway on port 18080 and Novaverse on port 4331. Set either origin before
-launching to override it. Plain HTTP requires explicit loopback test mode.
-CDN operations use the production release. Set
-`CELESTIA_NETWORK_DASHBOARD_ENVIRONMENT=development` to use the testing deployment.
-The Auth deployment must set `NATIVE_DEVICE_VERIFICATION_URI` to the trusted
-browser approval origin followed by `/network/device/` and publish the native
-device operations through the Gateway.
+The gateway deployment needs the published native login, discovery,
+`authentication.validate`, `authentication.logout` and
+`network-admin.mesh.snapshot` operations. Republish through
+`php artisan nova:publish-api-schema` on an existing Auth deployment. Auth API's
+`RoleSeeder` supplies `com.epicnova.roles.network-administrator`. Grant that
+role explicitly to the intended account in the chosen network. Each protected
+operation still requires permission under its own API policy. A dashboard
+login never authorizes direct commands to managed hosts.
 
-Canvas reads the same version 1 Auth and CDN dashboard publications as the
-Network Portal. Auth operations are resolved through authenticated Discovery
-and bound to the published method and path by the Gateway. CDN follows the
-published, allowlisted CDN contract. The configured servers enforce the
-current permission on each protected request.
+## Trusted endpoints
 
-Aegis uses the public native device grant over the Gateway. KeyForge generates
-an S256 proof for each attempt. The native app holds the proof verifier and
-short-lived operator bearer in memory. The bearer is scoped to the configured
-Gateway. Signing out clears the local session and requests server revocation.
-Celestia keeps an outgoing HTTPS request open for approval and receives the
-result as soon as the browser approves. A pending request renews after its
-20-second wait.
-The Auth API grants each protected operation according to current Account
-permissions and the applicable resource policy.
+The built-in entries are `epic-nova` at `https://gateway.api.epicnova.net`
+and `local-dev` at `https://localhost:8443`. Use `Configs/networks.json` for
+a different HTTPS loopback port or second-party gateways. Restrict write
+access to this file to trusted administrators. The network ID and exact HTTPS
+origin must both match the catalogue before selection or session restore.
+Legacy direct login via `CELESTIA_NETWORK_DASHBOARD_ORIGIN` also requires a
+catalogue entry.
+
+The Auth API setting `NATIVE_DEVICE_VERIFICATION_URI` must match the browser
+approval origin followed by `/network/device/`. The origin defaults to the
+gateway. For Epic Nova and local development, set
+`CELESTIA_NOVA_ID_PORTAL_ORIGIN` when the trusted HTTPS portal uses a different
+origin. Second-party approval stays at that network's gateway.
+
+For the local developer portal only, set
+`CELESTIA_NOVA_ID_PORTAL_ORIGIN=http://127.0.0.1:4321` in the client and
+`NATIVE_DEVICE_VERIFICATION_URI=http://127.0.0.1:4321/network/device/` in
+Auth API. Only the local browser approval page can use this HTTP exception.
+The local gateway still requires trusted HTTPS, including for device
+authorization and token exchange. Local development uses the CDN testing
+deployment. Elsewhere, set `CELESTIA_NETWORK_DASHBOARD_ENVIRONMENT=development`
+to select testing.
+
+## Session lifetime and storage
+
+KeyForge generates a fresh S256 PKCE proof for each sign-in attempt. Aegis
+waits for approval in outgoing requests of up to 20 seconds each. It sends
+the resulting operator bearer only to Auth and CDN routes at the selected
+gateway. Aegis validates the session through the published Auth operation and
+matches the server's reply to this exact account and token. Auth checks the
+token and intersects its issued roles with current membership. Aegis refreshes
+this check after 10 seconds during use. The UI expires a successful check
+after at most 15 seconds and locks on a failed check. The server independently
+checks protected requests. A network change drops pending approvals and
+cached UI results.
+
+**Options → Remember login** asks KeyForge to retain the selected network
+and a verified short-lived bearer in the current user's secure desktop
+storage. Windows uses DPAPI, macOS uses Keychain and Linux needs a desktop
+Secret Service with `libsecret-1.so.0`. Unsupported or unavailable storage
+leaves the session in memory. The options file contains no password or
+bearer. Reopening Celestia requires a fresh server check. The original
+five-minute token limit remains in force and a new sign-in is required
+after expiry. No refresh token or cached administrator grant is stored.
+
+**Sign out** or **Disconnect** clears local credentials and requests
+server revocation. A server that is unreachable at sign-out still enforces
+the original expiry. **Quit** preserves an opted-in short-lived login.
+
+The separate local-test bypass requires an explicitly enabled, disconnected
+test environment and a loopback Auth API. It is unavailable to UI clients or
+after network selection and cannot grant network administrator status.

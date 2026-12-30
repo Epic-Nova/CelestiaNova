@@ -1,6 +1,7 @@
 #include "NetworkDashboard.h"
 
 #include <algorithm>
+#include <array>
 #include <regex>
 #include <set>
 #include <stdexcept>
@@ -103,8 +104,12 @@ std::string Encode(const std::string& value) {
 Json ParseJson(std::string_view document) {
     if (document.size() > ResponseLimit) return Json(Json::value_t::discarded);
     try {
-        return Json::parse(document, [](int depth, Json::parse_event_t, Json&) {
+        std::array<std::set<std::string>, 26> keys;
+        return Json::parse(document, [&](int depth, Json::parse_event_t event, Json& item) {
             if (depth > 24) throw std::runtime_error("JSON is too deep");
+            if (event == Json::parse_event_t::object_start) keys[depth + 1].clear();
+            if (event == Json::parse_event_t::key && !keys[depth].insert(item.get<std::string>()).second)
+                throw std::runtime_error("Duplicate JSON member");
             return true;
         });
     } catch (const std::exception&) {
@@ -112,9 +117,7 @@ Json ParseJson(std::string_view document) {
     }
 }
 
-// Only classifies a credential returned by the configured Auth API. The
-// downstream service verifies the signature, Account and current privileges.
-bool IsAccountAccessToken(std::string_view token) {
+static Json TokenClaims(std::string_view token) {
     constexpr std::string_view alphabet =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     if (token.size() > 8192 || token.find_first_not_of(
@@ -134,7 +137,13 @@ bool IsAccountAccessToken(std::string_view token) {
             payload.push_back(static_cast<char>((pending >> bits) & 0xff));
         }
     }
-    const auto claims = ParseJson(payload);
+    return ParseJson(payload);
+}
+
+// Only classifies a credential returned by the configured Auth API. The
+// downstream service verifies the signature, Account and current privileges.
+bool IsAccountAccessToken(std::string_view token) {
+    const auto claims = TokenClaims(token);
     if (!claims.is_object()) return false;
     if (Member(claims, "token_use") != "operator_account" || Member(claims, "client_id") != "celestia-native" ||
         Member(claims, "aud") != Json::array({"com.epicnova.operator"}) ||
@@ -158,6 +167,24 @@ bool IsAccountAccessToken(std::string_view token) {
     }
     static const std::regex identifier(R"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})");
     return account == identity && std::regex_match(account, identifier);
+}
+
+bool VerifiedNetworkAdmin(const Core::SecureHttpsResponse& response, std::string_view bearer) {
+    if (!response.transportSucceeded || response.statusCode != 200 ||
+        response.publishedOperation != "authentication.validate" || !IsJsonMediaType(response.contentType) ||
+        response.body.size() > ResponseLimit || !IsAccountAccessToken(bearer)) return false;
+    const auto token = TokenClaims(bearer);
+    const auto reply = ParseJson(response.body);
+    const auto& verified = Member(reply, "payload");
+    if (Member(reply, "valid") != true || !verified.is_object() || String(token, "jti").empty()) return false;
+    for (const auto* key : {"jti", "sub", "client_id", "token_use", "aud", "Scopes"}) {
+        if (Member(token, key) != Member(verified, key)) return false;
+    }
+    // The Auth API intersects the issued roles with current membership.
+    // The embedded Roles field in the bearer never grants access here.
+    const auto& roles = Member(verified, "Roles");
+    return roles.is_array() && std::find(roles.begin(), roles.end(),
+        "com.epicnova.roles.network-administrator") != roles.end();
 }
 
 std::string SafeText(std::string_view text, std::size_t maxBytes) {
@@ -253,6 +280,22 @@ std::vector<Section> DecodeDashboard(const Json& schema) {
         sections.push_back(std::move(section));
     }
     return sections;
+}
+
+bool IsOperatorRoute(std::string_view origin, std::string_view url) {
+    if (origin.empty() || url.rfind(origin, 0) != 0 || url.find_first_of("\\#") != std::string_view::npos ||
+        std::any_of(url.begin(), url.end(), [](unsigned char ch) { return ch <= 32 || ch == 127; })) return false;
+    url.remove_prefix(origin.size());
+    const auto path = url.substr(0, url.find('?'));
+    if (path.rfind("/api/auth/v1/", 0) != 0 && path.rfind("/api/cdn/v1/", 0) != 0) return false;
+    // Keep path interpretation identical across the client, gateway and API.
+    // Query values are allowed to contain encoded URLs and other metadata.
+    for (const auto& segment : Split(path.substr(1), '/')) {
+        if (segment.empty() || segment == "." || segment == "..") return false;
+        static const std::regex reservedEscape(R"(%(?:2[eEfF5]|5[cC]|0[0-9a-fA-F]|1[0-9a-fA-F]|7[fF]))");
+        if (std::regex_search(segment, reservedEscape)) return false;
+    }
+    return true;
 }
 
 bool IsRead(const Endpoint& endpoint) { return endpoint.method == "GET" || endpoint.method == "HEAD"; }

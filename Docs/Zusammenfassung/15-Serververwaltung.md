@@ -1,5 +1,7 @@
 # Gesamtplan für Serververwaltung und Updates
 
+[Regionale Verteilung und Ausfall](../REGIONALES-ROUTING.md) · [Warme Reserve](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/autoscale/README.md) · [Terminal und Rollen](../CLIENT-MODI.md)
+
 [Serverübersicht als PNG](Diagramme/09-server-registry.png) · [Versionswechsel als PNG](Diagramme/10-versionswechsel.png) · [Offene Arbeiten](07-Aktueller-Stand.md)
 
 **Laborstand.** [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md), [Fleet-Dienst](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md), [Paketdienst](../../Extensions/Services/Infrastructure/NovaPackageService/README.md) und [Rust-Eingang](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) sind als getrennte Komponenten verfügbar. Die Aktivierung erfordert eigene Identitäten und Standortdaten. Der [Gegencommit 1e66a51](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) hat das neue Netzwerk-Inventar im Auth-API-Feature-Branch zurückgenommen. Die Registrierung der Celestia-Instanzen und die Wahlfunktionen blieben von der Rücknahme unberührt. Für [DNS-Zonen](01-DNS.md) gilt inzwischen der eigene PostgreSQL-Katalog. Eine Migration bestehender produktiver Daten wurde nicht ausgeführt.

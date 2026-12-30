@@ -56,6 +56,21 @@ with tempfile.TemporaryDirectory(prefix="celestia-coredns-") as directory:
     corefile = json.loads(run("plan", malformed))["corefile"]
     assert "report-only" in corefile and "key_prefix nova-west:nova.test-r" in corefile
     assert "password {$CELESTIA_DNS_REDIS_PASSWORD}" in corefile
+    geo = dict(names=["api"], ttl=10, prefixes={"127.0.0.0/8":"fra"},
+               endpoints=[dict(node="fra-a",region="fra",address="192.0.2.1")])
+    for change in ({}, {"ttl":0}, {"names":["missing"]}, {"prefixes":{"127.0.0.1/8":"fra"}},
+                   {"prefixes":{"127.0.0.0/8":"other"}}, {"prefixes":{"::/129":"fra"}},
+                   {"endpoints":[dict(geo["endpoints"][0], node="../bad")]},
+                   {"endpoints":[dict(geo["endpoints"][0], address="192.0.2.2")]}):
+        candidate = json.loads(json.dumps(features))
+        candidate["zones"][0]["geoDNS"] = dict(geo, **change)
+        malformed.write_text(json.dumps(candidate))
+        if change:
+            run("plan", malformed, expected=1)
+        else:
+            text = json.loads(run("plan", malformed))["corefile"]
+            assert text.index("rrl {") < text.index("nova_geo {") < text.index("redis_cache {")
+            assert "name api.nova.test." in text and "prefix 127.0.0.0/8 fra" in text
     for extra in ({"rrl": {"mode": "enforce", "slip": 11}}, {"rrl": {"mode": "off"}},
                   {"redisCache": dict(cache, port=port)}, {"redisCache": dict(cache, namespace="../")},
                   {"redisCache": dict(cache, username="bad")}, {"redisCache": dict(cache, host="a\nb")},

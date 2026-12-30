@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "local_dev_gateway": "https://localhost:8443",
+  "networks": [
+    {
+      "party": "second",
+      "id": "aurora",
+      "label": "Aurora community",
+      "gateway": "https://gateway.aurora.example"
+    }
+  ]
+}

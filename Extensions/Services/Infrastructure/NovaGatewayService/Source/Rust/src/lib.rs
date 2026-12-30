@@ -2,6 +2,7 @@
 //! The scheduler below only receives slots from authorized service pools.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod pressure;
 mod transport;
 
 use std::sync::Arc;
@@ -424,7 +425,7 @@ async fn dispatch(app: &App, req: &Req) -> Result<Reply> {
     }
     let path = req.uri().path();
     if app.published && path.starts_with("/api/auth/v1/") {
-        return catalog::published(app, req, &app.authority).await;
+        return catalog::deployment_auth(app, req, &app.authority, None).await;
     }
     if req.uri().query().is_some() && path != "/" {
         return Err(unknown());
@@ -472,6 +473,8 @@ impl Gateway {
         descriptor: &str,
         host: Option<Dependencies>,
     ) -> std::result::Result<Self, String> {
+        // The standalone test host is separate from the Celestia extension.
+        let valve = host.map(celestia_sdk::valve::Valve::required).transpose()?;
         let workload = if !env("GATEWAY_STATE_DIRECTORY").is_empty() {
             let app = Arc::new(App::new(descriptor)?);
             let mut cert = env("GATEWAY_TLS_CERT_FILE");
@@ -503,13 +506,14 @@ impl Gateway {
                     return Err("Missing TLS material".into());
                 }
             }
-            Some(transport::Listener::start(app, &cert, &key)?)
+            Some(transport::Listener::start(app, &cert, &key, valve)?)
         } else {
             None
         };
         let local = if env("CELESTIA_LOCAL_INTEGRATION") == "1" {
             Some(local::Listener::start(
                 host.ok_or("Firewall service required")?,
+                valve.ok_or("ValveCore required")?,
             )?)
         } else {
             None

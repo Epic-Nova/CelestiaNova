@@ -6,6 +6,7 @@
 #include "SigningMaterial.h"
 #include "WorkloadCrypto.h"
 #include "WorkloadService.h"
+#include "OperatorSessionStore.h"
 
 #include "Core/NovaLog.h"
 #include "Core/ProgressTracker.h"
@@ -494,11 +495,10 @@ std::string KeyForgeModule::VaultPath() const {
 }
 
 bool KeyForgeModule::SaveOperatorSession(const std::string& session) {
+    if (session.empty() || session.size() > 16384 || session.find('\0') != std::string::npos) return false;
 #ifndef _WIN32
-    (void)session;
-    return false;
+    return KeyForge::DesktopSession::Save(session);
 #else
-    if (session.empty() || session.size() > 16384) return false;
     const auto vault = VaultPath();
     if (vault.empty()) return false;
     std::error_code error;
@@ -511,12 +511,16 @@ std::optional<std::string> KeyForgeModule::ReadOperatorSession() const {
 #ifdef _WIN32
     return ReadSecret("keyforge://aegis/native-operator-session");
 #else
-    return std::nullopt;
+    return KeyForge::DesktopSession::Read();
 #endif
 }
 
 void KeyForgeModule::ClearOperatorSession() {
+#ifdef _WIN32
     StoreSecret("keyforge://aegis/native-operator-session", "{}");
+#else
+    KeyForge::DesktopSession::Clear();
+#endif
 }
 
 bool KeyForgeModule::StoreSecret(const std::string& reference, const std::string& value) {

@@ -79,7 +79,8 @@ func main() {
 		return
 	}
 	// Enforce limits on both cache hits and authoritative file replies.
-	dnsserver.Directives = append([]string{"rrl"}, dnsserver.Directives...)
+	plugin.Register("nova_geo", setupGeo)
+	dnsserver.Directives = append([]string{"rrl", "nova_geo"}, dnsserver.Directives...)
 	plugin.Register("nova_postgres", setupPostgres)
 	dnsserver.Directives = append(dnsserver.Directives, "nova_postgres")
 	coremain.Run()

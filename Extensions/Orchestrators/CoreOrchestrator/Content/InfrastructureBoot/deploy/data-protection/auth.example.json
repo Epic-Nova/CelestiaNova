@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "enabled": false,
+  "driver": "mariadb",
+  "work_dir": "/var/lib/celestia-data/auth",
+  "max_age_seconds": 93600,
+  "source": {
+    "environment": "production",
+    "host": "maria-primary.prod.example.net",
+    "port": 3306,
+    "database": "Auth",
+    "user": "auth_export",
+    "ca": "/etc/celestia-data/db-ca.pem",
+    "password_file": "/run/keyforge/auth-export"
+  },
+  "staging": {
+    "environment": "staging",
+    "host": "maria.staging.example.net",
+    "port": 3306,
+    "database": "staging_Auth",
+    "user": "staging_import",
+    "ca": "/etc/celestia-data/staging-ca.pem",
+    "password_file": "/run/keyforge/staging-import",
+    "target_id": "00000000-0000-0000-0000-000000000000",
+    "projection": {
+      "version": 1,
+      "allow_users": false,
+      "tables": [
+        {
+          "name": "AuthenticationProviderScriptsFunctionsBlacklist",
+          "scope": "reference",
+          "columns": ["AuthenticationProviderScriptFunctionName", "ScriptLanguage", "CreatedAt"]
+        },
+        {
+          "name": "Authenticatable",
+          "scope": "user",
+          "columns": ["AuthenticatableIdentifier", "AuthenticatableType", "CreatedAt", "UpdatedAt", "DeletedAt"]
+        },
+        {
+          "name": "Accounts",
+          "scope": "user",
+          "columns": ["AccountIdentifier", "Region", "ClosedAt", "PurgeAfter", "CreatedAt", "UpdatedAt", "DeletedAt"]
+        },
+        {
+          "name": "Profiles",
+          "scope": "user",
+          "columns": ["ProfileIdentifier", "ProfileName", "ProfileHashtagIdentifier", "AccountIdentifier",
+                      "ProfileNickname", "PreferredLanguage", "bIsProfilePublic", "bIsProfileSearchable",
+                      "bIsProfileVerified", "bIsProfileDeletable", "ProfileState", "ProfileStateBeforeChange",
+                      "LastStateChange", "ProfileStatus", "CreatedAt", "UpdatedAt", "DeletedAt"]
+        }
+      ]
+    }
+  },
+  "local": {
+    "repository": "/mnt/celestia-backup/auth",
+    "key_file": "/run/keyforge/restic-auth-local"
+  },
+  "offsite": {
+    "url": "https://vault.dr.example.net:8000/auth/",
+    "ca": "/etc/celestia-data/vault-ca.pem",
+    "user": "auth",
+    "password_file": "/run/keyforge/auth-vault",
+    "key_file": "/run/keyforge/restic-auth-offsite"
+  },
+  "alarm": {
+    "url": "https://alerts.example.net/critical",
+    "ca": "/etc/celestia-data/pager-ca.pem",
+    "token_file": "/run/keyforge/pager-bearer"
+  }
+}

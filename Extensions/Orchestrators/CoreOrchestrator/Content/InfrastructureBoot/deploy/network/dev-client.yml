@@ -1,0 +1,20 @@
+tls:
+  certificates:
+    - certFile: /etc/traefik/identity/localhost-chain.pem
+      keyFile: /etc/traefik/identity/localhost-key.pem
+  options:
+    default:
+      minVersion: VersionTLS13
+      sniStrict: true
+http:
+  routers:
+    local:
+      entryPoints: [dev]
+      rule: 'Host(`localhost`)'
+      tls: {}
+      service: local
+  services:
+    local:
+      loadBalancer:
+        servers:
+          - url: http://gateway:8080

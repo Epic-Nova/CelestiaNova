@@ -4,6 +4,8 @@
 #include "Core/ProgressTracker.h"
 
 #include <array>
+#include <fstream>
+#include "json.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -42,6 +44,7 @@ struct Command {
 };
 
 constexpr std::array Commands{
+    Command{"create-infrastructure-plan", "create", "Create a new catalog-pinned .infraboot plan without deploying it.", true},
     Command{"validate-infrastructure-plan", "validate", "Validate a version 2 infrastructure plan against an independently selected catalog.", true},
     Command{"apply-infrastructure-plan", "apply", "Apply a validated version 2 infrastructure plan on the local container host.", true},
     Command{"stage-infrastructure-shipping", "stage-remote", "Stage approved Celestia Shipping for one remote native offering.", true, true},
@@ -145,6 +148,7 @@ std::vector<Core::FExtensionCliArgDescriptor> CoreOrchestratorModule::GetCliArgD
         {"describe-infrastructure-offering", "Describe the local parameters for a published offering.", true},
         {"infrastructure-workspace", "Select an absolute local operator workspace.", true},
         {"infrastructure-catalog-base", "Select the independently trusted infrastructure catalog origin.", true},
+        {"infrastructure-offerings", "Plan selected offerings as CSV. Use id@target@native for a native placement.", true},
         {"infrastructure-offering", "Select the catalog offering for remote Shipping staging.", true},
     };
     for (const auto& command : Commands) {
@@ -201,6 +205,11 @@ void CoreOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionCliA
         } else if (catalog != flags.end()) {
             throw std::runtime_error("The selected infrastructure action does not use a catalog origin.");
         }
+        if (const auto items = flags.find("infrastructure-offerings"); items != flags.end()) {
+            if (selected->action != "create" || !SafeArgument(items->second, 4096))
+                throw std::runtime_error("Select offerings only during plan creation.");
+            arguments.push_back(items->second);
+        }
         const auto offering = flags.find("infrastructure-offering");
         if (selected->hasOffering) {
             if (offering == flags.end() || !SafeArgument(offering->second, 48)) {
@@ -217,4 +226,47 @@ void CoreOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionCliA
         std::cerr << "CelestiaNova: " << error.what() << '\n';
         Report("Infrastructure action failed.", 100, false, true);
     }
+}
+
+namespace {
+std::string InteractivePlan(bool create, const std::string& workspace, const std::string& planFile,
+                            const std::string& catalog, const std::string& offerings) {
+    try {
+        if (!SafeArgument(workspace, 4096) || !SafeArgument(planFile, 4096) || !SafeArgument(catalog, 2048) ||
+            (!offerings.empty() && !SafeArgument(offerings, 4096)) || !fs::u8path(workspace).is_absolute() ||
+            !fs::is_directory(fs::u8path(workspace)) || !fs::u8path(planFile).is_absolute() ||
+            fs::u8path(planFile).extension() != ".infraboot")
+            return "Use absolute workspace and .infraboot paths and a catalog origin or local.";
+        const auto descriptor = fs::canonical(Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(std::string(Owner)));
+        const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts/control.mjs";
+        std::vector<std::string> arguments{script.string(), workspace, create ? "canvas-create" : "canvas-validate", planFile, catalog};
+        if (!offerings.empty()) arguments.push_back(offerings);
+        if (!fs::is_regular_file(script) || !ExecuteNode(std::move(arguments)))
+            return "Plan rejected. Check catalog, selected services, output file and Node installation.";
+        const auto file = fs::u8path(planFile);
+        if (fs::is_symlink(file) || !fs::is_regular_file(file) || fs::file_size(file) > 262144) return "Cannot read plan.";
+        std::ifstream input(file);
+        const auto plan = nlohmann::json::parse(input);
+        std::string result = create ? "Plan saved. " : "Plan validated. ";
+        result += std::to_string(plan.at("nodes").size()) + " services, " + std::to_string(plan.at("edges").size()) + " dependencies. ";
+        for (const auto& node : plan.at("nodes")) {
+            const auto id = node.at("id").get<std::string>();
+            if (id.size() > 48 || id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos)
+                return "Invalid service identifier.";
+            result += id + " ";
+        }
+        return result;
+    } catch (const std::exception&) {
+        return "Cannot inspect infrastructure plan.";
+    }
+}
+} // namespace
+
+std::string CoreOrchestratorModule::PreviewInfrastructurePlan(const std::string& workspace,
+        const std::string& planFile, const std::string& catalog) {
+    return InteractivePlan(false, workspace, planFile, catalog, {});
+}
+std::string CoreOrchestratorModule::CreateInfrastructurePlan(const std::string& workspace,
+        const std::string& planFile, const std::string& catalog, const std::string& offerings) {
+    return InteractivePlan(true, workspace, planFile, catalog, offerings);
 }

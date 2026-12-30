@@ -1,7 +1,7 @@
 #include "NetworkDashboard.h"
 
 #include "Core/ExtensionRegistry.h"
-#include "Utils/NetworkDashboardOrigin.h"
+#include "ExtensionSpecific/INetworkClientSession.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 #include <ftxui/component/component.hpp>
 #include <ftxui/dom/elements.hpp>
@@ -44,7 +44,10 @@ bool IsDevelopmentDashboard() {
 class Dashboard final : public ComponentBase {
 public:
     explicit Dashboard(const Core::IAegisOperatorSession& session)
-        : Session_(session), Origin_(Core::NetworkDashboardOrigin()), Generation_(session.OperatorSessionGeneration()) {
+        : Session_(session), Client_(dynamic_cast<const Core::INetworkClientSession*>(&session)),
+          Origin_(Client_ ? Client_->GatewayOrigin() : std::string{}),
+          Development_(Client_ && (Client_->NetworkId() == "local-dev" || IsDevelopmentDashboard())),
+          Generation_(session.OperatorSessionGeneration()) {
         Form_ = Container::Vertical({});
         auto catalog = Dropdown(&ActionLabels_, &SelectedAction_);
         auto operationButtons = Container::Horizontal({
@@ -71,11 +74,10 @@ private:
 
     Element OnRender() override {
         const auto generation = Session_.OperatorSessionGeneration();
-        if (Generation_ != generation) {
-            Generation_ = generation;
+        if (!Authorized(generation)) {
             Pending_ = Pending::None;
             ResetCatalog();
-            Status_ = "Aegis session changed. Select a publisher to reload the views.";
+            return paragraph("Open Network Dashboard again after signing in as a network administrator.");
         }
         Complete();
         Elements elements{ChildAt(0)->Render(), paragraph(Status_) | color(Color::Cyan)};
@@ -122,7 +124,13 @@ private:
         SelectedRow_ = 0;
     }
 
+    bool Authorized(std::uint64_t generation) const {
+        return generation != 0 && generation == Generation_ && Client_ && !Origin_.empty() &&
+               Client_->GatewayOrigin() == Origin_;
+    }
+
     bool Dispatch(Core::SecureHttpsRequest request, Pending pending) {
+        if (!Authorized(Session_.OperatorSessionGeneration())) return false;
         auto& registry = Core::ExtensionRegistry::Instance();
         if (!registry.IsExtensionLoaded("httpagent")) registry.LoadExtensionById("httpagent");
         auto* transport = dynamic_cast<Core::IHTTPAgent*>(registry.GetLoadedExtensionInstance("httpagent"));
@@ -452,8 +460,9 @@ private:
     }
 
     const Core::IAegisOperatorSession& Session_;
+    const Core::INetworkClientSession* Client_;
     const std::string Origin_;
-    const bool Development_ = IsDevelopmentDashboard();
+    const bool Development_;
     std::uint64_t Generation_;
     Publisher Publisher_ = Publisher::Auth;
     Pending Pending_ = Pending::None;

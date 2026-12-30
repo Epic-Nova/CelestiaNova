@@ -1,0 +1,150 @@
+{
+  "listen": "0.0.0.0:8443",
+  "hosts": [
+    "gateway.api.epicnova.net",
+    "auth.api.epicnova.net"
+  ],
+  "trusted_proxies": ["10.77.10.9", "10.77.10.10"],
+  "workers": 4,
+  "max_connections": 512,
+  "max_per_target": 48,
+  "timeout_ms": 4000,
+  "certificate": "/etc/ingress/edge-chain.pem",
+  "key": "/etc/ingress/edge-key.pem",
+  "ca": "/etc/ingress/internal-ca.pem",
+  "verifier": "https://auth-fra.internal:8443",
+  "verifier_token_file": "/etc/ingress/verifier.token",
+  "groups": [
+    {
+      "name": "live",
+      "environment": "production",
+      "deployment": "release",
+      "shard": "com.epicnova.shard.core",
+      "default": true,
+      "hosts": [
+        "gateway.api.epicnova.net",
+        "auth.api.epicnova.net"
+      ],
+      "snapshot": "/etc/ingress/live/replica.json",
+      "workload_cluster": "live-shared"
+    }
+  ],
+  "targets": [
+    {
+      "group": "live",
+      "id": "gateway-a",
+      "host_id": "host-a",
+      "origin": "https://gateway-a.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-a-green",
+      "host_id": "host-a",
+      "origin": "https://gateway-a-green.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-b",
+      "host_id": "host-b",
+      "origin": "https://gateway-b.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-b-green",
+      "host_id": "host-b",
+      "origin": "https://gateway-b-green.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-c",
+      "host_id": "host-c",
+      "origin": "https://gateway-c.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-c-green",
+      "host_id": "host-c",
+      "origin": "https://gateway-c-green.internal",
+      "primary": false,
+      "region": "fra"
+    },
+    {
+      "group": "live",
+      "id": "gateway-d",
+      "host_id": "host-d",
+      "origin": "https://gateway-d.internal",
+      "primary": false,
+      "region": "iad"
+    },
+    {
+      "group": "live",
+      "id": "gateway-d-green",
+      "host_id": "host-d",
+      "origin": "https://gateway-d-green.internal",
+      "primary": false,
+      "region": "iad"
+    },
+    {
+      "group": "live",
+      "id": "gateway-e",
+      "host_id": "host-e",
+      "origin": "https://gateway-e.internal",
+      "primary": false,
+      "region": "iad"
+    },
+    {
+      "group": "live",
+      "id": "gateway-e-green",
+      "host_id": "host-e",
+      "origin": "https://gateway-e-green.internal",
+      "primary": false,
+      "region": "iad"
+    },
+    {
+      "group": "live",
+      "id": "gateway-f",
+      "host_id": "host-f",
+      "origin": "https://gateway-f.internal",
+      "primary": false,
+      "region": "iad"
+    },
+    {
+      "group": "live",
+      "id": "gateway-f-green",
+      "host_id": "host-f",
+      "origin": "https://gateway-f-green.internal",
+      "primary": false,
+      "region": "iad"
+    }
+  ],
+  "verifier_replicas": [
+    "https://auth-iad.internal:8443"
+  ],
+  "verifier_timeout_ms": 300,
+  "regional": {
+    "local": "fra",
+    "spill_percent": 75,
+    "slow_ms": 120,
+    "telemetry_dir": "/run/ingress-telemetry",
+    "verifier_regions": {
+      "https://auth-fra.internal:8443": "fra",
+      "https://auth-iad.internal:8443": "iad"
+    },
+    "groups": {
+      "live": [
+        "fra",
+        "iad"
+      ]
+    }
+  }
+}

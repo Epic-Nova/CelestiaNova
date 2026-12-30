@@ -6,6 +6,8 @@
   "inputSchema": "../Schemas/coredns-zone-management.schema.json",
   "execution": {
     "plan": "--coredns-plan",
+    "preset": "--coredns-preset",
+    "presetView": "--coredns-view",
     "validate": "--coredns-validate",
     "apply": "--coredns-apply",
     "rollback": "--coredns-rollback",

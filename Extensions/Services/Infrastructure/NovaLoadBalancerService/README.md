@@ -1,5 +1,7 @@
 # Gateway-Pool mit Rust und TLS 1.3
 
+[Regionen, ValveCore, PROXY-Protokoll und VPN-Seiten](../../../../Docs/REGIONALES-ROUTING.md) · [Limits pro Endpunkt](../../../Core/ValveCore/README.md) · [Betriebsdiagramm](../../../../Docs/Abbildungen/regionales-routing.png)
+
 [Projektübersicht](../../../../Docs/Zusammenfassung/UEBERSICHT.md) · [Rust-SDK](../../../../Source/Rust/README.md) · [Server Registry](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) · [Konfigurationsbeispiel](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/gateway-pool.example.json)
 
 [Diagramm mit zwei Eingängen](../../../../Docs/Abbildungen/gateway-routing.png) · [L4-Verteilung mit HAProxy](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/README.md) · [PostgreSQL und Mehrheitswahl](Content/Coordination/README.md) · [Compose-Profile](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/REGISTRY-DEPLOYMENT.md)
@@ -74,8 +76,9 @@ Aus dem Projektstamm nach dem Shipping-Build, mit dem ausführbaren Testhost aus
 
 ```sh
 service=Extensions/Services/Infrastructure/NovaLoadBalancerService
-c++ -std=c++17 -I Source/Public "$service/Tests/IngressHost.cpp" -ldl -o /tmp/nova-ingress-test
-LD_LIBRARY_PATH="$PWD/Binaries/Libraries" python3 "$service/Tests/test_ingress.py" \
+c++ -std=c++17 -I Source/Public -I Source/ThirdParty "$service/Tests/IngressHost.cpp" -L Binaries/Libraries -lNovaCore-Production -ldl -o /tmp/nova-ingress-test
+export LD_LIBRARY_PATH="$PWD/Binaries/Libraries"
+python3 "$service/Tests/test_ingress.py" \
   /tmp/nova-ingress-test "$PWD/Binaries/Libraries/libNovaLoadBalancerService-Production.so" \
   build/gateway-tests/rust/release/gateway_test_host
 ```

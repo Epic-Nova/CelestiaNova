@@ -497,6 +497,12 @@ void RegisterCrashHandler()
 int main(int argc, const char* argv[])
 {
     const auto runtimeRoot = EnsureRuntimeWorkingDirectory();
+    const auto* localUiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
+    const bool isUiClient = localUiClient && std::string(localUiClient) == "1";
+    if (isUiClient && argc > 1) {
+        std::cerr << "The network client does not accept local CLI operations.\n";
+        return 2;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--describe-parameters") {
         if (argc != 4 || std::string_view(argv[3]) != "--json") {
             std::cerr << "Usage: CelestiaNova --describe-parameters <extension-id> --json\n";
@@ -575,8 +581,17 @@ int main(int argc, const char* argv[])
         return 0;
     }
 
-    // CanvasCore is expected to autostart and provide app menu definitions.
-    Core::InitializeExtensions((runtimeRoot / "Extensions").string(), serviceModeOptions.Enabled);
+    if (isUiClient) {
+        // The dedicated remote client never starts an installed host service
+        // just because its descriptor opts in to autostart.
+        auto& registry = Core::ExtensionRegistry::Instance();
+        registry.Discover((runtimeRoot / "Extensions").string());
+        for (const auto* id : {"canvascore", "httpagent", "keyforge", "aegiscore", "meshcore"}) {
+            if (registry.HasExtension(id)) registry.LoadExtensionById(id);
+        }
+    } else {
+        Core::InitializeExtensions((runtimeRoot / "Extensions").string(), serviceModeOptions.Enabled);
+    }
     ScopedModuleShutdown transportDrain;
     if (serviceModeOptions.Enabled && Core::ExtensionRegistry::Instance().ListExtensionDescriptors().empty()) {
         std::cerr << "CelestiaNova: no trusted service extensions could be registered.\n";
@@ -590,8 +605,6 @@ int main(int argc, const char* argv[])
     }
     // Local ingress is opt-in; normal and production startup remain unchanged.
     const auto* localIntegration = std::getenv("CELESTIA_LOCAL_INTEGRATION");
-    const auto* localUiClient = std::getenv("CELESTIA_LOCAL_UI_CLIENT");
-    const bool isUiClient = localUiClient && std::string(localUiClient) == "1";
     if (localIntegration && std::string(localIntegration) == "1" && !isUiClient) {
         Core::ExtensionRegistry::Instance().LoadExtensionById("novafirewallservice");
         Core::ExtensionRegistry::Instance().LoadExtensionById("novagatewayservice");
@@ -632,7 +645,7 @@ int main(int argc, const char* argv[])
     }
 
     Core::ProgressTracker::Publish({"cli-dispatch", "celest", "Dispatching extension command", 10, true});
-    Core::ExtensionRegistry::Instance().ApplyCliArguments(effectiveArgc, effectiveArgv.data());
+    if (!isUiClient) Core::ExtensionRegistry::Instance().ApplyCliArguments(effectiveArgc, effectiveArgv.data());
     const auto extensionProgress = Core::ProgressTracker::Read();
     if (extensionProgress.owner == "celest") {
         Core::ProgressTracker::Publish({"cli-dispatch", "celest", "Command dispatch complete", 100, false});
@@ -683,6 +696,13 @@ int main(int argc, const char* argv[])
         return 1;
     }
 
+    if (auto* context = dynamic_cast<Core::ICanvasLaunchContext*>(canvasRuntimeSurface)) {
+        context->SetCanvasResponsibilities(serviceModeOptions.RequiredExtensions);
+    } else if (isUiClient || !serviceModeOptions.RequiredExtensions.empty()) {
+        std::cerr << "A compatible CanvasCore client is required for this mode.\n";
+        return 1;
+    }
+
     // Drive FTSTicker on a background thread so periodic extension work
     // does not block the canvas menu loop.
     std::atomic<bool> tickerRunning{true};
@@ -699,7 +719,13 @@ int main(int argc, const char* argv[])
     });
 
     std::string canvasRenderError;
-    if (!canvasRuntimeSurface->RunCanvasMenuLoop(isUiClient ? "meshcore_main" : "main", canvasRenderError)) {
+    bool rendered = false;
+    try {
+        rendered = canvasRuntimeSurface->RunCanvasMenuLoop(isUiClient ? "meshcore_main" : "main", canvasRenderError);
+    } catch (...) {
+        canvasRenderError = "Client session closed after a menu error.";
+    }
+    if (!rendered) {
         const std::string logMessage = canvasRenderError.empty()
             ? std::string("CanvasCore failed to render the menu loop.")
             : std::string("CanvasCore failed to render the menu loop: ") + canvasRenderError;

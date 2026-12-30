@@ -1,0 +1,28 @@
+[Unit]
+Description=Read-only regional telemetry for Celestia ingress %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=celestia-ingress
+Group=celestia-ingress
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /opt/celestia/deploy/network/ingress-ha/autoscale/observer.py /etc/celestia/observer/%i.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

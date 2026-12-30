@@ -1,5 +1,7 @@
 # Tests, Grenzen und nächster Staging-Lauf
 
+[Sichern, wiederherstellen und Daten gezielt nach Staging übernehmen](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) · [Lokalen Entwicklungsplan erstellen](../CLIENT-MODI.md)
+
 [Gesamtüberblick](README.md) · [Ausführliche Staging-Anleitung](../MAIL-DNS-STAGING.md) · [Downloads und Paketstand](../Zusammenfassung/UEBERSICHT.md#downloads)
 
 [Abgeschlossene Tests und Grenzen](../Done.md) · [Nativer Aufbau](12-Setup-und-Staging.md)

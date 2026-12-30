@@ -23,5 +23,37 @@ The counters live in one Celestia process. When the key table fills, ValveCore
 only evicts an idle bucket after its full recovery interval and rejects other
 new keys with a retry delay. Policy changes take effect on restart, which also
 clears counters. Restore the previous policy and restart to roll back a
-configuration change. Gateway enforcement and shared Redis counters require
-their own runtime integrations.
+configuration change. Both Rust gateway services depend on this provider. There is no shared
+Redis quota. Each process owns independent counters.
+
+## Rust clients and enforcement
+
+The Celestia registry loads ValveCore before the listener. Both services use
+the [v2 SDK](../../../Source/Rust/celestia-sdk/src/valve.rs). The provider
+checks caller identity as well as the dependency declared in the manifest.
+`valve.policies.v1` returns policy names at startup. `valve.check.v1` consumes
+one request for the policy and key separated by one newline. A zero result
+means admitted. A positive integer is the retry delay in seconds. A failed
+call closes admission for the request. The provider never receives Bearer
+tokens, paths, query strings or forwarded HTTP fields.
+
+| Class | Initial burst | Per minute | Key |
+| --- | ---: | ---: | --- |
+| Login, registration, recovery, OTP, deployment tokens | 5 | 5 | Source |
+| Reads and preflight | 300 | 1200 | Source |
+| Writes | 30 | 120 | Source |
+| POST /gateway/v1/query | 120 | 1200 | Source |
+| POST /gateway/v1/command | 60 | 600 | Source |
+| Export, backup, native login and validation | 12 | 60 | Source |
+| GET gateway status | 30 | 120 | Source |
+| Additional busy write, command and expensive request budget | 6 | 30 | Source or pool |
+| Private pool worker safety limit | 500 | 24000 | Endpoint class |
+
+These are initial tuning values. Edit [the descriptor](ValveCore.json)
+and restart one node at a time. At 85 percent worker occupancy or sampled
+resource pressure the direct gateway also charges the busy budget. The ingress
+uses 85 percent of its current admission window. Attempts still spend the
+normal budget while busy. A client cannot gain more requests by changing
+pressure bands. Public identities use IPv4 or an IPv6 /64. Shared NATs share
+one budget. The status route has a separate policy so failed logins do not
+block health probes. See [production wiring](../../../Docs/REGIONALES-ROUTING.md).

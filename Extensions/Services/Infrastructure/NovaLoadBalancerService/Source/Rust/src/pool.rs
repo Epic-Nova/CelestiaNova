@@ -42,6 +42,8 @@ struct Row {
 }
 pub struct Pool {
     pub nodes: Vec<Node>,
+    thresholds: Option<(usize, u64)>,
+    pub export_errors: AtomicU64,
     // Independent sampling cycles keep a busy tenant from starving probes elsewhere.
     cursors: std::collections::HashMap<String, AtomicUsize>,
     pub reload_events: AtomicU64,
@@ -69,6 +71,8 @@ impl Circuit {
 }
 pub struct Node {
     pub target: Target,
+    remote: bool,
+    pub demand: crate::regional::Demand,
     requests: AtomicUsize,
     latency: AtomicU64,
     probe_until: AtomicU64,
@@ -113,6 +117,13 @@ pub struct Lease<'a> {
     done: bool,
 }
 impl Lease<'_> {
+    // A successful device approval may include up to 20 seconds of deliberate
+    // waiting. Release the slot without attributing that delay to this region.
+    pub fn finish_poll(mut self) {
+        self.done = true;
+        self.circuit.errors.store(0, Relaxed);
+    }
+
     pub fn finish(mut self, failed: bool) {
         self.done = true;
         if failed {
@@ -141,11 +152,21 @@ impl Drop for Lease<'_> {
 impl Pool {
     pub fn new(cfg: &Config) -> Self {
         Self {
+            thresholds: cfg
+                .regional
+                .as_ref()
+                .map(|p| (p.spill_percent, p.slow_ms * 1000)),
+            export_errors: 0.into(),
             nodes: cfg
                 .targets
                 .iter()
                 .cloned()
                 .map(|target| Node {
+                    remote: cfg
+                        .regional
+                        .as_ref()
+                        .is_some_and(|p| target.region.as_ref() != Some(&p.local)),
+                    demand: Default::default(),
                     target,
                     requests: 0.into(),
                     latency: 10_000.into(),
@@ -168,6 +189,26 @@ impl Pool {
             rejected: 0.into(),
             failures: 0.into(),
         }
+    }
+    pub fn sample(&self, at: u64, config: &Config) -> Vec<serde_json::Value> {
+        let limit = config.max_per_target;
+        self.nodes.iter().filter_map(|n| {
+            let group=config.groups.iter().find(|g| g.name == n.target.group)?;
+            let shared = group.workload_cluster.is_some();
+            let ready = n.probe_until.load(Acquire)>at && (!shared || n.workload_until.load(Acquire)>at);
+            let active = n.requests.load(Relaxed);
+            let forecast = n.demand.tick(active, limit);
+            Some(serde_json::json!({
+                "environment": group.environment, "deployment": group.deployment,
+                "shard": group.shard, "workload_cluster": group.workload_cluster,
+                "workload_ready": ready,
+                "workload_eligible": if shared { n.eligible_for(at,Route::SharedWorkload) } else { n.eligible(at) },
+                "id": n.target.id, "group": n.target.group, "region": n.target.region,
+                "eligible": n.eligible(at), "active": active, "limit": limit,
+                "latency_us": n.latency.load(Relaxed), "forecast_active": forecast,
+                "pressure_percent": n.demand.pressure.load(Relaxed), "probe_us": n.demand.rtt.load(Relaxed)
+            }))
+        }).collect()
     }
     pub fn status(&self) -> (bool, String) {
         let at = now();
@@ -195,9 +236,9 @@ impl Pool {
             })
             .count();
         (available == self.cursors.len(), format!(
-            "ready={healthy}/{} groups={available}/{} active={busy} admitted={} unavailable={} failed={} max_ewma_us={latency} updates={}",
+            "ready={healthy}/{} groups={available}/{} active={busy} admitted={} unavailable={} failed={} max_ewma_us={latency} updates={} export_errors={}",
             self.nodes.len(), self.cursors.len(), self.total.load(Relaxed),
-            self.rejected.load(Relaxed), self.failures.load(Relaxed), self.reload_events.load(Relaxed)
+            self.rejected.load(Relaxed), self.failures.load(Relaxed), self.reload_events.load(Relaxed), self.export_errors.load(Relaxed)
         ))
     }
     pub fn select(
@@ -230,22 +271,31 @@ impl Pool {
                     // An old version past the normal ramp is a last resort,
                     // never preferred over a ready replacement, even on exploration.
                     let standby = n.policy_until.load(Acquire) <= at;
-                    let score = if explore && n.requests.load(Relaxed) == 0 {
+                    let active = n.requests.load(Relaxed);
+                    let latency = n.latency.load(Relaxed);
+                    let (spill, cost) = match self.thresholds {
+                        Some((load, slow)) => {
+                            n.demand.rank(n.remote, active, max, latency, load, slow)
+                        }
+                        None => (0, latency.max(5000)),
+                    };
+                    let score = if explore && active == 0 {
                         0
                     } else {
-                        n.latency.load(Relaxed).max(5000) * (1 + n.requests.load(Relaxed) as u64)
-                            / n.weight.load(Relaxed)
+                        cost * (1 + active as u64) / n.weight.load(Relaxed)
                     };
-                    (standby, score)
+                    (standby, spill, score)
                 })?;
-            if node
+            if let Ok(previous) = node
                 .requests
                 .fetch_update(AcqRel, Relaxed, |v| (v < max).then_some(v + 1))
-                .is_ok()
             {
                 if !node.eligible_for(now(), route) {
                     node.requests.fetch_sub(1, Release);
                     continue;
+                }
+                if self.thresholds.is_some() {
+                    node.demand.peak.fetch_max(previous + 1, Relaxed);
                 }
                 self.total.fetch_add(1, Relaxed);
                 return Some(Lease {
@@ -344,6 +394,16 @@ impl Pool {
                             && next.health == "healthy"
                             && next.observed <= at
                             && at - next.observed < 15
+                            && next.activated > 0
+                            && next.activated <= at
+                            && (next.due == 0 || next.due > at)
+                            && self.nodes.iter().any(|new| {
+                                new.target.group == group.name
+                                    && new.target.id == next.id
+                                    && new.target.host_id == next.host_id
+                                    && new.probe_until.load(Acquire) > at
+                                    && new.circuit.retry_at.load(Acquire) <= at
+                            })
                         {
                             until = until.min(next.activated.saturating_add(30));
                         }

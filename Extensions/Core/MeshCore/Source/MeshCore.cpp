@@ -6,6 +6,7 @@
 #include "Core/NovaLog.h"
 #include "Core/ProgressTracker.h"
 #include "ExtensionSpecific/IAegisOperatorSession.h"
+#include "ExtensionSpecific/INetworkClientSession.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 #include "ExtensionSpecific/IRemoteControl.h"
 #include "IHTTPAgent.h"
@@ -191,15 +192,13 @@ void MeshCoreModule::RefreshRegistryView() {
     const auto generation = session->OperatorSessionGeneration();
     if (generation == 0) return;
 
-    const auto* gateway = std::getenv("CELESTIA_NETWORK_DASHBOARD_ORIGIN");
-    const bool useGateway = gateway && *gateway;
-    const auto* direct = std::getenv("CELESTIA_AUTH_API_BASE_URL");
-    const auto origin = useGateway ? Core::NetworkDashboardOrigin()
-        : std::string(direct && *direct ? direct : "https://auth.api.epicnova.net");
+    const auto* network = dynamic_cast<const Core::INetworkClientSession*>(session);
+    const auto origin = network ? network->GatewayOrigin() : Core::NetworkDashboardOrigin();
     Core::SecureHttpsRequest request;
-    request.url = origin + (useGateway ? "/api/auth/v1/celestia-instances/election" : "/api/v1/celestia-instances/election");
+    request.url = origin + "/api/auth/v1/network-admin/mesh/snapshot";
     request.method = "GET";
     request.headers.emplace("Accept", "application/json");
+    request.headers.emplace("X-Epic-Nova-Auth-Operation", "network-admin.mesh.snapshot");
     request.timeoutMs = 4500;
     request.maxResponseBytes = MeshCore::MaxMeshRegistryResponseBytes;
 
@@ -225,7 +224,7 @@ void MeshCoreModule::RefreshRegistryView() {
         if (reply.transportSucceeded) {
             if (reply.statusCode == 401 || reply.statusCode == 403) status = Status::Denied;
             else if (reply.statusCode == 404) status = Status::Unpublished;
-            else if (reply.statusCode == 200) {
+            else if (reply.statusCode == 200 && reply.publishedOperation == "network-admin.mesh.snapshot") {
                 try { snapshot = MeshCore::ParseMeshRegistrySnapshot(reply.body); }
                 catch (...) { /* A failed parse leaves the observation unavailable. */ }
                 if (snapshot) status = Status::Ready;
@@ -259,7 +258,7 @@ std::string MeshCoreModule::ReadRegistryView() const {
     const auto state = RegistryView_;
     auto* session = FindOperatorSession();
     const auto generation = session ? session->OperatorSessionGeneration() : 0;
-    if (generation == 0) return "Sign in as a Nova ID operator to read the network registry.";
+    if (generation == 0) return "Sign in as a network administrator to read the network registry.";
     if (!state) return "The network registry reader is unavailable.";
     std::lock_guard<std::mutex> lock(state->mutex);
     using Status = RegistryViewState::ReadStatus;
@@ -268,7 +267,7 @@ std::string MeshCoreModule::ReadRegistryView() const {
         case Status::Idle: return "Refresh to read active Celestia instance registrations.";
         case Status::Loading: return "Reading active Celestia instance registrations...";
         case Status::NoOrigin: return "The network registry origin is unavailable for this Nova ID session.";
-        case Status::Denied: return "Access denied. This operation requires the mesh.registry.read permission and scope.";
+        case Status::Denied: return "Access denied. Check your network administrator role and sign in again.";
         case Status::Unpublished: return "The network registry read is unavailable at the configured origin.";
         case Status::Unavailable: return "The network registry did not return a usable response.";
         case Status::Ready: break;

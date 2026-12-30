@@ -11,6 +11,8 @@ services:
     environment:
       GATEWAY_BIND_ADDRESS: 0.0.0.0
       GATEWAY_PORT: "8090"
+      GATEWAY_VPN_PORTALS: ${GATEWAY_VPN_PORTALS:-}
+      GATEWAY_PRIVATE_POOL_WORKER: ${GATEWAY_PRIVATE_POOL_WORKER:-}
       GATEWAY_STATE_DIRECTORY: /state
       INFRA_AUTHORITY_TOKEN_FILE: /run/secrets/workload-verifier-token
       GATEWAY_AUTHORITY_URL: http://auth-api:8080

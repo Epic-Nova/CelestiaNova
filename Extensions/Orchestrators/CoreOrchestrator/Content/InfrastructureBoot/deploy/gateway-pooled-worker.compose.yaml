@@ -1,0 +1,6 @@
+# Add only to a private upstream restricted to trusted Rust ingress hosts.
+# Public listeners retain client rate limits.
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_PRIVATE_POOL_WORKER: "1"

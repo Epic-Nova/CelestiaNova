@@ -18,7 +18,8 @@
   "optional": {
     "serviceCapabilities": [
       "valve.limit.check",
-      "valve.policy.list"
+      "valve.policy.list",
+      "valve.check.v1"
     ],
     "rateLimitPolicies": [
       {
@@ -36,6 +37,70 @@
         "requestsPerInterval": 5,
         "intervalMillis": 60000,
         "maxKeys": 4096
+      },
+      {
+        "name": "gateway-read",
+        "algorithm": "token-bucket",
+        "capacity": 300,
+        "requestsPerInterval": 1200,
+        "intervalMillis": 60000,
+        "maxKeys": 8192
+      },
+      {
+        "name": "gateway-write",
+        "algorithm": "token-bucket",
+        "capacity": 30,
+        "requestsPerInterval": 120,
+        "intervalMillis": 60000,
+        "maxKeys": 4096
+      },
+      {
+        "name": "gateway-expensive",
+        "algorithm": "token-bucket",
+        "capacity": 12,
+        "requestsPerInterval": 60,
+        "intervalMillis": 60000,
+        "maxKeys": 4096
+      },
+      {
+        "name": "gateway-pressure",
+        "algorithm": "token-bucket",
+        "capacity": 6,
+        "requestsPerInterval": 30,
+        "intervalMillis": 60000,
+        "maxKeys": 4096
+      },
+      {
+        "name": "gateway-worker",
+        "algorithm": "token-bucket",
+        "capacity": 500,
+        "requestsPerInterval": 24000,
+        "intervalMillis": 60000,
+        "maxKeys": 64
+      },
+      {
+        "name": "gateway-probe",
+        "algorithm": "token-bucket",
+        "capacity": 30,
+        "requestsPerInterval": 120,
+        "intervalMillis": 60000,
+        "maxKeys": 1024
+      },
+      {
+        "name": "gateway-query",
+        "algorithm": "token-bucket",
+        "capacity": 120,
+        "requestsPerInterval": 1200,
+        "intervalMillis": 60000,
+        "maxKeys": 1024
+      },
+      {
+        "name": "gateway-command",
+        "algorithm": "token-bucket",
+        "capacity": 60,
+        "requestsPerInterval": 600,
+        "intervalMillis": 60000,
+        "maxKeys": 1024
       }
     ]
   }

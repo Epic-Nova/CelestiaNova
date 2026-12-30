@@ -32,6 +32,14 @@ std::string Token(const Json& claims) {
 }
 
 int main(int argc, char** argv) {
+    const std::string gateway = "https://gateway.example:8443";
+    Check(IsOperatorRoute(gateway, gateway + "/api/auth/v1/roles/org.example?q=%2f") &&
+          IsOperatorRoute(gateway, gateway + "/api/cdn/v1/items/example%20item"), "Safe gateway route refused");
+    for (const auto* suffix : {".other/api/auth/v1/roles", "@other/api/auth/v1/roles", "/api/internal/roles",
+                               "/api/cdn/v1/../private", "/api/auth/v1/%2e%2E/secret", "/api/auth/v1/x%2fy",
+                               "/api/auth/v1/x%252Fy", "/api/cdn/v1/test#fragment", "/api/auth/v1/a\r\nb"}) {
+        Check(!IsOperatorRoute(gateway, gateway + suffix), "Unsafe credential destination accepted");
+    }
     const auto loginStart = AegisLogin::DeviceTiming::Clock::time_point{};
     using namespace std::chrono_literals;
     auto loginTiming = AegisLogin::DeviceTiming::Start(loginStart, 10, 3);
@@ -113,6 +121,35 @@ int main(int argc, char** argv) {
                 {"token_use", "operator_account"}, {"client_id", "celestia-native"}, {"aud", {"com.epicnova.operator"}},
                 {"Scopes", {"operator.network.access"}}};
     Check(IsAccountAccessToken(Token(claims)), "Account access classification failed");
+    auto administrator = claims;
+    administrator["jti"] = "bound-operator-session";
+    administrator["Roles"] = Json::array({"com.epicnova.roles.network-administrator"});
+    const auto bearer = Token(administrator);
+    const auto validated = [](const Json& payload) {
+        return Core::SecureHttpsResponse{true, 200, Json{{"valid", true}, {"payload", payload}}.dump(),
+            {}, "application/json", "authentication.validate"};
+    };
+    Check(VerifiedNetworkAdmin(validated(administrator), bearer), "Current server role not accepted");
+    for (const auto* key : {"sub", "client_id", "aud", "Scopes", "token_use", "jti", "Roles"}) {
+        auto missing = administrator;
+        missing.erase(key);
+        Check(!VerifiedNetworkAdmin(validated(missing), bearer), "Missing validation claim accepted");
+    }
+    auto revoked = administrator;
+    revoked["Roles"] = Json::array({"com.epicnova.roles.admin"});
+    Check(!VerifiedNetworkAdmin(validated(revoked), bearer), "Cached JWT role survived server revocation");
+    auto other = administrator;
+    other["jti"] = "other-operator-session";
+    Check(!VerifiedNetworkAdmin(validated(other), bearer), "Validation for a different bearer accepted");
+    auto denial = validated(administrator);
+    denial.statusCode = 403;
+    Check(!VerifiedNetworkAdmin(denial, bearer), "Server denial ignored");
+    denial = validated(administrator);
+    denial.publishedOperation.clear();
+    Check(!VerifiedNetworkAdmin(denial, bearer), "Unbound Gateway response accepted");
+    denial = validated(administrator);
+    denial.body.insert(denial.body.find("\"Roles\""), "\"Roles\":[],");
+    Check(!VerifiedNetworkAdmin(denial, bearer), "Duplicate role claim accepted");
     auto wrongAudience = claims;
     wrongAudience["aud"] = Json::array({"com.epicnova.cdn"});
     Check(!IsAccountAccessToken(Token(wrongAudience)), "Unrelated account audience accepted");

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%TITLE% · Epic Nova</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#141826;color:#e3e7f6;--sub:#a7afc9;--warn:#ffb33a}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:clamp(22px,6vw,48px)}
+main{width:min(100%,32rem);min-width:0}figure{display:flex;align-items:flex-start;color:var(--sub);margin:0 0 2.45rem;font-size:.84rem;text-align:center}
+svg{display:block;width:32px;height:32px;margin:0 auto 8px;fill:none;stroke:#e3e7f6;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55}
+.w,.w svg{color:var(--warn);stroke:currentColor}i{flex:auto;position:relative;margin:15px 9px 0;border-top:2px solid #53d9a1}
+i:last-of-type{border-top:2px dashed var(--warn)}i:last-of-type:after{content:"×";background:#141826;position:absolute;color:var(--warn);border:2px solid;line-height:1;width:1em;border-radius:100%;left:50%;top:-1px;transform:translate(-50%,-50%);font:600 16px/1 system-ui}
+h1{font-size:clamp(1.48rem,5.9vw,2.1rem);letter-spacing:-.04em;line-height:1.18;margin:0;max-width:22ch;text-wrap:balance}
+p{color:var(--sub);margin:1rem 0 0;max-width:51ch}dl{font-size:.875rem;display:grid;grid-template-columns:max-content 1fr;gap:7px 22px;margin:2.1rem 0 0}
+dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}code{color:var(--warn);padding:2px 6px;border-radius:4px;background:#35291d}
+a{display:inline-block;margin-top:1.5rem;color:#78ebc1;text-underline-offset:.25em;font-weight:600}a:focus-visible{outline:2px solid;outline-offset:6px}
+</style>
+<main>
+<figure aria-label="Verbindung zum Gateway steht. %TITLE%">
+<span><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="18" rx="2"/><path d="M16 23v4m-5 0h10"/></svg>Du</span>
+<i></i>
+<span><svg viewBox="0 0 32 32"><path d="M16 2 28 7v7q0 11-12 16Q4 25 4 14V7Z"/><path stroke="#53d9a1" d="m11 15 4 4 6-7"/></svg>Gateway</span>
+<i></i>
+<span class="w"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M8 9h1m-1 14h1"/></svg>%DEST%</span>
+</figure>
+<h1>%TITLE%</h1>
+<p>%MESSAGE%</p>
+%LINK%
+<dl>
+<dt>Adresse</dt><dd>%HOST%/</dd>
+<dt>Fehler</dt><dd><code>%STATUS%</code> %REASON%</dd>
+<dt>Zeitpunkt</dt><dd>%TIME%</dd>
+<dt>Anfrage-ID</dt><dd>%ID%</dd>
+</dl>
+</main>
+</html>

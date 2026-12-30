@@ -151,8 +151,80 @@ std::string RecordValue(const std::string& type, const std::string& value) {
     Invalid();
 }
 
+// Each name has one explicit set of approved addresses. Regional selection
+// can only remove members of an authoritative RRset, never manufacture one.
+std::string GeoPolicy(const Json& item, const std::string& zone) {
+    if (!item.contains("geoDNS")) return {};
+    const auto& policy = item.at("geoDNS");
+    RequireKeys(policy, {"ttl", "names", "prefixes", "endpoints"});
+    const auto ttl = JsonNumber(policy.at("ttl"), 60);
+    const auto& names = policy.at("names");
+    const auto& prefixes = policy.at("prefixes");
+    const auto& endpoints = policy.at("endpoints");
+    if (!ttl || !names.is_array() || names.empty() || names.size() > 32 ||
+        !prefixes.is_object() || prefixes.empty() || prefixes.size() > 4096 ||
+        !endpoints.is_array() || endpoints.empty() || endpoints.size() > 64) Invalid();
+    auto result = "    nova_geo {\n        ttl " + std::to_string(ttl) + "\n";
+    std::set<std::string> regions, nodes, addresses, owners;
+    const auto label = [](const std::string& value) {
+        if (value.empty() || value.size() > 32 || value.front() == '-' ||
+            value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos) Invalid();
+        return value;
+    };
+    for (const auto& entry : endpoints) {
+        RequireKeys(entry, {"region", "node", "address"});
+        const auto region = label(entry.at("region").get<std::string>());
+        const auto node = label(entry.at("node").get<std::string>());
+        const auto address = entry.at("address").get<std::string>();
+        std::array<unsigned char, 16> bytes{};
+        std::array<char, INET6_ADDRSTRLEN> canonical{};
+        const auto family = Address(address, AF_INET) ? AF_INET : AF_INET6;
+        if (!Address(address, family) || inet_pton(family, address.c_str(), bytes.data()) != 1 ||
+            !inet_ntop(family, bytes.data(), canonical.data(), canonical.size()) || address != canonical.data() ||
+            address.rfind("::ffff:", 0) == 0 || !addresses.insert(address).second || !nodes.insert(node).second) Invalid();
+        regions.insert(region);
+        result += "        endpoint " + node + " " + region + " " + address + "\n";
+    }
+    for (const auto& raw : names) {
+        const auto name = raw.get<std::string>();
+        if (name != "@" && Domain(name) != name) Invalid();
+        if (!owners.insert(name).second) Invalid();
+        const auto absolute = name == "@" ? zone : Domain(name + "." + zone);
+        std::set<std::string> found;
+        for (const auto& record : item.at("records")) {
+            auto owner = record.at("name").get<std::string>();
+            if (owner != "@") owner = Domain(owner, true);
+            const auto& type = record.at("type");
+            if (owner == name && (type == "A" || type == "AAAA")) found.insert(record.at("value").get<std::string>());
+        }
+        if (found != addresses) Invalid();
+        result += "        name " + absolute + ".\n";
+    }
+    for (auto it = prefixes.begin(); it != prefixes.end(); ++it) {
+        const auto& cidr = it.key();
+        const auto slash = cidr.find('/');
+        if (slash == std::string::npos) Invalid();
+        const auto address = cidr.substr(0, slash);
+        const auto region = it.value().get<std::string>();
+        const bool v4 = Address(address, AF_INET);
+        const auto width = v4 ? 32u : 128u;
+        const auto bits = Number(cidr.substr(slash + 1), width);
+        std::array<unsigned char, 16> bytes{};
+        std::array<char, INET6_ADDRSTRLEN> canonical{};
+        const auto family = v4 ? AF_INET : AF_INET6;
+        if (!regions.count(region) || !Address(address, family) || address.rfind("::ffff:", 0) == 0 ||
+            inet_pton(family, address.c_str(), bytes.data()) != 1 ||
+            !inet_ntop(family, bytes.data(), canonical.data(), canonical.size()) ||
+            cidr != std::string(canonical.data()) + "/" + std::to_string(bits)) Invalid();
+        for (unsigned bit = bits; bit < width; ++bit)
+            if (bytes[bit / 8] & (128u >> (bit % 8))) Invalid();
+        result += "        prefix " + cidr + " " + region + "\n";
+    }
+    return result + "    }\n";
+}
+
 Zone ParseZone(const Json& item, std::size_t& total) {
-    RequireKeys(item, {"name", "primaryNameServer", "responsibleMailbox", "records", "ttl", "refresh", "retry", "expire", "minimum"});
+    RequireKeys(item, {"name", "primaryNameServer", "responsibleMailbox", "records", "ttl", "refresh", "retry", "expire", "minimum", "geoDNS"});
     Zone zone;
     zone.name = Domain(item.at("name").get<std::string>());
     zone.primaryNameServer = Domain(item.value("primaryNameServer", "ns." + zone.name));
@@ -191,6 +263,7 @@ Zone ParseZone(const Json& item, std::size_t& total) {
         if (!uniqueRecords.insert(owner + ' ' + type + ' ' + value).second) Invalid();
         zone.records.push_back(owner + ' ' + std::to_string(ttl) + " IN " + type + ' ' + value + '\n');
     }
+    zone.geo = GeoPolicy(item, zone.name);
     return zone;
 }
 
@@ -259,7 +332,7 @@ std::string Corefile(const Plan& plan, const std::string& base, std::uint32_t re
     const auto backend = [&](const Zone* zone) -> std::string {
         if (!zone) return "    template ANY ANY {\n        rcode REFUSED\n    }\n";
         const auto cache = Cache(plan, zone->name, revision);
-        return cache + (postgres ? "    nova_postgres " + zone->name + "\n" :
+        return zone->geo + cache + (postgres ? "    nova_postgres " + zone->name + (zone->geo.empty() ? "\n" : " geo\n") :
             "    file " + base + "/" + zone->name + ".zone " + zone->name + " {\n        reload 0\n    }\n");
     };
     const auto block = [&](const Zone* zone, bool tls, bool first) {
@@ -342,6 +415,9 @@ Plan ParsePlan(const std::string& contents) {
             if (!names.insert(zone.name).second) Invalid();
             parsed.push_back(std::move(zone));
         }
+        std::size_t geoBytes = 0;
+        for (const auto& zone : parsed) geoBytes += zone.geo.size();
+        if (geoBytes > MaximumPlanBytes / 3) Invalid();
         return {std::move(spec), bind, static_cast<std::uint16_t>(port), std::move(parsed)};
     } catch (const Json::exception&) {
         Invalid();

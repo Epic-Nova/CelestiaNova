@@ -1152,8 +1152,8 @@ bool CanvasCoreModule::BuildMenuRenderFrame(const std::string& menuId,
     return true;
 }
 
-bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
-                                         std::string& outError) {
+bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::string& outError,
+                                        bool mouse, const std::function<bool()>& allowed) {
     outError.clear();
 
     if (!Runtime_) {
@@ -1177,6 +1177,16 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
     // Windows terminal mouse coordinates drift after navigation.
     auto screen = ScreenInteractive::Fullscreen();
 
+    screen.TrackMouse(mouse);
+    struct ClearRedraw {
+        std::mutex& mutex;
+        std::function<void()>& callback;
+        ~ClearRedraw() {
+            std::lock_guard<std::mutex> lock(mutex);
+            callback = {};
+        }
+    } clearRedraw{UiStateMutex_, RedrawCallback_};
+
     // Initialize redraw callback for this screen session
     {
         std::lock_guard<std::mutex> lock(UiStateMutex_);
@@ -1197,7 +1207,8 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
     auto menuExists = [&](const std::string& menuId) {
         CanvasCore::MenuSchema::FCanvasMenuDefinition dummy;
-        return GetMenuDefinition(menuId, dummy);
+        return Runtime_->GetMenuOwnerExtensionId(menuId) == Runtime_->GetMenuOwnerExtensionId(startMenuId)
+            && GetMenuDefinition(menuId, dummy);
     };
     auto actionDestination = [&](const std::string& action) -> std::string {
         constexpr std::string_view prefix = "menu.goto:";
@@ -1207,7 +1218,6 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
     // Load global persistent configuration.
     nlohmann::json globalConfig = LoadGlobalConfig();
-    bool disableMousePartyMode = globalConfig.value("disableMousePartyMode", false);
 
     bool shouldQuit = false;
     while (!shouldQuit) {
@@ -2216,23 +2226,6 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                 else return Color::Magenta;
             };
 
-            // Arcade Particle Effect
-            auto createParticles = [&]() -> Element {
-                if (disableMousePartyMode) return text("");
-                Elements particles;
-                for (int x = 0; x < 12; ++x) {
-                    auto particle_time = (elapsed + x * 137) / 60;
-                    auto char_idx = particle_time % 4;
-                    std::string p_char = "  ";
-                    if (char_idx == 0) p_char = "· ";
-                    else if (char_idx == 1) p_char = "○ ";
-                    else if (char_idx == 2) p_char = "✦ ";
-                    else p_char = "▓ ";
-                    particles.push_back(text(p_char) | color(get_rainbow_color(x * 25)));
-                }
-                return hbox(particles) | center;
-            };
-
             Color statusColor = Color::Yellow;
             if (status.ModeLabel == "HOST") {
                 statusColor = Color::Green;
@@ -2252,7 +2245,6 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
 
             // Arcade Header
             auto header = vbox({
-                createParticles(),
                 hbox({
                     text(" [ "),
                     text("CELESTIA NOVA") | bold | color(get_rainbow_color(0)),
@@ -2416,6 +2408,11 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
         });
 
         auto withEvents = CatchEvent(component, [&](Event event) {
+            if (!allowed()) {
+                shouldQuit = true;
+                exitCurrentMenu();
+                return true;
+            }
             if (event.is_mouse() && std::chrono::steady_clock::now() < ignoreMouseEventsUntil) {
                 return true;
             }
@@ -2449,8 +2446,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId,
                     MenuHistory_.pop_back();
                     navigateToMenuId.clear();
                 } else {
-                    activeMenuId = startMenuId;
-                    navigateToMenuId.clear();
+                    break;
                 }
             } else {
                 if (activeMenuId != navigateToMenuId) {

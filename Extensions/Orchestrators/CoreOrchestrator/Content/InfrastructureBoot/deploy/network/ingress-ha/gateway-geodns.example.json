@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "bindAddress": "127.0.0.1",
+  "listenPort": 10553,
+  "zones": [
+    {
+      "name": "epicnova.net",
+      "records": [
+        { "name": "gateway.api", "type": "A", "value": "192.0.2.10", "ttl": 60 },
+        { "name": "gateway.api", "type": "A", "value": "192.0.2.11", "ttl": 60 },
+        { "name": "gateway.api", "type": "A", "value": "198.51.100.10", "ttl": 60 },
+        { "name": "gateway.api", "type": "A", "value": "198.51.100.11", "ttl": 60 },
+        { "name": "auth.api", "type": "CNAME", "value": "gateway.api.epicnova.net", "ttl": 60 }
+      ],
+      "geoDNS": {
+        "names": ["gateway.api"],
+        "ttl": 10,
+        "prefixes": {"127.0.0.1/32": "fra", "127.0.0.2/32": "iad", "2001:db8::/32": "iad"},
+        "endpoints": [
+          {"node": "fra-a", "region": "fra", "address": "192.0.2.10"},
+          {"node": "fra-b", "region": "fra", "address": "192.0.2.11"},
+          {"node": "iad-a", "region": "iad", "address": "198.51.100.10"},
+          {"node": "iad-b", "region": "iad", "address": "198.51.100.11"}
+        ]
+      }
+    }
+  ]
+}

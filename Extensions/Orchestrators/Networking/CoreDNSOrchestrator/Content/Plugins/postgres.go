@@ -24,7 +24,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-const pgDir = "/run/secrets/"
+var pgDir = "/run/secrets/"
 
 var pgError = errors.New("DNS PostgreSQL operation failed; verify tunnel, credentials and generation")
 var clusterName = regexp.MustCompile("^[a-z0-9]{1,24}$")
@@ -134,6 +134,7 @@ func catalog(args []string) error {
 type databaseZone struct {
 	db     *sql.DB
 	origin string
+	policy *geo
 	parsed atomic.Pointer[file.Zone]
 }
 type poolKey struct{}
@@ -142,8 +143,13 @@ func setupPostgres(c *caddy.Controller) error {
 	if !c.Next() || !c.NextArg() {
 		return c.ArgErr()
 	}
-	zone := &databaseZone{origin: c.Val()}
-	if c.NextArg() || c.Next() {
+	config := dnsserver.GetConfig(c)
+	policy, _ := c.Get(geoConfigKey{config}).(*geo)
+	zone := &databaseZone{origin: c.Val(), policy: policy}
+	if c.NextArg() && (c.Val() != "geo" || policy == nil || c.NextArg()) {
+		return c.ArgErr()
+	}
+	if c.Next() {
 		return c.ArgErr()
 	}
 	db, _ := c.Get(poolKey{}).(*sql.DB)
@@ -157,8 +163,56 @@ func setupPostgres(c *caddy.Controller) error {
 		c.OnShutdown(db.Close)
 	}
 	zone.db = db
-	dnsserver.GetConfig(c).AddPlugin(func(plugin.Handler) plugin.Handler { return zone })
+	config.AddPlugin(func(plugin.Handler) plugin.Handler { return zone })
 	return nil
+}
+
+// Compare the policy by value, independent of JSONB ordering. The catalog can
+// advance ahead of a replica's Corefile. Never serve a new RRset through an
+// old filter, or through an unfiltered block, even for the first publication.
+func (p *databaseZone) policyMatches(raw []byte) bool {
+	g := p.policy
+	if g == nil {
+		return string(raw) == "null"
+	}
+	var policy struct {
+		TTL       uint32
+		Names     []string
+		Prefixes  map[string]string
+		Endpoints []struct{ Node, Region, Address string }
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&policy) != nil || policy.TTL != g.ttl || len(policy.Names) != len(g.names) ||
+		len(policy.Prefixes) != len(g.prefixes) || len(policy.Endpoints) != len(g.endpoints) {
+		return false
+	}
+	names := make(map[string]bool)
+	for _, owner := range policy.Names {
+		fqdn := dns.Fqdn(p.origin)
+		if owner != "@" {
+			fqdn = owner + "." + fqdn
+		}
+		if !g.names[fqdn] || names[fqdn] {
+			return false
+		}
+		names[fqdn] = true
+	}
+	for prefix, region := range g.prefixes {
+		if policy.Prefixes[prefix.String()] != region {
+			return false
+		}
+	}
+	seen := make(map[netip.Addr]bool)
+	for _, endpoint := range policy.Endpoints {
+		ip, err := netip.ParseAddr(endpoint.Address)
+		entry, ok := g.endpoints[ip]
+		if err != nil || !ok || seen[ip] || entry != (edge{endpoint.Node, endpoint.Region}) {
+			return false
+		}
+		seen[ip] = true
+	}
+	return true
 }
 
 // Parse only the in-database zone. miekg/dns disables $INCLUDE by default.
@@ -198,15 +252,23 @@ func (p *databaseZone) ServeDNS(ctx context.Context, w dns.ResponseWriter, r *dn
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	var rev int64
-	var wire []byte
-	err := p.db.QueryRowContext(ctx, `SELECT revision, CASE WHEN revision=$1 THEN '' ELSE rendered->>$2 END
-    FROM dns.catalog WHERE singleton`, previous, p.origin).Scan(&rev, &wire)
+	var wire, policy []byte
+	// One statement, one snapshot. On ordinary misses with unchanged generation
+	// both CASEs take the cheap branch, without expanding the JSONB catalog.
+	err := p.db.QueryRowContext(ctx, `SELECT revision, CASE WHEN revision=$1 THEN '' ELSE rendered->>$2 END,
+    CASE WHEN revision=$1 THEN '' ELSE
+        (SELECT COALESCE(z->'geoDNS', 'null'::jsonb)::text FROM jsonb_array_elements(zones) z
+         WHERE lower(rtrim(z->>'name','.'))=$2)
+    END FROM dns.catalog WHERE singleton`, previous, p.origin).Scan(&rev, &wire, &policy)
 	if err != nil || rev < previous || rev <= 0 {
 		return dns.RcodeServerFailure, pgError
 	}
 	if rev != previous {
 		if len(bytes.TrimSpace(wire)) == 0 {
 			return dns.RcodeRefused, nil
+		}
+		if !p.policyMatches(policy) {
+			return dns.RcodeServerFailure, pgError
 		}
 		next, err := loadZone(p.origin, string(wire), rev)
 		if err != nil {

@@ -1,5 +1,9 @@
 # CoreDNS · Zonen, Verteilung und Plugins
 
+[Domainvorlagen und Subzonen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [GeoDNS mit Gesundheitsprüfung](../REGIONALES-ROUTING.md)
+
+Der Primary erzeugt getrennte Pläne für private und öffentliche Namen. GeoDNS verändert die Auswahl der Adressen pro Antwort. Die gemeinsame Datenbank und Redis enthalten weiterhin den vollständigen zugelassenen Adresssatz.
+
 [Gesamtüberblick](README.md) · [CLI und Record-Typen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/README.md) · [Synchronisierung](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md)
 
 ## Festgelegter Betrieb

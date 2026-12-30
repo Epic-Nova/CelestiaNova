@@ -17,7 +17,7 @@ import tempfile
 import time
 
 
-IMAGE = "celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1"
+IMAGE = "celestia/coredns:1.15.0-redis-cache-1.3.2-rrl-ac1135e-pg1-geo2"
 REDIS = "redis:7-alpine"
 USER = f"{os.geteuid()}:{os.getegid()}"
 RUNTIME = ["--pull", "never", "--network", "host", "--user", USER, "--cap-drop", "ALL",

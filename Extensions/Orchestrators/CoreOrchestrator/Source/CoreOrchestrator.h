@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/ModuleAPI.h"
+#include "ExtensionSpecific/IInfrastructurePlanner.h"
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/INovaCapabilityProvider.h"
 #include "ExtensionSpecific/IExtensionCliProvider.h"
@@ -17,11 +18,16 @@ class COREORCHESTRATOR_API CoreOrchestratorModule :
     public Core::INovaCapabilityProvider,
     public Core::IExtensionCliProvider,
     public Core::IOrchestratorSetupProfileProvider,
+    public Core::IInfrastructurePlanner,
     public Core::IOrchestratorInteractionLifecycleProvider {
 public:
     CoreOrchestratorModule();
     ~CoreOrchestratorModule() override;
 
+    std::string PreviewInfrastructurePlan(const std::string& workspace, const std::string& planFile,
+                                           const std::string& catalog) override;
+    std::string CreateInfrastructurePlan(const std::string& workspace, const std::string& planFile,
+                                          const std::string& catalog, const std::string& offerings) override;
     void StartupModule() override;
     void ShutdownModule() override;
 

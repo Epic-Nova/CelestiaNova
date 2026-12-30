@@ -13,8 +13,7 @@
           "id": "operator",
           "title": "Network access",
           "fields": [
-            { "id": "operatorLogin", "label": "Network sign-in", "type": "ActionButton", "defaultValue": "aegis_login", "valueStorage": "RuntimeOnly" },
-            { "id": "instances", "label": "Celestia Instances", "type": "ActionButton", "defaultValue": "meshcore_main", "valueStorage": "RuntimeOnly" }
+            { "id": "operatorLogin", "label": "Network sign-in", "type": "ActionButton", "defaultValue": "aegis_login", "valueStorage": "RuntimeOnly" }
           ]
         }
       ],

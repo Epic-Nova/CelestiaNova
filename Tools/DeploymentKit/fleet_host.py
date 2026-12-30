@@ -127,7 +127,7 @@ class Host:
             if state.get("retired"):
                 raise PermissionError("Role instance permanently retired")
             phase = traffic.phase(state["active"]) if traffic and state else None
-            if phase not in (None, "warming", "ready"):
+            if phase not in (None, "warming", "ready", "standby"):
                 raise PermissionError("Active role unavailable for update")
             if state.get("target") == plan["target"]:
                 active = state["active"]

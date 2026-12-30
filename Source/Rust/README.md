@@ -28,6 +28,7 @@ fn check(host: celestia_sdk::dependencies::Dependencies) -> Result<bool, String>
 | `status.snapshot.v1` | Bereinigter Dienststatus des Snapshot-Providers |
 | `cli.describe.v1` | Flags, Beschreibungen und Pflichtwerte eines CLI-Providers |
 | `keyforge` / `certificate.ensure.v1` | JSON mit `hostname` und `scope`. Beide müssen der Betreiberfreigabe entsprechen. Rückgabe sind Pfade für Zertifikat und Schlüssel. |
+| `valvecore` / `valve.policies.v1` und `valve.check.v1` | Der [typisierte Adapter](celestia-sdk/src/valve.rs) überprüft beim Start das Regelwerk und bucht pro HTTP-Anfrage ein lokales Budget. |
 | `novafirewallservice` / `ingress.evaluate.v1` | Die [Entwicklungsintegration](../../Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/src/local.rs) fragt die lokale Richtlinie je Anfrage ab. |
 | Eigene Operationen | Der Rust-Provider implementiert `Extension::invoke(caller, operation, payload)`, der C++-Provider [INovaCallable](../Public/ExtensionSpecific/INovaCallable.h). Unbekannte oder nicht freigegebene Operationen ablehnen. |
 
@@ -35,7 +36,7 @@ Eine eingetragene Abhängigkeit allein veröffentlicht keine Methoden. Neue fach
 
 ## Verträglichkeit und Tests
 
-Der [Eingangsdienst](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) verwendet weiterhin den engeren [v1-Adapter](NovaRust.h) mit `export_service!`. Beide Versionen können im gleichen Installationsbaum liegen. Die ABI pro Bibliothek festlegen.
+Auch der [Eingangsdienst](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) verwendet die generische v2-Modulfabrik. Der [v1-Adapter](NovaRust.h) bleibt für ältere Module erhalten.
 
 ```sh
 cargo test --manifest-path celestia-sdk/Cargo.toml --lib

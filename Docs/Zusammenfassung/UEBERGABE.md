@@ -8,7 +8,12 @@
 
 ## Arbeitsstand
 
-- **[Ersteinrichtung](../DATENBANKSTART.md)** mit dem [Auth-Installer `247018f`](https://github.com/Epic-Nova/Auth-API/commit/247018f4f19897cc6fea7ed9894d507a08ae4a36) durchführen. Das neue Celestia-Startskript benötigt diese Version. Für das erste Quorum startet die vorgeschlagene Gateway-Richtlinie bei Revision 1. Keine Demo-Freigaben außerhalb des Entwicklungsprofils voraussetzen.
+- [CanvasCore und Plan](../CLIENT-MODI.md) erkennen zugewiesene Aufgaben und den Netzwerkmodus. Der [Auth-Stand `fd61a08`](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) ergänzt die Rollenprüfung und die lesende Mesh-Ansicht. Bestehende Installationen brauchen `php artisan nova:publish-api-schema`.
+- [Rust-Eingang und Gateway](../REGIONALES-ROUTING.md) verwenden den v2-Adapter und ValveCore. Bei HAProxy die Quelladressen für PROXY v1 ausdrücklich zulassen. Das private Worker-Profil ausschließlich hinter dem geschützten Pool aktivieren.
+- [Domainvorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) und [GeoDNS](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/REGIONS.md) im getrennten Netz prüfen. Die Beispieladressen ersetzen und die privaten und öffentlichen Sichten getrennt halten.
+- [Datenübernahme](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) auf einer leeren Staging-Datenbank mit dem vorgesehenen Schema beginnen. Die frühere Kopierdatei war in den verfügbaren Vorlagen nicht auffindbar. Das neue Werkzeug verwendet eine Positivliste für Tabellen und Spalten.
+
+- **[Ersteinrichtung](../DATENBANKSTART.md)** mit dem [Auth-Installer `fd61a08`](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) durchführen. Das neue Celestia-Startskript benötigt diese Version. Für das erste Quorum startet die vorgeschlagene Gateway-Richtlinie bei Revision 1. Keine Demo-Freigaben außerhalb des Entwicklungsprofils voraussetzen.
 
 - **[Projektübersicht](UEBERSICHT.md)** mit [zwölf dunklen Diagrammen](UEBERSICHT.md#diagramme), [technischen Anleitungen](UEBERSICHT.md#betriebsanleitungen) und [Downloads im Cloud-Arbeitsbereich](UEBERSICHT.md#downloads). Die frühere Dark-Mode-Fassung ist in [`c0862a2`](https://github.com/Epic-Nova/CelestiaNova/commit/c0862a2ae77302aef126890c0d7cd2937397e357) enthalten. Das [Developer-Dashboard](04-Dashboard.md) ist als Architektur beschrieben.
 
@@ -30,7 +35,7 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 ## Festgehaltene Entscheidungen
 
-- **[VPN und Zertifikate](../KEYFORGE-DOWNLOADS.md)** mit freigegebenen Rollen, persönlicher TOTP-Bestätigung und separatem Geräteprofil. Der KeyForge-Umschlag wurde im Labor zusätzlich durch Laravel verschlüsselt und in einer MariaDB-Testtabelle gespeichert. Produktiver Aussteller, Rollenabgleich, Seeder und Weboberfläche bleiben offen.
+- **[VPN und Zertifikate](../KEYFORGE-DOWNLOADS.md)** mit freigegebenen Rollen, persönlicher TOTP-Bestätigung und separatem Geräteprofil. Der KeyForge-Umschlag wurde im Labor zusätzlich durch Laravel verschlüsselt und in einer MariaDB-Testtabelle gespeichert. Der Auth-Seeder reserviert den geschützten Profiltyp. Produktiver Aussteller, Rollenabgleich beim Abruf und Weboberfläche bleiben offen.
 
 - **[Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command)** als separates Webprojekt planen. Formulare aus den Schemas der Extensions ableiten, autorisierte Celestia-Commands gemeinsam mit CLI und CanvasCore nutzen. Der DNS-Aktionskatalog ist vorhanden. Die allgemeine Webschnittstelle ist offen.
 

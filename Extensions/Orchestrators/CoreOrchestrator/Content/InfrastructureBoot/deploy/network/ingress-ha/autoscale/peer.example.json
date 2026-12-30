@@ -1,0 +1,11 @@
+{
+  "kind": "autoscaler",
+  "environment": "production",
+  "deployment": "release",
+  "workload_cluster": "live-shared",
+  "group": "live",
+  "region": "fra",
+  "shard": "com.epicnova.shard.core",
+  "base": [["gateway-a", "gateway-a-green"], ["gateway-b", "gateway-b-green"]],
+  "reserve": [["gateway-c", "gateway-c-green"]]
+}

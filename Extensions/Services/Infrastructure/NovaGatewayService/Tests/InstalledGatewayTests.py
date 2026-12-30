@@ -52,6 +52,18 @@ def check(package, work):
                     assert response.status == 200
                     items = json.load(response)["data"]["offerings"]
                     assert {"mesh-registry", "fleet-registry", "package-service", "gateway-pool"} <= {r["id"] for r in items}
+                # Six credential attempts spend only their own socket budget.
+                # No upstream or valid credentials are needed in this fixture.
+                for i in range(6):
+                    with socket.create_connection(("127.0.0.1", port), timeout=3) as raw:
+                        with ctx.wrap_socket(raw, server_hostname=name) as wire:
+                            wire.sendall((f"POST /api/auth/v1/authentication/login HTTP/1.1\r\nHost: {name}\r\n"
+                                          f"X-Forwarded-For: 192.0.2.{i}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").encode())
+                            with http.client.HTTPResponse(wire) as answer:
+                                answer.begin()
+                                assert answer.status == (429 if i == 5 else 404), answer.status
+                                if i == 5:
+                                    assert int(answer.headers["Retry-After"]) > 0
                 # Exercise a second declared dependency over the SDK. No live
                 # upstream is present in this isolated network namespace.
                 for local_host, status in (("bad.example.test", 403), ("localhost:9081", 503)):
@@ -75,7 +87,7 @@ def check(package, work):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 raise
-    print("PASS installed Celestia SDK v2, managed KeyForge TLS 1.3, catalog, loopback firewall and shutdown")
+    print("PASS installed Celestia SDK v2, managed KeyForge TLS 1.3, catalog, ValveCore, loopback firewall and shutdown")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "ca": "/etc/celestia-edge/listener-ca.pem",
+  "vip": "203.0.113.10",
+  "regions": {
+    "fra": {
+      "ingresses": ["10.77.10.11", "10.77.10.12"],
+      "nodes": {
+        "fra-a": {"address": "192.0.2.10", "source": "10.90.10.11", "peer": "10.90.10.1", "asn": 64513, "peer_asn": 64512},
+        "fra-b": {"address": "192.0.2.11", "source": "10.90.10.12", "peer": "10.90.10.1", "asn": 64513, "peer_asn": 64512}
+      }
+    },
+    "iad": {
+      "ingresses": ["10.77.20.11", "10.77.20.12"],
+      "nodes": {
+        "iad-a": {"address": "198.51.100.10", "source": "10.90.20.11", "peer": "10.90.20.1", "asn": 64514, "peer_asn": 64512},
+        "iad-b": {"address": "198.51.100.11", "source": "10.90.20.12", "peer": "10.90.20.1", "asn": 64514, "peer_asn": 64512}
+      }
+    }
+  }
+}

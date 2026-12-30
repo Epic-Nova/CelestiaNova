@@ -257,11 +257,19 @@ Json Transfer(const Path& root, const Json& cluster) {
 } // namespace
 
 void ConfigureCache(const Path& root, const Json& spec, const std::string& project, Json& services) {
-    if (!spec.contains("redisCache") && !spec.contains("rrl") && !spec.contains("dnsOverTls") &&
+    const auto& zones = spec.at("zones");
+    const bool geo = std::any_of(zones.begin(), zones.end(), [](const auto& z) { return z.contains("geoDNS"); });
+    if (!geo && !spec.contains("redisCache") && !spec.contains("rrl") && !spec.contains("dnsOverTls") &&
         !spec.contains("telemetry")) return;
     auto& dns = services.at("dns");
     dns["image"] = PluginImage;
     dns["pull_policy"] = "never";
+    const Path leases = "/run/celestia-dns-edge";
+    if (geo || fs::exists(leases)) {
+        if (fs::is_symlink(leases) || !fs::is_directory(leases))
+            throw std::runtime_error("Prepare the DNS edge health directory before enabling GeoDNS.");
+        dns["volumes"].push_back(leases.string() + ":" + leases.string() + ":ro");
+    }
     if (spec.contains("dnsOverTls")) {
         auto* forge = dynamic_cast<KeyForge::ICertificateProvider*>(
             Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("keyforge"));

@@ -27,6 +27,7 @@ use tokio::{
 };
 use tokio_rustls::{rustls, TlsAcceptor};
 
+use celestia_sdk::valve::{Denial, Endpoint, Valve};
 type HttpResponse = Response<Full<Bytes>>;
 const IO_LIMIT: Duration = Duration::from_secs(4);
 const MAX_HEADERS: usize = 64;
@@ -34,7 +35,13 @@ const MAX_HEADER_BYTES: usize = 8192;
 
 struct Handlers {
     app: Arc<crate::App>,
+    valve: Option<Valve>,
+    pooled: bool,
     workers: Arc<Semaphore>,
+    worker_limit: usize,
+    probes: Arc<Semaphore>,
+    portals: nova_gateway_pages::Portals,
+    pressure: AtomicUsize,
     admission: Arc<Controller>,
     idle: Duration,
     keep_alive: HeaderValue,
@@ -45,6 +52,7 @@ struct Handlers {
 fn error(status: StatusCode) -> HttpResponse {
     let code = match status {
         StatusCode::PAYLOAD_TOO_LARGE => "request_too_large",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limited",
         StatusCode::SERVICE_UNAVAILABLE => "gateway_unavailable",
         _ => "invalid_request",
     };
@@ -64,6 +72,7 @@ impl Handlers {
     async fn dispatch(
         self: Arc<Self>,
         request: Request<Incoming>,
+        peer: std::net::IpAddr,
     ) -> Result<HttpResponse, StatusCode> {
         let (parts, stream) = request.into_parts();
         let h = &parts.headers;
@@ -102,6 +111,33 @@ impl Handlers {
         {
             return Err(StatusCode::URI_TOO_LONG);
         }
+        if let Some(valve) = self.valve {
+            let mut route = Endpoint::classify(parts.method.as_str(), parts.uri.path());
+            // Only private gateway probes use the reserved budget. The ingress
+            // strips this header on every public request before forwarding.
+            if self.pooled
+                && route == Endpoint::Probe
+                && !parts
+                    .headers
+                    .get("x-nova-pool-probe")
+                    .is_some_and(|v| v == "1")
+            {
+                route = Endpoint::Read;
+            }
+            let busy = self.workers.available_permits() * 100 <= self.worker_limit * 15
+                || self.pressure.load(Ordering::Relaxed) >= 85;
+            match valve.admit(route, peer, busy, self.pooled) {
+                Ok(()) => {}
+                Err(Denial::Unavailable) => return Err(StatusCode::SERVICE_UNAVAILABLE),
+                Err(Denial::Retry(wait)) => {
+                    let mut reply = error(StatusCode::TOO_MANY_REQUESTS);
+                    reply
+                        .headers_mut()
+                        .insert(header::RETRY_AFTER, HeaderValue::from(wait));
+                    return Ok(reply);
+                }
+            }
+        }
         let collected = timeout(IO_LIMIT, Limited::new(stream, self.max_body).collect())
             .await
             .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
@@ -135,25 +171,64 @@ impl Handlers {
         };
         let permit = timeout(
             Duration::from_millis(250),
-            self.workers.clone().acquire_owned(),
+            if probe { &self.probes } else { &self.workers }
+                .clone()
+                .acquire_owned(),
         )
         .await
         .ok()
         .and_then(Result::ok)
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         let _slot = permit;
+        let web = nova_gateway_pages::browser(&parts.method, &parts.headers);
+        let host = nova_gateway_pages::authority(&parts.headers);
+        if let Some((name, link)) = host
+            .as_deref()
+            .and_then(|name| self.portals.link(name).map(|link| (name, link)))
+        {
+            return Ok(
+                nova_gateway_pages::page(name, Some(link), web).map(|v| Full::new(Bytes::from(v)))
+            );
+        }
+        let held_poll = parts.method == hyper::Method::POST
+            && parts.uri.path() == "/api/auth/v1/native-login/device-token"
+            && parts.uri.query().is_none()
+            && !parts.headers.contains_key(header::AUTHORIZATION)
+            && serde_json::from_slice::<serde_json::Value>(&body)
+                .ok()
+                .is_some_and(|v| matches!(v["wait_seconds"].as_u64(), Some(1..=20)));
         let req = Request::from_parts(parts, body.to_vec());
-        let reply = match timeout(Duration::from_secs(30), crate::dispatch(&self.app, &req)).await {
-            Ok(Ok(reply)) => reply,
-            Ok(Err(fault)) => fault.response(),
-            Err(_) => return Err(StatusCode::GATEWAY_TIMEOUT),
-        };
+        let mut reply =
+            match timeout(Duration::from_secs(30), crate::dispatch(&self.app, &req)).await {
+                Ok(Ok(reply)) => reply,
+                Ok(Err(fault)) => fault.response(),
+                Err(_) if web => {
+                    nova_gateway_pages::page(host.as_deref().unwrap_or("Gateway"), None, true)
+                }
+                Err(_) => return Err(StatusCode::GATEWAY_TIMEOUT),
+            };
         // Shared DB latency and outages must not shrink the regular API window.
         // Dropping an unsampled permit still releases its capacity.
-        if !shared {
+        // An intentional device-login wait is not service latency.
+        if !shared && (!held_poll || reply.status().is_server_error()) {
             if let Some(ticket) = ticket {
                 ticket.finish(reply.status().is_server_error());
             }
+        }
+        if web && matches!(reply.status().as_u16(), 502..=504) {
+            reply = nova_gateway_pages::page(host.as_deref().unwrap_or("Gateway"), None, true);
+        }
+        if probe && reply.status() == StatusCode::OK {
+            let active = self
+                .worker_limit
+                .saturating_sub(self.workers.available_permits());
+            let stats = self.admission.snapshot();
+            let load =
+                (active * 100 / self.worker_limit).max(stats.active * 100 / stats.limit.max(1));
+            let pressure = load.max(self.pressure.load(Ordering::Relaxed)).min(100);
+            reply
+                .headers_mut()
+                .insert("x-nova-pressure", HeaderValue::from(pressure as u16));
         }
         Ok(reply.map(|v| Full::new(Bytes::from(v))))
     }
@@ -161,6 +236,7 @@ impl Handlers {
 
 async fn connection<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
     stream: T,
+    peer: std::net::IpAddr,
     app: Arc<Handlers>,
     mut drain: watch::Receiver<()>,
 ) {
@@ -176,7 +252,12 @@ async fn connection<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
                 })
             });
         async move {
-            let mut response = app.clone().dispatch(req).await.unwrap_or_else(error);
+            let mut response = app.clone().dispatch(req, peer).await.unwrap_or_else(error);
+            if matches!(response.status().as_u16(), 502..=504) {
+                response
+                    .headers_mut()
+                    .insert("x-nova-error", HeaderValue::from_static("REF_GTW"));
+            }
             if end || response.status().as_u16() >= 400 {
                 response
                     .headers_mut()
@@ -217,6 +298,18 @@ async fn serve(
     mut stop: oneshot::Receiver<()>,
 ) {
     let _policy = app.admission.watch();
+    if cfg!(target_os = "linux") {
+        let health = app.clone();
+        tokio::spawn(async move {
+            let mut sample = crate::pressure::Sample::default();
+            while let Ok((next, load)) = tokio::task::spawn_blocking(move || sample.update()).await
+            {
+                sample = next;
+                health.pressure.store(load, Ordering::Relaxed);
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+    }
     let slots = Arc::new(Semaphore::new(connections));
     let (drain, _) = watch::channel(());
     let mut clients = JoinSet::new();
@@ -226,7 +319,7 @@ async fn serve(
             _ = &mut stop => break,
             _ = clients.join_next(), if !clients.is_empty() => {},
             accepted = listener.accept() => {
-                let Ok((stream, _)) = accepted else {
+                let Ok((stream, peer)) = accepted else {
                     tokio::time::sleep(Duration::from_millis(20)).await;
                     continue
                 };
@@ -242,9 +335,9 @@ async fn serve(
                             _ = signal.changed() => return,
                             accepted = timeout(IO_LIMIT, tls.accept(stream)) => accepted,
                         }) else { return };
-                        connection(stream, app, signal).await;
+                        connection(stream,peer.ip(),app,signal).await;
                     } else {
-                        connection(stream, app, signal).await;
+                        connection(stream,peer.ip(),app,signal).await;
                     }
                 });
             }
@@ -282,7 +375,12 @@ pub struct Listener {
     admission: Arc<Controller>,
 }
 impl Listener {
-    pub fn start(application: Arc<crate::App>, cert: &str, key: &str) -> Result<Self, String> {
+    pub fn start(
+        application: Arc<crate::App>,
+        cert: &str,
+        key: &str,
+        valve: Option<Valve>,
+    ) -> Result<Self, String> {
         use crate::{env, number};
         let tls = if cert.is_empty() && key.is_empty() {
             None
@@ -327,10 +425,25 @@ impl Listener {
         runtime.block_on(crate::deployment::start(application.clone()));
         let app = Arc::new(Handlers {
             app: application,
+            valve,
+            pooled: match env("GATEWAY_PRIVATE_POOL_WORKER").as_str() {
+                "1" => true,
+                "" | "0" => false,
+                _ => return Err("Invalid private pool mode".into()),
+            },
             idle: Duration::from_secs(idle as u64),
             keep_alive: HeaderValue::from_str(&format!("timeout={idle}, max=100"))
                 .map_err(|_| "Keep alive")?,
             workers: Arc::new(Semaphore::new(workers)),
+            worker_limit: workers,
+            portals: nova_gateway_pages::Portals::parse(
+                &std::env::var_os("GATEWAY_VPN_PORTALS")
+                    .unwrap_or_default()
+                    .into_string()
+                    .map_err(|_| "Invalid VPN portals")?,
+            )?,
+            probes: Arc::new(Semaphore::new(2)),
+            pressure: AtomicUsize::new(0),
             admission: admission.clone(),
             max_body: 16384,
             max_requests: 100,

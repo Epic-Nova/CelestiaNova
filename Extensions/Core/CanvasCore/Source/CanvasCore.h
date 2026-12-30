@@ -27,7 +27,8 @@ class CanvasMenuRuntime;
 class CANVASCORE_API CanvasCoreModule : public IExtensionInterface,
                                         public CanvasCore::ICanvasMenuService,
                                         public CanvasCore::ISchemaEditor,
-                                        public Core::ICanvasRuntimeSurfaceProvider {
+                                        public Core::ICanvasRuntimeSurfaceProvider,
+                                        public Core::ICanvasLaunchContext {
 public:
     CanvasCoreModule();
     ~CanvasCoreModule() override;
@@ -57,6 +58,9 @@ public:
                               CanvasCore::FCanvasMenuRenderFrame& outFrame,
                               std::string& outError) const override;
 
+    void SetCanvasResponsibilities(const std::vector<std::string>& extensionIds) override {
+        Responsibilities_ = extensionIds;
+    }
     bool RunCanvasMenuLoop(const std::string& startMenuId,
                            std::string& outError) override;
 
@@ -73,6 +77,9 @@ public:
     void PublishCanvasToast(const Core::CanvasToastNotification& toast) override;
 
 private:
+    std::vector<std::string> Responsibilities_;
+    bool RunExtensionMenu(const std::string& startMenuId, std::string& outError,
+                          bool mouse, const std::function<bool()>& allowed);
     void PumpSignalNotifications() const;
     void QueueToastLocked(Core::CanvasToastNotification toast) const;
     void QueueToast(Core::CanvasToastNotification toast) const;

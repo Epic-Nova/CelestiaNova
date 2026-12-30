@@ -9,10 +9,11 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
+nova-gateway-pages = {path="../../../../../../Source/Rust/GatewayPages"}
 libc = "0.2"
 nova_admission = { path = "../../../../../../Source/Rust/Admission" }
 celestia-sdk = { path = "../../../../../../Source/Rust/celestia-sdk" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "io-util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 rustls-pemfile = "2"
 hyper = { version = "1", features = ["server", "http1", "client"] }

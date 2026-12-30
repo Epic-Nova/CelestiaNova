@@ -1,0 +1,25 @@
+[Unit]
+Description=Celestia DNS edge lease collector
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=celestia-dns-edge
+Group=celestia-dns
+RuntimeDirectory=celestia-dns-edge
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -B /opt/celestia-edge/pull_health.py /etc/celestia-dns-edge/regions.json /etc/celestia-dns-edge/peers.json
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

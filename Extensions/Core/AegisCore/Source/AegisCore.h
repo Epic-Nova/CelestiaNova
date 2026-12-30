@@ -4,6 +4,7 @@
 #include "Core/IExtensionInterface.h"
 #include "ExtensionSpecific/IMenuActionProvider.h"
 #include "ExtensionSpecific/IAegisOperatorSession.h"
+#include "ExtensionSpecific/INetworkClientSession.h"
 #include "ExtensionSpecific/ICanvasMenuBodyProvider.h"
 #include "ExtensionSpecific/IRemoteControl.h"
 #include "DeviceApproval.h"
@@ -23,6 +24,7 @@ class AEGISCORE_API AegisCoreModule : public IExtensionInterface,
                                       public Core::IMenuActionProvider,
                                       public Core::IAegisSessionCapabilityProvider,
                                       public Core::IAegisOperatorSession,
+                                      public Core::INetworkClientSession,
                                       public Core::ICanvasMenuBodyProvider {
 public:
     AegisCoreModule();
@@ -32,6 +34,14 @@ public:
     void ShutdownModule() override;
     Core::CanvasMenuActionResult OnMenuAction(const Core::CanvasMenuActionRequest& request) override;
     bool HasAuthenticatedAegisSession() const override;
+    bool SelectNetwork(const std::string& id, const std::string& gateway, bool remember) override;
+    bool SetRememberLogin(bool enabled) override;
+    bool RememberLoginEnabled() const override;
+    bool IsNetworkAdmin() const override;
+    std::string NetworkId() const override;
+    std::string GatewayOrigin() const override;
+    std::string NetworkStatus() const override;
+    void DisconnectNetwork() override;
     std::uint64_t OperatorSessionGeneration() const override;
     bool AuthorizeOperatorRequest(const std::string& origin, Core::SecureHttpsRequest& request,
                                   std::uint64_t& generation) const override;
@@ -48,7 +58,7 @@ private:
         std::optional<AegisLogin::Pkce> pkce;
         std::string gatewayOrigin;
         std::string portalOrigin;
-        bool localTest = false;
+        bool allowLoopbackApproval = false;
         std::string verificationUri;
         AegisLogin::Phase phase = AegisLogin::Phase::SignedOut;
         std::string message;
@@ -58,7 +68,9 @@ private:
     };
 
     void StartLogin();
-    void RestoreSavedOperatorSession();
+    void RestoreSavedOperatorSession() const;
+    bool SaveSessionLocked() const;
+    bool AdminAccessLocked() const;
     void AdvanceLogin();
     void ResetLogin(AegisLogin::Phase phase);
     void FailLogin(std::string message);
@@ -68,9 +80,14 @@ private:
     bool ApproveLocalBypass(const Core::CanvasMenuActionRequest& request, std::string& outError);
     void Logout(bool revoke = false);
     mutable std::mutex SessionMutex_;
-    SessionState Session_;
-    std::uint64_t SessionGeneration_ = 0;
-    bool CheckedSavedSession_ = false;
+    mutable SessionState Session_;
+    mutable std::uint64_t SessionGeneration_ = 0;
+    mutable bool CheckedSavedSession_ = false;
+    mutable bool RememberLogin_ = false;
+    mutable std::string SelectedId_, SelectedOrigin_;
+    mutable std::string VaultStatus_;
+    mutable std::chrono::steady_clock::time_point AdminUntil_{}, NextCheck_{}, CheckStarted_{};
+    mutable std::future<Core::SecureHttpsResponse> AdminOperation_;
     std::future<Core::SecureHttpsResponse> LoginOperation_;
 };
 

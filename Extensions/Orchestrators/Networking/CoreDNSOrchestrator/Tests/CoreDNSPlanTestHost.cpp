@@ -8,6 +8,8 @@ int main(int count, char* arguments[]) {
         if (count == 3 && std::string_view(arguments[1]) == "plan") {
             std::cout << NovaCoreDNS::RenderPlan(NovaCoreDNS::ReadPlan(arguments[2])).dump() << '\n';
 #ifndef _WIN32
+        } else if (count == 5 && std::string_view(arguments[1]) == "replica") {
+            std::cout << NovaCoreDNS::ApplyReplica(arguments[2], NovaCoreDNS::ReadPlan(arguments[3]), NovaCoreDNS::ParseRevision(arguments[4])) << '\n';
         } else if (count == 4 && std::string_view(arguments[1]) == "show") {
             std::cout << NovaCoreDNS::Show(arguments[2], arguments[3]).dump() << '\n';
         } else if (count == 5 && std::string_view(arguments[1]) == "change") {

@@ -9,6 +9,7 @@ publish = false
 crate-type = ["staticlib","rlib"]
 
 [dependencies]
+nova-gateway-pages = {path="../../../../../../Source/Rust/GatewayPages"}
 libc = "0.2"
 ring = "0.17"
 subtle = {version = "2", default-features = false}

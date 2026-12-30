@@ -10,6 +10,7 @@ services:
     user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
     command: [--service-mode, --load-extension, novaloadbalancerservice, --status-file, /run/celestia/status.json]
     environment:
+      NOVA_INGRESS_VPN_PORTALS: ${NOVA_INGRESS_VPN_PORTALS:-}
       NOVA_INGRESS_CONFIG: /etc/ingress/pool.json
     ports:
       - target: 8443

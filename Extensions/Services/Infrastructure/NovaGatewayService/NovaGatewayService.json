@@ -7,7 +7,7 @@
   "startupDelayMs": 0,
   "description": "Service extension for gateway routing, API edge policy, and ingress management.",
   "longDescription": "NovaGatewayService provides gateway-level routing control, policy-aware ingress management, and status reporting for multi-service edge exposure.",
-  "dependencies": ["keyforge", "novafirewallservice"],
+  "dependencies": ["keyforge", "novafirewallservice", "valvecore"],
   "publicIncludePaths": [
     "Source"
   ],
@@ -18,7 +18,7 @@
   "windowsSystemLibraries": ["Ws2_32", "Crypt32"],
   "optional": {
     "rustService": {
-      "capabilities": ["gateway.local.proxy", "gateway.local.health", "gateway.ratelimit.loopback", "gateway.config.read", "gateway.config.write"],
+      "capabilities": ["gateway.local.proxy", "gateway.local.health", "gateway.ratelimit.loopback", "gateway.endpoint.limits", "gateway.config.read", "gateway.config.write"],
       "healthEndpoints": ["/_celestia/health", "/gateway/v1/status"]
     },
     "hostableInfrastructure": {

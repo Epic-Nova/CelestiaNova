@@ -18,6 +18,7 @@ function(nova_rust_service target crate lib)
     set(NOVA_RUST_TARGET_DIR "${CMAKE_BINARY_DIR}/nova-rust" CACHE PATH "Cargo output for Rust service extensions")
     set(archive "${NOVA_RUST_TARGET_DIR}/release/${CMAKE_STATIC_LIBRARY_PREFIX}${lib}${CMAKE_STATIC_LIBRARY_SUFFIX}")
     file(GLOB_RECURSE inputs CONFIGURE_DEPENDS "${crate}/src/*.rs" "${root}/celestia-sdk/src/*.rs"
+        "${root}/GatewayPages/src/*" "${root}/GatewayPages/Cargo.toml"
         "${root}/Admission/src/*.rs" "${root}/Admission/Cargo.toml")
     add_custom_command(OUTPUT "${archive}"
         COMMAND "${NOVA_RUST_CARGO}" build --lib --release --locked --offline --manifest-path "${crate}/Cargo.toml"

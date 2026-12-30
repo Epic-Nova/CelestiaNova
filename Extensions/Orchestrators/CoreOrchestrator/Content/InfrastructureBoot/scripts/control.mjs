@@ -1,6 +1,6 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
+import { resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { parseEnv } from 'node:util';
@@ -648,7 +648,51 @@ function developmentRegistrySettings() {
     return { environment, overlays, services };
 }
 
-function applyDevelopment() {
+// Reject broken identity material before claiming a Docker workspace or
+// preparing application secrets. The native client independently checks trust.
+export function checkDevelopmentIdentity(workspace) {
+    const directory = resolve(workspace, '.runtime/dev-client-tls');
+    const keyFile = resolve(directory, 'localhost-key.pem');
+    const certFile = resolve(directory, 'localhost-chain.pem');
+    try {
+        if (!lstatSync(directory).isDirectory()) throw new Error();
+        const keyInfo = lstatSync(keyFile);
+        if (!keyInfo.isFile() || keyInfo.nlink !== 1 || (process.platform !== 'win32' && (keyInfo.mode & 0o077)))
+            throw new Error();
+        const leaf = new X509Certificate(readBoundedFile(certFile, 64 * 1024));
+        const secret = readBoundedFile(keyFile, 16 * 1024);
+        try {
+            const now = Date.now();
+            if (leaf.ca || !leaf.checkHost('localhost', { subject: 'never', wildcards: false }) ||
+                now < Date.parse(leaf.validFrom) || now >= Date.parse(leaf.validTo) ||
+                !leaf.checkPrivateKey(createPrivateKey(secret))) throw new Error();
+        } finally {
+            secret.fill(0);
+        }
+    } catch {
+        throw new Error('Stage the current localhost TLS leaf and chain, plus its private key (0600), in .runtime/dev-client-tls.');
+    }
+}
+
+export function developmentClientOverlays(workspace, settings) {
+    // The portal is the default approver. A separate Novaverse development
+    // client may approve only after explicit opt-in by the local operator.
+    const files = [];
+    if (settings.CELESTIA_DEV_NOVAVERSE_APPROVAL === '1') {
+        const path = resolve(workspace, '.runtime/novaverse-nova-id-dev/client-id');
+        if (!existsSync(path) || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(
+            readBoundedFile(path, 64).toString('utf8').trim()))
+            throw new Error('Stage a valid Novaverse development client ID before enabling device approval.');
+        files.push('deploy/dev-native-login.compose.yaml');
+    }
+    // Apply the fixed loopback verification origin last.
+    files.push('deploy/dev-client.compose.yaml');
+    return files;
+}
+
+function applyDevelopment(planned = null) {
+    if (planned) checkDevelopmentIdentity(root);
+    const clientOverlays = planned ? developmentClientOverlays(root, process.env) : [];
     const environment = {
         CELESTIA_RELEASE_DIRECTORY: process.env.CELESTIA_RELEASE_DIRECTORY
             ?? developmentPrimaryDirectories.find((directory) => existsSync(resolve(root, directory, 'bin/CelestiaNova')))
@@ -667,8 +711,9 @@ function applyDevelopment() {
         if (result.error) throw result.error;
         if (result.status !== 0) return result.status ?? 1;
     }
-    const includeStorage = localDocker.services.has('storage-api');
-    const staged = includeStorage ? stagedEnvironment(['cdn', 'storage-api'], developmentStorageSettings(process.env)) : {};
+    const includeStorage = planned ? planned.services.includes('storage-api') : localDocker.services.has('storage-api');
+    const includeCdn = includeStorage || !!planned?.services.includes('cdn');
+    const staged = includeCdn ? stagedEnvironment(includeStorage ? ['cdn', 'storage-api'] : ['cdn'], developmentStorageSettings(process.env)) : {};
     const storage = includeStorage ? prepareStorageDashboard(root, staged.CELESTIA_STORAGE_RELEASE_DIRECTORY) : {};
     const statusSettings = developmentStatusSettings();
     const registry = developmentRegistrySettings();
@@ -676,16 +721,17 @@ function applyDevelopment() {
     if (!process.env.CELESTIA_INSTANCE_INVENTORY_FILE && existsSync(localWebsiteInventory)) {
         environment.CELESTIA_INSTANCE_INVENTORY_FILE = localWebsiteInventory;
     }
-    const composeEnvironment = { ...environment, ...developmentCatalogSettings(), ...developmentAccountSettings(),
+    const composeEnvironment = { ...environment, ...planned?.environment, ...developmentCatalogSettings(), ...developmentAccountSettings(),
         ...staged, ...storage, ...statusSettings, ...registry.environment,
         ...(environment.CELESTIA_INSTANCE_INVENTORY_FILE ? { CELESTIA_INSTANCE_INVENTORY_FILE: environment.CELESTIA_INSTANCE_INVENTORY_FILE } : {}),
         REGISTRY_ISOLATED_DEV: 'true',
         REGISTRY_INSTALL_ORIGIN: process.env.REGISTRY_INSTALL_ORIGIN ?? ('http://127.0.0.1:' + (process.env.INFRA_REGISTRY_CONTROL_PORT ?? '18076')) };
     const status = docker(['up', '-d', '--build', '--wait', '--wait-timeout', '180',
         ...defaultBindings.flatMap((binding) => binding.services), 'celestia-primary', 'provider-host', 'mailpit', 'registry-controller',
-        ...registry.services, ...(includeStorage ? ['storage-api'] : [])],
-        includeStorage ? ['native', 'packages', 'providers', 'storage'] : ['native', 'packages', 'providers'],
-        composeEnvironment, [...providerOverlays, ...(includeStorage ? [storageCatalogOverlay] : []), ...registry.overlays,
+        ...registry.services, ...(includeStorage ? ['storage-api'] : []), ...(includeCdn ? ['cdn'] : []),
+        ...(planned ? ['dev-client'] : [])],
+        includeCdn ? ['native', 'packages', 'providers', 'storage'] : ['native', 'packages', 'providers'],
+        composeEnvironment, [...providerOverlays, ...clientOverlays, ...(includeStorage ? [storageCatalogOverlay] : []), ...registry.overlays,
             ...(statusSettings.CELESTIA_DEV_AUTH_STATUS_TOKEN_FILE ? [devStatusOverlay] : [])]);
     if (status !== 0) return status;
 
@@ -694,9 +740,62 @@ function applyDevelopment() {
     return readiness;
 }
 
+// The bundled development catalog removes the need to have a live Gateway
+// before planning the first local installation. Its digest covers bindings too.
+export function developmentCatalog() {
+    const ids = [...localBindings].filter(([id,b]) => b.default || ['celestia','cdn','storage-api'].includes(id));
+    const data = {
+        offerings: ids.map(([id,b]) => ({id, availability:'local', requires:b.requires ?? []})),
+        minimum_groups: ids.filter(([id,b]) => b.default || id==='celestia').map(([id]) => ({label:id,options:[id]})),
+    };
+    return {base_url:'https://localhost:8443', schema_version:2, data,
+        fingerprint:createHash('sha256').update(JSON.stringify({version:2,ids,data})).digest('hex')};
+}
+
+export function createPlan(catalog, selection='') {
+    if (catalog.schema_version !== 2 || !catalog.data?.minimum_groups?.length || selection.length>4096)
+        throw new Error('Choose a version 2 catalog and a bounded offering list.');
+    const offers = new Map(catalog.data.offerings.map(o => [o.id,o]));
+    const placements = new Map();
+    const selected = new Set();
+    function include(id) {
+        if (selected.has(id)) return;
+        const offer = offers.get(id);
+        if (!offer) throw new Error('Unknown offering in plan.');
+        selected.add(id);
+        for (const dep of offer.requires) include(dep);
+    }
+    for (const entry of selection ? selection.split(',') : []) {
+        const parts = entry.trim().split('@');
+        const [id,target='local',install='container'] = parts;
+        if (![1,3].includes(parts.length) || placements.has(id) || !isCanonicalDestination(target)
+            || !['native','container'].includes(install)) throw new Error('Use distinct IDs or id@target@native.');
+        placements.set(id,{target,install});
+        include(id);
+    }
+    for (const group of catalog.data.minimum_groups) {
+        if (!group.options.some(id=>selected.has(id))) include(group.options[0]);
+    }
+    const nodes = [...offers.keys()].filter(id=>selected.has(id)).map(id=>({
+        id, ...(placements.get(id) ?? {target:'local',install:'container'}),
+    }));
+    const edges = nodes.flatMap(({id})=>offers.get(id).requires.map(to=>({from:id,to})));
+    const {base_url,fingerprint} = catalog;
+    return validatePlan({version:2,catalog:{base_url,fingerprint},nodes,edges},describeParameters,catalog);
+}
+
+export function savePlan(filename,plan) {
+    if (!isAbsolute(filename) || !filename.endsWith('.infraboot')) throw new Error('Use an absolute .infraboot path.');
+    const content = JSON.stringify(plan,null,2)+'\n';
+    if (Buffer.byteLength(content)>maximumPlanBytes) throw new Error('Plan is too large.');
+    // Exclusive create prevents clobbering a previously reviewed plan or a symlink.
+    writeFileSync(filename,content,{flag:'wx',mode:0o600});
+}
+
 export async function currentPlanCatalog(plan, operatorBase, load = discoverCatalog) {
     if (plan.version !== 2) return undefined;
     const pin = catalogPin(plan);
+    if (operatorBase === 'local') return developmentCatalog();
     const selected = normalizeCatalogBase(operatorBase ?? process.env.INFRA_CATALOG_BASE_URL ?? defaultCatalogBase);
     if (pin.base_url !== selected) {
         throw new Error('The plan uses a different catalog origin. Select that origin explicitly before validating or applying it.');
@@ -704,11 +803,23 @@ export async function currentPlanCatalog(plan, operatorBase, load = discoverCata
     return load(selected);
 }
 
+// Fullscreen Canvas renders its own summary after the child exits. Keep
+// stdout and stderr intact for all ordinary command-line invocations.
+const canvasAction = ['create', 'validate'].find(name => process.argv[3] === 'canvas-' + name);
 async function main() {
     requireWorkspace();
-    const [action, argument, operatorBase, offeringId, ...extra] = process.argv.slice(3);
+    const [requested, argument, operatorBase, offeringId, ...extra] = process.argv.slice(3);
+    const action = canvasAction ?? requested;
     if (action === 'describe-parameters') {
         console.log('\nCELESTIA_INFRASTRUCTURE_PARAMETERS ' + JSON.stringify(describeParameters(argument)));
+        return 0;
+    }
+    if (action === 'create') {
+        if (!argument || !operatorBase || extra.length) throw new Error('Specify an output plan and an independent catalog.');
+        const catalog = operatorBase === 'local' ? developmentCatalog() : await discoverCatalog(operatorBase);
+        const plan = createPlan(catalog,offeringId);
+        savePlan(argument,plan);
+        if (!canvasAction) console.log('InfrastructureBoot plan saved. Selected services',plan.nodes.map(n=>n.id).join(', '));
         return 0;
     }
     if (action === 'bootstrap') {
@@ -746,7 +857,7 @@ async function main() {
         const catalog = await currentPlanCatalog(plan, operatorBase);
         if (action === 'validate') {
             validatePlan(plan, describeParameters, catalog);
-            console.log('InfrastructureBoot plan validated.');
+            if (!canvasAction) console.log('InfrastructureBoot plan validated.');
             return 0;
         }
         if (action === 'stage-remote') {
@@ -757,6 +868,10 @@ async function main() {
         }
         const development = developmentSelected();
         const { services, profiles, environment } = localArguments(plan, describeParameters, catalog);
+        if (operatorBase === 'local') {
+            if (plan.nodes.some(n => n.configuration)) throw new Error('Local Dev uses the installed application defaults.');
+            return applyDevelopment({ services, profiles });
+        }
         const includeStorageDashboard = development && services.includes('storage-api');
         const settings = { ...process.env, ...environment };
         const staged = stagedEnvironment(services, includeStorageDashboard ? developmentStorageSettings(settings) : settings);
@@ -780,10 +895,11 @@ async function main() {
             { ...environment, ...staged, ...(development ? { ...developmentCatalogSettings(), ...developmentAccountSettings() } : {}), ...storage, ...statusSettings }, overlays);
     }
     if (!['status', 'stop', 'check', 'smoke'].includes(action ?? '')) {
-        throw new Error('Use describe-parameters, validate, apply, stage-remote, apply-dev, migrate-binds, status, stop, check or smoke.');
+        throw new Error('Use describe-parameters, create, validate, apply, stage-remote, apply-dev, migrate-binds, status, stop, check or smoke.');
     }
     localDocker = selectLocalDocker(root);
-    const overlays = developmentSelected() ? providerOverlays : [];
+    const overlays = developmentSelected() ? [...providerOverlays] : [];
+    if (localDocker.services.has('dev-client')) overlays.push('deploy/dev-client.compose.yaml');
     const profiles = developmentSelected() ? ['storage', 'providers', 'native'] : ['storage'];
     if (action === 'status') return docker(['ps', '--all'], [...profiles, 'document-center'], {}, overlays);
     if (action === 'stop') return docker(['stop'], [...new Set([...supportedProfiles, ...profiles, 'document-center'])], {}, overlays);
@@ -796,7 +912,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     try {
         process.exitCode = await main();
     } catch (error) {
-        console.error(error.message);
+        if (!canvasAction) console.error(error.message);
         process.exitCode = 1;
     }
 }

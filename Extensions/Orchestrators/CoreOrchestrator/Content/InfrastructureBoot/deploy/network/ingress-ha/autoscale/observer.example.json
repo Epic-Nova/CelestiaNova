@@ -1,0 +1,9 @@
+{
+  "address": "10.77.10.11",
+  "port": 19444,
+  "telemetry_dir": "/run/celestia-scale/fra-a",
+  "ca_file": "/etc/celestia/observer/ca.pem",
+  "cert": "/etc/celestia/observer/fra-a.pem",
+  "key": "/etc/celestia/observer/fra-a.key",
+  "peer_sha256": "replace-with-the-64-lowercase-hex-digits-of-the-collector-certificate"
+}

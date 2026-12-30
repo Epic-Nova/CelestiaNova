@@ -26,7 +26,8 @@ def eventually(test):
     while not test():
         if time.monotonic() > end:
             raise AssertionError("no convergence")
-        time.sleep(0.06)
+        # Poll below the sustained gateway command budget while waiting for health.
+        time.sleep(0.15)
 
 
 slow = threading.Event()
@@ -59,11 +60,16 @@ class Backend(BaseHTTPRequestHandler):
                           shard="other" if token == "Bearer wrong" else "core")
             if token == "Bearer malformed":
                 result = {"allowed": True}
+            if token == "Bearer operator":
+                result = {"allowed": True, "native_operator": True}
+            if token == "Bearer mixed":
+                result["native_operator"] = True
         elif self.path == "/gateway/v1/status":
             dev = node == "dev"
             headers = {"X-Nova-Shard": self.server.shard, "X-Nova-Gateway-Role": self.server.role,
                        "X-Nova-Environment": "development" if dev else "production",
                        "X-Nova-Deployment": "testing" if dev else "release"}
+            headers["X-Nova-Pressure"] = str(getattr(self.server, "pressure", 0))
             if self.server.cluster is not None:
                 headers["X-Nova-Workload-Cluster"] = self.server.cluster
             result = dict(status="ready", schema_version=1)
@@ -87,6 +93,12 @@ class Backend(BaseHTTPRequestHandler):
                 resume.wait(3)
             if self.path == "/api/auth/v1/authentication/deployment-token":
                 assert self.headers["Authorization"] == "Bearer denied"
+            if self.path == "/api/auth/v1/authentication/validate":
+                assert self.headers["Authorization"] == "Bearer operator"
+                headers["X-Epic-Nova-Auth-Operation"] = "authentication.validate"
+            if self.path == "/api/auth/v1/native-login/device-token":
+                assert json.loads(raw)["wait_seconds"] == 5 and not self.headers.get("Authorization")
+                time.sleep(4.25)  # Deliberately exceeds the regular four-second ingress budget.
         body = json.dumps(result).encode()
         self.send_response(code)
         for key, value in headers.items():
@@ -109,7 +121,7 @@ attempts = []
 def run(root, resources):
     cert, key = str(root/"tls.crt"), str(root/"tls.key")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-                    "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,DNS:gateway.example.test",
+                    "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,DNS:gateway.example.test,DNS:mail.example.test",
                     "-addext", "basicConstraints=critical,CA:false", "-keyout", key, "-out", cert], check=True)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
@@ -164,14 +176,16 @@ def run(root, resources):
     proc = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
     assert proc.stdout.readline() == b"started\n"
 
-    def request(path="/", bearer=None, method="GET", host="localhost", entry=port):
-        conn = http.client.HTTPSConnection("localhost", entry, context=client, timeout=5)
+    def request(path="/", bearer=None, method="GET", host="localhost", entry=port, payload=None):
+        conn = http.client.HTTPSConnection("localhost", entry, context=client, timeout=8 if payload else 5)
         with contextlib.closing(conn):
             headers = {"Host": host, "X-Infra-Authority": "drop", "X-Nova-Shard": "drop", "X-Forwarded-Host": "drop"}
             headers["X-Nova-Workload-Cluster"] = "drop"
             if bearer:
                 headers["Authorization"] = "Bearer " + bearer
-            conn.request(method, path, headers=headers)
+            if payload:
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, body=json.dumps(payload) if payload else None, headers=headers)
             assert conn.sock.version() == "TLSv1.3"
             reply = conn.getresponse()
             body = reply.read()
@@ -190,6 +204,14 @@ def run(root, resources):
         for bad_token, status in [("bad", 401), ("denied", 403), ("wrong", 403), ("down", 503)]:
             assert request(bearer=bad_token)[0] == status
         assert request("/api/auth/v1/authentication/deployment-token", "denied", "POST")[0] == 200
+        validation = "/api/auth/v1/authentication/validate"
+        assert request(validation, "operator", "POST") in ((200, "primary"), (200, "replica"))
+        assert request(validation, "mixed", "POST")[0] == 503
+        assert request(validation, "denied", "POST")[0] == 403
+        assert request("/gateway/v1/status", "operator")[0] == 403
+        assert request("/api/auth/v1/native-login/device-token", method="POST",
+                       payload={"wait_seconds": 5})[0] == 200
+        print("PASS scoped native operator, ambiguous verifier denial and held device poll")
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
             delayed = pool.submit(request, "/slow")
             assert slow.wait(1)
@@ -309,6 +331,88 @@ def run(root, resources):
             assert delayed.result(timeout=2)[0] == 200
             assert proxy.wait(timeout=2) == 0
         print("PASS graceful shutdown with in-flight request and pending TLS handshake")
+    finally:
+        proxy.stdin.close()
+        assert proxy.wait(timeout=6) == 0
+    # Regional routing must never widen the target group, move the file
+    # workload owner or reinterpret a verifier denial as a transient outage.
+    regional = dict(local="fra", spill_percent=75, slow_ms=500, telemetry_dir=str(root),
+                    verifier_regions={origins["verifier"]:"iad", origins["standby"]:"fra"},
+                    groups={"live":["fra","iad"],"lab":["iad"]})
+    options = dict(cfg, targets=[dict(t, region="fra" if t["id"]=="primary" else "iad") for t in targets],
+                   max_per_target=16, regional=regional, verifier_replicas=[origins["standby"]])
+    for change in ({"groups":{"live":["fra"],"lab":["iad"]}}, {"local":"unknown"},
+                   {"verifier_regions":{}}, {"slow_ms":0}, {"telemetry_dir":"relative"}):
+        write(config, dict(options, regional=dict(regional, **change)))
+        assert subprocess.run(sys.argv[1:3], input=b"", timeout=5).returncode == 5
+    publish(10)
+    write(config, options)
+    proxy = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    try:
+        assert proxy.stdout.readline() == b"started\n"
+        eventually(lambda: request() == (200, "primary"))
+        for node in servers.values():
+            node.checked.clear()
+        for _ in range(34):
+            assert request() == (200, "primary")
+        assert request(bearer="valid") == (200, "dev")
+        assert request(bearer="denied")[0] == 403
+        assert servers["standby"].checked == ["Bearer valid", "Bearer denied"]
+        assert not servers["verifier"].checked
+        servers["primary"].pressure = 96
+        eventually(lambda: request() == (200, "replica"))
+        assert command() == (200, "primary")
+        output = root/"ingress.json"
+        eventually(lambda: output.exists() and json.loads(output.read_text())["targets"][0]["pressure_percent"] == 96)
+        assert output.stat().st_mode & 0o777 == 0o600 and "Bearer" not in output.read_text()
+        servers["primary"].pressure = 0
+        eventually(lambda: request() == (200, "primary"))
+        publish(11, due=["primary"])
+        eventually(lambda: request() == (200, "replica"))
+        assert command()[0] == 503
+        publish(12, due=["dev"])
+        eventually(lambda: request(bearer="valid")[0] == 503)
+        print("PASS regional locality, spill, token boundaries, private telemetry and file owner")
+    finally:
+        proxy.stdin.close()
+        assert proxy.wait(timeout=6) == 0
+    # New Celestia process with fresh ValveCore counters. Distinct fake
+    # forwarded addresses must not let one client reset the login budget.
+    publish(13)
+    landing = root/"landing.json"
+    write(landing, dict(cfg, hosts=hosts+["mail.example.test"]))
+    link = "https://portal.example.test/vpn/mail"
+    env = dict(os.environ, NOVA_INGRESS_CONFIG=str(landing),
+               NOVA_INGRESS_VPN_PORTALS=json.dumps({"mail.example.test":link}))
+    proxy = resources.enter_context(subprocess.Popen(
+        sys.argv[1:3], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    assert proxy.stdout.readline() == b"started\n"
+
+    def browser(server, path, method="GET", fake=1):
+        with socket.create_connection(("127.0.0.1", port), timeout=3) as raw:
+            with client.wrap_socket(raw, server_hostname=server) as tls:
+                tls.sendall((f"{method} {path} HTTP/1.1\r\nHost: {server}\r\nAccept: text/html\r\n"
+                             f"X-Forwarded-For: 192.0.2.{fake}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").encode())
+                with http.client.HTTPResponse(tls) as reply:
+                    reply.begin()
+                    return reply.status, reply.headers, reply.read()
+
+    try:
+        eventually(lambda: request()[0] == 200)
+        for i in range(6):
+            code, headers, body = browser("localhost", "/api/auth/v1/authentication/login", "POST", i+1)
+            assert code == (429 if i == 5 else 200), code
+        assert int(headers["Retry-After"]) > 0 and headers["Cache-Control"] == "no-store"
+        assert request()[0] == 200 and command()[0] == 200
+        code, headers, body = browser("mail.example.test","/secret?token=never-echo")
+        assert code == 403 and link.encode() in body and b"never-echo" not in body
+        assert headers["X-Nova-Error"] == "vpn_profile_required"
+        publish(14, due=["primary","replica"])
+        eventually(lambda: request()[0] == 503)
+        code, headers, body = browser("localhost","/private?token=never-echo")
+        assert code == 503 and headers["X-Nova-Error"] == "REF_GTW"
+        assert b"never-echo" not in body and b"antwortet" in body and headers["Content-Security-Policy"]
+        print("PASS real ValveCore per-endpoint 429, spoof resistance, REF_GTW and VPN landing")
     finally:
         proxy.stdin.close()
         assert proxy.wait(timeout=6) == 0

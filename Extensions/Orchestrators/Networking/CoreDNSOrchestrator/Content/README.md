@@ -10,6 +10,13 @@ See [CanvasCore and synchronization](SYNC.md) for the schema-driven
 terminal editor, plugin image, optional response limits and the primary/replica
 setup. Use [PostgreSQL over WireGuard](POSTGRES.md) for new clusters. Only the primary accepts zone changes in that setup.
 
+## Domain presets
+
+See the [public and internal domain presets](Presets/README.md) for a Linux CLI
+preview using `--coredns-preset` with `--coredns-view public` or
+`--coredns-view internal`. Both produce a loopback-only plan for review before
+publishing. The private network uses its own DNS runtime and storage.
+
 ## Staging setup
 
 Run `./bin/CelestiaNova --celest setup coredns mirai auto`. The primary

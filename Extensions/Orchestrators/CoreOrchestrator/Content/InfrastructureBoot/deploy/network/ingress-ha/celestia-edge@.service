@@ -1,0 +1,29 @@
+[Unit]
+Description=Celestia regional edge health and optional Anycast (%i)
+After=network-online.target haproxy.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=celestia-edge
+Group=celestia-edge
+RuntimeDirectory=celestia-edge
+RuntimeDirectoryMode=0700
+Environment=CELESTIA_ANYCAST=
+ExecStart=/usr/bin/python3 -B /opt/celestia-edge/regional_edge.py watch /etc/celestia-edge/regions.json %i $CELESTIA_ANYCAST
+Restart=on-failure
+RestartSec=2
+WatchdogSec=8
+KillMode=control-group
+TimeoutStopSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

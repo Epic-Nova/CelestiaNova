@@ -47,6 +47,8 @@ inline constexpr std::size_t ResponseLimit = 256 * 1024;
 
 Json ParseJson(std::string_view document);
 bool IsAccountAccessToken(std::string_view token);
+bool VerifiedNetworkAdmin(const Core::SecureHttpsResponse& response, std::string_view bearer);
+bool IsOperatorRoute(std::string_view origin, std::string_view url);
 std::string SafeText(std::string_view text, std::size_t maxBytes);
 std::vector<Section> DecodeDashboard(const Json& schema);
 std::optional<Endpoint> DecodeEndpoint(const Json& value, Publisher publisher, const std::string& expected);

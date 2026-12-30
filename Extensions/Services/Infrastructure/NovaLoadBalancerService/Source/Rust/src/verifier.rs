@@ -17,6 +17,7 @@ const UNAVAILABLE: Code = Code::SERVICE_UNAVAILABLE;
 pub(super) struct Verifiers {
     nodes: Vec<Node>,
     slots: Semaphore,
+    thresholds: Option<(u64, u64)>,
     budget: Duration,
     start: Instant,
     cursor: AtomicUsize,
@@ -24,6 +25,7 @@ pub(super) struct Verifiers {
 
 struct Node {
     endpoint: String,
+    remote: bool,
     busy: AtomicUsize,
     latency_us: AtomicU64,
     retry_ms: AtomicU64,
@@ -42,6 +44,10 @@ impl Verifiers {
         let nodes = std::iter::once(&cfg.verifier)
             .chain(&cfg.verifier_replicas)
             .map(|origin| Node {
+                remote: cfg
+                    .regional
+                    .as_ref()
+                    .is_some_and(|p| p.verifier_regions[origin] != p.local),
                 endpoint: format!("{origin}/api/v1/internal/deployment/context"),
                 busy: 0.into(),
                 latency_us: 10_000.into(),
@@ -57,6 +63,13 @@ impl Verifiers {
         });
         Self {
             nodes,
+            thresholds: cfg.regional.as_ref().map(|p| {
+                let budget = (cfg.max_connections / 2).max(1) * p.spill_percent;
+                (
+                    budget.div_ceil(100 * (1 + cfg.verifier_replicas.len())) as u64,
+                    p.slow_ms * 1000,
+                )
+            }),
             slots: Semaphore::new((cfg.max_connections / 2).max(1)),
             budget: Duration::from_millis(budget),
             start: Instant::now(),
@@ -76,21 +89,42 @@ impl Verifiers {
             .min_by_key(|&i| {
                 let node = &self.nodes[i];
                 let busy = node.busy.load(Relaxed) as u64;
-                if probe && busy == 0 {
-                    0
+                let latency = node.latency_us.load(Relaxed);
+                let hot = self
+                    .thresholds
+                    .is_some_and(|(capacity, slow)| busy >= capacity || latency >= slow);
+                // Keep resampling a recovered idle local verifier. A denial is
+                // still final, even when another region has unused capacity.
+                let tier = if hot && !(probe && busy == 0) {
+                    2
                 } else {
-                    (busy + 1) * node.latency_us.load(Relaxed)
-                }
+                    u8::from(node.remote)
+                };
+                (
+                    tier,
+                    if probe && busy == 0 {
+                        0
+                    } else {
+                        (busy + 1) * latency
+                    },
+                )
             })
     }
 }
 
 #[derive(Deserialize)]
-pub(super) struct Decision {
-    allowed: bool,
-    pub environment: String,
-    pub deployment: String,
-    pub shard: String,
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum Decision {
+    Deployment {
+        allowed: bool,
+        environment: String,
+        deployment: String,
+        shard: String,
+    },
+    Native {
+        allowed: bool,
+        native_operator: bool,
+    },
 }
 
 enum Failure {
@@ -126,10 +160,14 @@ async fn verify(app: &Runtime, node: &Node, bearer: &HeaderValue) -> Result<Deci
         .map_err(|_| Failure::Final(UNAVAILABLE))?;
     let decision: Decision =
         serde_json::from_slice(&bytes).map_err(|_| Failure::Final(UNAVAILABLE))?;
-    if !decision.allowed {
-        return Err(Failure::Final(Code::FORBIDDEN));
+    match decision {
+        Decision::Deployment { allowed: true, .. }
+        | Decision::Native {
+            allowed: true,
+            native_operator: true,
+        } => Ok(decision),
+        _ => Err(Failure::Final(Code::FORBIDDEN)),
     }
-    Ok(decision)
 }
 
 pub(super) async fn context(app: &Runtime, bearer: &HeaderValue) -> Result<Decision, Code> {

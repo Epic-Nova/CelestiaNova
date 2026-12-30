@@ -1,0 +1,26 @@
+[Unit]
+Description=Celestia regional gateway capacity (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=celestia-scale
+Group=celestia-scale
+StateDirectory=celestia-autoscale-%i
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /opt/celestia/deploy/network/ingress-ha/autoscale/autoscale.py /etc/celestia/autoscale/%i.json
+TimeoutStartSec=12
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes

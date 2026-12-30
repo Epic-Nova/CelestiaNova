@@ -3,6 +3,7 @@
 #include "CoreDNSPlan.h"
 #include "DnsSync.h"
 #include "SchemaEditor.h"
+#include <algorithm>
 #include <fstream>
 #include "Core/ExtensionRegistry.h"
 #include "../../Compose.h"
@@ -18,6 +19,10 @@ namespace {
 
 constexpr auto ExtensionId = "corednsorchestrator";
 constexpr auto PlanFlag = "coredns-plan";
+#ifdef __linux__
+constexpr auto PresetFlag = "coredns-preset";
+constexpr auto ViewFlag = "coredns-view";
+#endif
 constexpr auto ValidateFlag = "coredns-validate";
 constexpr auto ApplyFlag = "coredns-apply";
 constexpr auto RollbackFlag = "coredns-rollback";
@@ -52,6 +57,30 @@ std::filesystem::path RuntimeRoot() {
 }
 
 #ifndef _WIN32
+#ifdef __linux__
+nlohmann::json PreviewPreset(const std::string& path, const std::string& view) {
+    if (view != "internal" && view != "public")
+        throw std::invalid_argument("Select the public or internal CoreDNS view.");
+    const auto descriptor = Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(ExtensionId);
+    if (descriptor.empty()) throw std::runtime_error("Missing CoreDNS extension descriptor.");
+    const auto script = std::filesystem::path(descriptor).parent_path() / "Content/Presets/domain_presets.py";
+    struct stat info{};
+    if (lstat(script.c_str(), &info) || !S_ISREG(info.st_mode) || (info.st_mode & 0022) ||
+        (info.st_uid != 0 && info.st_uid != geteuid()))
+        throw std::runtime_error("Missing or unsafe CoreDNS preset generator.");
+    const auto input = Core::PrivateDirectory::Read(std::filesystem::u8path(path), 65536);
+    Core::LocalProcess::Options options;
+    options.timeout = std::chrono::seconds(5);
+    options.outputLimit = 1024 * 1024;
+    const auto result = Core::LocalProcess::RunWithInput("/usr/bin/python3",
+        {"-IB", script.string(), "-", "--view", view}, input, options);
+    if (result.exitCode || !result.error.empty())
+        throw std::runtime_error("Invalid domain inventory or missing Python 3. Check Content/Presets.");
+    // The generator only proposes a plan. Reuse the authoritative parser before exposing it.
+    return NovaCoreDNS::ParsePlan(result.output).specification;
+}
+#endif
+
 nlohmann::json SetupDns(const std::string& profile, const std::string& depth) {
     using Json = nlohmann::json;
     using Setup = Networking::Setup;
@@ -250,6 +279,8 @@ nlohmann::json Service(const std::string& action) {
             json::parse(Core::PrivateDirectory::Read(root / "cluster.json")).at("role") : json("standalone");
         receipt["dnsOverTls"] = spec.contains("dnsOverTls");
         receipt["telemetry"] = spec.contains("telemetry");
+        receipt["geoDNS"] = std::any_of(spec.at("zones").begin(), spec.at("zones").end(),
+            [](const auto& zone) { return zone.contains("geoDNS"); });
         receipt["redisCache"] = spec.contains("redisCache");
         const auto exposure = spec.value("exposure", "loopback");
         const bool local = bind == "127.0.0.1" || bind == "::1";
@@ -272,6 +303,10 @@ void CoreDNSOrchestratorModule::ShutdownModule() {}
 std::vector<Core::FExtensionCliArgDescriptor> CoreDNSOrchestratorModule::GetCliArgDescriptors() const {
     return {{PlanFlag, "Render a validated authoritative CoreDNS plan from a JSON file.", true},
             {ValidateFlag, "Validate an authoritative CoreDNS JSON specification.", true},
+#ifdef __linux__
+            {PresetFlag, "Preview a validated DNS specification from a private domain inventory.", true},
+            {ViewFlag, "Select public or internal with --coredns-preset.", true},
+#endif
             {ImportFlag, "Preview a QuickStart master file with --coredns-origin.", true},
             {OriginFlag, "Supply the expected DNS origin for --coredns-import.", true},
 #ifndef _WIN32
@@ -301,12 +336,19 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
         const Core::FExtensionCliArg* command = nullptr;
         std::optional<std::uint32_t> expected;
         std::optional<std::string> origin;
+#ifdef __linux__
+        std::optional<std::string> view;
+#endif
         std::optional<std::string> depth;
         if (args.size() == 1 && args.front().Flag == DepthFlag) return;
         for (const auto& argument : args) {
             if (argument.Flag == DepthFlag && !depth) depth = argument.Value;
             else if (argument.Flag == ExpectFlag && !expected) expected = NovaCoreDNS::ParseRevision(argument.Value);
             else if (argument.Flag == OriginFlag && !origin) origin = argument.Value;
+#ifdef __linux__
+            else if (argument.Flag == ViewFlag && !view) view = argument.Value;
+            else if (!command && argument.Flag == PresetFlag && !argument.Value.empty()) command = &argument;
+#endif
             else if (!command && (argument.Flag == SetupFlag || argument.Flag == PlanFlag || argument.Flag == ValidateFlag || argument.Flag == ImportFlag ||
                      argument.Flag == ApplyFlag || argument.Flag == RollbackFlag || argument.Flag == ShowFlag || argument.Flag == ExportFlag ||
                      argument.Flag == JoinFlag || argument.Flag == SyncFlag || argument.Flag == PublishFlag ||
@@ -321,6 +363,10 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
 
         if (origin.has_value() != (command->Flag == ImportFlag))
             throw std::invalid_argument("Use --coredns-import with --coredns-origin.");
+#ifdef __linux__
+        if (view.has_value() != (command->Flag == PresetFlag))
+            throw std::invalid_argument("Use --coredns-preset with --coredns-view public or internal.");
+#endif
         if (depth && command->Flag != SetupFlag) throw std::invalid_argument("Configuration depth applies to setup.");
         json result;
 #ifndef _WIN32
@@ -332,6 +378,9 @@ void CoreDNSOrchestratorModule::ApplyCliArgs(const std::vector<Core::FExtensionC
             if (edit && flag != ApplyFlag) NovaCoreDNS::RequireLocalWriter(RuntimeRoot());
         }
         if (flag == SetupFlag) result = SetupDns(command->Value, depth.value_or("auto"));
+#ifdef __linux__
+        else if (flag == PresetFlag) result = PreviewPreset(command->Value, *view);
+#endif
         else if (flag == InventoryFlag) result = NovaCoreDNS::InventoryPlan(Core::PrivateDirectory::Require(RuntimeRoot()), command->Value);
         else if (flag == PrivateFlag) result = NovaCoreDNS::Resolver("prepare", command->Value);
         else if (flag == ResolverFlag) {
@@ -383,6 +432,9 @@ Core::NovaCapabilityDescriptor CoreDNSOrchestratorModule::GetCapabilityDescripto
     descriptor.description = "Validates and manages versioned authoritative CoreDNS configurations.";
     descriptor.serviceCapabilities = {"coredns.plan", "coredns.validate", "coredns.import"};
 #ifndef _WIN32
+#ifdef __linux__
+    descriptor.serviceCapabilities.push_back("coredns.preset");
+#endif
     descriptor.serviceCapabilities.push_back("coredns.setup");
     descriptor.serviceCapabilities.insert(descriptor.serviceCapabilities.end(), {"coredns.apply", "coredns.rollback", "coredns.show", "coredns.export", "coredns.change", "coredns.service", "coredns.join", "coredns.sync", "coredns.publish", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"});
 #endif

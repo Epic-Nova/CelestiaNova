@@ -12,7 +12,7 @@ Im [Fragebogen für alle 44 Plugins](COREDNS-AUSWAHL.html) kannst du die Einsatz
 - 01 [redis_cache](https://coredns.io/explugins/redis_cache/) – Gemeinsamer Cache für DNS-Antworten. Entlastet PostgreSQL. Bei einem Miss ohne Datenbank meldet das gebundene Profil `SERVFAIL`. **Gewählt** · In den DNS-Antwortcache aufgenommen.
 - 02 [rrl](https://coredns.io/explugins/rrl/) – Begrenzt wiederholte Antworten. Schutz vor DNS-Amplifikation auf öffentlichen Nameservern. **Gewählt** · Zuerst auf öffentlichen Servern beobachten.
 - 03 [alias](https://coredns.io/explugins/alias/) – Ersetzt CNAME am Zonenanfang. Interessant für die Hauptdomain eines CDN. **Später** · Nach Auswahl eines CDN-Ziels prüfen.
-- 04 [gslb](https://coredns.io/explugins/gslb/) – Verteilt DNS-Antworten auf Standorte. Option für regionale Gateway-Pools. **Später** · Mit zwei Standorten und simuliertem Ausfall testen.
+- 04 [gslb](https://coredns.io/explugins/gslb/) – Verteilt DNS-Antworten auf Standorte. Das externe Plugin bleibt aus. [GeoDNS](REGIONALES-ROUTING.md) prüft regionale Ziele separat.
 - 05 [wgsd](https://coredns.io/explugins/wgsd/) – Veröffentlicht WireGuard-Peer-Endpunkte über DNS-SD. Nur im geschützten VPN prüfen. **Später** · Nur im privaten VPN prüfen.
 - 06 [warnlist](https://coredns.io/explugins/warnlist/) – Protokolliert Treffer einer Domainliste und liefert Prometheus-Metriken. Für interne Warnungen. **Später** · Für internes Monitoring mit begrenzter Aufbewahrung vormerken.
 - 07 [docker](https://coredns.io/explugins/docker/) – Liest Containerdaten über den Docker-Daemon. Für interne Dienstenamen, Socketzugriff kritisch. **Aus** · Dienstnamen ausschließlich aus dem Primary-Inventar erzeugen.
@@ -53,7 +53,7 @@ Im [Fragebogen für alle 44 Plugins](COREDNS-AUSWAHL.html) kannst du die Einsatz
 
 - 34 [dump](https://coredns.io/explugins/dump/) – Schreibt alle Anfragen auf die Standardausgabe. Kurzzeitige Fehlersuche mit Testdaten. **Später** · Nur im Labor mit Testdaten.
 - 35 [gravwell](https://coredns.io/explugins/gravwell/) – Leitet Auditdaten an Gravwell. Für bestehende Gravwell-Installationen. **Später** · Bei vorhandener Gravwell-Installation prüfen.
-- 36 [ebpf](https://coredns.io/explugins/ebpf/) – Bindet ein XDP-Programm an eine Schnittstelle. Für separate Linux-Netzwerktests mit hohen Rechten. **Später** · Nur bei gemessenem Engpass im Labor prüfen.
+- 36 [ebpf](https://coredns.io/explugins/ebpf/) – Bindet ein XDP-Programm an eine Schnittstelle. Für separate Linux-Netzwerktests mit hohen Rechten. Das externe Plugin bleibt aus. [Der eigene XDP-Pfad](REGIONALES-ROUTING.md) läuft getrennt vom DNS-Dienst.
 - 37 [on](https://coredns.io/explugins/on/) – Startet Befehle bei Ereignissen. Für isolierte Versuche, im DNS-Dienst ein zusätzliches Risiko. **Aus** · Betriebsaktionen bei Celestia belassen.
 - 38 [ipecho](https://coredns.io/explugins/ipecho/) – Extrahiert IP-Adressen aus Subdomains. Für temporäre Adressierung in Testnetzen. **Später** · Nur in isolierten Testnetzen prüfen.
 - 39 [ipin](https://coredns.io/explugins/ipin/) – Ermittelt IP und Port anhand des Namens. Für Endpunkt-Tests im Labor. **Später** · Bei Bedarf im Labor prüfen.

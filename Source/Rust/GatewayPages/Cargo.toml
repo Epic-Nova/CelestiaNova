@@ -1,0 +1,11 @@
+[package]
+name = "nova-gateway-pages"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+hyper = "1"
+httpdate = "1"
+serde_json = "1"

@@ -1,11 +1,16 @@
 //! Native Rust gateway ingress. Application authorization and endpoint discovery
 //! stay in the selected gateway. No client input supplies an upstream URL.
+mod peer;
 mod pool;
 mod proxy;
+mod regional;
 mod verifier;
 mod watch;
 
-use celestia_sdk::{Host, Service};
+use celestia_sdk::{
+    dependencies::{Dependencies, Extension},
+    valve::Valve,
+};
 use http_body_util::Full;
 use hyper::{body::Bytes, server::conn::http1, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -41,6 +46,8 @@ const INVALID: &str = "Invalid gateway configuration";
 #[serde(deny_unknown_fields)]
 struct Config {
     listen: SocketAddr,
+    #[serde(default)]
+    trusted_proxies: Vec<std::net::IpAddr>,
     hosts: Vec<String>,
     workers: usize,
     max_connections: usize,
@@ -56,6 +63,7 @@ struct Config {
     verifier_token_file: String,
     groups: Vec<Group>,
     targets: Vec<Target>,
+    regional: Option<regional::Policy>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -95,6 +103,7 @@ struct Target {
     host_id: String,
     origin: String,
     primary: bool,
+    region: Option<String>,
 }
 
 fn private_read(path: &str, limit: usize) -> Result<Vec<u8>, String> {
@@ -277,15 +286,17 @@ impl Config {
                 return Err(INVALID.into());
             }
         }
-        Ok(())
+        regional::validate(self)
     }
 }
 
 struct Runtime {
     cfg: Config,
+    valve: Valve,
     client: Http,
     auth: hyper::header::HeaderValue,
     verifiers: verifier::Verifiers,
+    portals: nova_gateway_pages::Portals,
     admission: Arc<nova_admission::Controller>,
     pool: Arc<Pool>,
 }
@@ -296,7 +307,22 @@ struct Ingress {
     pool: Arc<Pool>,
     live: Arc<AtomicBool>,
 }
-celestia_sdk::export_service!(Ingress);
+struct Module(Option<Ingress>);
+celestia_sdk::export_extension!(Module);
+impl Extension for Module {
+    fn start(host: Dependencies) -> Result<Self, String> {
+        if std::env::var_os("NOVA_INGRESS_CONFIG").is_none() {
+            return Ok(Self(None));
+        }
+        Ok(Self(Some(Ingress::start(host)?)))
+    }
+    fn health(&self) -> (bool, String) {
+        self.0
+            .as_ref()
+            .map(Ingress::health)
+            .unwrap_or_else(|| (false, "Inactive".into()))
+    }
+}
 
 fn certificates(
     path: &str,
@@ -306,20 +332,36 @@ fn certificates(
         .collect::<Result<_, _>>()
         .map_err(|_| INVALID.into())
 }
-impl Service for Ingress {
-    fn start(host: Host<'_>) -> Result<Self, String> {
+impl Ingress {
+    fn start(host: Dependencies) -> Result<Self, String> {
         let path = std::env::var("NOVA_INGRESS_CONFIG").map_err(|_| INVALID)?;
         let cfg: Config =
             serde_json::from_slice(&private_read(&path, 64 * 1024)?).map_err(|_| INVALID)?;
         cfg.validate()?;
+        if cfg.trusted_proxies.len() > 16
+            || cfg
+                .trusted_proxies
+                .iter()
+                .any(|ip| ip.is_unspecified() || ip.is_multicast() || ip.to_canonical() != *ip)
+        {
+            return Err(INVALID.into());
+        }
+        let valve = Valve::required(host)?;
         let (chain, key) = match (&cfg.certificate, &cfg.key) {
             (Some(cert), Some(key)) => (cert.clone(), key.clone()),
-            (None, None) => host
-                .certificate(
-                    &cfg.hosts[0],
-                    std::env::var("NOVA_INGRESS_TLS_SCOPE").as_deref() == Ok("public"),
+            (None, None) => {
+                let scope = std::env::var("NOVA_INGRESS_TLS_SCOPE").map_err(|_| INVALID)?;
+                let input = serde_json::json!({"scope":scope, "hostname":cfg.hosts[0]}).to_string();
+                let paths = host
+                    .call("keyforge", "certificate.ensure.v1", input.as_bytes(), 8192)
+                    .map_err(|_| INVALID)?;
+                let paths: serde_json::Value =
+                    serde_json::from_slice(&paths).map_err(|_| INVALID)?;
+                (
+                    paths["chain"].as_str().ok_or(INVALID)?.to_owned(),
+                    paths["key"].as_str().ok_or(INVALID)?.to_owned(),
                 )
-                .ok_or(INVALID)?,
+            }
             _ => return Err(INVALID.into()),
         };
         let key = rustls_pemfile::private_key(&mut &private_read(&key, 32768)?[..])
@@ -384,7 +426,21 @@ impl Service for Ingress {
             .enable_all()
             .build()
             .map_err(|_| INVALID)?;
+        let portals = nova_gateway_pages::Portals::parse(
+            &std::env::var_os("NOVA_INGRESS_VPN_PORTALS")
+                .unwrap_or_default()
+                .into_string()
+                .map_err(|_| INVALID)?,
+        )?;
+        if portals.hosts().any(|name| {
+            !cfg.hosts.iter().any(|h| h == name)
+                || cfg.groups.iter().any(|g| g.hosts.iter().any(|h| h == name))
+        }) {
+            return Err(INVALID.into());
+        }
         let runtime = Arc::new(Runtime {
+            valve,
+            portals,
             admission: admission.clone(),
             verifiers: verifier::Verifiers::new(&cfg),
             cfg,
@@ -459,6 +515,7 @@ async fn serve(
         return;
     };
     let _policy = app.admission.watch();
+    tokio::spawn(regional::monitor(app.clone()));
     let slots = Arc::new(Semaphore::new(app.cfg.max_connections));
     for i in 0..app.cfg.groups.len() {
         let state = app.clone();
@@ -498,7 +555,7 @@ async fn serve(
             _ = &mut shutdown => break,
             accepted = listener.accept() => accepted,
         };
-        let Ok((stream, _)) = accepted else {
+        let Ok((mut stream, peer)) = accepted else {
             tokio::time::sleep(Duration::from_millis(20)).await;
             continue;
         };
@@ -512,6 +569,14 @@ async fn serve(
         let mut stop = drain.subscribe();
         tokio::spawn(async move {
             let _slot = slot;
+            let Ok(Some(remote)) = timeout(
+                Duration::from_secs(2),
+                peer::client(&mut stream, peer, &state.cfg.trusted_proxies),
+            )
+            .await
+            else {
+                return;
+            };
             let Ok(Ok(stream)) = (tokio::select! {
                 biased;
                 _ = stop.changed() => return,
@@ -527,7 +592,7 @@ async fn serve(
             }
             let budget = Duration::from_millis(state.cfg.timeout_ms);
             let svc = hyper::service::service_fn(move |req| {
-                proxy::handle(req, name.clone(), state.clone())
+                proxy::handle(req, name.clone(), state.clone(), remote)
             });
             let mut server = http1::Builder::new();
             server

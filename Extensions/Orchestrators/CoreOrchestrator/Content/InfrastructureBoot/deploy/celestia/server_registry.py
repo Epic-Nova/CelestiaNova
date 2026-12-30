@@ -25,7 +25,7 @@ MAX_AGE = 15
 LABEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}")
 BOOT = re.compile(r"[0-9a-f]{32}")
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?")
-STATES = {"empty", "warming", "ready", "offline", "draining", "retiring", "retired"}
+STATES = {"empty", "warming", "ready", "standby", "offline", "draining", "retiring", "retired"}
 UINT64 = (1 << 64) - 1
 
 
@@ -178,6 +178,9 @@ class Registry:
             if row["boot_id"] is not None:
                 require(BOOT.fullmatch(row["boot_id"]) and row["boot_id"] not in boots)
                 boots.add(row["boot_id"])
+            if row["state"] == "standby":
+                require(row["role"] and row["network"] == "first"
+                        and self.entries[identity(row)][0]["gateway"]["role"] in {"replica", "shared"})
             if row["role"] and row["state"] not in {"empty", "retired"}:
                 require(row["boot_id"] and VERSION.fullmatch(row["version"]))
             if row["address"] is not None:
@@ -388,7 +391,7 @@ class Registry:
             if action == "activate":
                 require(original["state"] == "warming" and message["boot_id"] == original["boot_id"])
             if action == "drain":
-                require(original["state"] in {"ready", "draining"} and original["replacement"]
+                require(original["state"] in {"ready", "standby", "draining"} and original["replacement"]
                         and original["due"] <= self.now())
                 key = (original["service"], message["active"]["id"])
                 replacement = self._slot(current, key)
@@ -422,7 +425,7 @@ class Registry:
             require(row["role"] and BOOT.fullmatch(boot)
                     and all(other["boot_id"] != boot for other in data["instances"]))
             if action == "restart":
-                require(row["state"] == "ready" and message["previous_boot"] == row["boot_id"]
+                require(row["state"] in {"ready", "standby"} and message["previous_boot"] == row["boot_id"]
                         and row["version"] == message["version"] and not row["replacement"])
                 for prior in data["instances"]:
                     if prior["replacement"] == row["boot_id"]:
@@ -441,7 +444,7 @@ class Registry:
             if old:
                 other = self._slot(data, (row["service"], old["id"]))
                 require(other is not row and other["role"] == row["role"] and other["manager"] == row["manager"]
-                        and other["boot_id"] == old["boot_id"] and other["state"] == "ready")
+                        and other["boot_id"] == old["boot_id"] and other["state"] in {"ready", "standby"})
                 require(self.entries[identity(row)][0].get("gateway") ==
                         self.entries[identity(other)][0].get("gateway"))
                 if action == "activate":
@@ -457,7 +460,7 @@ class Registry:
                         and not any(item["replacement"] == boot for item in data["instances"]))
                 row.update(state="empty", address=None, boot_id=None, health="unknown", version=None, observed=0)
         elif action == "drain":
-            require(row["state"] in {"ready", "draining"} and row["replacement"])
+            require(row["state"] in {"ready", "standby", "draining"} and row["replacement"])
             row["state"] = "draining"
         elif action == "stop":
             require(row["state"] == "draining")
@@ -467,7 +470,7 @@ class Registry:
             row.update(state="empty", address=None, boot_id=None, health="unknown", version=None,
                        replacement=None, due=0, observed=0)
         elif action == "offline":
-            require(row["state"] == "ready")
+            require(row["state"] in {"ready", "standby"})
             row["state"] = "offline"
         elif action == "restore":
             require(row["state"] == "offline")
@@ -491,6 +494,86 @@ class Registry:
             row["weight"] = number(message["weight"], 1, 100)
         else:
             raise ValueError("Unknown registry action")
+
+    def _capacity(self, peer, data):
+        # A certificate pin binds the controller to one pool. Slot families
+        # follow Fleet blue/green swaps without granting any provisioning rights.
+        require(peer["kind"] == "autoscaler" and LABEL.fullmatch(peer["group"])
+                and (peer["environment"], peer["deployment"]) == (data["environment"], data["deployment"])
+                and len(peer["base"]) >= 2 and peer["reserve"])
+        result = {k: peer[k] for k in ("group", "region", "shard", "workload_cluster")}
+        result.update(term=data["term"], environment=data["environment"], deployment=data["deployment"],
+                      generation=0, targets={})
+        owners, base_hosts = set(), set()
+        now = self.now()
+        for tier in ("base", "reserve"):
+            for family in peer[tier]:
+                require(isinstance(family, list) and family and len(set(family)) == len(family))
+                rows = [self._slot(data, ("novagatewayservice", slot)) for slot in family]
+                owner = (rows[0]["manager"], rows[0]["role"])
+                require(owner[1] and owner not in owners)
+                owners.add(owner)
+                if tier == "base":
+                    base_hosts.add(owner[0])
+                for row in rows:
+                    gateway = self.entries[identity(row)][0]["gateway"]
+                    require((row["manager"], row["role"]) == owner and row["network"] == "first"
+                            and row["site"] == peer["region"] and gateway["shard"] == peer["shard"]
+                            and gateway.get("workload_cluster") == peer["workload_cluster"]
+                            and (tier == "base" or gateway["role"] != "primary"))
+                    result["generation"] = max(result["generation"], row["instance_revision"])
+                live = [r for r in rows if r["state"] not in {"empty", "retired"}]
+                # Freeze this pool while a rollout or a retirement is in flight.
+                require(len(live) <= 1)
+                row = live[0] if live else rows[0]
+                require(row["state"] in {"ready", "standby", "offline", "empty", "retired"}
+                        and not row["replacement"] and not row["due"]
+                        and not any(r["replacement"] and r["replacement"] == row["boot_id"]
+                                    for r in data["instances"]))
+                result["targets"][row["id"]] = dict(
+                    tier=tier, state=row["state"], activated=row["activated"],
+                    healthy=row["health"] == "healthy" and 0 <= now - row["observed"] < MAX_AGE)
+        require(len(base_hosts) >= 2)
+        return result
+
+    def capacity(self, peer, change=None):
+        if peer.get("kind") != "autoscaler":
+            raise PermissionError("Autoscaler required")
+        with self.lock:
+            view = self._capacity(peer, self._state(write=True))
+            if change is None:
+                return view
+            require(set(change) == {"term", "generation", "id", "action"})
+            require(number(change["term"]) == view["term"] and number(change["generation"]) == view["generation"])
+            key = ("novagatewayservice", change["id"])
+            target = view["targets"][key[1]]
+            require(target["tier"] == "reserve" and target["healthy"])
+            resume = change["action"] == "resume"
+            require((resume and target["state"] == "standby")
+                    or (change["action"] == "standby" and target["state"] == "ready"))
+        # A published route can be healthy while its workload DB is down.
+        # Before parking any reserve, recheck every retained base workload.
+        check = [key] if resume else [(key[0], k) for k, t in view["targets"].items() if t["tier"] == "base"]
+        deadline = time.monotonic() + 3
+        for identity_key in check:
+            entry, upstream = self.entries[identity_key]
+            self.topology.observe_instance(entry, upstream, require_workload=entry["gateway"]["role"] == "shared")
+            require(time.monotonic() < deadline)
+        with self.lock:
+            data = deepcopy(self._state(write=True))
+            current = self._capacity(peer, data)
+            require(view == current)
+            now = self.now()
+            if not resume:
+                require(all(t["healthy"] and t["state"] == "ready" and now - t["activated"] >= 30
+                            for t in current["targets"].values() if t["tier"] == "base"))
+            row = self._slot(data, key)
+            data["revision"] += 1
+            row.update(state="ready" if resume else "standby", instance_revision=data["revision"])
+            if resume:
+                row.update(activated=now, observed=now, last_contact=now)
+            self._commit(data)
+            return self._capacity(peer, data)
 
     def dns_inventory(self):
         # Only approved gateway routes, no peer identities, private IPs or
@@ -563,12 +646,19 @@ class RegistryHandler(http.server.BaseHTTPRequestHandler):
             if not peer or peer["kind"] != "replica" or not LABEL.fullmatch(peer["node"]):
                 raise PermissionError()
             return self.server.registry.snapshot(primary=True)
-        if self.command != "POST" or self.path != API + "event":
+        capacity = self.path == API + "capacity"
+        if capacity and self.command == "GET" and peer:
+            return self.server.registry.capacity(peer)
+        if self.command != "POST" or (not capacity and self.path != API + "event"):
             raise PermissionError()
         require(self.headers.get_content_type() == "application/json" and
                 len(self.headers.get_all("Content-Length", [])) == 1 and not self.headers.get("Transfer-Encoding"))
         size = number(int(self.headers["Content-Length"]), 1, 2048)
         body = self.rfile.read(size)
+        if capacity and peer:
+            change = json.loads(body)
+            require(isinstance(change, dict))
+            return self.server.registry.capacity(peer, change)
         if not peer or peer["kind"] not in {"host", "operator"}:
             raise PermissionError()
         return self.server.registry.event(peer, json.loads(body))

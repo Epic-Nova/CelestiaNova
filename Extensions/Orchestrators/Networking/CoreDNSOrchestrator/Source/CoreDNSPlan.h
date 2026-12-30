@@ -15,6 +15,7 @@ struct Zone {
     std::string responsibleMailbox;
     std::uint32_t ttl, refresh, retry, expire, minimum;
     std::vector<std::string> records;
+    std::string geo;
 };
 
 struct Plan {

@@ -1,0 +1,5 @@
+/director.bpf.o
+/nova-xdp
+/test-director
+/__pycache__/
+/director_blob.h

@@ -4,6 +4,10 @@
 
 ## Was jetzt belastbar ist
 
+[Client-Modi und Plan](../CLIENT-MODI.md) · [Regionen und ValveCore](../REGIONALES-ROUTING.md) · [Vorlagen für echte Domainnamen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
+
+Die reguläre CLI, der Menüeditor und die Rollenprüfung sind separat geprüft. Den echten Login mit Browser, Auth-API, HTTPS und Betriebssystem-Schlüsselbund im selben Lauf nachholen. Die Staging-Migrationen nur in der Zieldatenbank ausführen. Den ersten Test ohne Nutzerfelder durchführen. Für einen belastbaren Wiederherstellungsnachweis die Sicherungen von getrennten physischen Medien und am zweiten Standort lesen.
+
 Der [Start mit leeren Datenbanken](../DATENBANKSTART.md) ist für die einzelnen Dienste geprüft. Für Staging die tatsächlichen Schlüssel, Dienstkonten, Shards, DNS-Zonen und freigegebenen Routen einsetzen. Der gemeinsame Durchlauf an zwei Standorten samt Restore bleibt offen.
 
 [Gateway-Token](../NETWORK-ROUTING.md#token-und-gateway-pools) sind zusammen mit dem Laravel-Kernel und Redis geprüft. Der [Versionswechsel](15-Serververwaltung.md) lief vom Fleet-Ereignis über die Registry bis zur Antwort einer neuen Replika. Eine weitere Prüfung bestätigte die Übergabe der Server Registry mit PostgreSQL und MeshCore. Die Gateways wählen ihren Richtlinienkoordinator nach CPU und RAM. Im [gemeinsamen Speichermodus](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md) konnte das zweite Gateway nach dem Ausfall des ersten die nächste Workload-Revision schreiben. Der Wechsel vom lokalen Dateispeicher braucht eine Schreibpause. [Architektur](../Abbildungen/gateway-routing.png) Die Live-Umstellung steht aus.
@@ -46,7 +50,7 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 
 - [Paketserver und Serverrollen](13-Paketserver-und-Updates.md) mit dem getrennten Fleet-Dienst und KeyForge-Identitäten verbinden. Echte YubiKey-Freigabe, CDN- und GitHub-Berechtigungen, Wahlwechsel über VPN, native systemd-Ablösung, Traffic-Hooks und Bereinigung ausgedienter Versionen abnehmen.
 
-- Nativen Verbund mit Failover, WAL-Sicherung, Restore und Umschaltung mehrerer DB-Knoten automatisieren. PostgreSQL für Routing erst mit einer eigenen Integration anbinden. Authentisierte Übernahme von freigegebenen Setupwerten aus einem Live-Deployment ergänzen.
+- Nativen Verbund mit Failover, WAL-Sicherung, Restore und Umschaltung mehrerer DB-Knoten automatisieren. Den PostgreSQL-Export für die Routingkonfiguration in Staging abnehmen. Authentisierte Übernahme von freigegebenen Setupwerten aus einem Live-Deployment ergänzen.
 - Mail-Aliase, Kontosperren und delegierte Rechte für die Verwaltung prüfen.
 - [Öffentliches JMAP](11-JMAP-oeffentlich.md) mit eigenem Eingang, Anmeldung, Methodenprüfung und konsistenten öffentlichen Adressen abnehmen.
 - [KeyForge](10-KeyForge-und-Hardware.md) um Attestierung, kontrollierte Migration und Verteilung der Sperrlisten ergänzen. Über die Verwahrung alter Entschlüsselungsschlüssel entscheiden.

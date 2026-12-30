@@ -1,0 +1,30 @@
+{
+  "enabled": false,
+  "environment": "production",
+  "deployment": "release",
+  "shard": "com.epicnova.shard.core",
+  "workload_cluster": "live-shared",
+  "group": "live",
+  "region": "fra",
+  "registry": "https://registry-primary.internal:19443",
+  "ca_file": "/etc/celestia/autoscale/ca.pem",
+  "cert": "/etc/celestia/autoscale/live-fra.pem",
+  "key": "/etc/celestia/autoscale/live-fra.key",
+  "state_dir": "/var/lib/celestia-autoscale-live-fra",
+  "observers": [
+    "https://fra-a.internal:19444",
+    "https://fra-b.internal:19444"
+  ],
+  "observer_client": {
+    "ca_file": "/etc/celestia/autoscale/observer-ca.pem",
+    "cert": "/etc/celestia/autoscale/collector.pem",
+    "key": "/etc/celestia/autoscale/collector.key"
+  },
+  "policy": {
+    "up_percent": 75,
+    "down_percent": 25,
+    "up_samples": 3,
+    "down_samples": 24,
+    "cooldown_seconds": 60
+  }
+}

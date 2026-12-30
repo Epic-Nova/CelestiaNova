@@ -1,0 +1,38 @@
+services:
+  auth-api:
+    environment:
+      # Browser approval is served by scripts/start-network-portal.mjs on loopback.
+      # Native API and subsequent dashboard requests still go through HTTPS.
+      NATIVE_DEVICE_VERIFICATION_URI: http://127.0.0.1:4321/network/device/
+  dev-client:
+    image: ${INFRA_GATEWAY_IMAGE:-traefik:v3.7.19}
+    # Match the owner of the 0600 identity file without CAP_DAC_OVERRIDE.
+    user: "${INFRA_RUN_UID:-1000}:${INFRA_RUN_GID:-1000}"
+    command: ["--entrypoints.dev.address=:8443", "--providers.file.filename=/etc/traefik/client.yml", "--global.checkNewVersion=false", "--global.sendAnonymousUsage=false"]
+    ports: ["127.0.0.1:8443:8443"]
+    networks: [edge]
+    volumes:
+      - type: bind
+        source: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/dev-client.yml
+        target: /etc/traefik/client.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/dev-client-tls/localhost-chain.pem
+        target: /etc/traefik/identity/localhost-chain.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.runtime/dev-client-tls/localhost-key.pem
+        target: /etc/traefik/identity/localhost-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      gateway:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

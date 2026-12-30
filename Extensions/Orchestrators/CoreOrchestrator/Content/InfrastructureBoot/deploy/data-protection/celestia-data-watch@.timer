@@ -1,0 +1,9 @@
+[Unit]
+Description=Celestia backup watchdog for %i
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

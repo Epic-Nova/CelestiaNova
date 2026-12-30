@@ -1,5 +1,7 @@
 # NovaGatewayService
 
+[Regionen, ValveCore, PROXY-Protokoll und VPN-Seiten](../../../../Docs/REGIONALES-ROUTING.md) · [Limits pro Endpunkt](../../../Core/ValveCore/README.md) · [Betriebsdiagramm](../../../../Docs/Abbildungen/regionales-routing.png)
+
 [Öffentlicher Rust-Eingang](../NovaLoadBalancerService/README.md) · [Zwei unabhängige L4-Eingänge](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/README.md) · [Token und Gateway-Pools](../../../../Docs/NETWORK-ROUTING.md#token-und-gateway-pools) · [Gateway-Koordination](../NovaLoadBalancerService/Content/Coordination/README.md)
 
 ## Architektur

@@ -1,0 +1,10 @@
+[Unit]
+Description=Observe Celestia regional gateway demand (%i)
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=2s
+AccuracySec=250ms
+
+[Install]
+WantedBy=timers.target

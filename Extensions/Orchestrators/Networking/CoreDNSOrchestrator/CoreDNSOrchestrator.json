@@ -18,7 +18,7 @@
   "windowsSystemLibraries": ["Ws2_32"],
   "optional": {
     "contentRoots": ["Content"],
-    "serviceCapabilities": ["coredns.setup", "coredns.plan", "coredns.validate", "coredns.import", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"]
+    "serviceCapabilities": ["coredns.setup", "coredns.preset", "coredns.plan", "coredns.validate", "coredns.import", "coredns.show", "coredns.export", "coredns.change", "coredns.apply", "coredns.rollback", "coredns.service", "coredns.sync", "coredns.publish", "coredns.join", "coredns.edit", "coredns.inventory", "coredns.private", "coredns.resolver"]
   },
   "parameterSchema": {
     "schema_version": 1,

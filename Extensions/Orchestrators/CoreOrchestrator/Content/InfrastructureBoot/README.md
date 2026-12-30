@@ -1,10 +1,12 @@
 # Local infrastructure operator
 
+[Plan and client modes](../../../../../Docs/CLIENT-MODI.md) · [Regional gateway and DNS](../../../../../Docs/REGIONALES-ROUTING.md) · [Database backups, restore and staging sync](deploy/data-protection/README.md)
+
 [Database migrations and first startup](../../../../../Docs/DATENBANKSTART.md) · [Example control database manifest](deploy/control-databases.example.json) · [Installer](scripts/bootstrap_control.py)
 
 Use the matching Auth-API release with `infra:install-auth`. The primary installs both schemas and initial definitions. Replicas skip installation. The local development overlay enables demo permissions for the workload smoke test. Outside development the smoke test expects the unprivileged initial identity. Review previously assigned grants separately when upgrading.
 
-CoreOrchestrator owns the local infrastructure execution. InfrastructureBoot plans and exports a catalog-pinned `.infraboot` file. Celestia revalidates the version 2 plan against the independently supplied API origin and applies the approved local services through Docker Compose. The catalog cannot provide commands, mounts, credentials or Compose files.
+CoreOrchestrator owns the local infrastructure execution. Celestia now creates plans from the Plan menu or `--create-infrastructure-plan`. InfrastructureBoot also accepts a catalog-pinned `.infraboot` file. Celestia revalidates the version 2 plan against the independently supplied API origin and applies the approved local services through Docker Compose. The catalog cannot provide commands, mounts, credentials or Compose files.
 
 Run these commands with a Celestia Shipping bundle that includes CoreOrchestrator and the selected service assets. Provide Node 22+ and Docker Compose on the local container host. Select an existing operator workspace that holds the protected `.runtime` data. Use the previous InfrastructureBoot workspace path when continuing its existing deployment and named volumes. The local Auth and AuthenticationProviders source checkouts remain siblings of that operator workspace.
 

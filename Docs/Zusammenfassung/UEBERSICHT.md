@@ -1,24 +1,28 @@
 # 🌌 Celestia Nova · Projektübersicht
 
-[🌙 Alle 12 Diagramme](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
+[🌙 12 Hauptdiagramme und 2 Detailansichten](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
 
-[📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
+[🎯 Dein Auftrag](#dein-auftrag) · [📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
 
-**Direkt ansehen** · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
+**Direkt ansehen** · [Ausfallseite](../Abbildungen/gateway-503.png) · [VPN-Hinweis](../Abbildungen/gateway-vpn.png) · [Regionale Eingänge](../Abbildungen/regionales-routing.png) ([SVG](../Abbildungen/regionales-routing.svg)) · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
 
 [🦀 Gateway und Lastverteilung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) · [🔑 Token und Rollen](../NETWORK-ROUTING.md#token-und-gateway-pools) · [Rust-SDK](../../Source/Rust/README.md) · [Registry und Updateablauf](15-Serververwaltung.md)
 
 ## Stand der Umsetzung
 
-🟢 **Im Labor bestanden** · Datenbank-Erststart und Wiederholung, Rust-Gateways, Token-Routing, CPU/RAM-Wahl, Versionswechsel und Übernahme nach Gateway-Ausfall.
+**Bestehende Auth-API aktualisieren** · [Änderung für den Mesh-Client](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) übernehmen und `php artisan nova:publish-api-schema` ausführen. Für den Zugang muss ein Administrator die Netzwerkrolle vergeben. Die Erstinstallation vergibt keine Administratorrechte.
 
-[🗄️ Neues Netzwerk einrichten](../DATENBANKSTART.md) · [🔑 Auth-API installieren](https://github.com/Epic-Nova/Auth-API/blob/247018f4f19897cc6fea7ed9894d507a08ae4a36/README.md#initialize-auth-on-a-fresh-network) · [🧪 Testnachweise](../Done.md)
+🟢 **Im Labor bestanden** · ValveCore im Rust-Gateway, regionales Routing, GeoDNS, Mesh-Rechte, Menüs, Planer und Datenbank-Wiederherstellung.
 
-🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Der vollständige Neuaufbau über zwei Standorte, WAN-Last, PostgreSQL-Writer-Wechsel und das Web-Dashboard stehen aus.
+[🖥️ Client und Plan](../CLIENT-MODI.md) · [🌐 Routing und Limits](../REGIONALES-ROUTING.md) · [📡 Domainvorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [🛟 Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
 
-**Grenzen** · Der Gateway nutzt feste Tokio-Worker und regelt die Parallelität zur Laufzeit. Die [Routenablage](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) exportiert geprüfte Dateien für den Start. Laufende Freigaben kommen aus der Registry. Die private Auth-API prüft die Tokens. Das Rust-SDK erreicht explizit freigegebene Funktionen. Eine Engpassfreiheit unter beliebiger Last ist nicht nachgewiesen.
+[🗄️ Neues Netzwerk einrichten](../DATENBANKSTART.md) · [🔑 Auth-API installieren](https://github.com/Epic-Nova/Auth-API/blob/fd61a081b018145959e2846ea034351b97ea23fe/README.md#initialize-auth-on-a-fresh-network) · [🧪 Testnachweise](../Done.md)
 
-**Tests** · 158 Auth-Tests, 44 DeploymentKit-Tests und fünf Tests für den PostgreSQL-Start mit KeyForge bestanden. Die Auth-API hat 43 Auth- und 22 Restrictions-Migrationen auf einer leeren MariaDB ausgeführt. Nach Entzug der temporären Migrationsrechte startete der Installer zweimal mit normalen Dienstkonten. Die Seeds erzeugten keine Benutzerkonten oder VPN-Schlüssel.
+🟡 **Meine Einschätzung** · Für isoliertes Staging geeignet. Echte WAN-Last, XDP auf physischer Hardware, der vollständige lokale Browser-Login und externe Sicherungsziele sind offen.
+
+**Grenzen** · ValveCore begrenzt Anfragen je Prozess, je nach Endpunkt, Client und Last. Der Gateway nutzt feste Tokio-Worker und regelt die Parallelität zur Laufzeit. Die [Routenablage](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) exportiert geprüfte Dateien für den Start. Laufende Freigaben kommen aus der Registry. Die private Auth-API prüft die Tokens. Das Rust-SDK erreicht explizit freigegebene Funktionen. Eine Engpassfreiheit unter beliebiger Last ist nicht nachgewiesen.
+
+**Tests** · 159 Auth-Tests, 44 DeploymentKit-Tests und fünf Tests für den PostgreSQL-Start mit KeyForge bestanden. Die Auth-API hat 43 Auth- und 22 Restrictions-Migrationen auf einer leeren MariaDB ausgeführt. Nach Entzug der temporären Migrationsrechte startete der Installer zweimal mit normalen Dienstkonten. Die Seeds erzeugten keine Benutzerkonten oder VPN-Schlüssel.
 
 Der Gateway-Dienst läuft vollständig in Rust. Das [SDK](../../Source/Rust/README.md) verbindet ihn über die generische C++-Modulfabrik mit Celestia. Rust-Extensions können über das SDK freigegebene Operationen ihrer deklarierten Abhängigkeiten aufrufen. Bestehende C++-Methoden brauchen dafür einen Adapter. Die [Mehrheitswahl](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) bestimmt den Koordinator für Lastgrenzen. Seine Wahl überträgt keinen lokalen Workload-Zustand.
 
@@ -40,6 +44,10 @@ Die aktuelle Linux-Laborversion enthält die Datenbankwerkzeuge, den erweiterten
 
 | Bereich | Ergebnis | Was noch aussteht |
 | --- | --- | --- |
+| [Client und Plan](../CLIENT-MODI.md) | Einzel- und Mehrfachaufgaben, Explorer, Netzwerkwahl, Anmeldung und lokale Planung über FTXUI und CLI. | Partner-Gateways eintragen, echte Schlüsselbünde und komplettes Entwicklungsnetz abnehmen. |
+| [Regionen und ValveCore](../REGIONALES-ROUTING.md) | Klassen pro Endpunkt, 429 mit Wartezeit, aktive Eingänge, Lastreserve und private VPN-Hinweisseite. | Regionale Lastgrenzen und NAT-Effekte messen. Die Zähler gelten pro Prozess. |
+| [DNS-Profile](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) | Getrennte private und öffentliche Zonen, Delegationen und gemeinsame Website-Ziele. | Adressen, Inhaberschaft und Mail-TXT-Einträge prüfen. Keine echten Domains geändert. |
+| [3-2-1 und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) | Zwei verschlüsselte Sicherungsziele, Wiederherstellung, Alarm und ausgewählte Datenübernahme. | Unabhängige Medien, echten zweiten Standort und Empfänger einrichten. |
 | [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
 | [Labor](../Done.md) | Alle 44 DeploymentKit-Tests bestanden mit einem isolierten RabbitMQ-Broker über mTLS auf Loopback. Im vorherigen Lauf wurden KeyForge, WireGuard und ein Patchwechsel mit zwei Celestia-Prozessen geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
 | [Datenbankstart](../DATENBANKSTART.md) | Eigene Logins, Startwerte und Wiederholungsprüfungen für die ausgewählten Dienste. | Produktive Identitäten, echte Routen und DNS-Zonen vor Ort bereitstellen. |
@@ -51,6 +59,20 @@ Die aktuelle Linux-Laborversion enthält die Datenbankwerkzeuge, den erweiterten
 | [Paketdienst](../../Extensions/Services/Infrastructure/NovaPackageService/README.md) und [Fleet Registry](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) | Zwei private Celestia-Dienste mit mTLS, separatem SQLite-Speicher und Übernahmewerkzeug. | Altdaten nach Sicherung in Staging übernehmen und den gemeinsamen Brokerpfad freigeben. |
 | [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
 | [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
+
+## Dein Auftrag
+
+Diese Liste fasst die Entscheidungen zusammen. Welche Teile schon geprüft sind, steht in den [Testnachweisen](../Done.md). Die [offenen Arbeiten](07-Aktueller-Stand.md) bleiben separat sichtbar.
+
+| Bereich | Ziel |
+| --- | --- |
+| [Bedienung](../CLIENT-MODI.md) | Bei einer Aufgabe direkt ins Dienstmenü starten, bei mehreren eine Auswahl zeigen. Ohne Verbindung Extensions durchsuchen, Netze auswählen und die Anmeldung auf Wunsch sicher speichern. Mesh erfordert Login und Netzwerk-Adminrolle. Mit **Plan** ein lokales Netzwerk mit gewählten APIs vorbereiten. |
+| [Gateway](../REGIONALES-ROUTING.md) | Mehrere Rust-Gateways sollen Anfragen parallel übernehmen. Der gewählte Primary koordiniert. Region, Latenz, Last, Gesundheitsprüfung und Updatefristen steuern die Verteilung. ValveCore schützt Endpunkte unterschiedlich. Bei Ausfall oder VPN-Pflicht sieht der Browser eine passende Seite. |
+| [Identität und Routing](../NETWORK-ROUTING.md#token-und-gateway-pools) | Die Auth-API prüft Signatur und Rechte für Umgebung, Deployment und Shard. Mit `bMinimizeTokenSize` liegt der Kontext in Redis. Beim vollständigen Token reicht dort die Zuordnung der Token-ID zum Konto. |
+| [DNS und Mail](09-Installation-und-Netzwerk.md) | Zonen nur am Primary ändern, Redis vor PostgreSQL abfragen und regionale Ziele nach Verfügbarkeit auswählen. Interne Zonen, First-, Second- und Third-Party-Domains sowie Unterzonen verwalten. Stalwart-Knoten erhalten eine eigene Datenbank im gleichen Cluster. Die Mailports bleiben öffentlich, das Management liegt im VPN. |
+| [KeyForge und Portal](04-Dashboard.md#keyforge-katalog-und-vpn-downloads) | Interne Zertifikate, öffentliche Downloads und individuelle WireGuard-Profile trennen. Rollen und persönliche Zwei-Faktor-Bestätigung sollen die Freigabe steuern. Das spätere Dashboard nutzt Schemas und freigegebene Commands. |
+| [Betrieb und Updates](15-Serververwaltung.md) | Celestia verwaltet den Serverbestand, die Fleet Registry die Softwarezuordnung. Ein minimales System erhält Rollen, Schemas und Inhalte. Alle Hosts empfangen die gesicherten Updatehinweise und filtern lokal. Sammelzeit und Ablauffrist der alten Version bleiben getrennt. |
+| [Daten und Wiederanlauf](../DATENBANKSTART.md) | Neue Installationen mit Migrationen und Startwerten vorbereiten. Für Staging nur zugelassene Daten übernehmen, Benutzerfelder ausdrücklich freigeben. PostgreSQL und MariaDB nach der 3-2-1-Regel sichern, Ausfälle melden und Wiederherstellungen prüfen. |
 
 ## Downloads
 
@@ -94,6 +116,8 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 
 | Nr. | Ansicht | Weitere Formate |
 | --- | --- | --- |
+| Detail | [Regionale Gateways und GeoDNS](../Abbildungen/regionales-routing.png) | [SVG](../Abbildungen/regionales-routing.svg) |
+| Detail | [Gateway und Zielauswahl](../Abbildungen/gateway-routing.png) | [SVG](../Abbildungen/gateway-routing.svg) |
 | 12 | [Developer-Dashboard · vom Schema zum Celestia-Command](Diagramme/12-developer-dashboard.png) | [SVG](Diagramme/12-developer-dashboard.svg) |
 | 11 | [Zeitfenster, Broadcast und lokaler Filter auf Server A](Diagramme/11-update-server-a.png) | [SVG](Diagramme/11-update-server-a.svg) |
 | 10 | [Versionswechsel und Load Balancing](Diagramme/10-versionswechsel.png) | [SVG](Diagramme/10-versionswechsel.svg) |
