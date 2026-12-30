@@ -33,7 +33,11 @@ Für den Mesh-Client auf einem bestehenden Auth-Server das neue [Auth-Schema](ht
 
 ## Ausfall und private Portale
 
-[Ausfallseite auf dem Handy](Abbildungen/gateway-503.png) · [VPN-Hinweis auf dem Handy](Abbildungen/gateway-vpn.png)
+[Ausfallseite](Abbildungen/gateway-503.png) · [VPN-Hinweis](Abbildungen/gateway-vpn.png) · [Animation bei HTTP 503](Abbildungen/gateway-503.gif) · [Animation bei HTTP 403](Abbildungen/gateway-vpn.gif)
+
+Beide Seiten verwenden das [Novaverse-Design](https://github.com/Epic-Nova/Novaverse-Website/blob/e673a6b8ce471f2f2c9e786529a02b0dbccc963d/DESIGN.md). Die Striche laufen bis zum betroffenen Verbindungsabschnitt. Ein Kreuz markiert den ausgefallenen Dienst, ein Schloss den privaten Zugang. Die Animation veranschaulicht den Weg der Anfrage. Sie löst keine neuen Verbindungsversuche aus. Die Schaltfläche oben rechts pausiert die Bewegung. Bei reduzierter Bewegung im Betriebssystem bleibt die Grafik von Anfang an ruhig.
+
+Das [gemeinsame Rust-Modul](../Source/Rust/GatewayPages/README.md) enthält Logo, Schriften und CSS. Die Seiten brauchen weder JavaScript noch Zugriff auf das CDN oder die Website. **Erneut versuchen** wiederholt den aktuellen Browseraufruf. **VPN-Profil abrufen** führt zum konfigurierten Portal. Die GIFs sind Aufzeichnungen mit Testadressen.
 
 | Fall | Antwort |
 | --- | --- |

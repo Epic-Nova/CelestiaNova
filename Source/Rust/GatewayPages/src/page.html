@@ -1,37 +1,200 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-status="%STATUS%">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>%TITLE% · Epic Nova</title>
 <style>
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#141826;color:#e3e7f6;--sub:#a7afc9;--warn:#ffb33a}
-*{box-sizing:border-box}
-body{margin:0;min-height:100svh;display:grid;place-items:center;padding:clamp(22px,6vw,48px)}
-main{width:min(100%,32rem);min-width:0}figure{display:flex;align-items:flex-start;color:var(--sub);margin:0 0 2.45rem;font-size:.84rem;text-align:center}
-svg{display:block;width:32px;height:32px;margin:0 auto 8px;fill:none;stroke:#e3e7f6;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55}
-.w,.w svg{color:var(--warn);stroke:currentColor}i{flex:auto;position:relative;margin:15px 9px 0;border-top:2px solid #53d9a1}
-i:last-of-type{border-top:2px dashed var(--warn)}i:last-of-type:after{content:"×";background:#141826;position:absolute;color:var(--warn);border:2px solid;line-height:1;width:1em;border-radius:100%;left:50%;top:-1px;transform:translate(-50%,-50%);font:600 16px/1 system-ui}
-h1{font-size:clamp(1.48rem,5.9vw,2.1rem);letter-spacing:-.04em;line-height:1.18;margin:0;max-width:22ch;text-wrap:balance}
-p{color:var(--sub);margin:1rem 0 0;max-width:51ch}dl{font-size:.875rem;display:grid;grid-template-columns:max-content 1fr;gap:7px 22px;margin:2.1rem 0 0}
-dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}code{color:var(--warn);padding:2px 6px;border-radius:4px;background:#35291d}
-a{display:inline-block;margin-top:1.5rem;color:#78ebc1;text-underline-offset:.25em;font-weight:600}a:focus-visible{outline:2px solid;outline-offset:6px}
+%BRAND%
+:root {
+  color-scheme: dark;
+  --bg: #21152e;
+  --panel: #30213f;
+  --line: #624c72;
+  --heading: #faf7ff;
+  --copy: #ded3e8;
+  --muted: #cbb8da;
+  --ok: #74e6c0;
+  --issue: #ffba79;
+  font: 500 16px/1.6 "Plus Jakarta Sans", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--heading);
+}
+:root[data-status="403"] { --issue: #dfbaff }
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(14px, 3.5vw, 42px);
+  background:
+    radial-gradient(ellipse at 12% 2%, #8246ab36, transparent 53%),
+    radial-gradient(ellipse at 94% 82%, #9a39742b, transparent 50%),
+    linear-gradient(144deg, transparent 21%, #5f378525 55%, transparent 76%);
+}
+.sky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; color: #fff7ff }
+main {
+  position: relative;
+  min-width: 0;
+  width: min(100%, 39rem);
+  --pad: clamp(20px, 5vw, 48px);
+  padding: 0 var(--pad) 1.8rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+header, .brand, .control, .stop, a { display: flex; align-items: center }
+header { min-height: 76px; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line) }
+.brand { gap: .65rem; line-height: 1.25; letter-spacing: .12em; font-weight: 700; text-transform: uppercase }
+.brand::before { content: ""; display: block; width: 42px; height: 42px; background: var(--logo) center/contain no-repeat }
+.brand small { display: block; font-size: .58rem; font-weight: 500; letter-spacing: .25em; color: var(--muted); margin-top: .2rem }
+.status { color: var(--issue); font: 600 .84rem ui-monospace, monospace }
+figure {
+  --icon: clamp(52px, 12vw, 76px);
+  display: grid;
+  grid-template-columns: var(--icon) 1fr var(--icon) 1fr var(--icon);
+  margin: clamp(30px, 5vh, 48px) 0 clamp(28px, 4vh, 40px);
+  text-align: center;
+}
+.node { color: var(--copy); font-size: .85rem; display: grid; justify-items: center; gap: 10px }
+.node > svg {
+  width: var(--icon); height: var(--icon); padding: 24%;
+  border-radius: 50%;
+  border: 1px solid #816193;
+  background: #422d54;
+  color: #f3deff;
+}
+.gateway > svg {
+  color: #f5eaff;
+  border-color: #c48df0;
+  background: #58346d;
+  box-shadow: 0 0 0 6px #b674e815, 0 0 36px #a252ed29;
+}
+.destination { color: var(--issue) }
+.destination > svg { color: inherit; background: #483041; border-color: #bd805c }
+[data-status="403"] .destination > svg { background: #422d54; border-color: #9474a5 }
+svg { display: block; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.track { color: var(--ok); position: relative; margin: calc(var(--icon) / 2 - 1px) clamp(5px, 1.5vw, 14px) 0; height: 2px }
+.track.blocked { color: var(--issue) }
+.rail { position: absolute; inset: 0; overflow: hidden; background: #74e6c02e }
+.blocked .rail { width: 50%; background: transparent }
+.flow, .blocked::after {
+  display: block; height: 100%; width: calc(100% + 15px);
+  background: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 15px);
+}
+.blocked::after { content: ""; width: 50%; margin-left: 50%; opacity: .42 }
+.stop {
+  position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  background: var(--panel); width: 26px; height: 26px;
+  border: 1.5px solid; border-radius: 50%; justify-content: center;
+  box-shadow: 0 0 0 4px var(--panel);
+}
+.stop svg { width: 16px; height: 16px; stroke-width: 2.2 }
+[data-status="403"] .failure, [data-status="503"] .private { display: none }
+@keyframes travel { from { transform: translateX(-15px) } to { transform: translateX(0) } }
+.tools { display: flex; align-items: center; gap: .45rem }
+.control { display: none; position: relative; width: 44px; height: 44px; justify-content: center; margin-right: -10px; cursor: pointer; color: var(--muted) }
+.control svg { width: 19px; height: 19px }
+.control input { position: absolute; inset: 0; cursor: pointer; width: 100%; height: 100%; opacity: 0; margin: 0 }
+.control:focus-within, a:focus-visible { outline: 3px solid #f5cbff; outline-offset: 3px; border-radius: 7px }
+.control input:checked ~ svg .pause, .control input:not(:checked) ~ svg .play { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .control { display: flex }
+  .flow { animation: travel .72s linear infinite }
+  .blocked .flow { animation-duration: 1.05s }
+  main:has(#pause:checked) .flow { animation-play-state: paused }
+}
+h1 {
+  margin: 0; max-width: 22ch;
+  font: 700 clamp(2.05rem, 8.6vw, 3.5rem)/1.01 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: -.015em; text-wrap: balance;
+}
+p { margin: 1rem 0 0; color: var(--copy); text-wrap: pretty; line-height: 1.65 }
+a {
+  margin: 1.4rem 0 0; width: fit-content; max-width: 100%;
+  gap: .55rem; min-height: 44px; justify-content: center;
+  padding: .8rem 1.25rem; font-size: .9rem; font-weight: 700;
+  text-decoration: none; line-height: 1.3;
+  color: #1c0e29; background: #b674e8; border-radius: 7px;
+}
+a:hover { background: #cb93f3 }
+a svg { width: 18px; height: 18px; flex: none; stroke-width: 2 }
+dl {
+  margin: 1.9rem 0 0; border-top: 1px solid var(--line); padding-top: 1.3rem;
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: .45rem clamp(1rem, 4vw, 2.1rem); font-size: .84rem;
+}
+dt { color: var(--muted) }
+dd { margin: 0; overflow-wrap: anywhere }
+code, .status { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums }
+code { font-size: .89rem; color: var(--issue) }
+@media(max-width: 520px) {
+  main { padding-bottom: 1.35rem }
+  header { min-height: 66px }
+  .brand { font-size: .86rem; gap: .5rem }
+  .brand::before { width: 34px; height: 34px }
+  .brand small { font-size: .48rem }
+  p { font-size: .935rem }
+  .status, dl, .node { font-size: .77rem }
+  .stop { width: 21px; height: 21px; box-shadow: 0 0 0 2px var(--panel) }
+  .stop svg { width: 14px; height: 14px }
+  .node > svg { padding: 20% }
+  a { width: 100% }
+  .flow, .blocked::after { background-size: 15px 2px; background-image: linear-gradient(90deg,currentColor 0 4px,transparent 4px 7.5px,currentColor 7.5px 11.5px,transparent 11.5px) }
+}
+@media(max-width: 365px) {
+  .brand small { display: none }
+  h1 { font-size: 1.8rem }
+  p { font-size: .88rem }
+  figure { --icon: 44px }
+  .node { font-size: .7rem }
+  .control { margin-right: -9px }
+  dl { gap: .45rem .8rem }
+}
 </style>
+</head>
+<body>
+<svg aria-hidden="true" class="sky" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice">
+  <path stroke-width="1" opacity="0.32" d="M16 209h.01M134 632h.01M185 680h.01M446 604h.01M895 293h.01M329 422h.01M0 185h.01M725 303h.01M790 708h.01M445 4h.01M561 146h.01M519 111h.01M983 373h.01M830 688h.01M734 150h.01M186 51h.01M589 67h.01M741 226h.01M952 66h.01M195 249h.01M501 601h.01M38 546h.01M443 726h.01M356 141h.01M569 159h.01M401 658h.01M486 627h.01M252 253h.01M965 208h.01M393 223h.01M850 442h.01M20 244h.01M404 445h.01M111 97h.01M997 520h.01M441 310h.01M416 719h.01M642 547h.01M846 388h.01M553 699h.01M480 689h.01M57 84h.01M876 649h.01M846 540h.01M835 445h.01M526 450h.01M296 718h.01M481 492h.01M859 238h.01M926 229h.01M540 639h.01M868 498h.01M363 170h.01M323 123h.01M516 244h.01M561 205h.01M355 582h.01M333 38h.01M216 389h.01M942 353h.01M973 329h.01M678 95h.01M380 667h.01M816 292h.01M996 9h.01M966 724h.01M647 722h.01M459 46h.01M131 347h.01M277 35h.01M145 774h.01M70 132h.01M950 119h.01M768 654h.01M679 633h.01M692 159h.01M390 25h.01M712 690h.01M636 459h.01M176 488h.01M858 230h.01M572 67h.01M885 444h.01M661 136h.01M138 732h.01M566 594h.01M865 748h.01M707 196h.01M901 577h.01M652 541h.01M646 141h.01M916 23h.01M545 185h.01M215 178h.01M99 699h.01M432 342h.01M319 19h.01M502 611h.01M286 651h.01M858 449h.01M663 441h.01M750 407h.01M454 750h.01M706 268h.01M120 4h.01M657 85h.01M199 102h.01M110 795h.01M953 477h.01M29 775h.01M883 510h.01M514 155h.01M366 236h.01M26 250h.01M936 482h.01M980 82h.01M487 180h.01M409 370h.01M267 202h.01M989 480h.01M572 762h.01M839 369h.01M539 769h.01M702 623h.01M726 88h.01M715 787h.01M997 120h.01M213 483h.01M93 223h.01M92 588h.01M40 709h.01M637 569h.01M478 351h.01M919 230h.01M688 763h.01M551 4h.01M598 81h.01M929 337h.01M817 619h.01M24 505h.01M51 366h.01M557 197h.01M618 9h.01M686 31h.01M510 345h.01"/>
+  <path stroke-width="1.4" opacity="0.51" d="M262 111h.01M897 206h.01M533 193h.01M494 209h.01M583 85h.01M894 318h.01M318 458h.01M489 202h.01M89 587h.01M950 649h.01M997 103h.01M667 29h.01M757 684h.01M487 703h.01M141 35h.01M271 747h.01M776 546h.01M149 641h.01M74 360h.01M745 162h.01M81 83h.01M23 603h.01M938 395h.01M579 488h.01M274 412h.01M442 191h.01M611 195h.01M533 584h.01M754 565h.01M593 675h.01M198 460h.01M382 107h.01M145 2h.01M276 671h.01M24 98h.01M803 603h.01M604 6h.01M298 798h.01M846 44h.01M397 276h.01M437 357h.01M349 586h.01M878 594h.01M344 253h.01M341 732h.01M376 52h.01M216 230h.01M295 51h.01M388 386h.01M127 382h.01M972 697h.01M359 692h.01M288 772h.01M494 160h.01M289 116h.01M133 511h.01M543 360h.01M957 123h.01M598 689h.01M457 777h.01M405 225h.01M500 686h.01M683 430h.01M766 154h.01M560 313h.01M830 490h.01M550 573h.01M990 133h.01M327 403h.01M350 111h.01M625 47h.01M646 769h.01M901 150h.01M923 285h.01M125 492h.01"/>
+  <path stroke-width="1.8" opacity="0.66" d="M700 325h.01M840 603h.01M832 598h.01M50 617h.01M799 598h.01M897 373h.01M984 795h.01M647 423h.01M569 223h.01M167 142h.01M150 69h.01M844 198h.01M947 692h.01M791 157h.01M171 15h.01M993 675h.01M637 668h.01M850 513h.01M688 407h.01M313 160h.01M639 796h.01M727 201h.01M589 450h.01M831 205h.01M32 181h.01M944 239h.01"/>
+  <path stroke-width="2.4" opacity="0.93" d="M472 232h.01M710 43h.01M721 28h.01M389 380h.01M958 531h.01M427 468h.01M979 745h.01"/>
+</svg>
 <main>
+<header>
+  <div class="brand"><div>Epic Nova<small>Studio Collective</small></div></div>
+  <div class="tools">
+    <span class="status">HTTP %STATUS%</span>
+    <label class="control">
+      <input id="pause" type="checkbox" aria-label="Animation anhalten">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="pause" d="M10 9v6m4-6v6"/><path class="play" d="M10 8l6 4-6 4Z"/></svg>
+    </label>
+  </div>
+</header>
 <figure aria-label="Verbindung zum Gateway steht. %TITLE%">
-<span><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="18" rx="2"/><path d="M16 23v4m-5 0h10"/></svg>Du</span>
-<i></i>
-<span><svg viewBox="0 0 32 32"><path d="M16 2 28 7v7q0 11-12 16Q4 25 4 14V7Z"/><path stroke="#53d9a1" d="m11 15 4 4 6-7"/></svg>Gateway</span>
-<i></i>
-<span class="w"><svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M8 9h1m-1 14h1"/></svg>%DEST%</span>
+  <span class="node"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="18" rx="2.5"/><path d="M16 23v4m-6 0h12"/></svg>Du</span>
+  <div class="track" aria-hidden="true"><div class="rail"><span class="flow"></span></div></div>
+  <span class="node gateway"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 7v7q0 11-12 16Q4 25 4 14V7Z"/><path stroke="#74e6c0" stroke-width="2.4" d="m11 15 4 4 6-7"/></svg>Gateway</span>
+  <div class="track blocked" aria-hidden="true"><div class="rail"><span class="flow"></span></div>
+    <span class="stop"><svg viewBox="0 0 24 24">
+      <path class="failure" d="M6 6l12 12M6 18 18 6"/>
+      <g class="private"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></g>
+    </svg></span>
+  </div>
+  <span class="node destination"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="10" rx="2"/><rect x="3" y="18" width="26" height="10" rx="2"/><path d="M8 9h1m-1 14h1m4-14h.2M13 23h.2"/></svg>%DEST%</span>
 </figure>
 <h1>%TITLE%</h1>
 <p>%MESSAGE%</p>
 %LINK%
 <dl>
-<dt>Adresse</dt><dd>%HOST%/</dd>
-<dt>Fehler</dt><dd><code>%STATUS%</code> %REASON%</dd>
-<dt>Zeitpunkt</dt><dd>%TIME%</dd>
-<dt>Anfrage-ID</dt><dd>%ID%</dd>
+  <dt>Adresse</dt><dd>%HOST%</dd>
+  <dt>Status</dt><dd><span class="failure"><code>%ERROR%</code> · </span>%REASON%</dd>
+  <dt>Zeitpunkt</dt><dd>%TIME%</dd>
+  <dt>Anfrage-ID</dt><dd>%ID%</dd>
 </dl>
 </main>
+</body>
 </html>

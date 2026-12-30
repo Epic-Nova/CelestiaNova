@@ -407,11 +407,15 @@ def run(root, resources):
         code, headers, body = browser("mail.example.test","/secret?token=never-echo")
         assert code == 403 and link.encode() in body and b"never-echo" not in body
         assert headers["X-Nova-Error"] == "vpn_profile_required"
+        assert b'VPN-Profil abrufen' in body and b'prefers-reduced-motion' in body
+        assert b'<script' not in body and b'data:font/woff2' in body
         publish(14, due=["primary","replica"])
         eventually(lambda: request()[0] == 503)
         code, headers, body = browser("localhost","/private?token=never-echo")
         assert code == 503 and headers["X-Nova-Error"] == "REF_GTW"
         assert b"never-echo" not in body and b"antwortet" in body and headers["Content-Security-Policy"]
+        assert b'REF_GTW' in body and b'Erneut versuchen' in body and b'class="flow"' in body
+        assert "font-src data:" in headers["Content-Security-Policy"] and headers["Retry-After"] == "5"
         print("PASS real ValveCore per-endpoint 429, spoof resistance, REF_GTW and VPN landing")
     finally:
         proxy.stdin.close()

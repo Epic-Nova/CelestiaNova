@@ -456,6 +456,7 @@ dependencies = [
 name = "nova-gateway-pages"
 version = "1.0.0"
 dependencies = [
+ "base64",
  "httpdate",
  "hyper",
  "serde_json",

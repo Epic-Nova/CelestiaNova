@@ -4,7 +4,7 @@
 
 [🎯 Dein Auftrag](#dein-auftrag) · [📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
 
-**Direkt ansehen** · [Ausfallseite](../Abbildungen/gateway-503.png) · [VPN-Hinweis](../Abbildungen/gateway-vpn.png) · [Regionale Eingänge](../Abbildungen/regionales-routing.png) ([SVG](../Abbildungen/regionales-routing.svg)) · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
+**Direkt ansehen** · [Ausfallseite animiert](../Abbildungen/gateway-503.gif) · [VPN-Hinweis animiert](../Abbildungen/gateway-vpn.gif) · [Beide ohne Bewegung](../REGIONALES-ROUTING.md#ausfall-und-private-portale) · [Regionale Eingänge](../Abbildungen/regionales-routing.png) ([SVG](../Abbildungen/regionales-routing.svg)) · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
 
 [🦀 Gateway und Lastverteilung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) · [🔑 Token und Rollen](../NETWORK-ROUTING.md#token-und-gateway-pools) · [Rust-SDK](../../Source/Rust/README.md) · [Registry und Updateablauf](15-Serververwaltung.md)
 
@@ -12,7 +12,7 @@
 
 **Bestehende Auth-API aktualisieren** · [Änderung für den Mesh-Client](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) übernehmen und `php artisan nova:publish-api-schema` ausführen. Für den Zugang muss ein Administrator die Netzwerkrolle vergeben. Die Erstinstallation vergibt keine Administratorrechte.
 
-🟢 **Im Labor bestanden** · ValveCore im Rust-Gateway, regionales Routing, GeoDNS, Mesh-Rechte, Menüs, Planer und Datenbank-Wiederherstellung.
+🟢 **Im Labor bestanden** · Animierte Gateway-Seiten im Novaverse-Design, ValveCore im Rust-Gateway, regionales Routing, GeoDNS, Mesh-Rechte, Menüs, Planer und Datenbank-Wiederherstellung.
 
 [🖥️ Client und Plan](../CLIENT-MODI.md) · [🌐 Routing und Limits](../REGIONALES-ROUTING.md) · [📡 Domainvorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [🛟 Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
 
@@ -84,7 +84,8 @@ Die Versionsverwaltung enthält die [Quellen](../../), [Betriebsanleitungen](#be
 | Früheres Linux-Labor prüfen | `CelestiaNova-Linux-Labor.zip` mit Laufzeit und CoreDNS-Image für Linux amd64 | [Staging](../MAIL-DNS-STAGING.md) |
 | In einem neuen Chat fortsetzen | `CelestiaNova-Uebergabe.zip` mit Dokumenten und Diagrammen | [Übergabe](UEBERGABE.md) |
 | Lokal entwickeln | `CelestiaNova-Quellcode.zip` mit dem vollständigen versionierten Quellstand | [Build](../../README.md#mail-authoritative-dns-and-server-certificates) |
-| Grafiken öffnen | `CelestiaNova-Diagramme.zip` mit SVG, PNG, HTML und draw.io | [Diagramme](#diagramme) |
+| Gateway-Seiten ausprobieren | `gateway-503.html` und `gateway-vpn.html` im Browser öffnen. Die Beispiele enthalten Testdomains. | [Vorlagen und Test](../../Source/Rust/GatewayPages/README.md) |
+| Grafiken öffnen | `CelestiaNova-Diagramme.zip` mit SVG, PNG, GIF, HTML und draw.io | [Diagramme](#diagramme) |
 | Skill installieren | `chat-handoff.zip` | [Skill und Anleitung](../../Tools/Skills/README.md) |
 | Integrität prüfen | `SHA256SUMS` im selben Ordner | [Prüfung und Abnahme](../MAIL-DNS-STAGING.md) |
 
