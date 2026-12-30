@@ -140,7 +140,7 @@ public:
             return hbox({
                 list->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 35) | flex,
                 separatorLight(),
-                vbox({hbox({text(row->name) | bold, filler(), text(" " + row->status) |
+                vbox({hbox({text(row->name) | ftxui::bold, filler(), text(" " + row->status) |
                                 color(row->status == "healthy" ? Color::Green : Color::Yellow)}),
                       text(row->network + " / " + row->kind) | color(Color::Cyan),
                       paragraph(row->detail), details->Render() | vscroll_indicator | yframe | flex}) | flex
@@ -433,7 +433,7 @@ private:
                     " resources   ·   " + std::to_string(Networks_.size() - 1) + " networks") | color(Color::Cyan));
             }
         } else if (Page_ == Approval || Page_ == EditForm) {
-            lines.push_back(paragraph(Heading_) | bold | color(Danger_ ? Color::Red : Color::Cyan));
+            lines.push_back(paragraph(Heading_) | ftxui::bold | color(Danger_ ? Color::Red : Color::Cyan));
         }
         if (Page_ == Approval) {
             Elements preview;

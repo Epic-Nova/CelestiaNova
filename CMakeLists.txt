@@ -301,8 +301,8 @@ if(CORE_PRIVATE_SOURCES)
 			LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}
 			ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}
 		)
-		# Link FTXUI targets PUBLICLY so include paths propagate to anyone using NovaCore (like Extensions)
-		target_link_libraries(NovaCore PUBLIC ftxui::screen ftxui::dom ftxui::component)
+		# component already exports dom and screen in static link order.
+		target_link_libraries(NovaCore PUBLIC ftxui::component)
 		
 		# Link Cpptrace for shared stack trace support
 		target_link_libraries(NovaCore PRIVATE cpptrace::cpptrace)

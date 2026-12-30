@@ -673,15 +673,15 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
                 rows.push_back(paragraph("Preparing your sign-in request…"));
                 break;
             case Phase::AwaitingApproval:
-                rows.push_back(text("Approve the sign-in") | bold);
+                rows.push_back(text("Approve the sign-in") | ftxui::bold);
                 rows.push_back(paragraph(address) | hyperlink(address) | underlined | color(Color::Cyan));
                 rows.push_back(paragraph("Sign in to Nova ID in your browser and confirm the code below."));
-                rows.push_back(text("User code: " + userCode) | bold);
+                rows.push_back(text("User code: " + userCode) | ftxui::bold);
                 rows.push_back(text("Waiting for browser approval. Code expires in " +
                     std::to_string((std::max)(0LL, secondsRemaining)) + " seconds."));
                 break;
             case Phase::Connected:
-                rows.push_back(paragraph(NetworkStatus()) | bold);
+                rows.push_back(paragraph(NetworkStatus()) | ftxui::bold);
                 message.clear();
                 break;
             case Phase::Expired:
@@ -708,7 +708,7 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
                 provider->ReadCanvasLiveField("mesh.registry.election", registry);
             }
             rows.push_back(separatorLight());
-            rows.push_back(text("Mesh nodes") | bold);
+            rows.push_back(text("Mesh nodes") | ftxui::bold);
             std::istringstream lines(registry);
             for (std::string line; std::getline(lines, line);) rows.push_back(paragraph(line));
             rows.push_back(meshButtons->Render());

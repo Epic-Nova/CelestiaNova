@@ -151,7 +151,7 @@ private:
             rows.push_back(paragraph(Inventory_.environment + "/" + Inventory_.deployment + "  " +
                 std::to_string(Selected_ + 1) + "/" + std::to_string(Inventory_.targets.size()) + "  " +
                 item.change.service + "/" + item.change.id + "  " + item.state + "  " + item.health +
-                "  weight " + std::to_string(item.weight)) | bold);
+                "  weight " + std::to_string(item.weight)) | ftxui::bold);
         }
         rows.push_back(paragraph(Status_) | color(Ticket_.empty() ? Color::Cyan : Color::Yellow));
         rows.push_back(ChildAt(0)->Render());

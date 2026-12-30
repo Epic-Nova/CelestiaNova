@@ -27,12 +27,11 @@ if (UNIX)
   endif()
 endif()
 
-# Link FTXUI static libraries from source
-target_link_libraries(CelestiaNova PRIVATE screen dom component)
-
-# Link the shared core library if present
+# NovaCore exports the complete FTXUI dependency chain.
 if(TARGET NovaCore)
   target_link_libraries(CelestiaNova PRIVATE NovaCore)
+else()
+  target_link_libraries(CelestiaNova PRIVATE ftxui::component)
 endif()
 
 # Link Cpptrace for crash reporting support

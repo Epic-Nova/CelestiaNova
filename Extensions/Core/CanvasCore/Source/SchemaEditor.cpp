@@ -97,7 +97,7 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
         }
         if (rows.empty()) rows.push_back(text(" No entries. Press a to add one.") | dim);
         Elements body{
-            text(request.title) | bold | color(Color::Cyan), text(path), separator(),
+            text(request.title) | ftxui::bold | color(Color::Cyan), text(path), separator(),
             vbox(std::move(rows)) | vscroll_indicator | yframe | flex, separator()};
         if (mode == Mode::Field) {
             const auto& property = Resolve(schema, page.schema->at("properties").at(field));
@@ -117,7 +117,7 @@ std::optional<std::string> CanvasCoreModule::EditCollection(const CanvasCore::Co
         } else {
             body.push_back(text(mode == Mode::Save ? "Publish the validated changes?  y / n" :
                                 mode == Mode::Delete ? "Delete the selected entry?  y / n" :
-                                                       "Discard the entire draft?  y / n") | bold);
+                                                       "Discard the entire draft?  y / n") | ftxui::bold);
         }
         if (!message.empty()) body.push_back(paragraph(message) | color(Color::Yellow));
         return vbox(std::move(body)) | border;

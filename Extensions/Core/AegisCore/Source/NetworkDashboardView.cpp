@@ -86,7 +86,7 @@ private:
             for (const auto& [key, label] : Columns_) {
                 const auto* value = Rows_.empty() ? nullptr : PathValue(
                     Rows_[static_cast<std::size_t>(std::clamp(SelectedRow_, 0, static_cast<int>(Rows_.size()) - 1))], key);
-                columns.push_back(vbox({text(label) | bold, paragraph(value ? DisplayValue(*value, 320) : "-")}) |
+                columns.push_back(vbox({text(label) | ftxui::bold, paragraph(value ? DisplayValue(*value, 320) : "-")}) |
                                   flex | borderLight);
             }
             elements.push_back(hbox(std::move(columns)));
@@ -259,7 +259,7 @@ private:
                 Form_->Add(Renderer([label = std::move(label)] { return text(label + " from selected record"); }));
                 continue;
             }
-            Form_->Add(Renderer([label = std::move(label)] { return text(label) | bold; }));
+            Form_->Add(Renderer([label = std::move(label)] { return text(label) | ftxui::bold; }));
             if (hint != ActiveAction_->fields.end()) {
                 for (const auto& [optionLabel, value] : hint->second.options) {
                     if (IsJsonType(value, parameter.type)) {

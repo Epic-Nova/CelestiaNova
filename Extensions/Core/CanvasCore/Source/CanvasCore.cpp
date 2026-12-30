@@ -1387,7 +1387,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                 const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
                 bool blink = (ms / 300) % 2 == 0;
 
-                auto label_element = text(state.label) | bold;
+                auto label_element = text(state.label) | ftxui::bold;
                 if (state.focused) {
                     label_element = hbox({
                         text(blink ? " > " : "   ") | color(Color::Yellow),
@@ -1452,7 +1452,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
         for (const auto& section : menuFrame.Menu.Sections) {
             contentComponents.push_back(Renderer([section] {
                 Elements rows;
-                rows.push_back(text(section.Title.empty() ? std::string("Section") : section.Title) | color(Color::Yellow) | bold);
+                rows.push_back(text(section.Title.empty() ? std::string("Section") : section.Title) | color(Color::Yellow) | ftxui::bold);
                 if (!section.Description.empty()) {
                     rows.push_back(paragraph(section.Description) | color(Color::GrayLight));
                 }
@@ -1479,7 +1479,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                         Elements rows;
                         rows.push_back(hbox({
                             text(" ▓ ") | color(Color::Yellow),
-                            text(label.empty() ? std::string("FIELD_ID") : label) | bold,
+                            text(label.empty() ? std::string("FIELD_ID") : label) | ftxui::bold,
                         }));
                         if (!description.empty()) {
                             rows.push_back(text("   ░▒ " + description) | color(Color::GrayDark));
@@ -1912,7 +1912,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                             }
 
                             return vbox({
-                                text(renderedLabel.empty() ? std::string("Gauge") : renderedLabel) | color(Color::White) | bold,
+                                text(renderedLabel.empty() ? std::string("Gauge") : renderedLabel) | color(Color::White) | ftxui::bold,
                                 meter | color(Color::Green),
                             });
                         }));
@@ -1963,7 +1963,7 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
                     default: {
                         const std::string placeholder = "FTXUI element mapped for type: " + FieldTypeLabel(field.Type);
                         contentComponents.push_back(Renderer([placeholder] {
-                            return text(placeholder) | color(Color::GrayDark) | italic;
+                            return text(placeholder) | color(Color::GrayDark) | ftxui::italic;
                         }));
                         break;
                     }
@@ -2237,9 +2237,9 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
             Element statusPill = hbox({
                 text(" ▓▒░ "),
-                text(status.ModeLabel.empty() ? std::string("SYSTEM") : status.ModeLabel) | color(statusColor) | bold,
+                text(status.ModeLabel.empty() ? std::string("SYSTEM") : status.ModeLabel) | color(statusColor) | ftxui::bold,
                 text(" | MESH_NODES "),
-                text(std::to_string(status.ConnectedInstanceCount)) | color(get_rainbow_color(45)) | bold,
+                text(std::to_string(status.ConnectedInstanceCount)) | color(get_rainbow_color(45)) | ftxui::bold,
                 text(" ░▒▓ "),
             }) | center;
 
@@ -2247,19 +2247,19 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
             auto header = vbox({
                 hbox({
                     text(" [ "),
-                    text("CELESTIA NOVA") | bold | color(get_rainbow_color(0)),
+                    text("CELESTIA NOVA") | ftxui::bold | color(get_rainbow_color(0)),
                     text(" ] "),
                 }) | center,
                 hbox({
                     text(" < "),
-                    text(menuFrame.Menu.Title.empty() ? "MAIN_BOARD" : menuFrame.Menu.Title) | bold | color(get_rainbow_color(90)),
+                    text(menuFrame.Menu.Title.empty() ? "MAIN_BOARD" : menuFrame.Menu.Title) | ftxui::bold | color(get_rainbow_color(90)),
                     text(" > "),
                 }) | center,
                 separatorDouble() | color(get_rainbow_color(180)),
             });
 
             Elements infoRows;
-            infoRows.push_back(text(" [ DIAGNOSTIC_BUS ] ") | color(Color::Yellow) | bold);
+            infoRows.push_back(text(" [ DIAGNOSTIC_BUS ] ") | color(Color::Yellow) | ftxui::bold);
             if (persistentInfos.empty()) {
                 infoRows.push_back(text("  STATUS: GREEN_LIGHT") | color(Color::Green));
             } else {
@@ -2336,9 +2336,9 @@ bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::str
 
                     notificationLayer = vbox({
                         hbox({
-                            text(" ⚡ ") | color(severityColor) | bold,
-                            text("[" + severityTag + "] ") | bold | color(severityColor),
-                            text(toastState.Toast.Title) | bold | color(Color::White),
+                            text(" ⚡ ") | color(severityColor) | ftxui::bold,
+                            text("[" + severityTag + "] ") | ftxui::bold | color(severityColor),
+                            text(toastState.Toast.Title) | ftxui::bold | color(Color::White),
                         }) | hcenter,
                         separatorEmpty(),
                         paragraph(toastState.Toast.Message) | color(Color::White) | hcenter,

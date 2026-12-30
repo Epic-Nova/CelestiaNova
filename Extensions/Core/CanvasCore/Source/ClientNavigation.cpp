@@ -58,8 +58,8 @@ public:
 
 Element Panel(const std::string& title, const std::string& mode, Element body, const std::string& hint) {
     return vbox({
-        hbox({text("  Celestia Nova") | bold | color(Accent), text("  /  ") | color(Muted),
-              text(title) | bold, filler(), text(mode + "  ") | color(Accent)}),
+        hbox({text("  Celestia Nova") | ftxui::bold | color(Accent), text("  /  ") | color(Muted),
+              text(title) | ftxui::bold, filler(), text(mode + "  ") | color(Accent)}),
         separatorLight() | color(Muted), std::move(body) | flex,
         separatorLight() | color(Muted), text("  " + hint) | color(Muted)
     }) | color(Ice) | bgcolor(Ink) | borderRounded | color(Muted) | flex;
@@ -130,11 +130,11 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
         for (int i = 0; i < page; ++i) {
             const bool current = i + top == cursor;
             auto cell = hbox({text(current ? "  › " : "    "), text(items[i + top].label), filler()});
-            list.push_back((current ? cell | color(Ink) | bgcolor(Accent) | bold : cell) | reflect(boxes[i]));
+            list.push_back((current ? cell | color(Ink) | bgcolor(Accent) | ftxui::bold : cell) | reflect(boxes[i]));
         }
         auto rows = vbox(std::move(list));
         auto detail = vbox({
-            text(items[cursor].label) | color(Accent) | bold,
+            text(items[cursor].label) | color(Accent) | ftxui::bold,
             paragraph(items[cursor].detail),
             filler(),
             paragraph(notice) | color(Notice),

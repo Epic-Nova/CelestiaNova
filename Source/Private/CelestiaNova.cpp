@@ -285,15 +285,15 @@ void RunInteractiveCelestConsole() {
         const auto progress = Core::ProgressTracker::Read();
         const int filled = std::max(0, std::min(24, progress.percent * 24 / 100));
         return vbox({
-            text(" CELESTIA NOVA / CELEST COMMAND CONSOLE ") | bold | color(Color::Cyan),
+            text(" CELESTIA NOVA / CELEST COMMAND CONSOLE ") | ftxui::bold | color(Color::Cyan),
             separator(),
-            hbox(text("node  ") | bold, text("local daemon command surface")),
-            hbox(text("work  ") | bold, text(progress.owner.empty() ? "idle" : progress.owner + " — " + progress.phase)),
+            hbox(text("node  ") | ftxui::bold, text("local daemon command surface")),
+            hbox(text("work  ") | ftxui::bold, text(progress.owner.empty() ? "idle" : progress.owner + " — " + progress.phase)),
             gauge(progress.percent / 100.0f) | color(progress.active ? Color::Green : Color::GrayLight),
             separator(),
             text(transcript) | flex,
             separator(),
-            hbox(text("celest> ") | bold | color(Color::Green), input->Render()),
+            hbox(text("celest> ") | ftxui::bold | color(Color::Green), input->Render()),
             text("suggestions") | dim,
             vbox(std::move(matches)) | border | color(Color::GrayLight),
             text("Enter executes  •  Tab completes  •  Esc exits") | dim,
