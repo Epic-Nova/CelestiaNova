@@ -4,6 +4,14 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Interaktive Dienstkarte
+
+- [Plan und Mesh](CLIENT-MODI.md#karte-und-liste) teilen sich Navigation, Beziehungsansicht, Suche und Vollbildliste. Der lokale Editor öffnet den gewählten Dienst. Der verbundene Client löst ein Ziel innerhalb der freigegebenen Antwort auf. Die Abbildungen zeigen den Terminalclient mit der mitgelieferten Vorlage und einem isolierten Testnetz.
+- [Linux-Installation](../Extensions/Core/CanvasCore/Tests/ClientMenuPty.py) mit zwölf Modulen, Vollbildhilfe, Maus, Filtern, Hin- und Rückweg durch Abhängigkeiten sowie Import und Verwerfen einer privaten Kopie geprüft. Im [Datentest](../Extensions/Core/CanvasCore/Tests/PlanTopologyTests.cpp) blieben Konfigurationswerte und Verweise auf Zugangsdaten ausgeblendet. Der Test lehnte unter anderem verlinkte Dateien und freizügige Leserechte ab.
+- Die [Abdeckungsprüfung](../Extensions/Core/CanvasCore/Tests/ExtensionExplorerTests.cpp) liest 55 Modulbeschreibungen, prüft 18 Menüdefinitionen und testet den Aufbau von 37 dynamischen Ansichten mit Testmodulen. Das ist keine Ausführungsprüfung aller Verwaltungsbefehle. Die [Fleet- und Paketeditoren](../Extensions/Core/CanvasCore/Tests/ExtensionServicePty.py) wurden lokal geöffnet und ohne Auftrag verworfen.
+- [CoreDNS](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Tests/CanvasSmoke.py) hat im isolierten Test eine Zone mit A-Record angelegt sowie das Verwerfen und Bestätigen einer Löschung geprüft. Der [Stalwart-Test](../Extensions/Orchestrators/Networking/StalwartOrchestrator/Tests/MailAdminSmoke.py) mit `--canvas` lief in einem isolierten Container ohne Netzwerk und prüfte unter anderem Aliase und die Anmeldesperre.
+- Der [Mesh-Terminaltest](../Extensions/Core/AegisCore/Tests/MeshClientPty.py) prüfte die eingeschränkte Liste, eine erfolglose Suche nach einem gesperrten Dienst, die Gewichtung nach Bestätigung und den Wechsel zum leeren VPN-Menü. Authentifizierung und Gateway liefen als Testumgebung. Die neue Karte ist noch nicht mit einer produktiven Infrastruktur abgenommen.
+
 ## Mac-Steuerung und Ubuntu-Einzelserver
 
 - [Nativer macOS-Lauf für 64eb5b3](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394) auf Apple Silicon mit Xcode 16.4 und AppleClang 17.0.0.17000013. Die sieben Prüfungen zur SDK-Auswahl, Apple-Namenskonflikten und den Linkbefehlen bestanden. Der Build hat den TLS-Prüfcode gelinkt. `otool` bestätigt Security und CoreFoundation in NovaHttpTransportService und KeyForge.

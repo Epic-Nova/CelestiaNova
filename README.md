@@ -20,7 +20,7 @@ From the source root, with Apple Command Line Tools and Homebrew installed, run
 bash Celestia.command
 ```
 
-The [launcher](Celestia.command) installs missing Homebrew dependencies, builds the native Celestia Nova client and checks the bundled Ubuntu plan. Use **Plan → Import .infraboot** to select the [single-server plan](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot). Review **Edit services**, use **Prepare files** for local templates and complete the [private configuration](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) before **Set up server**. Use `--build-only` to stop after the build and plan check.
+The [launcher](Celestia.command) installs missing Homebrew dependencies, builds the native Celestia Nova client and checks the bundled Ubuntu plan. Open [the service map](Docs/CLIENT-MODI.md#karte-und-liste) in **Plan**. Use **Plan → F2 Controls → Import .infraboot** to select the [single-server plan](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot). Review **Edit services**, use **Prepare files** for local templates and complete the [private configuration](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) before **Set up server**. Use `--build-only` to stop after the build and plan check.
 
 ## Linux production package (VM/staging)
 

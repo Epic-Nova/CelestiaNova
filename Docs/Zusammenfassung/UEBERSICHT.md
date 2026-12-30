@@ -2,13 +2,17 @@
 
 [💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
-🖥️ **Terminal** · [Menü ansehen](../Abbildungen/celestia-menu.png) · [Navigation und Bedienung](../CLIENT-MODI.md#navigation) · [Apple-Silicon-Test auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394)
+🖥️ **Terminal** · [Startmenü](../Abbildungen/celestia-menu.png) · [Dienstkarte](../Abbildungen/plan-topologie.png) · [Abhängigkeiten](../Abbildungen/plan-details.png) · [Netzkarte](../Abbildungen/mesh-topologie.png) · [Serverliste](../Abbildungen/mesh-serverliste.png) · [Bedienung](../CLIENT-MODI.md#karte-und-liste)
 
-🟢 **macOS 15 auf Apple Silicon** · Mit Xcode 16.4 und AppleClang 17 gebaut. Die sieben Vorprüfungen, die zwölf Erweiterungseinstiege und der Plan-Ablauf bis vor SSH sind bestanden. Security und CoreFoundation sind in beiden geprüften Bibliotheken verknüpft.
+🟢 **Linux** · Plan und Mesh zeigen interaktive Karten, Listen und Vollbildansichten. Der installierte Client bestand die Tests aller zwölf mitgelieferten Erweiterungen. Die Prüfung des Quellbaums erfasst [18 deklarierte Menüs und 37 dynamische Modulansichten](../../Extensions/Core/CanvasCore/Tests/ExtensionExplorer.md). Einzelne Aktionen bleiben der CLI vorbehalten.
+
+**Bedienung** · `3` und Eingabe öffnen Plan. `Tab` wechselt die Ansicht, die Leertaste isoliert direkte Verbindungen und `F2` öffnet die Steuerung. Im Netz führt **Dashboard → Infrastructure** zum freigegebenen Bestand. [Tests und Grenzen](../Done.md#interaktive-dienstkarte)
+
+**Apple Silicon** · [Mac-Prüfungen auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/workflows/macos-client.yml?query=branch%3Afeature%2Fmail-dns-keyforge) · [Lauf vor der neuen Kartenansicht](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394)
 
 Im Projektordner prüft `bash Celestia.command --check` die Toolchain und die TLS-Verknüpfung. `bash Celestia.command --test` baut zusätzlich den Client und prüft die Menüs an einer isolierten Installation. Der Test endet vor SSH.
 
-🟡 **Einzelserver** · Mit `bash Celestia.command` bauen und starten. In **Plan** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Abnahme mit eigenem Mac, YubiKey, Zielserver, Rollenimages und produktiven Zugangsdaten steht aus. Für Mail vorab die [Versand-IP und den PTR](../MAIL-DNS-STAGING.md#reverse-dns-für-den-versand) abstimmen.
+🟡 **Einzelserver** · Mit `bash Celestia.command` bauen und starten. In **Plan → F2 Controls** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Abnahme mit eigenem Mac, YubiKey, Zielserver, Rollenimages und produktiven Zugangsdaten steht aus. Für Mail vorab die [Versand-IP und den PTR](../MAIL-DNS-STAGING.md#reverse-dns-für-den-versand) abstimmen.
 
 [🖥️ Dashboard](../Abbildungen/network-control.png) · [🔐 VPN](../Abbildungen/network-vpn.png) · [Menü-Schemas](../CONTROL-CENTER.md#vpn-und-weitere-menüs) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
 

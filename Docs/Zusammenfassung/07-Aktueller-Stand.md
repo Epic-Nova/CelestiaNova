@@ -10,6 +10,10 @@
 
 ## Was jetzt belastbar ist
 
+[Plan und Mesh als Karte oder Liste](../CLIENT-MODI.md#karte-und-liste) · [Abdeckung der Erweiterungen](../../Extensions/Core/CanvasCore/Tests/ExtensionExplorer.md) · [Testgrenzen](../Done.md#interaktive-dienstkarte)
+
+Im Terminal ist der Weg von der Karte in den Diensteditor und zu freigegebenen Netzwerkaktionen geprüft. Die Rollen und Beobachtungen des Primary bestimmen die sichtbaren Ressourcen. Ein leerer Eintrag in einer Netzebene kann eine fehlende Freigabe bedeuten.
+
 [Client-Modi und Plan](../CLIENT-MODI.md) · [Regionen und ValveCore](../REGIONALES-ROUTING.md) · [Vorlagen für echte Domainnamen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
 
 [Menüwahl und Fernsteuerung](../Abbildungen/client-steuerung.png) · [Backups und Datenkopien](../Abbildungen/datensicherung.png) · [Gemeinsame Rate-Limits](../../Source/Rust/ValveCluster/README.md)
