@@ -26,6 +26,16 @@ nova_macos_sdks() {
     while IFS= read -r name; do printf '%s/MacOSX%s.sdk\n' "$directory" "$name"; done
 }
 
+# Keep case patterns out of process substitutions. Bash 3.2 on macOS
+# interprets the closing ')' in a case arm as the end of the substitution.
+nova_macos_candidates() {
+  local requested="$1" developer="$2" default_sdk="$3"
+  case "$requested" in /*) printf '%s\n' "$requested" ;; esac
+  printf '%s\n' "$default_sdk"
+  nova_macos_sdks "$developer/SDKs"
+  nova_macos_sdks "$developer/Platforms/MacOSX.platform/Developer/SDKs"
+}
+
 nova_select_macos_toolchain() {
   local arch="$1" active developer sdk candidate default_sdk cc cxx diagnostic
   local seen_developers=$'\n' seen_sdks requested="${SDKROOT:-}"
@@ -54,12 +64,7 @@ nova_select_macos_toolchain() {
       fi
       printf 'Link test failed · %s · %s\n' "$cc" "$sdk" >&2
       printf '%s\n' "$diagnostic" | sed -n '1,5p' >&2
-    done < <(
-      case "$requested" in /*) printf '%s\n' "$requested" ;; esac
-      printf '%s\n' "$default_sdk"
-      nova_macos_sdks "$developer/SDKs"
-      nova_macos_sdks "$developer/Platforms/MacOSX.platform/Developer/SDKs"
-    )
+    done < <(nova_macos_candidates "$requested" "$developer" "$default_sdk")
   done
   echo 'No installed Apple toolchain could link both C and C++17 for this Mac.' >&2
   echo 'Update Command Line Tools in System Settings → General → Software Update, or install a compatible Xcode.' >&2
