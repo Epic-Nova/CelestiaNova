@@ -2,12 +2,11 @@
 //! A transaction at the PostgreSQL writer decides each change. Never replay a
 //! command after a lost response: its transaction may already have committed.
 use super::{conforms, integral, state_fault, MAX_INTEGER, RECORD};
+use crate::http::private_file;
 use crate::{invalid, read_json, Fault, Result};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
-    fs::OpenOptions,
-    io::Read,
     net::IpAddr,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -42,42 +41,6 @@ struct Settings {
     ca: Option<PathBuf>,
     #[serde(default)]
     password_file: Option<PathBuf>,
-}
-
-fn private_file(path: &Path) -> Result<Vec<u8>> {
-    if !path.is_absolute() || path.is_symlink() {
-        return Err(invalid());
-    }
-    let mut options = OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = options.read(true).open(path).map_err(|_| invalid())?;
-    let metadata = file.metadata().map_err(|_| invalid())?;
-    if !metadata.is_file() || metadata.len() > 8192 {
-        return Err(invalid());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        // SAFETY: geteuid has no arguments or preconditions.
-        if metadata.mode() & 0o077 != 0
-            || metadata.nlink() != 1
-            || ![0, unsafe { libc::geteuid() }].contains(&metadata.uid())
-        {
-            return Err(invalid());
-        }
-    }
-    let mut bytes = vec![];
-    file.take(8193)
-        .read_to_end(&mut bytes)
-        .map_err(|_| invalid())?;
-    if bytes.is_empty() || bytes.len() > 8192 {
-        return Err(invalid());
-    }
-    Ok(bytes)
 }
 
 fn name_ok(value: &str) -> bool {

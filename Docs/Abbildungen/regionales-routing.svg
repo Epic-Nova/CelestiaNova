@@ -64,9 +64,9 @@
   <text x="181.0" y="1036" font-size="22" fill="#96F5D7" font-weight="700" text-anchor="middle">Rust-Eingang 1</text>
   <rect x="310" y="1003" width="214" height="50" rx="10" fill="#081320" stroke="none" stroke-width="2"/>
   <text x="417.0" y="1036" font-size="22" fill="#96F5D7" font-weight="700" text-anchor="middle">Rust-Eingang 2</text>
-  <text x="74" y="1093" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">Der Eingang terminiert TLS 1.3. Er prüft,</text>
-  <text x="74" y="1124" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">ob SNI und Host übereinstimmen, und gibt</text>
-  <text x="74" y="1155" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">das Token zur Prüfung an die Auth-API.</text>
+  <text x="74" y="1093" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">TLS 1.3, SNI und Host prüfen.</text>
+  <text x="74" y="1124" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">ValveCore begrenzt je Quelle und Route.</text>
+  <text x="74" y="1155" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">Optional teilen Eingänge das Redis-Budget.</text>
   <rect x="650" y="978" width="502" height="204" rx="18" fill="#142539" stroke="#476580" stroke-width="2"/>
   <text x="675" y="1022" font-size="29" fill="#F1F7FF" font-weight="700" text-anchor="start">Regionale Auth-API</text>
   <text x="675" y="1061" font-size="22" fill="#C4D8EC" font-weight="400" text-anchor="start">Sie prüft Signatur und Zugriffsrechte.</text>

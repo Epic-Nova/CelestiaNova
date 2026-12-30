@@ -102,5 +102,15 @@ export function selectLocalDocker(workspace, { claim = false } = {}) {
             if (error.code !== 'EEXIST' || readFileSync(identityPath, 'utf8') !== binding) throw error;
         }
     }
-    return { prefix, env, services: new Set(containers.map(([, service]) => service)) };
+    // A shell with missing deployment variables must not silently recreate
+    // an existing listener without its shared quota or control identity.
+    const protectedOverlays = [];
+    for (const [,service,files] of containers) {
+        const used = files.split(',').map(path => path.replaceAll('\\','/').split('/').at(-1));
+        for (const file of service === 'gateway-runtime' ? ['gateway-direct-valve.compose.yaml', 'gateway-mesh-control.compose.yaml']
+            : service === 'gateway-pool' ? ['gateway-pool-valve.compose.yaml'] : []) {
+            if (used.includes(file)) protectedOverlays.push([service,file]);
+        }
+    }
+    return { prefix, env, protectedOverlays, services: new Set(containers.map(([, service]) => service)) };
 }

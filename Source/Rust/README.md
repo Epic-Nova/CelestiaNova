@@ -28,7 +28,7 @@ fn check(host: celestia_sdk::dependencies::Dependencies) -> Result<bool, String>
 | `status.snapshot.v1` | Bereinigter Dienststatus des Snapshot-Providers |
 | `cli.describe.v1` | Flags, Beschreibungen und Pflichtwerte eines CLI-Providers |
 | `keyforge` / `certificate.ensure.v1` | JSON mit `hostname` und `scope`. Beide müssen der Betreiberfreigabe entsprechen. Rückgabe sind Pfade für Zertifikat und Schlüssel. |
-| `valvecore` / `valve.policies.v1` und `valve.check.v1` | Der [typisierte Adapter](celestia-sdk/src/valve.rs) überprüft beim Start das Regelwerk und bucht pro HTTP-Anfrage ein lokales Budget. |
+| `valvecore` / `valve.policies.v1`, [`valve.buckets.v1`](ValveCluster/README.md) und `valve.check.v1` | Der [typisierte Adapter](celestia-sdk/src/valve.rs) überprüft beim Start das Regelwerk und bucht pro HTTP-Anfrage ein lokales Budget. |
 | `novafirewallservice` / `ingress.evaluate.v1` | Die [Entwicklungsintegration](../../Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/src/local.rs) fragt die lokale Richtlinie je Anfrage ab. |
 | Eigene Operationen | Der Rust-Provider implementiert `Extension::invoke(caller, operation, payload)`, der C++-Provider [INovaCallable](../Public/ExtensionSpecific/INovaCallable.h). Unbekannte oder nicht freigegebene Operationen ablehnen. |
 

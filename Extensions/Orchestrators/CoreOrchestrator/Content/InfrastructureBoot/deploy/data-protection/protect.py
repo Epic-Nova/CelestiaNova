@@ -54,7 +54,9 @@ def https(value):
     parsed = urlsplit(value)
     require(parsed.scheme == "https" and parsed.hostname and not parsed.username
             and not parsed.password and not parsed.query and not parsed.fragment
-            and parsed.path.startswith("/") and "@" not in parsed.netloc)
+            and re.fullmatch(r"/[A-Za-z0-9._~/-]*", parsed.path)
+            and not set(parsed.path.split("/")) & {".", ".."} and "//" not in parsed.path
+            and "@" not in parsed.netloc and value == parsed.geturl())
     return parsed
 
 
@@ -80,7 +82,11 @@ def validate(cfg):
     endpoint(cfg["source"])
     require(3600 <= cfg["max_age_seconds"] <= 604800)
     https(cfg["alarm"]["url"])
-    https(cfg["offsite"]["url"])
+    if "heartbeat" in cfg:
+        https(cfg["heartbeat"]["url"])
+        require(cfg["heartbeat"]["url"] != cfg["alarm"]["url"])
+    remote = cfg["offsite"]
+    require(https(remote["url"]).path.startswith("/" + identifier(remote["user"]) + "/"))
     require(Path(cfg["local"]["repository"]).is_absolute())
     if "staging" in cfg:
         s = cfg["staging"]
@@ -89,6 +95,24 @@ def validate(cfg):
         require(s["password_file"] != cfg["source"]["password_file"])
         require(s["target_id"] == str(uuid.UUID(s["target_id"])))
         projection(cfg, False)
+        if "replication" in s:
+            replica = s["replication"]
+            require(set(replica) == {"version", "enabled", "isolated", "id", "max_age_seconds"}
+                    and replica["version"] == 1 and type(replica["enabled"]) is bool
+                    and type(replica["isolated"]) is bool and (not replica["enabled"] or replica["isolated"])
+                    and replica["id"] == str(uuid.UUID(replica["id"]))
+                    and replica["id"] != s["target_id"] and 1800 <= replica["max_age_seconds"] <= 86400)
+
+
+def relation(name, pg):
+    parts = name.split(".")
+    require(len(parts) == 1 or pg and len(parts) == 2 and parts[0] != "public")
+    for part in parts:
+        identifier(part)
+    if len(parts) == 2:
+        require(not parts[0].lower().startswith("pg_") and parts[0].lower() != "information_schema")
+    require(parts[-1].lower() not in ("celestia_staging_target", "celestia_staging_mirror"))
+    return parts
 
 
 def projection(cfg, users):
@@ -100,17 +124,27 @@ def projection(cfg, users):
     selected = []
     for item in spec["tables"]:
         table, cols, scope = item["name"], item["columns"], item["scope"]
-        require(scope in ("reference", "user") and isinstance(cols, list) and cols)
-        lower = identifier(table).lower()
+        require(scope in ("reference", "user", "omit") and isinstance(cols, list)
+                and bool(cols) == (scope != "omit"))
+        parts = relation(table, cfg["driver"] == "postgresql")
+        lower = table.lower()
         require(lower not in tables and len(set(cols)) == len(cols))
         tables.add(lower)
-        require(lower != "celestia_staging_target")
-        for field in [table] + cols:
+        excluded = item.get("excluded_columns", [])
+        require(isinstance(excluded, list) and len(set(excluded + cols)) == len(cols) + len(excluded))
+        for field in excluded:
+            identifier(field)
+        if scope == "omit":
+            continue
+        for field in parts + cols:
             normalized = identifier(field).replace("_", "").lower()
-            require(not re.search("password|passwd|secret|token|credential|privatekey|attacheddata|"
-                                  "authenticationproviderparameter|authorizationcode|session|totp|"
-                                  "authenticator|passkey|challenge|recoverycode|vpnprofile|apikey", normalized))
-            if re.search("profile|account|authenticatable|user|email|phone|address", normalized):
+            require(not re.search("password|passwd|secret|token|credential|privatekey|attacheddata|attachabledata|"
+                                  "authenticationproviders?parameter|attachedauthenticationprovider|"
+                                  "authorizationcode|session|totp|"
+                                  "authenticator|passkey|challenge|recoverycode|vpnprofile|apikey|"
+                                  "appkey|signingkey|otpseed|passwordhash|remembertoken", normalized))
+            if re.search("profile|account|authenticatable|user|email|phone|address|dateofbirth|"
+                         "birthdate|firstname|lastname|fullname|contact|subscriber|customer", normalized):
                 require(scope == "user")
         if users or scope == "reference":
             selected.append((table, cols))
@@ -118,11 +152,17 @@ def projection(cfg, users):
     return selected
 
 
-def connect(driver, db):
+def check_socket(driver, db):
     if "socket" in db:
         path = Path(db["socket"])
         directory = path if driver == "postgresql" else path.parent
-        require(path.resolve(strict=True) == path and directory.stat().st_mode & 0o002 == 0)
+        require(path.resolve(strict=True) == path and directory.is_dir() and directory.stat().st_mode & 0o002 == 0)
+        if driver != "postgresql":
+            require(path.is_socket())
+
+
+def connect(driver, db):
+    check_socket(driver, db)
     common = dict(user=db["user"], password=secret(db["password_file"]), port=db["port"],
                   connect_timeout=10)
     if driver == "postgresql":
@@ -165,9 +205,58 @@ def check_engine(cursor, name):
                    "WHERE table_schema=DATABASE() AND table_name=%s", (name,)) == "InnoDB")
 
 
-def transfer(cfg, users):
-    """One consistent read-only source snapshot, one atomic, insert-only staging transaction."""
+def inventory(cursor, pg, target=False):
+    """Whole base-table inventory. Refuse layouts where a snapshot can silently miss rows."""
+    if pg:
+        cursor.execute("""SELECT n.nspname, c.relname, a.attname, pg_catalog.format_type(a.atttypid,a.atttypmod),
+                          a.attgenerated, c.relkind, c.relrowsecurity, c.relispartition,
+                          EXISTS (SELECT FROM pg_catalog.pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal)
+                   FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                   JOIN pg_catalog.pg_attribute a ON c.oid=a.attrelid AND a.attnum>0 AND NOT a.attisdropped
+                   WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                         AND c.relkind IN ('r','p','f','m') ORDER BY 1,2,a.attnum""")
+    else:
+        cursor.execute("""SELECT 'public', t.table_name, c.column_name, c.column_type, c.is_generated,
+                          t.engine, 0, t.table_type <> 'BASE TABLE',
+                          EXISTS (SELECT 1 FROM information_schema.triggers g WHERE g.event_object_schema=DATABASE()
+                              AND g.event_object_table=t.table_name)
+                   FROM information_schema.tables t JOIN information_schema.columns c
+                     ON c.table_schema=t.table_schema AND c.table_name=t.table_name
+                   WHERE t.table_schema=DATABASE() AND t.table_type <> 'VIEW' ORDER BY 1,2,c.ordinal_position""")
+    found = {}
+    for schema, table, column, kind, generated, engine, rls, inherited, trigger in cursor.fetchall():
+        require(not rls and not inherited and (not target or not trigger)
+                and engine == ("r" if pg else "InnoDB"))
+        name = table if schema == "public" else schema + "." + table
+        if target and name in ("celestia_staging_target", "celestia_staging_mirror"):
+            continue
+        relation(name, pg)
+        found.setdefault(name, {})[identifier(column)] = (kind, generated)
+    require(found)
+    return found
+
+
+def manifest(cfg):
+    pg = cfg["driver"] == "postgresql"
+    with closing(connect(cfg["driver"], cfg["source"])) as source, source.cursor() as cursor:
+        tables = inventory(cursor, pg)
+    # Explicit review is required. This output cannot copy any data initially.
+    return {"version": 1, "allow_users": False, "tables": [
+        {"name": name, "scope": "omit", "columns": [], "excluded_columns": list(cols)}
+        for name, cols in tables.items()]}
+
+
+def policy_id(cfg, users):
+    staging = cfg["staging"]
+    values = [identity(cfg), staging["database"], staging.get("host") or staging["socket"], staging["port"],
+              staging["target_id"], staging["replication"]["id"], staging["projection"], users]
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def transfer(cfg, users, mirror=False):
+    """One consistent read-only source snapshot and one atomic staging transaction."""
     tables = projection(cfg, users)
+    counts_to_copy = {name for name, _ in tables}
     driver = cfg["driver"]
     pg = driver == "postgresql"
     staging = cfg["staging"]
@@ -175,6 +264,8 @@ def transfer(cfg, users):
     quote = '"' if pg else chr(96)
     def sql(name):
         return quote + identifier(name) + quote
+    def qualified(name):
+        return ".".join(map(sql, relation(name, pg)))
     counts = {}
     with closing(connect(driver, cfg["source"])) as source, closing(connect(driver, staging)) as target, \
             source.cursor() as read, target.cursor() as write:
@@ -183,6 +274,7 @@ def transfer(cfg, users):
             write.execute("BEGIN")
             for c in (read, write):
                 c.execute("SET LOCAL search_path = public")
+                c.execute("SET LOCAL row_security = off")
                 c.execute("SET LOCAL TIME ZONE 'UTC'")
                 c.execute("SET LOCAL lock_timeout='10s'")
                 c.execute("SET LOCAL statement_timeout='15min'")
@@ -200,17 +292,45 @@ def transfer(cfg, users):
             require(scalar(write, "SELECT DATABASE()") == staging["database"])
             check_engine(write, "celestia_staging_target")
         try:
-            require(scalar(write, "SELECT target_id FROM celestia_staging_target "
-                           "WHERE environment='staging' AND consumed_at IS NULL FOR UPDATE")
-                    == staging["target_id"])
+            write.execute("SELECT target_id, consumed_at FROM celestia_staging_target "
+                          "WHERE environment='staging' FOR UPDATE")
+            target_id, consumed = write.fetchone()
+            require(target_id == staging["target_id"])
+            generation = 0
+            if mirror:
+                replica = staging["replication"]
+                require(replica["enabled"] and replica["isolated"])
+                if not pg:
+                    check_engine(write, "celestia_staging_mirror")
+                write.execute("SELECT mirror_id, generation, policy_id FROM celestia_staging_mirror "
+                              "WHERE target_id=%s FOR UPDATE", (target_id,))
+                mirror_id, generation, applied = write.fetchone()
+                fingerprint = policy_id(cfg, users)
+                require(mirror_id == replica["id"] and
+                        ((generation == 0 and applied is None and consumed is None)
+                         or (generation > 0 and applied == fingerprint and consumed is not None)))
+                catalog = inventory(read, pg)
+                require(catalog == inventory(write, pg, True))
+                require(set(catalog) == {t["name"] for t in staging["projection"]["tables"]})
+                for item in staging["projection"]["tables"]:
+                    columns = catalog[item["name"]]
+                    require(set(columns) == set(item["columns"] + item.get("excluded_columns", [])))
+                    require(all(columns[col][1] == ("" if pg else "NEVER") for col in item["columns"]))
+                if pg:
+                    write.execute("LOCK TABLE " + ",".join(map(qualified, sorted(catalog))) + " IN EXCLUSIVE MODE")
+            else:
+                require(consumed is None)
             # Check *all* managed tables, including user tables excluded for this run.
-            for item in staging["projection"]["tables"]:
+            for item in reversed(staging["projection"]["tables"]):
                 name = item["name"]
                 if not pg:
                     check_engine(write, name)
-                require(not scalar(write, f"SELECT EXISTS(SELECT 1 FROM {sql(name)})"))
+                if generation and name in counts_to_copy:
+                    write.execute(f"DELETE FROM {qualified(name)}")
+                else:
+                    require(not scalar(write, f"SELECT EXISTS(SELECT 1 FROM {qualified(name)})"))
             for table, columns in tables:
-                name, fields = sql(table), ",".join(map(sql, columns))
+                name, fields = qualified(table), ",".join(map(sql, columns))
                 if not pg:
                     check_engine(read, table)
                 rows = scalar(read, f"SELECT COUNT(*) FROM {name}")
@@ -228,9 +348,15 @@ def transfer(cfg, users):
                             write.executemany(f"INSERT INTO {name} ({fields}) VALUES ({placeholders})", batch)
                 require(scalar(write, f"SELECT COUNT(*) FROM {name}") == rows)
                 counts[table] = rows
-            write.execute("UPDATE celestia_staging_target SET consumed_at=CURRENT_TIMESTAMP "
-                          "WHERE target_id=%s AND consumed_at IS NULL", (staging["target_id"],))
-            require(write.rowcount == 1)
+            if not generation:
+                write.execute("UPDATE celestia_staging_target SET consumed_at=CURRENT_TIMESTAMP "
+                              "WHERE target_id=%s AND consumed_at IS NULL", (target_id,))
+                require(write.rowcount == 1)
+            if mirror:
+                write.execute("UPDATE celestia_staging_mirror SET generation=generation+1, policy_id=%s,"
+                              " refreshed_at=CURRENT_TIMESTAMP WHERE target_id=%s AND generation=%s",
+                              (fingerprint, target_id, generation))
+                require(write.rowcount == 1)
             write.execute("COMMIT")
         except Exception:
             write.execute("ROLLBACK")
@@ -246,6 +372,7 @@ def run(cmd, *, extra=None, **kw):
 
 def dump(cfg, work, stream):
     db = cfg["source"]
+    check_socket(cfg["driver"], db)
     password = secret(db["password_file"])
     # Open only anonymous handles. A killed worker must not leave a readable
     # SQL file or database password behind in the spool directory.
@@ -292,7 +419,7 @@ def checksum(path):
 
 def restic(cfg, which, args, **io):
     vault = cfg[which]
-    secret(vault["key_file"])
+    encryption_key = secret(vault["key_file"])
     flags = ["restic", "--no-cache", "--password-file", vault["key_file"]]
     extra = {}
     if which == "local":
@@ -307,6 +434,7 @@ def restic(cfg, which, args, **io):
         flags.extend(["--repo", "rest:" + url, "--cacert", vault["ca"]])
         extra.update(RESTIC_REST_USERNAME=identifier(vault["user"]),
                      RESTIC_REST_PASSWORD=secret(vault["password_file"]))
+        require(extra["RESTIC_REST_PASSWORD"] != encryption_key)
     return run([*flags, *args], extra=extra, **io)
 
 
@@ -359,6 +487,9 @@ def backup(cfg, directory):
         if failed:
             print("<2>CRITICAL failed copy: " + ",".join(failed), file=sys.stderr)
             raise RuntimeError("unverified copies")
+        # Two keys can open the same repository. Check repository identities
+        # separately before recording either snapshot as a successful pair.
+        probe_vaults(cfg)
         record["verified"] = int(time.time())
         fresh = work / "verified.json"
         fresh.write_text(json.dumps(record) + "\n")
@@ -366,19 +497,22 @@ def backup(cfg, directory):
         return record
 
 
+def notify(cfg, channel, **info):
+    dest = https(cfg[channel]["url"])
+    ctx = ssl.create_default_context(cafile=cfg[channel]["ca"])
+    body = json.dumps(dict(database=identifier(cfg["source"]["database"]), **info))
+    with closing(http.client.HTTPSConnection(dest.hostname, dest.port, timeout=8, context=ctx)) as conn:
+        conn.request("POST", dest.path, body, {"Content-Type": "application/json",
+                     "Authorization": "Bearer " + secret(cfg[channel]["token_file"])})
+        require(200 <= conn.getresponse().status < 300)
+
+
 def alert(cfg, issue):
     print("<2>CRITICAL Celestia data protection: " + issue, file=sys.stderr, flush=True)
     if not cfg:
         return False
     try:
-        alarm = cfg["alarm"]
-        dest = https(alarm["url"])
-        ctx = ssl.create_default_context(cafile=alarm["ca"])
-        body = json.dumps(dict(severity="critical", event=issue, database=identifier(cfg["source"]["database"])))
-        with closing(http.client.HTTPSConnection(dest.hostname, dest.port, timeout=8, context=ctx)) as conn:
-            conn.request("POST", dest.path, body, {"Content-Type": "application/json",
-                         "Authorization": "Bearer " + secret(alarm["token_file"])})
-            require(200 <= conn.getresponse().status < 300)
+        notify(cfg, "alarm", severity="critical", event=issue)
         return True
     except Exception:
         print("<2>CRITICAL Celestia paging delivery failed", file=sys.stderr, flush=True)
@@ -386,21 +520,59 @@ def alert(cfg, issue):
 
 
 @contextmanager
-def lock(directory):
+def lock(directory, wait=False):
     with (directory / "job.lock").open("a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         yield
 
 
-def verified(cfg, directory):
+def verified(cfg, directory, *, historical=False):
     record = json.loads(private(directory / "verified.json").read_text(), object_pairs_hook=distinct)
     require(record["database"] == cfg["source"]["database"] and record["driver"] == cfg["driver"]
             and record["version"] == 1 and record["profile"] == identity(cfg)
+            and record["name"] == ("database.dump" if cfg["driver"] == "postgresql" else "database.sql")
+            and re.fullmatch("[0-9a-f]{64}", record["sha256"])
             and set(record["copies"]) == {"local", "offsite"}
             and all(re.fullmatch("[0-9a-f]{64}", s) for s in record["copies"].values())
+            and type(record["started"]) is int and type(record["verified"]) is int
             and 0 < record["started"] <= record["verified"] <= time.time()
-            and time.time() - record["started"] < cfg["max_age_seconds"])
+            and (historical or (time.time() - record["started"] < cfg["max_age_seconds"]
+                               and not (directory / "backup.failed").exists())))
     return record
+
+
+@contextmanager
+def track_failure(directory, command):
+    # A previous success must not turn a failed job green on the next heartbeat.
+    if command not in ("backup", "mirror"):
+        yield
+        return
+    marker = directory / (command + ".failed")
+    try:
+        yield
+    except Exception:
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            path = Path(tmp) / "failed"
+            path.write_text(str(int(time.time())) + "\n")
+            path.replace(marker)
+        raise
+    else:
+        marker.unlink(missing_ok=True)
+
+
+def probe_vaults(cfg, record=None):
+    seen = set()
+    require(secret(cfg["local"]["key_file"]) != secret(cfg["offsite"]["key_file"]))
+    for which in ("local", "offsite"):
+        result = restic(cfg, which, ["--no-lock", "cat", "config"], stdout=subprocess.PIPE)
+        repo = json.loads(result.stdout)["id"]
+        require(re.fullmatch("[0-9a-f]{64}", repo) and repo not in seen)
+        seen.add(repo)
+        if record:
+            snapshot = record["copies"][which]
+            result = restic(cfg, which, ["--no-lock", "snapshots", "--json", snapshot], stdout=subprocess.PIPE)
+            require([item["id"] for item in json.loads(result.stdout)] == [snapshot])
+    return {"repositories": len(seen), "snapshots_checked": bool(record)}
 
 
 def command(cfg, args):
@@ -414,14 +586,31 @@ def command(cfg, args):
         return {"delivered": True}
     directory = private(cfg["work_dir"], directory=True)
     if args.command == "watch":
-        return verified(cfg, directory)
-    with lock(directory):
+        record = verified(cfg, directory)
+        replica = cfg.get("staging", {}).get("replication", {})
+        if replica.get("enabled"):
+            require(not (directory / "mirror.failed").exists())
+            applied = json.loads(private(directory / "mirrored.json").read_text(), object_pairs_hook=distinct)
+            require(applied["policy"] == policy_id(cfg, applied["include_users"]) and
+                    0 <= time.time() - applied["started"] < replica["max_age_seconds"])
+        probe_vaults(cfg, record)
+        if "heartbeat" in cfg:
+            notify(cfg, "heartbeat", event="verified", verified=record["verified"])
+        return record
+    with lock(directory, wait=args.command in ("backup", "mirror")), track_failure(directory, args.command):
+        if args.command == "manifest":
+            return manifest(cfg)
+        if args.command == "provision":
+            require(args.confirm == cfg["source"]["database"])
+            require(secret(cfg["local"]["key_file"]) != secret(cfg["offsite"]["key_file"]))
+            restic(cfg, args.destination, ["init"], stdout=subprocess.PIPE)
+            return {"initialized": args.destination}
+        if args.command == "probe":
+            return probe_vaults(cfg)
         if args.command == "backup":
             return backup(cfg, directory)
         if args.command == "recover":
-            record = json.loads(private(directory / "verified.json").read_text(), object_pairs_hook=distinct)
-            require(record["database"] == cfg["source"]["database"] and record["driver"] == cfg["driver"]
-                    and record["profile"] == identity(cfg))
+            record = verified(cfg, directory, historical=True)
             dest = Path(args.output)
             private(dest.parent, directory=True)
             with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -431,7 +620,22 @@ def command(cfg, args):
                 require(checksum(recovered) == record["sha256"])
                 os.link(recovered, dest)
             return {"sha256": record["sha256"]}
-        require(args.command == "sync" and args.target_id == cfg["staging"]["target_id"])
+        if args.command == "mirror":
+            spec = cfg["staging"]
+            require(spec["replication"]["enabled"] and args.target_id == spec["target_id"]
+                    and args.mirror_id == spec["replication"]["id"])
+            projection(cfg, args.include_users)
+            probe_vaults(cfg, verified(cfg, directory))
+            result = {"policy": policy_id(cfg, args.include_users), "include_users": args.include_users,
+                      "started": int(time.time())}
+            result["synced"] = transfer(cfg, args.include_users, mirror=True)
+            with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                receipt = Path(tmp) / "mirrored.json"
+                receipt.write_text(json.dumps({k: v for k, v in result.items() if k != "synced"}) + "\n")
+                receipt.replace(directory / "mirrored.json")
+            return result
+        require(args.command == "sync" and args.target_id == cfg["staging"]["target_id"]
+                and "replication" not in cfg["staging"])
         verified(cfg, directory)
         return {"synced": transfer(cfg, args.include_users), "include_users": args.include_users}
 
@@ -444,13 +648,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     actions = parser.add_subparsers(dest="command", required=True)
-    for name in ("backup", "watch", "alert"):
+    for name in ("backup", "watch", "alert", "manifest", "probe"):
         actions.add_parser(name)
-    for name in ("plan", "sync"):
+    provision = actions.add_parser("provision")
+    provision.add_argument("--destination", choices=["local", "offsite"], required=True)
+    provision.add_argument("--confirm", required=True)
+    for name in ("plan", "sync", "mirror"):
         action = actions.add_parser(name)
         action.add_argument("--include-users", action="store_true")
-        if name == "sync":
+        if name != "plan":
             action.add_argument("--target-id", required=True)
+        if name == "mirror":
+            action.add_argument("--mirror-id", required=True)
     restore = actions.add_parser("recover")
     restore.add_argument("--copy", choices=["local", "offsite"], required=True)
     restore.add_argument("--output", type=Path, required=True)

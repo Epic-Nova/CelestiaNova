@@ -1,4 +1,5 @@
 """No production addresses, resolvers or ports are used by these tests."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import domain_presets as presets
 
@@ -35,7 +37,67 @@ def lookup(zone, label, kind):
     return [r["value"] for r in zone["records"] if r["name"] == label and r["type"] == kind]
 
 
+def managed():
+    conf = example()
+    key = dict(algorithm="ed25519", public_key=base64.b64encode(bytes(range(32))).decode())
+    policy = dict(dmarc="none", dkim={"mail1": key}, services=["imaps", "submission"])
+    conf["public"].update(api_aliases=["status"], mail_policy={presets.ROOT: policy, "simsalabim.studio": policy})
+    conf["internal"]["services"].append(dict(server_id="console", environment="dev", host_id="boot",
+                                              deployment="alpha", addresses=["10.0.1.40"]))
+    return conf
+
+
 class Presets(unittest.TestCase):
+    def test_service_records(self):
+        conf = managed()
+        zones = {z["name"]: z for z in presets.generate(conf, "public")["zones"]}
+        self.assertNotIn("console", json.dumps(zones))
+        self.assertEqual(lookup(zones[presets.API], "status", "CNAME"), [presets.GATEWAY])
+        for name in (presets.ROOT, "simsalabim.studio"):
+            self.assertEqual(lookup(zones[name], "@", "TXT"), ["v=spf1 mx -all"])
+            self.assertEqual(lookup(zones[name], "_dmarc", "TXT"), ["v=DMARC1; p=none"])
+            self.assertEqual(len(lookup(zones[name], "@", "MX")), 2)
+            self.assertEqual(lookup(zones[name], "_submission._tcp", "SRV")[0], "10 0 587 mlsrv1.epicnova.net")
+        self.assertNotIn("v=spf1", json.dumps(zones[presets.SHARED]))
+        for bad in ("not-base64", "AQID"):
+            conf["public"]["mail_policy"][presets.ROOT]["dkim"]["mail1"]["public_key"] = bad
+            with self.assertRaises(ValueError):
+                presets.generate(conf, "public")
+        conf = managed()
+        conf["internal"]["services"][0]["deployment"] = "api"
+        with self.assertRaises(ValueError):
+            presets.generate(conf, "internal")
+
+    def test_external_verification(self):
+        conf = managed()
+        bundle = presets.external(conf)
+        self.assertEqual(len(bundle["registrar"]), 6)
+        self.assertEqual(bundle["address_provider"]["25.2.0.192.in-addr.arpa"], "mlsrv1.epicnova.net")
+        self.assertNotIn("10.0.", json.dumps(bundle))
+        servers = dict(port=15353, resolver="127.0.0.1", parents={k: "127.0.0.1" for k in bundle["registrar"]})
+        def fake(cmd, **kwargs):
+            name, kind = cmd[-2].removesuffix("."), cmd[-1]
+            reply = ";; status: NOERROR,\n"
+            if kind == "NS":
+                reply += ";; AUTHORITY SECTION:\n"
+                for host in bundle["registrar"][name]["NS"]:
+                    reply += f"{name}. 30 IN NS {host}.\n"
+                reply += ";; ADDITIONAL SECTION:\nmirai.epicnova.net. 30 IN A 192.0.2.10\n"
+                reply += "mirai.epicnova.net. 30 IN AAAA 2001:db8::1\nns2.epicnova.net. 30 IN A 198.51.100.11\n"
+            elif kind == "PTR":
+                reply += f"{name}. 30 IN PTR {bundle['address_provider'][name]}.\n"
+            else:
+                reply += f"{name}. 30 IN A {conf['public']['mail'][name.split('.')[0]][0]}\n"
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=reply)
+        with patch.object(presets.subprocess, "run", side_effect=fake):
+            self.assertEqual(presets.verify(conf, servers), {"delegations": 6, "ptr": 2})
+            bundle["address_provider"]["25.2.0.192.in-addr.arpa"] = "wrong.epicnova.net"
+            with self.assertRaises(ValueError):
+                presets.verify(conf, servers)
+            servers["parents"][presets.ROOT] = "192.0.2.3"
+            with self.assertRaises(ValueError):
+                presets.verify(conf, servers)
+
     def test_public_targets_and_mx(self):
         plan = presets.generate(example(), "public")
         zones = {z["name"]: z for z in plan["zones"]}
@@ -95,12 +157,63 @@ class Presets(unittest.TestCase):
             json.loads('{"version":1,"version":1}', object_pairs_hook=presets.distinct)
 
 
+def delegation_fixture(coredns, dig):
+    """Local TLD referrals at .1 and separate forward/reverse zones at .2."""
+    config = managed()
+    bundle = presets.external(config)
+    records = {name: [] for name in ("net", "studio", "de", "2.0.192.in-addr.arpa", presets.ROOT)}
+    for domain, value in bundle["registrar"].items():
+        parent = records[domain.split(".")[-1]]
+        for ns in value["NS"]:
+            parent.append(f"{domain}. IN NS {ns}.")
+        for ns, ips in value["glue"].items():
+            for ip in ips:
+                parent.append(f"{ns}. IN {'AAAA' if ':' in ip else 'A'} {ip}")
+    for ptr, hostname in bundle["address_provider"].items():
+        records["2.0.192.in-addr.arpa"].append(f"{ptr}. IN PTR {hostname}.")
+        ip, = config["public"]["mail"][hostname.split(".")[0]]
+        records[presets.ROOT].append(f"{hostname}. IN A {ip}")
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        processes = []
+        try:
+            for index, names in enumerate([("net", "studio", "de"), ("2.0.192.in-addr.arpa", presets.ROOT)], 1):
+                core = root / f"Corefile{index}"
+                blocks = []
+                for name in names:
+                    zone = root / name
+                    zone.write_text(f"$ORIGIN {name}.\n$TTL 60\n@ IN SOA ns.{name}. hostmaster.{name}. 5 3600 60 7200 60\n"
+                                    f"@ IN NS ns.{name}.\n" + "\n".join(records[name]) + "\n")
+                    blocks.append(f"{name}:{port} {{\n bind 127.0.0.{index}\n file {zone} {name}\n}}\n")
+                core.write_text("".join(blocks))
+                proc = subprocess.Popen([coredns, "-conf", core], cwd=root, stdout=subprocess.DEVNULL)
+                processes.append(proc)
+                end = time.monotonic() + 6
+                while True:
+                    with socket.socket() as client:
+                        if client.connect_ex((f"127.0.0.{index}", port)) == 0:
+                            break
+                    assert proc.poll() is None and time.monotonic() < end
+                    time.sleep(.1)
+            servers = dict(port=port, resolver="127.0.0.2", parents={k: "127.0.0.1" for k in bundle["registrar"]})
+            assert presets.verify(config, servers, dig=dig) == {"delegations": 6, "ptr": 2}
+            print("PASS CoreDNS loopback parent referrals, glue, PTR and forward checks")
+        finally:
+            for proc in processes:
+                proc.terminate()
+                proc.wait(timeout=8)
+
+
 def integration(host, coredns, dig, celestia=None):
+    delegation_fixture(coredns, dig)
     for view in ("public", "internal"):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             config = folder / "test.json"
-            config.write_text(json.dumps(example()))
+            config.write_text(json.dumps(managed()))
             config.chmod(0o600)
             source = Path(__file__).with_name("domain_presets.py")
             spec = json.loads(subprocess.check_output([sys.executable, "-IB", source, config, "--view", view]))
@@ -140,6 +253,11 @@ def integration(host, coredns, dig, celestia=None):
                         time.sleep(0.1)
                     raise AssertionError("no response from local server")
                 assert query("auth.api.epicnova.net", "CNAME") == {"gateway.api.epicnova.net."}
+                assert query("status.api.epicnova.net", "CNAME") == {"gateway.api.epicnova.net."}
+                assert query("epicnova.net", "TXT") == {'"v=spf1 mx -all"'}
+                assert query("_dmarc.epicnova.net", "TXT") == {'"v=DMARC1; p=none"'}
+                assert "v=DKIM1; k=ed25519" in next(iter(query("mail1._domainkey.epicnova.net", "TXT")))
+                assert "10 0 587 mlsrv1.epicnova.net." in query("_submission._tcp.epicnova.net", "SRV")
                 assert query("employee.epicnova.net", "A") == {"203.0.113.21"}
                 if view == "public":
                     assert query(presets.SHARED, "A") == query(presets.MIRROR, "A") == {"203.0.113.21"}
@@ -149,6 +267,7 @@ def integration(host, coredns, dig, celestia=None):
                     assert not query("gtw1.epicnova.net", "A")
                 else:
                     assert query("database.network.epicnova.net", "A") == {"10.0.1.2"}
+                    assert query("console.dev.boot.alpha.epicnova.net", "A") == {"10.0.1.40"}
                     assert query("gtw2.epicnova.net", "AAAA") == {"fd00::b"}
                     assert query("mlsrv1.epicnova.net", "A") == {"10.0.1.5"}
                 print("PASS C++ plan, CoreDNS, loopback", view)

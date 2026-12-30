@@ -24,12 +24,20 @@ Der Primary koordiniert Lastgrenzen. Er verarbeitet keinen obligatorischen zusä
 `NovaLoadBalancerService` und `NovaGatewayService` deklarieren `valvecore` als Abhängigkeit. Die Modulregistrierung lädt den Dienst zuerst. Beim Start prüfen beide die benötigten Regeln. Eine fehlende Regel blockiert den Start. Im laufenden Betrieb liefert eine erschöpfte Regel `429` mit `Retry-After`, ein ausgefallener Anbieter `503`.
 
 - **Anmeldung** erhält fünf Versuche als anfängliches Budget mit kontinuierlicher Erholung. Die sechste unmittelbar folgende Anfrage wartet. Lesezugriffe müssen dafür kein Budget abgeben.
-- **Steuerung** verwendet eigene Regeln für `POST /gateway/v1/query` und `POST /gateway/v1/command`. Export, Backup und Suche verwenden ein kleineres Budget. Unter hoher Last greift für schreibende oder aufwendige Anfragen zusätzlich eine zweite Regel. Die dynamische Parallelitätsgrenze schützt unabhängig davon die Worker.
-- **Direktes öffentliches Gateway** verwendet die Quell-IP, bei IPv6 das /64-Netz. Haushalte oder Unternehmen hinter derselben NAT-Adresse teilen sich das Budget. Pro Prozess gibt es eigene Zähler. Ein Neustart leert sie. Ein netzweit exaktes Kontingent ist damit nicht gewährleistet.
+- **Steuerung** verwendet eigene Regeln für `POST /gateway/v1/query` und `POST /gateway/v1/command`. `POST /gateway/v1/mesh/control` nutzt das Befehlsbudget. Export, Backup und Suche verwenden ein kleineres Budget. Unter hoher Last greift für schreibende oder aufwendige Anfragen zusätzlich eine zweite Regel. Die dynamische Parallelitätsgrenze schützt unabhängig davon die Worker.
+- **Direktes öffentliches Gateway** verwendet die Quell-IP, bei IPv6 das /64-Netz. Haushalte oder Unternehmen hinter derselben NAT-Adresse teilen sich das Budget. Ein Neustart leert die lokalen Zähler. Das [gemeinsame Redis-Budget](../Source/Rust/ValveCluster/README.md) bleibt bei einem Neustart des Gateways erhalten. Es ist optional und muss an jedem öffentlichen Eingang desselben Verbunds aktiviert sein.
 - **Privater Pool-Worker** wird mit dem [zusätzlichen Compose-Profil](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/gateway-pooled-worker.compose.yaml) aktiviert. Das Netzwerk darf nur vertrauenswürdige Rust-Eingänge zu diesem Port durchlassen. Dort gelten pro Kategorie übergreifende Schutzgrenzen, da der öffentliche Eingang die Clients bereits einzeln geprüft hat. Direkte öffentliche Listener behalten den Standardmodus.
 - **HAProxy** sendet PROXY v1 vor TLS. In `trusted_proxies` die privaten Adressen der lokalen HAProxy-Knoten eintragen und den Port per Firewall beschränken. Die [Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/ingress-ha/README.md) erklärt den direkten Betrieb und die lokale Zustandsprüfung.
 
 Für den Mesh-Client auf einem bestehenden Auth-Server das neue [Auth-Schema](https://github.com/Epic-Nova/Auth-API/blob/fd61a081b018145959e2846ea034351b97ea23fe/docs/ECOSYSTEM.md) mit `php artisan nova:publish-api-schema` veröffentlichen. `network-admin.mesh.snapshot` stellt Netzwerkadministratoren eine lesende Ansicht mit ID, Zustand, Ablaufzeit und Wahlergebnis bereit. Dienstanmeldungen und deren Schreibrechte bleiben getrennt.
+
+## Steuerung und gemeinsame Limits
+
+[Diagramm der Bedienung](Abbildungen/client-steuerung.png) · [Primärdienst einrichten](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) · [Redis und ValveCore einrichten](../Source/Rust/ValveCluster/README.md)
+
+Eine Änderung am Ziel erfordert den nativen Operator-Zugang. Der Rust-Eingang lässt dafür nur den Standardhost zu. Die private Verbindung zum Primary nutzt TLS 1.3 und ein Gateway-Clientzertifikat. Der Primary prüft Rolle und Freigabe je Ziel erneut, bevor er die Änderung übernimmt. Bei Zeitüberschreitung den Stand neu lesen. Ein bestätigter Auftrag wird nie automatisch wiederholt.
+
+Bei aktiviertem gemeinsamem Budget prüft der öffentliche Eingang zuerst lokal und bucht dann über mTLS beim Redis-Writer. Bei Ausfall oder Zeitüberschreitung bleiben normale Anfragen mit `503` gesperrt. Der exakte Statusabruf ohne Token und Query bleibt möglich. Diese optionale Abhängigkeit vor dem Einsatz über große Entfernungen unter Last messen.
 
 ## Ausfall und private Portale
 

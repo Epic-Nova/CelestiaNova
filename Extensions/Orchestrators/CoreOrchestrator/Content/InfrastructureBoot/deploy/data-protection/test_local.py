@@ -85,7 +85,7 @@ def vaults(stack, root):
     vault.mkdir()
     (vault / ".htpasswd").write_bytes(b"fixture:" + bcrypt.hashpw(b"rest", bcrypt.gensalt(4)) + b"\n")
     stack.enter_context(process(root, "restic-rest-server", "--listen", f"127.0.0.1:{port}",
-                                "--append-only", "--path", vault, "--tls", "--tls-cert", cert,
+                                "--append-only", "--private-repos", "--path", vault, "--tls", "--tls-cert", cert,
                                 "--tls-key", key))
     def ready():
         with socket.socket() as client:
@@ -97,8 +97,6 @@ def vaults(stack, root):
                    password_file=file(root / "rest", "rest"),
                    key_file=file(root / "offsite", "fixture remote distinct"))
     cfg = dict(local=local, offsite=offsite, alarm=alarm, work_dir=str(root))
-    for which in ("local", "offsite"):
-        protect.restic(cfg, which, ["init"], stdout=subprocess.PIPE)
     return cfg
 
 
@@ -107,7 +105,8 @@ def postgres(root):
     data = root / "pgdata"
     run("initdb", "-D", data, "-U", "postgres", "--no-sync", "-A", "trust", "--locale=C", "-E", "UTF8")
     with process(root, "postgres", "-D", data, "-k", root, "-h", "", "-p", "5432"):
-        wait_ready((root / ".s.PGSQL.5432").exists)
+        wait_ready(lambda: subprocess.run(["pg_isready", "-q", "-h", root, "-p", "5432",
+                                           "-U", "postgres", "-d", "postgres"]).returncode == 0)
         def sql(name, script):
             return run("psql", "-XAt", "-h", root, "-p", "5432", "-U", "postgres", "-d", name,
                        "-v", "ON_ERROR_STOP=1", sql=script).strip()
@@ -152,6 +151,10 @@ def exercise(root, cfg, driver, sql, endpoint):
     sql(source, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO exporter;" if pg else
         f"GRANT SELECT, SHOW VIEW, TRIGGER, EVENT ON {source}.* TO exporter@localhost;"
         "GRANT SELECT ON mysql.proc TO exporter@localhost;")
+    if pg:
+        for which in ("local", "offsite"):
+            command(cfg, "provision", destination=which, confirm=source)
+    assert command(cfg, "probe")["repositories"] == 2
     result = command(cfg, "backup")
     assert set(result["copies"]) == {"local", "offsite"}
     assert command(cfg, "watch") == result
@@ -204,7 +207,56 @@ def exercise(root, cfg, driver, sql, endpoint):
             raise AssertionError("used target accepted")
         except ValueError:
             pass
-    print(f"PASS {driver} encrypted backups, full restore, staging with/without users, rollback and replay")
+    del cfg["staging"]
+    inventory = command(cfg, "manifest")
+    assert all(t["scope"] == "omit" for t in inventory["tables"])
+    assert {t["name"] for t in inventory["tables"]} == {"catalog", "users"}
+    for users in (False, True):
+        target = "staging_mirror_" + str(int(users))
+        sql(core, f"CREATE DATABASE {target};")
+        sql(target, schema)
+        sql(target, migration)
+        mirror_sql = Path(__file__).with_name(f"mirror.{driver}.sql").read_text()
+        sql(target, mirror_sql)
+        sql(target, mirror_sql)
+        target_id = sql(target, "SELECT target_id FROM celestia_staging_target;")
+        mirror_id = sql(target, "SELECT mirror_id FROM celestia_staging_mirror;")
+        sql(target, "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO importer;" if pg else
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON {target}.* TO importer@localhost;")
+        spec = dict(version=1, allow_users=users,
+                    tables=[dict(name="catalog", scope="reference", columns=["id", "title"]),
+                            dict(name="users", scope="user", columns=["id", "email"], excluded_columns=["password"])])
+        cfg["staging"] = dict(cfg["source"], environment="staging", database=target, user="importer",
+                              projection=spec, target_id=target_id, password_file=file(root / "writer", "target"),
+                              replication=dict(version=1, id=mirror_id, enabled=True, isolated=True,
+                                               max_age_seconds=7200))
+        def mirror():
+            return command(cfg, "mirror", target_id=target_id, mirror_id=mirror_id, include_users=users)
+        mirror()
+        assert command(cfg, "watch") == result
+        assert sql(target, "SELECT COUNT(*) FROM users;") == str(int(users))
+        assert sql(target, "SELECT COUNT(password) FROM users;") == "0"
+        sql(source, "DELETE FROM catalog; INSERT INTO catalog VALUES (2,'new');")
+        mirror()
+        assert sql(target, "SELECT title FROM catalog;") == "new"
+        assert sql(target, "SELECT generation FROM celestia_staging_mirror;") == "2"
+        sql(source, "ALTER TABLE catalog ADD COLUMN unreviewed VARCHAR(5);")
+        try:
+            mirror()
+            raise AssertionError("unapproved source column")
+        except ValueError:
+            pass
+        sql(source, "ALTER TABLE catalog DROP COLUMN unreviewed; DELETE FROM catalog;"
+                    "INSERT INTO catalog VALUES (1,'sample');")
+        sql(target, "ALTER TABLE catalog ADD CONSTRAINT force_error CHECK (id <> 1);")
+        try:
+            mirror()
+            raise AssertionError("target constraint ignored")
+        except Exception as exc:
+            assert not isinstance(exc, AssertionError)
+        assert sql(target, "SELECT title FROM catalog;") == "new"
+        assert sql(target, "SELECT generation FROM celestia_staging_mirror;") == "2"
+    print(f"PASS {driver} encrypted backups, full restore, staging with/without users, repeated mirrors, drift and rollback")
 
 
 def main():

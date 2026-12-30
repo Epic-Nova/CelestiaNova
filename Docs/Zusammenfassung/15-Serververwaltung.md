@@ -6,6 +6,10 @@
 
 **Laborstand.** [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md), [Fleet-Dienst](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md), [Paketdienst](../../Extensions/Services/Infrastructure/NovaPackageService/README.md) und [Rust-Eingang](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) sind als getrennte Komponenten verfügbar. Die Aktivierung erfordert eigene Identitäten und Standortdaten. Der [Gegencommit 1e66a51](https://github.com/Epic-Nova/Auth-API/commit/1e66a51c818be7313f857e92f5ffdcc7225bcd70) hat das neue Netzwerk-Inventar im Auth-API-Feature-Branch zurückgenommen. Die Registrierung der Celestia-Instanzen und die Wahlfunktionen blieben von der Rücknahme unberührt. Für [DNS-Zonen](01-DNS.md) gilt inzwischen der eigene PostgreSQL-Katalog. Eine Migration bestehender produktiver Daten wurde nicht ausgeführt.
 
+[Fernsteuerung im Terminal](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) · [Ablauf](../Abbildungen/client-steuerung.png)
+
+Der Terminalclient sendet nach der Anmeldung über das Gateway eine Vorschau für Gewicht, Offline oder Wiederzulassung. Erst die Bestätigung innerhalb von 30 Sekunden bewirkt eine Änderung. Die aktuelle Wahlperiode, Zielrevision, Sitzung, Berechtigungen und der Zustand des Rollouts müssen weiterhin passen. Ein Offline-Befehl löscht keine Instanz.
+
 ## 1. Wer verwaltet was?
 
 | Komponente | Aufgabe und Betriebsgrenze |

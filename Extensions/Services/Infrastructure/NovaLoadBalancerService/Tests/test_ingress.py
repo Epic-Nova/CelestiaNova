@@ -60,7 +60,7 @@ class Backend(BaseHTTPRequestHandler):
                           shard="other" if token == "Bearer wrong" else "core")
             if token == "Bearer malformed":
                 result = {"allowed": True}
-            if token == "Bearer operator":
+            if token in ("Bearer operator", "Bearer fixture.operator.signature"):
                 result = {"allowed": True, "native_operator": True}
             if token == "Bearer mixed":
                 result["native_operator"] = True
@@ -177,7 +177,8 @@ def run(root, resources):
     assert proc.stdout.readline() == b"started\n"
 
     def request(path="/", bearer=None, method="GET", host="localhost", entry=port, payload=None):
-        conn = http.client.HTTPSConnection("localhost", entry, context=client, timeout=8 if payload else 5)
+        conn = http.client.HTTPSConnection(hosts[0], entry, context=client, timeout=8 if payload else 5)
+        conn._create_connection = lambda *args: socket.create_connection(("127.0.0.1", entry), timeout=5)
         with contextlib.closing(conn):
             headers = {"Host": host, "X-Infra-Authority": "drop", "X-Nova-Shard": "drop", "X-Forwarded-Host": "drop"}
             headers["X-Nova-Workload-Cluster"] = "drop"
@@ -209,6 +210,11 @@ def run(root, resources):
         assert request(validation, "mixed", "POST")[0] == 503
         assert request(validation, "denied", "POST")[0] == 403
         assert request("/gateway/v1/status", "operator")[0] == 403
+        mesh = "/gateway/v1/mesh/control"
+        assert request(mesh, method="POST")[0] == 401
+        assert request(mesh, "valid", "POST")[0] == 403
+        assert request(mesh, "operator")[0] == 403
+        assert request(mesh + "?target=x", "operator", "POST")[0] == 403
         assert request("/api/auth/v1/native-login/device-token", method="POST",
                        payload={"wait_seconds": 5})[0] == 200
         print("PASS scoped native operator, ambiguous verifier denial and held device poll")
@@ -420,6 +426,9 @@ def run(root, resources):
     finally:
         proxy.stdin.close()
         assert proxy.wait(timeout=6) == 0
+    if os.getenv("NOVA_TEST_REDIS"):
+        from cluster_limits import check
+        check(root,cfg,port,cert,key,request,eventually,publish)
     # Two independent ingress processes share the authorized policy, not
     # their permit counters. No live coordinator is needed to serve traffic.
     policy = root/"policy.json"
@@ -552,6 +561,12 @@ def run(root, resources):
     if len(sys.argv) > 3:
         # Keep the real HTTP parser, TLS handshake, workload exclusions and probes
         # on both sides. No external API or DNS names are needed for this test.
+        fixture = (Path(__file__).resolve().parents[4] / "Orchestrators/CoreOrchestrator/Content"
+                   / "InfrastructureBoot/deploy/celestia/test_mesh_control.py")
+        primary = resources.enter_context(subprocess.Popen([sys.executable, "-B", str(fixture), "--serve"],
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+        resources.callback(primary.stdin.close)
+        control = json.loads(primary.stdout.readline())
         hosts[0] = "gateway.example.test"
         for target in targets[:2]:
             with socket.socket() as sock:
@@ -564,12 +579,13 @@ def run(root, resources):
                        GATEWAY_SHARD="core", GATEWAY_ROLE=target["id"],
                        GATEWAY_STATE_DIRECTORY=str(root/"db"), INFRA_AUTHORITY_TOKEN_FILE=str(token),
                        GATEWAY_AUTHORITY_URL="https://127.0.0.1:1")
+            env.update(control["env"])
             native = resources.enter_context(subprocess.Popen([sys.argv[3]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
             assert native.stdout.readline().strip() == b"ready"
             resources.callback(native.stdin.close)
         cfg.update(targets=targets[:2], groups=groups[:1])
         write(config, cfg)
-        publish(5)
+        publish(5, drain=["replica"])
         edge = resources.enter_context(subprocess.Popen(sys.argv[1:3], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
         resources.callback(edge.stdin.close)
         assert edge.stdout.readline().strip() == b"started"
@@ -582,10 +598,26 @@ def run(root, resources):
                 assert not response.getheader("X-Nova-Shard")
                 return response.status == 200 and json.load(response)["status"] == "ready"
         eventually(ready)
-        publish(6, drain=["primary"])
-        time.sleep(0.35)
+        def operator(payload, status=200):
+            result, value = request(mesh, control["bearer"], "POST", hosts[0], payload=payload)
+            assert result == status, (result,value)
+            return value
+        listing = operator({"action":"list"})
+        target = listing["targets"][0]
+        preview = operator(dict(action="prepare",operation="weight",weight=25,service="auth-api",id="blue",
+                                term=listing["term"],instance_revision=target["instance_revision"]))
+        # Observe both transitions. A fixed sleep could confirm on the very
+        # same gateway that prepared the ticket on a slow CI host.
+        publish(6, drain=["primary", "replica"])
+        eventually(lambda: not ready())
+        publish(7, drain=["primary"])
         eventually(ready)
-        publish(7, drain=["primary", "replica"])
+        confirm = dict(action="confirm",ticket=preview["ticket"])
+        assert operator(confirm)["weight"] == 25
+        operator(confirm,409)
+        print("PASS control across a gateway drain, native role, mTLS and one-use ticket")
+        eventually(ready)
+        publish(8, drain=["primary", "replica"])
         eventually(lambda: not ready())
         print("PASS TLS with native primary and replica, full drain")
     print("PASS Rust ingress TLS, exchange, routing, overload, drain, rollback, shard gate and expiry")

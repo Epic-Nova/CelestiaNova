@@ -118,6 +118,8 @@ Bestandsinstallationen ohne gespeicherte Routing-ID müssen kontrolliert in ein 
 
 ## Steuerung, Sperren und Status
 
+Der [Mesh-Client](MESH-CONTROL.md) unterstützt auf Wunsch die bestätigte Änderung von Gewicht und Verfügbarkeit über einen eigenen mTLS-Listener mit enger Accountfreigabe. Die folgenden privaten Betreiberendpunkte bleiben intern.
+
 - `GET /v1/server-registry/snapshot` ist für eingetragene Celestia-Replikas reserviert. Der Primary schreibt `snapshot.json`, MeshCore aktualisiert `replica.json`. Nur der Primary stellt neue Beobachtungen an.
 - `GET /v1/server-registry/dns-inventory` ist für das Zertifikat eines Operators oder eines separaten Lesers mit `{"kind":"dns-reader"}` bestimmt. Dieser Leser darf weder den Snapshot abrufen noch Ereignisse senden. Ausschließlich der Primary exportiert freigegebene, gesunde First-Party-Routen mit Dienstkennung, Host-ID, Instanz-ID, Umgebung, Deployment und dem registrierten öffentlichen Hostnamen. Die Ausgabe enthält die Wahlperiode und Revision. Die [Vorschau am DNS-Primary](../../../../../../../Docs/NETWORK-ROUTING.md#vom-inventarexport-zur-dns-vorschau) fügt ausschließlich fehlende CNAMEs hinzu. Das Entfernen eines DNS-Eintrags braucht eine eigene geprüfte Zonenänderung.
 - `POST /v1/server-registry/event` akzeptiert JSON mit maximal 2 KiB. Für `inspect` beispielsweise `{"action":"inspect","service":"auth-api","id":"blue","role":"web","term":7}` senden. Jede Änderung benötigt zusätzlich die zurückgegebenen Werte `instance_revision` und `boot_id`. Fremde Rollen, alte Starts und konkurrierende Änderungen erhalten keine Freigabe. Für jeden weiteren Schritt die aktuelle Antwort verwenden.

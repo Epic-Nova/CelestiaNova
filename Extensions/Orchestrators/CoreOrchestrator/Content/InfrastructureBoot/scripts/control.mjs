@@ -1,4 +1,4 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +54,21 @@ export function deploymentOverlays(services, settings = {}) {
             }
             files.push('deploy/gateway-workload.compose.yaml');
         }
+        if (settings.CELESTIA_CONTROL_ENDPOINT !== undefined || settings.CELESTIA_CONTROL_IDENTITY !== undefined) {
+            const url = URL.canParse(settings.CELESTIA_CONTROL_ENDPOINT) && new URL(settings.CELESTIA_CONTROL_ENDPOINT);
+            if (!url || url.protocol !== 'https:' || url.port === '0'
+                || settings.CELESTIA_CONTROL_ENDPOINT !== url.origin + '/gateway/v1/mesh/control'
+                || !settings.CELESTIA_CONTROL_IDENTITY || !settings.CELESTIA_GATEWAY_TLS_HEALTH_HOST) {
+                throw new Error('Provide the private HTTPS control endpoint, its gateway identity and the public gateway hostname together.');
+            }
+            files.push('deploy/gateway-mesh-control.compose.yaml');
+        }
         if (settings.CELESTIA_GATEWAY_POLICY_DIRECTORY) files.push('deploy/gateway-policy.compose.yaml');
+    }
+    if (settings.CELESTIA_VALVE_DIRECTORY !== undefined && (active.has('gateway-pool') || active.has('gateway-runtime'))) {
+        if (!settings.CELESTIA_VALVE_DIRECTORY || (!active.has('gateway-pool') && settings.GATEWAY_PRIVATE_POOL_WORKER === '1'))
+            throw new Error('Shared ValveCore limits need the public listener and its private directory.');
+        files.push(active.has('gateway-pool') ? 'deploy/gateway-pool-valve.compose.yaml' : 'deploy/gateway-direct-valve.compose.yaml');
     }
     if (active.has('gateway-pool') && settings.CELESTIA_INGRESS_POLICY_DIRECTORY) files.push('deploy/ingress-policy.compose.yaml');
     return files;
@@ -455,6 +469,22 @@ function verifiedStorageDefinitions(workspace, settings, publication, layer) {
 export function stagedEnvironment(services, settings = process.env, workspace = root) {
     const environment = {};
     const files = deploymentOverlays(services, settings);
+    for (const [active, variable, names] of [
+        [files.some(f => f.endsWith('-valve.compose.yaml')), 'CELESTIA_VALVE_DIRECTORY', ['cluster.json']],
+        [files.includes('deploy/gateway-mesh-control.compose.yaml'), 'CELESTIA_CONTROL_IDENTITY', ['ca.pem', 'client.pem', 'client-key.pem']],
+    ]) {
+        if (!active) continue;
+        const path = resolve(workspace, settings[variable]);
+        const mode = process.platform === 'win32' ? 0 : 0o077;
+        const dir = lstatSync(path);
+        if (!dir.isDirectory() || (dir.mode & mode)) throw new Error('Expected private directory for ' + variable);
+        for (const name of names) {
+            const f = lstatSync(resolve(path,name));
+            if (!f.isFile() || !f.size || f.size > 65536 || (f.mode & mode))
+                throw new Error('Expected private regular file ' + name + ' for ' + variable);
+        }
+        environment[variable] = realpathSync(path);
+    }
     if (files.includes('deploy/gateway-workload.compose.yaml')) {
         const path = resolve(workspace, settings.CELESTIA_GATEWAY_WORKLOAD_DIRECTORY);
         const dir = lstatSync(path);
@@ -516,6 +546,12 @@ export function stagedEnvironment(services, settings = process.env, workspace = 
 
 function docker(extra, profiles = [], environment = {}, overlays = [], input) {
     localDocker ??= selectLocalDocker(root);
+    if (extra[0] === 'up') {
+        for (const [service, file] of localDocker.protectedOverlays) {
+            if (extra.includes(service) && !overlays.includes('deploy/' + file))
+                throw new Error('Reapply the protected overlay ' + file + ' before updating ' + service + '.');
+        }
+    }
     const args = [...localDocker.prefix, 'compose', '-p', project, '--project-directory', root, '--env-file', resolve(root, '.runtime/compose.env')];
     for (const file of ['compose.yaml', 'deploy/datastores.compose.yaml', 'deploy/network.compose.yaml', 'deploy/auth.compose.yaml',
         'deploy/gateway-runtime.compose.yaml', 'deploy/storage.compose.yaml', 'deploy/document-center.compose.yaml', ...overlays]) args.push('-f', resolve(assets, file));
@@ -736,7 +772,12 @@ function applyDevelopment(planned = null) {
     if (status !== 0) return status;
 
     const readiness = checkHostedProviders(composeEnvironment);
-    if (readiness === 0) writeFileSync(portalSandbox, 'development\n', { mode: 0o600 });
+    if (readiness === 0) {
+        const marker = resolve(root, '.runtime/dev-client-approval');
+        if (planned) writeFileSync(marker, 'local\n', { mode: 0o600, flush: true });
+        else rmSync(marker, { force: true });
+        writeFileSync(portalSandbox, 'development\n', { mode: 0o600 });
+    }
     return readiness;
 }
 

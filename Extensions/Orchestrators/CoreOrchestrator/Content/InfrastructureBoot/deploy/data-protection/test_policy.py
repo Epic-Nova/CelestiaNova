@@ -32,7 +32,8 @@ class Policy(unittest.TestCase):
 
     def test_forbidden_data_and_identifiers(self):
         self.spec["allow_users"] = True
-        for bad in ["*", "password_hash", "refreshToken", "attached_data", "TOTP", "x,y", "Session"]:
+        for bad in ["*", "password_hash", "refreshToken", "attached_data", "AttachableData",
+                    "AuthenticationProvidersParameters", "TOTP", "x,y", "Session"]:
             self.spec["tables"][0]["columns"] = [bad]
             with self.assertRaises(ValueError):
                 protect.projection(self.cfg, True)
@@ -107,3 +108,51 @@ class Policy(unittest.TestCase):
         with self.assertRaises(ValueError):
             protect.secret(shortcut)
         self.assertEqual(protect.secret(key), "test")
+
+    def test_bad_offsite_paths(self):
+        for path in ("/other/", "/auth/../other", "/auth/%2e%2e/", "/auth//x"):
+            with patch.dict(self.cfg["offsite"], {"url": "https://example.invalid" + path}):
+                with self.assertRaises(ValueError):
+                    protect.validate(self.cfg)
+
+    def test_failure_is_sticky_until_next_success(self):
+        with self.assertRaises(ValueError):
+            with protect.track_failure(self.root, "backup"):
+                raise ValueError()
+        marker = self.root / "backup.failed"
+        self.assertTrue(marker.exists())
+        with protect.track_failure(self.root, "mirror"):
+            pass
+        self.assertTrue(marker.exists())
+        with protect.track_failure(self.root, "backup"):
+            pass
+        self.assertFalse(marker.exists())
+
+    def test_same_repository_under_different_keys(self):
+        response = argparse.Namespace(stdout=json.dumps({"id": "a" * 64}))
+        with patch.object(protect, "secret", side_effect=["one", "two"]), \
+                patch.object(protect, "restic", return_value=response):
+            with self.assertRaises(ValueError):
+                protect.probe_vaults(self.cfg)
+
+    def test_provision_requires_profile_confirmation(self):
+        self.cfg["enabled"] = True
+        args = argparse.Namespace(command="provision", destination="offsite", confirm="other")
+        with patch.object(protect, "restic") as run:
+            with self.assertRaises(ValueError):
+                protect.command(self.cfg, args)
+            run.assert_not_called()
+
+    def test_heartbeat_only_after_verification(self):
+        self.cfg["enabled"] = True
+        self.cfg["heartbeat"] = {"url": "https://monitor.example.net/heartbeat"}
+        with patch.object(protect, "verified", return_value={"verified": 10}), \
+                patch.object(protect, "probe_vaults", side_effect=ValueError), \
+                patch.object(protect, "notify") as send:
+            with self.assertRaises(ValueError):
+                protect.command(self.cfg, argparse.Namespace(command="watch"))
+            send.assert_not_called()
+        with patch.object(protect, "verified", return_value={"verified": 10}), \
+                patch.object(protect, "probe_vaults"), patch.object(protect, "notify") as send:
+            protect.command(self.cfg, argparse.Namespace(command="watch"))
+            send.assert_called_once_with(self.cfg, "heartbeat", event="verified", verified=10)

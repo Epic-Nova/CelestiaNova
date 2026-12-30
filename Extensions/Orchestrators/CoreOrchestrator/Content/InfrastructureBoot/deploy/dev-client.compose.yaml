@@ -1,4 +1,11 @@
 services:
+  gateway:
+    volumes:
+      - type: bind
+        source: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/dev-approval.yml
+        target: /etc/traefik/dynamic/dev-approval.yml
+        read_only: true
+        bind: {create_host_path: false}
   auth-api:
     environment:
       # Browser approval is served by scripts/start-network-portal.mjs on loopback.

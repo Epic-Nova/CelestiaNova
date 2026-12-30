@@ -1,4 +1,5 @@
-#include "../Source/ClientMode.h"
+#include "../Source/HostAssignments.h"
+#include "../Source/NetworkDirectory.h"
 #include <cassert>
 #include <chrono>
 #include <iostream>
@@ -40,7 +41,7 @@ void checkCatalog(const fs::path& path) {
     for (const auto& pair : std::vector<std::pair<std::string,std::string>>{
              {"id", "local-dev"}, {"party", "third"}, {"label", "Epic Nova"},
              {"label", "Unsafe\nName"}, {"gateway", "https://gateway.api.epicnova.net"},
-             {"gateway", "https://127.0.0.1"}, {"gateway", "https://localhost"},
+             {"gateway", "https://gateway.api.epicnova.net:443"}, {"gateway", "https://127.0.0.1"}, {"gateway", "https://localhost"},
              {"gateway", "https://api.localhost"}, {"gateway", "https://gateway.example:0"},
              {"gateway", "https://api.example:65536"}, {"gateway", "http://api.example"},
              {"gateway", "https://api.example/api/"}, {"gateway", "https://api.example@other.example"},
@@ -73,6 +74,109 @@ void checkAssignments(const fs::path& path) {
     rejected([&] { Assignments({}, path); });
 }
 
+void checkDirectory(const fs::path& dir, const fs::path& first, const fs::path& second,
+                    const fs::path& reissue, const fs::path& pin) {
+    namespace Dir = Core::NetworkDirectory;
+    fs::create_directories(dir / "Configs");
+    const auto path = dir / "Configs/networks.json";
+    const auto anchor = json::parse(std::ifstream(pin));
+    const auto origin = anchor.at("origin").get<std::string>();
+    const auto older = json::parse(std::ifstream(first));
+    const auto newer = json::parse(std::ifstream(second));
+    const auto sameRevision = json::parse(std::ifstream(reissue));
+    const auto now = Dir::Now();
+    const auto expires = json::parse(newer.at("payload").get<std::string>()).at("expires_at").get<std::int64_t>();
+    std::ofstream(Dir::PinPath(path)) << anchor;
+    assert(Core::LoadNetworkCatalog(path).size() == 2);
+    assert(UpdateDirectory(older.dump(), origin, path) == 1);
+    assert(UpdateDirectory(newer.dump(), origin, path) == 2);
+    assert(UpdateDirectory(newer.dump(), origin, path) == 2);
+    assert(KnownEndpoint(Core::LoadNetworkCatalog(path), "aurora", "https://gateway.aurora.example"));
+    rejected([&] { UpdateDirectory(sameRevision.dump(), origin, path); });
+    rejected([&] { UpdateDirectory(older.dump(), origin, path); });
+    rejected([&] { UpdateDirectory(newer.dump(), "https://other.example", path); });
+    rejected([&] { UpdateDirectory(newer.dump(), origin, path, expires); });
+    rejected([&] { UpdateDirectory(newer.dump(), origin, path, now - 60); });
+    rejected([&] { Dir::Parse(R"({"id":1,"\u0069d":2})"); });
+    rejected([&] { Dir::Parse(std::string(65537, 'x')); });
+    auto tampered = newer;
+    tampered["payload"] = tampered["payload"].get<std::string>() + " ";
+    rejected([&] { UpdateDirectory(tampered.dump(), origin, path); });
+    assert(Core::LoadNetworkCatalog(path).size() == 3);
+    std::ofstream(Dir::CachePath(path)) << tampered;
+    assert(Core::LoadNetworkCatalog(path).size() == 2);
+    std::ofstream(Dir::CachePath(path)) << newer;
+    auto wrong = anchor;
+    wrong["origin"] = "https://other.example";
+    std::ofstream(Dir::PinPath(path)) << wrong;
+    assert(Core::LoadNetworkCatalog(path).size() == 2);
+    wrong = anchor;
+    wrong["minimum_revision"] = 3;
+    std::ofstream(Dir::PinPath(path)) << wrong;
+    assert(Core::LoadNetworkCatalog(path).size() == 2);
+    std::ofstream(Dir::PinPath(path)) << anchor;
+    fs::copy_file("Configs/networks.example.json", path);
+    rejected([&] { UpdateDirectory(newer.dump(), origin, path); });
+    assert(Core::LoadNetworkCatalog(path).size() == 3);
+    std::cout << "Signed catalogue, expiry, trust pin, replay, collision and tamper tests passed.\n";
+}
+
+void checkDiscovery(const fs::path& dir) {
+    fs::create_directories(dir / "journal");
+    std::vector<std::string> roles;
+    const auto uid = std::string(32, 'f');
+    const auto instance = dir / "instances" / uid;
+    const auto profile = instance / "share/celestianova/shipping-extensions.json";
+    fs::create_directories(profile.parent_path());
+    const json manifest{{"schema_version",1}, {"extensions",{"dockerorchestrator","canvascore"}},
+                        {"requested",{"dockerorchestrator"}}};
+    std::ofstream(profile) << manifest;
+    const auto journal = dir / "journal/docker.json";
+    json state{{"active",{{"id",uid},{"extensions",manifest["extensions"]}}},
+               {"pending",{{"id","not-active"}}}};
+    std::ofstream(journal) << state;
+    Discovery::Fleet(roles, dir);
+    Discovery::Shipping(roles, instance);
+    assert((roles == std::vector<std::string>{"dockerorchestrator"}));
+    roles.clear();
+    state["retired"] = true;
+    std::ofstream(journal) << state;
+    Discovery::Fleet(roles, dir);
+    assert(roles.empty());
+    state["retired"] = false;
+    state["active"]["extensions"] = {"other"};
+    std::ofstream(journal) << state;
+    rejected([&] { Discovery::Fleet(roles, dir); });
+    state["active"]["id"] = "../role";
+    std::ofstream(journal) << state;
+    rejected([&] { Discovery::Fleet(roles, dir); });
+
+    const auto status = dir / "service-status.json";
+    json data = json::parse(R"({"managed":{"schema_version":1,"running":true,"captured_at":20,
+        "expires_at":40,"requested":["novaapiservice"]},"extensions":[
+        {"id":"novaapiservice","loaded":true},{"id":"signalcore","loaded":true}]})");
+    std::ofstream(status) << data;
+    Discovery::Service(roles, status, 40);
+    assert(roles.empty());
+    Discovery::Service(roles, status, 29);
+    assert((roles == std::vector<std::string>{"novaapiservice"}));
+    roles.clear();
+    data["managed"]["running"] = false;
+    std::ofstream(status) << data;
+    Discovery::Service(roles, status, 30);
+    assert(roles.empty());
+    data["managed"]["running"] = true;
+    data["extensions"][0]["loaded"] = false;
+    std::ofstream(status) << data;
+    rejected([&] { Discovery::Service(roles, status, 30); });
+#ifndef _WIN32
+    fs::create_symlink(status, dir / "spoof.json");
+    rejected([&] { Discovery::Service(roles, dir / "spoof.json", 30); });
+    fs::permissions(status, fs::perms::others_write, fs::perm_options::add);
+    rejected([&] { Discovery::Service(roles, status, 30); });
+#endif
+}
+
 void checkSchemas() {
     for (const auto* suffix : {".json", ".example.json"}) {
         const auto schema = json::parse(std::ifstream(
@@ -100,6 +204,8 @@ int main(int argc, char** argv) {
     checkModes();
     checkCatalog(dir / "networks.json");
     checkAssignments(dir / "responsibilities.json");
+    checkDiscovery(dir / "fleet");
+    if (argc == 6) checkDirectory(dir / "client", argv[2], argv[3], argv[4], argv[5]);
     checkSchemas();
     fs::remove_all(dir);
     std::cout << "Client mode, assignment, network binding and menu tests passed.\n";

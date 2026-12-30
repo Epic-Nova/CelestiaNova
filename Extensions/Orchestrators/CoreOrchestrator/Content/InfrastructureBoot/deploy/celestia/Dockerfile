@@ -10,6 +10,7 @@ RUN apt-get update \
 
 COPY --from=celestia_release / /opt/celestianova/
 COPY daemon.py /opt/infrastructureboot/daemon.py
+COPY mesh_control.py /opt/infrastructureboot/mesh_control.py
 COPY server_registry.py /opt/infrastructureboot/server_registry.py
 COPY topology.py /opt/infrastructureboot/topology.py
 COPY websites.py /opt/infrastructureboot/websites.py

@@ -1,4 +1,5 @@
 #include "NetworkDashboard.h"
+#include "NovaIdDeviceProtocol.h"
 
 #include <algorithm>
 #include <array>
@@ -120,7 +121,7 @@ Json ParseJson(std::string_view document) {
 static Json TokenClaims(std::string_view token) {
     constexpr std::string_view alphabet =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    if (token.size() > 8192 || token.find_first_not_of(
+    if (token.size() > AegisLogin::OperatorTokenLimit || token.find_first_not_of(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.") != std::string_view::npos) return false;
     const auto first = token.find('.');
     const auto last = token.rfind('.');

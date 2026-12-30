@@ -8,6 +8,7 @@
 #include "ExtensionSpecific/IPkceChallengeProvider.h"
 #include "ExtensionSpecific/IOperatorCredentialVault.h"
 #include "ExtensionSpecific/NetworkCatalog.h"
+#include "ExtensionSpecific/IMeshOperator.h"
 #include "Utils/NetworkDashboardOrigin.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <ftxui/dom/elements.hpp>
 
 namespace AegisDashboard {
+ftxui::Component BuildMeshControls(const Core::IAegisOperatorSession& session);
 ftxui::Component BuildView(const Core::IAegisOperatorSession& session);
 }
 
@@ -58,11 +60,6 @@ bool IsLocalTestMode() {
 Core::IHTTPAgent* LoginTransport() {
     return dynamic_cast<Core::IHTTPAgent*>(
         Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("httpagent"));
-}
-
-std::string PortalOrigin(const std::string& gatewayOrigin) {
-    const auto* origin = std::getenv("CELESTIA_NOVA_ID_PORTAL_ORIGIN");
-    return origin && *origin ? origin : gatewayOrigin;
 }
 
 Core::IOperatorCredentialVault* OperatorVault() {
@@ -314,12 +311,13 @@ void AegisCoreModule::StartLogin() {
             return;
         }
         Session_.gatewayOrigin = SelectedOrigin_;
-        Session_.portalOrigin = SelectedId_ == "epic-nova" || SelectedId_ == "local-dev"
-            ? PortalOrigin(Session_.gatewayOrigin) : Session_.gatewayOrigin;
+        const auto* configuredPortal = std::getenv("CELESTIA_NOVA_ID_PORTAL_ORIGIN");
+        Session_.portalOrigin = AegisLogin::ApprovalOrigin(SelectedId_, Session_.gatewayOrigin,
+            configuredPortal ? configuredPortal : "");
         // The local dev portal has a separate browser-only listener. The device
         // grant, credential exchange and protected calls still require HTTPS.
         Session_.allowLoopbackApproval = SelectedId_ == "local-dev" &&
-            Session_.portalOrigin == "http://127.0.0.1:4321";
+            Session_.portalOrigin == AegisLogin::LocalApprovalOrigin;
         if (!AegisLogin::IsTrustedOrigin(Session_.portalOrigin, Session_.allowLoopbackApproval)) {
             FailLogin("Configure CELESTIA_NOVA_ID_PORTAL_ORIGIN with the trusted browser approval origin.");
             return;
@@ -408,6 +406,11 @@ void AegisCoreModule::AdvanceLogin() {
         return;
     }
     try {
+        if ((Session_.phase == Phase::Starting || Session_.phase == Phase::AwaitingApproval) &&
+            !CatalogMatches(SelectedId_, SelectedOrigin_)) {
+            FailLogin("The selected network changed. Please reconnect.");
+            return;
+        }
         if (LoginOperation_.valid()) {
             if (LoginOperation_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
             const auto response = LoginOperation_.get();
@@ -513,7 +516,8 @@ void AegisCoreModule::OpenApprovalBrowser() {
     {
         std::lock_guard<std::mutex> lock(SessionMutex_);
         if (Session_.phase != AegisLogin::Phase::AwaitingApproval || !Session_.timing ||
-            Session_.timing->Expired(std::chrono::steady_clock::now())) return;
+            Session_.timing->Expired(std::chrono::steady_clock::now()) ||
+            !CatalogMatches(SelectedId_, SelectedOrigin_)) return;
         generation = SessionGeneration_;
         url = Session_.verificationUri;
     }
@@ -527,7 +531,7 @@ void AegisCoreModule::Logout(bool revoke) {
     {
         std::lock_guard<std::mutex> lock(SessionMutex_);
         if (revoke && Session_.phase == AegisLogin::Phase::Connected && !Session_.gatewayOrigin.empty() &&
-            Session_.expiry > std::chrono::steady_clock::now()) {
+            Session_.expiry > std::chrono::steady_clock::now() && CatalogMatches(SelectedId_, Session_.gatewayOrigin)) {
             request.url = Session_.gatewayOrigin + "/api/auth/v1/authentication/logout";
             request.method = "POST";
             request.timeoutMs = 4000;
@@ -568,10 +572,13 @@ bool AegisCoreModule::AuthorizeOperatorRequest(const std::string& origin, Core::
                                               std::uint64_t& generation) const {
     generation = 0;
     std::lock_guard<std::mutex> lock(SessionMutex_);
-    if (origin.empty() || Session_.gatewayOrigin != origin || !AdminAccessLocked()) {
+    if (origin.empty() || Session_.gatewayOrigin != origin || !AdminAccessLocked() ||
+        !CatalogMatches(SelectedId_, origin)) {
         return false;
     }
-    if (!AegisDashboard::IsOperatorRoute(origin, request.url)) return false;
+    const bool mesh = request.url == origin + Core::MeshControlPath && request.method == "POST" &&
+        !request.body.empty() && request.body.size() <= 2048;
+    if (!mesh && !AegisDashboard::IsOperatorRoute(origin, request.url)) return false;
     request.headers["Authorization"] = "Bearer " + Session_.accessToken;
     generation = SessionGeneration_;
     return true;
@@ -634,8 +641,10 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
         actions->Add(localTest);
     }
     actions->Add(Maybe(meshButtons, operatorSession));
+    auto controls = Maybe(Collapsible("Manage network traffic", AegisDashboard::BuildMeshControls(*this)), operatorSession);
+    actions->Add(controls);
 
-    auto render = [this, signInButtons, localTest, meshButtons, registryGeneration = std::uint64_t{0}]() mutable -> Element {
+    auto render = [this, signInButtons, localTest, meshButtons, controls, registryGeneration = std::uint64_t{0}]() mutable -> Element {
         AdvanceLogin();
         Phase phase;
         std::string address;
@@ -702,8 +711,9 @@ ftxui::Component AegisCoreModule::BuildLoginView() {
             std::istringstream lines(registry);
             for (std::string line; std::getline(lines, line);) rows.push_back(paragraph(line));
             rows.push_back(meshButtons->Render());
+            rows.push_back(controls->Render());
         }
-        return vbox(std::move(rows));
+        return vbox(std::move(rows)) | yframe;
     };
     return Make<LoginView>(actions, std::move(render), [this] { CancelPendingLogin(); });
 }

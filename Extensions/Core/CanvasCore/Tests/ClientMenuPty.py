@@ -3,28 +3,49 @@
 Run from the checkout after a Production build. Only the test directory
 receives a copy of the binary, three extensions and a sample network list.
 The minimal login fixture omits the transport, so it cannot make a network request.
-Add --planner to include CoreOrchestrator and its runtime dependencies.
+Add --planner to include CoreOrchestrator, or --directory for real loopback TLS.
 """
 import argparse
 import contextlib
 import fcntl
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import pty
 import re
 import select
 import shutil
+import ssl
 import struct
+import threading
 import subprocess
 import tempfile
 import termios
 import time
 
+from NetworkDirectory import signed
 
-def prepare(root, binaries):
+
+TRANSPORT = ("Core/KeyForge", "Core/Agents/HTTPAgent", "Core/Agents/TerminalAgent",
+             "Core/Agents/PrivilegeEscalationAgent", "Core/Agents/PackageManagerAgent",
+             "Services/Infrastructure/NovaHttpTransportService")
+
+
+def modules(root, binaries, names):
+    for module in names:
+        source = Path("Extensions") / module
+        name = source.name
+        (root / source).mkdir(parents=True)
+        shutil.copy(source / f"{name}.json", root / source)
+        shutil.copy(binaries / "Libraries" / f"lib{name}-Production.so", root / "Binaries/Libraries")
+
+
+def prepare(root, binaries, *, transport=False):
     libs = root / "Binaries/Libraries"
     libs.mkdir(parents=True)
+    if transport:
+        modules(root, binaries, TRANSPORT)
     (root / "Configs").mkdir()
     shutil.copy("Configs/networks.example.json", root / "Configs/networks.json")
     shutil.copy(binaries / "CelestiaNova", root / "Binaries")
@@ -39,11 +60,13 @@ def prepare(root, binaries):
 
 
 @contextlib.contextmanager
-def client(root, *args, mesh=False, width=98):
+def client(root, *args, mesh=False, width=98, trust_file=None):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 28, width, 0, 0))
     env = {"TERM": "xterm-256color", "HOME": str(root), "LD_LIBRARY_PATH": str(root / "Binaries/Libraries"),
-           "PATH": os.environ["PATH"], "LC_ALL": "C.UTF-8", "CELESTIA_LOCAL_UI_CLIENT": "1" if mesh else "0"}
+           "PATH": os.environ["PATH"], "CELESTIA_FLEET_ROOT": str(root / "fleet"), "LC_ALL": "C.UTF-8", "CELESTIA_LOCAL_UI_CLIENT": "1" if mesh else "0"}
+    if trust_file:
+        env["SSL_CERT_FILE"] = str(trust_file)
     proc = subprocess.Popen(["./Binaries/CelestiaNova", *args], env=env, cwd=root,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
@@ -64,7 +87,7 @@ def client(root, *args, mesh=False, width=98):
             text = re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))
             if expect in text:
                 return text
-        raise AssertionError((expect, buf[-1500:]))
+        raise AssertionError((expect, re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))[-2600:]))
 
     try:
         yield see
@@ -83,9 +106,9 @@ def run(root):
         see("Browse installed", b"\x1b[<35;9;6M")
         see("AegisCore", b"\r")
         see("Local workspace", b"\x1b")
-        see("Options", b"\x1b[B\x1b[B\r")
-        see("Mouse navigation", b"\x1b[B")
-        see("Mouse navigation", b"\r")
+        see("Remember login", b"\x1b[B\x1b[B\r")
+        see("› [x] Mouse navigation", b"\x1b[B")
+        see("› [ ] Mouse navigation", b"\r")
         see("Local workspace", b"\x1b")
         see("ShutdownModule", b"\x1b")
     assert json.loads((root / "Configs/client-options.json").read_text()) == {"mouse": False, "confirmLaunch": True}
@@ -98,6 +121,57 @@ def run(root):
         see("AegisCore", b"\x1b[B\r")
         see("Local workspace", b"\x1b")
         see("ShutdownModule", b"\x1b")
+
+    # Verify an offline cache from the real publisher. The transport is
+    # intentionally absent. Refresh must preserve the last valid directory.
+    first, *_rest, pin = signed(root)
+    (root / "Configs/networks.json").unlink()
+    cache = root / "Runtime/network-directory/catalogue.json"
+    cache.parent.mkdir(parents=True, mode=0o700)
+    shutil.copy(pin, root / "Configs/network-directory.json")
+    shutil.copy(first, cache)
+    with client(root, mesh=True) as see:
+        page = see("Aurora community")
+        assert "Refresh trusted networks" in page
+        see("Refresh requires HTTPAgent", b"\x1b[B\x1b[B\x1b[B\r")
+        see("ShutdownModule", b"\x1b")
+    (root / "Configs/network-directory.json").unlink()
+    shutil.copy("Configs/networks.example.json", root / "Configs/networks.json")
+
+    # Use a fixture for the daemon lease. The service loader quite correctly
+    # refuses to start service-mode libraries from a writable temporary tree.
+    status = root / "Runtime/status/service-status.json"
+    status.parent.mkdir(parents=True, exist_ok=True)
+    now = int(time.time())
+    snapshot = {"managed": {"running": True, "schema_version": 1, "captured_at": now,
+                            "expires_at": now + 40, "requested": ["signalcore"]},
+                "extensions": [{"id": name, "loaded": True} for name in ("signalcore", "canvascore")]}
+    status.write_text(json.dumps(snapshot))
+    with client(root) as see:
+        see("Refresh status")
+        see("ShutdownModule", b"\x1b")
+    snapshot["managed"]["running"] = False
+    status.write_text(json.dumps(snapshot))
+    with client(root) as see:
+        see("Local workspace")
+        see("ShutdownModule", b"\x1b")
+
+    fleet = root / "fleet"
+    receipt = fleet / "journal/service.json"
+    receipt.parent.mkdir(parents=True, mode=0o700)
+    uid = "a" * 32
+    profile = fleet / "instances" / uid / "share/celestianova/shipping-extensions.json"
+    profile.parent.mkdir(parents=True)
+    ids = ["signalcore", "canvascore"]
+    profile.write_text(json.dumps({"schema_version": 1, "requested": ["signalcore"], "extensions": ids}))
+    receipt.write_text(json.dumps({"active": {"id": uid, "handle": "b" * 64, "extensions": ids}}))
+    with client(root) as see:
+        see("Refresh status")
+        see("ShutdownModule", b"\x1b")
+    with client(root, "--load-extension", "canvascore") as see:
+        see("Responsibilities")
+        see("ShutdownModule", b"\x1b")
+    receipt.unlink()
 
     with client(root, "--load-extension", "signalcore") as see:
         see("Refresh status")
@@ -119,17 +193,57 @@ def run(root):
     assert cli.returncode == 2 and b"does not accept local CLI" in cli.stderr
 
 
+def check_directory(root):
+    """Fetch a signed list over a real local HTTPS connection and reject tampering."""
+    (root / "Configs/networks.json").unlink()
+    key, cert = root / "localhost.key", root / "localhost.pem"
+    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "ec",
+                    "-pkeyopt", "ec_paramgen_curve:prime256v1", "-keyout", key, "-out", cert,
+                    "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"],
+                   check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Authorization"), self.headers.get("Cookie")))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(self.server.payload)))
+            self.end_headers()
+            self.wfile.write(self.server.payload)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        origin = f"https://localhost:{server.server_port}"
+        first, *_rest, pin = signed(root, origin=origin)
+        shutil.copy(pin, root / "Configs/network-directory.json")
+        server.payload = first.read_bytes()
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            with client(root, mesh=True, trust_file=cert) as see:
+                see("Refresh trusted networks")
+                see("Verified directory revision 1", b"\x1b[B\x1b[B\r")
+                cache = root / "Runtime/network-directory/catalogue.json"
+                assert cache.read_bytes() == first.read_bytes()
+                server.payload = first.read_bytes().replace(b"aurora", b"altered")
+                see("Refresh failed", b"\x1b[B\x1b[B\x1b[B\r")
+                assert cache.read_bytes() == first.read_bytes()
+                see("ShutdownModule", b"\x1b")
+            assert seen == [("/.well-known/celestia-networks.json", None, None)] * 2
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+
+
 def planner(root, binaries):
     """Use the same packaged provider from the CLI and the FTXUI form."""
-    for module in ("Core/KeyForge", "Core/ContentForge", "Core/SyncForge", "Core/Agents/HTTPAgent",
-                   "Core/Agents/TerminalAgent", "Core/Agents/PrivilegeEscalationAgent",
-                   "Core/Agents/PackageManagerAgent", "Services/Infrastructure/NovaHttpTransportService",
-                   "Orchestrators/CoreOrchestrator"):
-        source = Path("Extensions") / module
-        name = source.name
-        (root / source).mkdir(parents=True)
-        shutil.copy(source / f"{name}.json", root / source)
-        shutil.copy(binaries / "Libraries" / f"lib{name}-Production.so", root / "Binaries/Libraries")
+    modules(root, binaries, (*TRANSPORT, "Core/ContentForge", "Core/SyncForge", "Orchestrators/CoreOrchestrator"))
     scripts = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot")
     shutil.copytree(scripts / "scripts", root / scripts / "scripts")
     (root / scripts / "deploy").mkdir()
@@ -161,6 +275,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binaries", type=Path, default=Path("Binaries"))
     parser.add_argument("--planner", action="store_true")
+    parser.add_argument("--directory", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         runtime = Path(directory)
@@ -173,3 +288,9 @@ if __name__ == "__main__":
             prepare(runtime, args.binaries)
             planner(runtime, args.binaries)
         print("Planner CLI and Canvas saved identical .infraboot files and both validated.")
+    if args.directory:
+        with tempfile.TemporaryDirectory() as temp:
+            runtime = Path(temp)
+            prepare(runtime, args.binaries, transport=True)
+            check_directory(runtime)
+        print("Canvas HTTPS directory refresh and signed cache protection passed.")

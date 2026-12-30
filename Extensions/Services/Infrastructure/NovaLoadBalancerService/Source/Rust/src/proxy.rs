@@ -197,6 +197,7 @@ async fn dispatch(
         )
         .map(|v| Full::new(Bytes::from(v))));
     }
+    let mesh = path == "/gateway/v1/mesh/control";
     let workload = matches!(path, "/gateway/v1/query" | "/gateway/v1/command");
     let exchange = req.method() == hyper::Method::POST
         && path == "/api/auth/v1/authentication/deployment-token"
@@ -226,12 +227,24 @@ async fn dispatch(
         (true, None) => return Err(Code::UNAUTHORIZED),
         _ => None,
     };
+    if mesh {
+        if ctx.is_none() {
+            return Err(Code::UNAUTHORIZED);
+        }
+        if !matches!(ctx, Some(Decision::Native { .. }))
+            || parts.method != hyper::Method::POST
+            || parts.uri.query().is_some()
+        {
+            return Err(Code::FORBIDDEN);
+        }
+    }
     // Native operators have no deployment selector. Only a trusted verifier
     // may identify one. The primary gateway hostname and default target are
     // fixed, and the target enforces the published operation and access policy.
     if matches!(ctx, Some(Decision::Native { .. }))
         && (host != app.cfg.hosts[0]
-            || !(parts.uri.path().starts_with("/api/auth/v1/")
+            || !(mesh
+                || parts.uri.path().starts_with("/api/auth/v1/")
                 || parts.uri.path().starts_with("/api/cdn/v1/")))
     {
         return Err(Code::FORBIDDEN);
@@ -359,10 +372,18 @@ pub async fn handle(
     remote: std::net::IpAddr,
 ) -> Result<Reply, Infallible> {
     use celestia_sdk::valve::{Denial, Endpoint};
-    let route = Endpoint::classify(req.method().as_str(), req.uri().path());
+    let mut route = Endpoint::classify(req.method().as_str(), req.uri().path());
+    if route == Endpoint::Probe
+        && (req.uri().query().is_some()
+            || req.headers().contains_key(header::AUTHORIZATION)
+            || host != app.cfg.hosts[0]
+            || app.portals.link(&host).is_some())
+    {
+        route = Endpoint::Read;
+    }
     let stats = app.admission.snapshot();
     let busy = stats.active * 100 >= stats.limit.max(1) * 85;
-    if let Err(denial) = app.valve.admit(route, remote, busy, false) {
+    if let Err(denial) = app.valve.admit(route, remote, busy, false).await {
         let mut reply = Response::new(Full::default());
         *reply.status_mut() = match denial {
             Denial::Retry(wait) => {

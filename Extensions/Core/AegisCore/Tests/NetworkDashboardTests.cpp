@@ -1,5 +1,6 @@
 #include "NetworkDashboard.h"
 #include "DeviceApproval.h"
+#include "MeshControlProtocol.h"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -125,6 +126,10 @@ int main(int argc, char** argv) {
     administrator["jti"] = "bound-operator-session";
     administrator["Roles"] = Json::array({"com.epicnova.roles.network-administrator"});
     const auto bearer = Token(administrator);
+    auto atLimit = bearer;
+    atLimit.resize(7793, 'x');
+    Check(IsAccountAccessToken(atLimit), "Gateway-sized token was rejected");
+    Check(!IsAccountAccessToken(atLimit + "x"), "Oversized stored token was accepted");
     const auto validated = [](const Json& payload) {
         return Core::SecureHttpsResponse{true, 200, Json{{"valid", true}, {"payload", payload}}.dump(),
             {}, "application/json", "authentication.validate"};
@@ -165,6 +170,41 @@ int main(int argc, char** argv) {
     Check(!IsAccountAccessToken(Token(claims)), "Confidential Portal credential accepted");
     Check(!IsAccountAccessToken(Token(Json{{"sub", {"authenticatable_id:" + account, "client_id:fixture"}}})),
           "Device credential without an Account claim was accepted");
+
+    const auto inventory = ParseJson(R"({"schema_version":1,"deployment":"testing","environment":"development",
+        "term":2,"targets":[{"id":"blue","service":"auth-api","state":"ready","health":"healthy",
+        "actions":["offline","weight"],"instance_revision":3,"weight":100}]})");
+    const auto list = Traffic::ReadInventory(inventory);
+    auto change = list.targets.at(0).change;
+    change.operation = "weight";
+    change.weight = 20;
+    Check(change.term == 2 && change.revision == 3 && list.targets[0].actions.count("weight"), "Mesh list changed");
+    for (const auto* key : {"id", "service", "state", "health", "weight", "instance_revision", "actions"}) {
+        auto malformed = inventory;
+        malformed["targets"][0][key] = key == std::string("actions") ? Json::array({"exec"}) : Json("malicious\n");
+        bool rejected = false;
+        try { Traffic::ReadInventory(malformed); } catch (...) { rejected = true; }
+        Check(rejected, "Unsafe Mesh response admitted");
+    }
+    const auto ticket = std::string(43, 'X');
+    auto preview = ParseJson(R"({"schema_version":1,"deployment":"testing","environment":"development","term":2,
+        "proposal":{"action":"prepare","operation":"weight","weight":20,"service":"auth-api","id":"blue",
+                    "term":2,"instance_revision":3},"expires_in":30})");
+    preview["ticket"] = ticket;
+    Check(Traffic::Ticket(preview, list, change) == ticket, "Valid Mesh review refused");
+    for (const auto* key : {"action", "operation", "weight", "id", "term", "instance_revision", "service"}) {
+        auto stale = preview;
+        stale["proposal"][key] = "changed";
+        Check(Traffic::Ticket(stale, list, change).empty(), "Mesh approval was not bound to exact operation");
+    }
+    auto receipt = ParseJson(R"({"schema_version":1,"deployment":"testing","environment":"development","term":2,
+        "applied":"weight","weight":20,"state":"ready","service":"auth-api","id":"blue","instance_revision":6})");
+    Check(Traffic::Applied(receipt, list, change), "Valid Mesh receipt refused");
+    receipt["term"] = 3;
+    Check(!Traffic::Applied(receipt, list, change), "Wrong election term admitted");
+    receipt["term"] = 2;
+    receipt["instance_revision"] = 3;
+    Check(!Traffic::Applied(receipt, list, change), "Stale Mesh receipt admitted");
 
     if (argc == 2) {
         std::ifstream fixture(argv[1]);

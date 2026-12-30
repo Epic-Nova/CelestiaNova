@@ -1,0 +1,21 @@
+# Only mounted by the local development plan. The user-facing client accepts
+# Host localhost, so this is exclusive to the portal's loopback backend.
+http:
+  routers:
+    dev-device-approval:
+      entryPoints: [gateway]
+      rule: >-
+        Host(`127.0.0.1`) && Method(`POST`) && Path(`/api/v1/native-login/decision`) &&
+        !HeaderRegexp(`Origin`, `.+`) && HeaderRegexp(`Authorization`, `^Bearer [a-zA-Z0-9._-]+$`)
+      middlewares: [dev-approval-budget, dev-approval-size]
+      service: auth-api
+  middlewares:
+    dev-approval-budget:
+      rateLimit:
+        average: 20
+        period: 1m
+        burst: 5
+    dev-approval-size:
+      buffering:
+        maxRequestBodyBytes: 1024
+        maxResponseBodyBytes: 32768

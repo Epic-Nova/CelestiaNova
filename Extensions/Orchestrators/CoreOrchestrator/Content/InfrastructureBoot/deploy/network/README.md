@@ -10,6 +10,8 @@ The gateway listens on Windows or Linux host loopback at port 18080 by default. 
 
 `GET /api/v1/network-admin/applications` is an owner-scoped Auth API surface. Auth requires an active Account bearer and the current network-administrator role before it returns an Application or its Shard binding.
 
+The [optional mesh control route](../celestia/MESH-CONTROL.md) accepts only `POST /gateway/v1/mesh/control` on the configured default host. The extra [device approval route](dev-approval.yml) is mounted only by the local development plan for the loopback portal.
+
 Traefik forwards the schema and status at `/gateway/v1/schema` and `/gateway/v1/status`, plus the POST surfaces `/gateway/v1/query` and `/gateway/v1/command`. The native NovaGatewayService validates each versioned call, resolves its operation in the Mapping Registry, and authorizes execution against the token and current Shard policy. The role uses the existing `gateway-state` directory for revisioned state. The Auth API verifier and native KeyForge KVS are accessible on the private networks. NovaAPIService owns the primary daemon's status surface.
 
 The first operations are `workload.config.get` and `workload.config.set`. Both take `version`, `schema_version`, `operation`, `shard_id` and `input`. A command includes `expected_revision` and a configuration of CPU millicores and memory bytes. The schema endpoint describes the accepted request and response bodies.

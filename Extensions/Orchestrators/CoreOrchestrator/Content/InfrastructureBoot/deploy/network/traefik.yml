@@ -29,7 +29,7 @@ ping:
 
 providers:
   file:
-    filename: /etc/traefik/routes.yml
+    directory: /etc/traefik/dynamic
     watch: false
 
 log:

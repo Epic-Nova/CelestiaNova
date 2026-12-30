@@ -35,7 +35,7 @@ const MAX_HEADER_BYTES: usize = 8192;
 
 struct Handlers {
     app: Arc<crate::App>,
-    valve: Option<Valve>,
+    valve: Option<nova_valve_cluster::Meter>,
     pooled: bool,
     workers: Arc<Semaphore>,
     worker_limit: usize,
@@ -111,22 +111,26 @@ impl Handlers {
         {
             return Err(StatusCode::URI_TOO_LONG);
         }
-        if let Some(valve) = self.valve {
-            let mut route = Endpoint::classify(parts.method.as_str(), parts.uri.path());
-            // Only private gateway probes use the reserved budget. The ingress
-            // strips this header on every public request before forwarding.
-            if self.pooled
-                && route == Endpoint::Probe
-                && !parts
-                    .headers
-                    .get("x-nova-pool-probe")
-                    .is_some_and(|v| v == "1")
-            {
-                route = Endpoint::Read;
-            }
+        let host = nova_gateway_pages::authority(&parts.headers);
+        let mut route = Endpoint::classify(parts.method.as_str(), parts.uri.path());
+        // The ingress strips the probe marker from public requests. Only
+        // exact, unauthenticated health reads can use the reserved budget.
+        if route == Endpoint::Probe
+            && (parts.uri.query().is_some()
+                || h.contains_key(header::AUTHORIZATION)
+                || host.as_deref().is_some_and(|v| {
+                    self.portals.link(v).is_some()
+                        || (!self.app.default_host.is_empty() && v != self.app.default_host)
+                })
+                || (self.pooled && !h.get("x-nova-pool-probe").is_some_and(|v| v == "1")))
+        {
+            route = Endpoint::Read;
+        }
+        let probe = route == Endpoint::Probe;
+        if let Some(valve) = &self.valve {
             let busy = self.workers.available_permits() * 100 <= self.worker_limit * 15
                 || self.pressure.load(Ordering::Relaxed) >= 85;
-            match valve.admit(route, peer, busy, self.pooled) {
+            match valve.admit(route, peer, busy, self.pooled).await {
                 Ok(()) => {}
                 Err(Denial::Unavailable) => return Err(StatusCode::SERVICE_UNAVAILABLE),
                 Err(Denial::Retry(wait)) => {
@@ -154,7 +158,6 @@ impl Handlers {
         let body = collected.to_bytes();
         // A probe never opens the data gate. It still needs a static worker and
         // normal host validation, but a full local window cannot mask health.
-        let probe = parts.method == hyper::Method::GET && parts.uri.path() == "/gateway/v1/status";
         let shared = matches!(self.app.workload, crate::workload::Store::Shared(_))
             && matches!(
                 parts.uri.path(),
@@ -181,7 +184,6 @@ impl Handlers {
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         let _slot = permit;
         let web = nova_gateway_pages::browser(&parts.method, &parts.headers);
-        let host = nova_gateway_pages::authority(&parts.headers);
         if let Some((name, link)) = host
             .as_deref()
             .and_then(|name| self.portals.link(name).map(|link| (name, link)))
@@ -382,6 +384,17 @@ impl Listener {
         valve: Option<Valve>,
     ) -> Result<Self, String> {
         use crate::{env, number};
+        let pooled = match env("GATEWAY_PRIVATE_POOL_WORKER").as_str() {
+            "1" => true,
+            "" | "0" => false,
+            _ => return Err("Invalid private pool mode".into()),
+        };
+        if (pooled || valve.is_none()) && std::env::var_os("NOVA_VALVE_CLUSTER_FILE").is_some() {
+            return Err(
+                "A shared ValveCore budget requires a public listener with ValveCore".into(),
+            );
+        }
+        let valve = valve.map(nova_valve_cluster::Meter::new).transpose()?;
         let tls = if cert.is_empty() && key.is_empty() {
             None
         } else {
@@ -426,11 +439,7 @@ impl Listener {
         let app = Arc::new(Handlers {
             app: application,
             valve,
-            pooled: match env("GATEWAY_PRIVATE_POOL_WORKER").as_str() {
-                "1" => true,
-                "" | "0" => false,
-                _ => return Err("Invalid private pool mode".into()),
-            },
+            pooled,
             idle: Duration::from_secs(idle as u64),
             keep_alive: HeaderValue::from_str(&format!("timeout={idle}, max=100"))
                 .map_err(|_| "Keep alive")?,

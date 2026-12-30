@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1570" viewBox="0 0 1200 1570" role="img" aria-labelledby="title desc" font-family="Liberation Sans,Arial,sans-serif">
+<title id="title">Wie gelangen Daten sicher ins Staging?</title><desc id="desc">Zwei Sicherungen, überwachte Quittungen und getrennte, genehmigte Kopien in die Staging-Datenbank.</desc>
+<rect x="0" y="0" width="1200" height="1570" rx="0" fill="#081320" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1200" height="155" rx="0" fill="#102D46" stroke="none" stroke-width="2"/>
+<text x="48" y="49" text-anchor="start" font-size="21" fill="#96F5D7" font-weight="700">CELESTIA NOVA</text>
+<text x="1152" y="49" text-anchor="end" font-size="20" fill="#C4D8EC" font-weight="700">DATENBETRIEB   /   3-2-1</text>
+<text x="46" y="114" text-anchor="start" font-size="49" fill="#F1F7FF" font-weight="700" data-max="1100">Wie gelangen Daten sicher ins Staging?</text>
+<rect x="48" y="191" width="50" height="37" rx="9" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="73" y="218" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">01</text>
+<text x="116" y="219" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Drei Kopien auf getrennten Medien</text>
+<text x="1152" y="217" text-anchor="end" font-size="18" fill="#96F5D7" font-weight="700" data-max="335">POSTGRESQL   /   MARIADB</text>
+<rect x="48" y="254" width="1104" height="152" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="280" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="90" y="302" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="1047">Produktivdatenbank</text>
+<text x="72" y="345" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="1059">Celestia erstellt einen konsistenten Export. Beide Sicherungsziele erhalten den vollständigen</text>
+<text x="72" y="377" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="1059">Bestand der ausgewählten Datenbank. Die Filter für Staging gelten erst bei der Übernahme.</text>
+<path d="M310 411v42m-9 -9l9 9 9 -9" fill="none" stroke="#96F5D7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M892 411v42m-9 -9l9 9 9 -9" fill="none" stroke="#96F5D7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="48" y="460" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="486" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="90" y="508" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="465">Lokale Sicherung</text>
+<text x="72" y="551" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Eigenes Speichermedium am Standort.</text>
+<text x="72" y="583" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Restic verschlüsselt die Daten mit dem</text>
+<text x="72" y="615" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Schlüssel des lokalen Repositorys.</text>
+<rect x="630" y="460" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="486" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="672" y="508" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="465">Externer Tresor</text>
+<text x="654" y="551" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Separater Standort und eigener Schlüssel.</text>
+<text x="654" y="583" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Der Dienst nimmt Sicherungen über</text>
+<text x="654" y="615" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">HTTPS mit eingeschränkten Rechten an.</text>
+<rect x="48" y="693" width="50" height="37" rx="9" fill="#FFCF80" stroke="none" stroke-width="2"/>
+<text x="73" y="720" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">02</text>
+<text x="116" y="721" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Ausfälle sichtbar machen</text>
+<text x="1152" y="719" text-anchor="end" font-size="18" fill="#FFCF80" font-weight="700" data-max="335">WÄCHTER   /   ALARM</text>
+<rect x="48" y="757" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="783" width="6" height="25" rx="3" fill="#FFCF80" stroke="none" stroke-width="2"/>
+<text x="90" y="805" text-anchor="start" font-size="26" fill="#FFCF80" font-weight="700" data-max="465">Belege prüfen</text>
+<text x="72" y="848" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Der Wächter kontrolliert Frist und IDs</text>
+<text x="72" y="880" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">beider Sicherungen. Fehler beim Spiegeln</text>
+<text x="72" y="912" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">bleiben getrennt sichtbar.</text>
+<path d="M574 851h47m-9 -9l9 9 -9 9" fill="none" stroke="#FFA99F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630" y="757" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="783" width="6" height="25" rx="3" fill="#FFA99F" stroke="none" stroke-width="2"/>
+<text x="672" y="805" text-anchor="start" font-size="26" fill="#FFA99F" font-weight="700" data-max="465">Kritischer Alarm</text>
+<text x="654" y="848" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Fehlschlag oder Fristüberschreitung</text>
+<text x="654" y="880" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">lösen eine Meldung aus. Ein externer</text>
+<text x="654" y="912" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Monitor prüft fehlende Lebenszeichen.</text>
+<rect x="48" y="971" width="1104" height="69" rx="12" fill="#132C43" stroke="none" stroke-width="2"/>
+<text x="600" y="1014" text-anchor="middle" font-size="23" fill="#F1F7FF" font-weight="700" data-max="1060">Wiederherstellung separat proben und die Prüfsumme der exportierten Datei vergleichen.</text>
+<rect x="48" y="1083" width="50" height="37" rx="9" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="73" y="1110" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">03</text>
+<text x="116" y="1111" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Freigegebene Daten übernehmen</text>
+<text x="1152" y="1109" text-anchor="end" font-size="18" fill="#8CCBFF" font-weight="700" data-max="335">ISOLIERTES STAGING</text>
+<rect x="48" y="1152" width="522" height="216" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="1178" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="90" y="1200" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Ziel vorbereiten</text>
+<text x="72" y="1243" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Migrationen ausführen und Ziel-ID prüfen.</text>
+<text x="72" y="1275" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Tabellen und Spalten explizit freigeben.</text>
+<text x="72" y="1307" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Nutzerdaten erfordern eine Zusatzfreigabe.</text>
+<text x="72" y="1339" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Zugangsdaten bleiben gesperrt.</text>
+<path d="M574 1262h47m-9 -9l9 9 -9 9" fill="none" stroke="#8CCBFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630" y="1152" width="522" height="216" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="1178" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="672" y="1200" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Kopie aktualisieren</text>
+<text x="654" y="1243" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Einmalig oder im Zeitplan aus der Quelle.</text>
+<text x="654" y="1275" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Beim Spiegeln ersetzt eine Transaktion</text>
+<text x="654" y="1307" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">die genehmigten Tabelleninhalte.</text>
+<text x="654" y="1339" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Bei Schemaabweichung stoppt der Lauf.</text>
+<rect x="48" y="1412" width="1104" height="69" rx="12" fill="#132C43" stroke="none" stroke-width="2"/>
+<text x="600" y="1455" text-anchor="middle" font-size="23" fill="#FFCF80" font-weight="700" data-max="1060">Für die Abnahme fehlen echte getrennte Medien, ein zweiter Standort und ein Alarmempfänger.</text>
+<text x="600" y="1523" text-anchor="middle" font-size="21" fill="#C4D8EC" font-weight="400" data-max="1100">Die Übernahme kopiert Daten. Anwendungsmigrationen und laufende Replikation bleiben eigene Aufgaben.</text>
+</svg>

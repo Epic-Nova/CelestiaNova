@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1650" viewBox="0 0 1200 1650" role="img" aria-labelledby="title desc" font-family="Liberation Sans,Arial,sans-serif">
+<title id="title">Wie steuere ich eine Dienstinstanz?</title><desc id="desc">Der Client erkennt lokale Aufgaben. Für entfernte Änderungen prüft der Primary Berechtigung und Ziel bei der Vorschau und bei der Bestätigung.</desc>
+<rect x="0" y="0" width="1200" height="1650" rx="0" fill="#081320" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1200" height="155" rx="0" fill="#102D46" stroke="none" stroke-width="2"/>
+<text x="48" y="49" text-anchor="start" font-size="21" fill="#96F5D7" font-weight="700">CELESTIA NOVA</text>
+<text x="1152" y="49" text-anchor="end" font-size="20" fill="#C4D8EC" font-weight="700">CLIENT   /   MESH-STEUERUNG</text>
+<text x="46" y="114" text-anchor="start" font-size="49" fill="#F1F7FF" font-weight="700" data-max="1100">Wie steuere ich eine Dienstinstanz?</text>
+<rect x="48" y="190" width="50" height="37" rx="9" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="73" y="217" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">01</text>
+<text x="116" y="218" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Beim Start den Arbeitsbereich wählen</text>
+<text x="1152" y="216" text-anchor="end" font-size="18" fill="#96F5D7" font-weight="700" data-max="335">CANVASCORE</text>
+<rect x="48" y="256" width="522" height="216" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="282" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="90" y="304" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="465">Aufgaben auf dem Host</text>
+<text x="72" y="347" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Installation, Fleet und aktive Dienste</text>
+<text x="72" y="379" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">bestimmen die Auswahl beim Start.</text>
+<text x="72" y="411" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Eine Aufgabe öffnet direkt ihr Menü.</text>
+<text x="72" y="443" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Mehrere führen zur Aufgabenliste.</text>
+<rect x="630" y="256" width="522" height="216" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="282" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="672" y="304" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Lokaler Client</text>
+<text x="654" y="347" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Epic Nova, lokales Entwicklungsnetz</text>
+<text x="654" y="379" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">oder geprüften Partner auswählen.</text>
+<text x="654" y="411" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Die Liste benötigt eine gültige Signatur.</text>
+<text x="654" y="443" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Plan und Explorer bleiben lokal.</text>
+<path d="M891 477v44m-9 -9l9 9 9 -9" fill="none" stroke="#8CCBFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630" y="527" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="553" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="672" y="575" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Nova ID im Browser</text>
+<text x="654" y="618" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Gerätecode prüfen und bestätigen.</text>
+<text x="654" y="650" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">AegisCore prüft die Administratorrolle.</text>
+<text x="654" y="682" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Gespeicherte Anmeldung ist optional.</text>
+<rect x="48" y="527" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="553" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
+<text x="90" y="575" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Mesh-Ansicht im Terminal</text>
+<text x="72" y="618" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Instanzen und Status abrufen.</text>
+<text x="72" y="650" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Nur freigegebene Ziele erscheinen</text>
+<text x="72" y="682" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">unter „Manage network traffic“.</text>
+<path d="M624 620H576l10 -10m-10 10 10 10" fill="none" stroke="#8CCBFF" stroke-width="3"/>
+<rect x="48" y="762" width="50" height="37" rx="9" fill="#C7B4FF" stroke="none" stroke-width="2"/>
+<text x="73" y="789" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">02</text>
+<text x="116" y="790" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Änderung prüfen und bestätigen</text>
+<text x="1152" y="788" text-anchor="end" font-size="18" fill="#C7B4FF" font-weight="700" data-max="335">POST   /   MESH CONTROL</text>
+<rect x="48" y="829" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="855" width="6" height="25" rx="3" fill="#C7B4FF" stroke="none" stroke-width="2"/>
+<text x="90" y="877" text-anchor="start" font-size="26" fill="#C7B4FF" font-weight="700" data-max="465">Rust-Gateway</text>
+<text x="72" y="920" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Nur am festgelegten Gateway-Host.</text>
+<text x="72" y="952" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Der Eingang prüft das Operator-Token.</text>
+<text x="72" y="984" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Über mTLS zum aktiven Primary.</text>
+<path d="M574 918h47m-9 -9l9 9 -9 9" fill="none" stroke="#C7B4FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630" y="829" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="855" width="6" height="25" rx="3" fill="#C7B4FF" stroke="none" stroke-width="2"/>
+<text x="672" y="877" text-anchor="start" font-size="26" fill="#C7B4FF" font-weight="700" data-max="465">Celestia-Primary</text>
+<text x="654" y="920" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Auth-API prüft Sitzung und Rolle.</text>
+<text x="654" y="952" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Die Freigabeliste begrenzt jedes Konto</text>
+<text x="654" y="984" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">auf konkrete Ziele und Aktionen.</text>
+<path d="M891 1018v46m-9 -9l9 9 9 -9" fill="none" stroke="#C7B4FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="48" y="1070" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="1096" width="6" height="25" rx="3" fill="#FFCF80" stroke="none" stroke-width="2"/>
+<text x="90" y="1118" text-anchor="start" font-size="26" fill="#FFCF80" font-weight="700" data-max="465">Bestätigung</text>
+<text x="72" y="1161" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Person, Sitzung, Wahlperiode und</text>
+<text x="72" y="1193" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Revision müssen weiterhin passen.</text>
+<text x="72" y="1225" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Bei Konflikt die Liste neu laden.</text>
+<rect x="630" y="1070" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="1096" width="6" height="25" rx="3" fill="#C7B4FF" stroke="none" stroke-width="2"/>
+<text x="672" y="1118" text-anchor="start" font-size="26" fill="#C7B4FF" font-weight="700" data-max="465">Vorschau</text>
+<text x="654" y="1161" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Gewicht anpassen, Ziel offline nehmen</text>
+<text x="654" y="1193" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">oder erneut zulassen. Der Auftrag</text>
+<text x="654" y="1225" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">gilt 30 Sekunden und nur einmal.</text>
+<path d="M624 1160H576l10 -10m-10 10 10 10" fill="none" stroke="#C7B4FF" stroke-width="3"/>
+<rect x="48" y="1301" width="50" height="37" rx="9" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="73" y="1328" text-anchor="middle" font-size="22" fill="#081320" font-weight="700">03</text>
+<text x="116" y="1329" text-anchor="start" font-size="29" fill="#F1F7FF" font-weight="700" data-max="695">Verkehr nachführen</text>
+<text x="1152" y="1327" text-anchor="end" font-size="18" fill="#96F5D7" font-weight="700" data-max="335">SERVER REGISTRY</text>
+<rect x="48" y="1366" width="522" height="152" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="70" y="1392" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="90" y="1414" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="465">Neue Revision</text>
+<text x="72" y="1457" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Der Primary bestätigt die Änderung.</text>
+<text x="72" y="1489" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">MeshCore verteilt den Stand intern.</text>
+<path d="M574 1444h47m-9 -9l9 9 -9 9" fill="none" stroke="#96F5D7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630" y="1366" width="522" height="152" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
+<rect x="652" y="1392" width="6" height="25" rx="3" fill="#96F5D7" stroke="none" stroke-width="2"/>
+<text x="672" y="1414" text-anchor="start" font-size="26" fill="#96F5D7" font-weight="700" data-max="465">Lastverteilung</text>
+<text x="654" y="1457" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Die Eingänge lesen die Freigabe und</text>
+<text x="654" y="1489" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">berücksichtigen den Gesundheitscheck.</text>
+<rect x="48" y="1550" width="1104" height="69" rx="12" fill="#132C43" stroke="none" stroke-width="2"/>
+<text x="600" y="1593" text-anchor="middle" font-size="23" fill="#FFCF80" font-weight="700" data-max="1060">Offline entfernt ein Ziel aus der Auswahl. Prozess und Daten bleiben erhalten.</text>
+</svg>

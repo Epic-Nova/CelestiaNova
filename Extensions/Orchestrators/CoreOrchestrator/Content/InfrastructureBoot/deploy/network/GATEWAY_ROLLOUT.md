@@ -27,6 +27,7 @@ Save a JSON manifest in the operator workspace. The example IP, zone ID and name
 {
   "schema_version": 1,
   "mode": "direct",
+  "gateway_overlays": [],
   "environment": "production",
   "deployment": "release",
   "workspace": ".",
@@ -51,6 +52,23 @@ Save a JSON manifest in the operator workspace. The example IP, zone ID and name
 ```
 
 The Gateway settings supply the verified `CELESTIA_GATEWAY_RELEASE_DIRECTORY`, `CELESTIA_GATEWAY_STATE_DIRECTORY`, `CELESTIA_GATEWAY_VERIFIER_TOKEN_FILE` and `GATEWAY_AUTHORITY_URL`. With `host-proxy`, set `CELESTIA_HOST_PROXY_ROUTES_FILE` to the reviewed exact host routes, referencing `/run/tls/gateway-chain.pem` and `/run/tls/gateway-key.pem` for the Gateway names. The operator owns the certificate directory and must be able to install the two PEMs with the Gateway runtime group. Other co-hosted API routes can use their own certificate files there.
+
+### Preserve the listener's protections on renewal
+
+Use the same manifest for the first deployment and every renewal. `gateway_overlays` lists the controls that Compose must include in both the configuration check and `up`. An empty list selects the base deployment. For example, a direct public listener using shared limits and private mesh control needs `"gateway_overlays": ["valve", "mesh-control"]`. Supply the associated settings via `compose_env`. The list is an explicit opt-in for this rollout command. The infrastructure planner has its own settings-based overlay selection.
+
+| Name | Required operator settings | Effect |
+|---|---|---|
+| [valve](../gateway-direct-valve.compose.yaml) | `CELESTIA_VALVE_DIRECTORY` containing `cluster.json` and its KeyForge material | The direct listener meters the actual client. For a separate Rust pool, use the [pool overlay](../gateway-pool-valve.compose.yaml) on that public listener. |
+| [mesh-control](../gateway-mesh-control.compose.yaml) | `CELESTIA_CONTROL_ENDPOINT=https://primary.internal.example.test/gateway/v1/mesh/control` and `CELESTIA_CONTROL_IDENTITY` containing `ca.pem`, `client.pem` and `client-key.pem` | Adds the [private mTLS control client](../celestia/MESH-CONTROL.md). In host-proxy mode ensure the reviewed route permits this command for the approved gateway hostname. |
+| [mesh](../gateway-mesh.compose.yaml) | `primary_catalog_url` from the manifest, optional `GATEWAY_ROUTING_READERS` | Requires a routing revision from the private registry. |
+| [policy](../gateway-policy.compose.yaml) | `NOVA_GATEWAY_CLUSTER` and `CELESTIA_GATEWAY_POLICY_DIRECTORY` containing `policy.json` | Preserves the gateway admission policy. |
+
+Keep Valve and mesh identity directories private (`0700`) and files readable only by the service user (`0600`). Rollout checks the effective read-only mounts and the named files before requesting a certificate. An existing private CA bundle still requires `ca_bundle`. Shared workload and private pool workers require their own private deployment.
+
+Before issuance and immediately before Compose recreates the gateway, rollout inspects the existing project's running and stopped gateway containers. Missing protection settings stop renewal. Add the previously enabled controls to the manifest and rerun. After startup, rollout checks the installed settings before DNS publication. These checks cover the controls listed above, custom CA mounts, configured VPN portals and routing readers. They do not compare secret contents or replace monitoring of Redis and the control endpoint. When no previous container exists, the selected manifest and settings determine which controls are required.
+
+### Deploy or renew
 
 ```bash
 python3 "$assets/scripts/gateway_rollout.py" plan rollout.json

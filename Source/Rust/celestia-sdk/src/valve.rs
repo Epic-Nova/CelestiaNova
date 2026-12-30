@@ -15,14 +15,14 @@ pub enum Endpoint {
 }
 impl Endpoint {
     pub fn classify(method: &str, path: &str) -> Self {
-        let path = path.trim_end_matches('/');
         if method == "GET" && path == "/gateway/v1/status" {
             return Self::Probe;
         }
+        let path = path.trim_end_matches('/');
         if method == "POST" {
             match path {
                 "/gateway/v1/query" => return Self::Query,
-                "/gateway/v1/command" => return Self::Command,
+                "/gateway/v1/command" | "/gateway/v1/mesh/control" => return Self::Command,
                 _ => {}
             }
         }
@@ -44,7 +44,10 @@ impl Endpoint {
             _ => Self::Write,
         }
     }
-    fn policy(self) -> &'static str {
+    pub fn pressure_sensitive(self) -> bool {
+        matches!(self, Self::Write | Self::Expensive | Self::Command)
+    }
+    pub fn policy(self) -> &'static str {
         match self {
             Self::Credentials => "auth-attempt-limit",
             Self::Read => "gateway-read",
@@ -66,7 +69,7 @@ pub enum Denial {
     Unavailable,
 }
 
-fn identity(addr: IpAddr) -> IpAddr {
+pub fn identity(addr: IpAddr) -> IpAddr {
     match addr.to_canonical() {
         IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64))),
         ip => ip,
@@ -91,6 +94,12 @@ impl Valve {
             }
         }
         Ok(Self(host))
+    }
+    /// The active ValveCore configuration, sampled once at listener startup.
+    pub fn buckets(&self) -> Result<Vec<u8>, Denial> {
+        self.0
+            .call("valvecore", "valve.buckets.v1", &[], 8192)
+            .map_err(|_| Denial::Unavailable)
     }
     fn check(&self, policy: &str, key: &str) -> Result<(), Denial> {
         let input = format!("{policy}\n{key}");
@@ -122,12 +131,7 @@ impl Valve {
         } else {
             self.check(endpoint.policy(), &key)?;
         }
-        if busy
-            && matches!(
-                endpoint,
-                Endpoint::Write | Endpoint::Expensive | Endpoint::Command
-            )
-        {
+        if busy && endpoint.pressure_sensitive() {
             self.check("gateway-pressure", if pooled { "pool" } else { &key })?;
         }
         Ok(())
@@ -151,6 +155,11 @@ mod tests {
         assert_eq!(Endpoint::classify("POST", "/gateway/v1/query"), Query);
         assert_eq!(Endpoint::classify("POST", "/gateway/v1/command"), Command);
         assert_eq!(Endpoint::classify("GET", "/gateway/v1/status"), Probe);
+        assert_eq!(Endpoint::classify("GET", "/gateway/v1/status/"), Read);
+        assert_eq!(
+            Endpoint::classify("POST", "/gateway/v1/mesh/control"),
+            Command
+        );
         assert_eq!(Endpoint::classify("POST", "/gateway/v1/status"), Write);
         assert_eq!(
             Endpoint::classify("GET", "/documents/5342/export"),

@@ -18,7 +18,21 @@
 
 Dauerhafte Zuweisungen stehen in `Configs/responsibilities.json`. Das [Beispiel](../Configs/responsibilities.example.json) enthält Docker und Stalwart. Zusätzliche `--load-extension`-Angaben werden einmalig ergänzt. Abhängigkeiten und allgemeine Autostarts zählen nicht als zugewiesene Dienste. Bei einer unbekannten oder fehlerhaften Zuweisung bricht der Start ab. Ein Dienst mit `--service-mode` oder ein Auftrag mit `--run-once` bleibt ohne interaktives Menü.
 
+### Aufgaben automatisch erkennen
+
+Beim interaktiven Start liest CanvasCore zusätzlich die lokalen Zuweisungen. Eine einzelne Aufgabe öffnet das zugehörige Menü. Bei mehreren Aufgaben erscheint **Responsibilities**. Die Erkennung erfolgt einmal beim Start. Änderungen an Zuweisungen werden beim nächsten Start sichtbar. Der reine Netzwerkclient überspringt diese Erkennung.
+
+| Quelle | Was zählt |
+|---|---|
+| Rolleninstallation unter `share/celestianova/shipping-extensions.json` im Arbeitsverzeichnis | Die ausdrücklich unter `requested` installierten Erweiterungen. `extensions` enthält zusätzlich die Abhängigkeiten. |
+| [Fleet-Journal](../Tools/DeploymentKit/fleet/README.md) unter `/var/lib/celestia-fleet/journal/*.json` auf Linux | Die aktive Rollen-ID und ihre zugehörige Versandliste unter `instances/<id>/share/celestianova/shipping-extensions.json`. Das Journal muss dieselben installierten IDs enthalten. Ausgemusterte und noch ausstehende Versionen bleiben außen vor. |
+| Dienststatus unter `Runtime/status/service-status.json` | Aktive, noch gültige `managed`-Meldungen eines Dienstes mit `--service-mode --load-extension …`. Nur explizit angeforderte und tatsächlich geladene Module zählen. Beim sauberen Stoppen endet die Meldung direkt, sonst nach zwei Intervallen plus zehn Sekunden. Alte Statusdateien und `--run-once` ohne `managed` tragen keine Aufgaben bei. |
+
+`CELESTIA_FLEET_ROOT` und `CELESTIA_DISCOVERY_STATUS_FILE` erlauben abweichende absolute Pfade. Unter Linux müssen die erkannten Dateien und ihre direkten Verzeichnisse dem aktuellen Benutzer oder root gehören und vor Gruppen- und Fremdschreibzugriff geschützt sein. Bei einer fehlerhaften oder unlesbaren Zuweisung den lokalen Startfehler beheben. Der Fleet-Host verwendet für Docker, eingebettete Prozesse und systemd dieselbe aktive Rolle. Das Menü lädt die passende **lokal installierte** Extension. Das Vorhandensein eines Docker-Sockets allein stellt keine Zuweisung dar. Canvas öffnet weder ungeprüfte Bibliotheken aus dem Rollenverzeichnis noch eine Shell in einem Container.
+
 **Extensions** erscheint nur im lokalen Arbeitsbereich. Mit der Maus oder den Pfeiltasten zeigt die Liste Beschreibung, Version und Ladestatus an. Eingabe öffnet das Menü. Ein noch inaktives Modul erfordert standardmäßig eine Bestätigung. Fehlt ein eigenes Menüschema, zeigt CanvasCore den Laufzeitstatus und die CLI-Befehle. **Install Docker** ruft nach separater Bestätigung den lokalen Docker-Helfer auf. Andere Befehle in dieser Ersatzansicht sind eine Referenz für die CLI. AegisCore und MeshCore führen zur Anmeldung. Die Esc-Taste führt zurück.
+
+[Diagramm der Menüwahl und Netzwerksteuerung](Abbildungen/client-steuerung.png) · [Berechtigungen und Aktionen einrichten](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md)
 
 ## Mit einem Netzwerk verbinden
 
@@ -27,6 +41,28 @@ Dauerhafte Zuweisungen stehen in `Configs/responsibilities.json`. Das [Beispiel]
 3. **Disconnect** beendet die Sitzung und löscht die gespeicherte Anmeldung. **Quit** verlässt den Client. Mit `CELESTIA_LOCAL_UI_CLIENT=1 ./Binaries/CelestiaNova` startet ein reiner Netzwerkclient. Dieser akzeptiert keine lokalen CLI-Argumente, bietet keinen Extension-Explorer an und lädt nur Clientmodule samt Abhängigkeiten. Auch nach dem Trennen bleibt er in der Netzauswahl.
 
 **Options** bietet Mausnavigation, Startbestätigung und **Remember login**. Lediglich die ersten beiden Schalter stehen in `Configs/client-options.json`. Für die Anmeldung nutzt AegisCore den geschützten KeyForge-Speicher. Beim Wiederherstellen müssen Netzwerk-ID und Ursprung weiterhin zum vertrauenswürdigen Katalog passen. Eine gespeicherte Sitzung behält ihr Ablaufdatum und braucht eine neue Rollenprüfung. Ist der geschützte Speicher nicht verfügbar, bleibt die Sitzung im Arbeitsspeicher. Das Anmeldekennwort wird nicht gespeichert.
+
+### Signiertes Verzeichnis für Second-Party-Netze
+
+Ein Netzwerkbetreiber kann die Liste unabhängig von Client-Releases veröffentlichen. Das [Publikationswerkzeug](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/discovery/publish_networks.py) benötigt Python ab 3.10 und OpenSSL 3. Die Beispieldomain vor dem Einsatz ersetzen. Ein lokaler Test kann die Verzeichnisadresse `https://localhost:<port>` mit gültigem Zertifikat verwenden. Für veröffentlichte Second-Party-Gateways ist weiterhin ein eigener DNS-Name erforderlich. Der private Ed25519-Schlüssel bleibt beim Herausgeber außerhalb des Webverzeichnisses. Nur für die erste Einrichtung einen neuen Schlüssel erzeugen.
+
+```bash
+umask 077
+mkdir -p "$HOME/.local/share/celestia-signing"
+key="$HOME/.local/share/celestia-signing/networks.pem"
+test -e "$key" || openssl genpkey -algorithm Ed25519 -out "$key"
+publisher=Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/discovery/publish_networks.py
+python3 "$publisher" --key "$key" --origin https://directory.example \
+  --networks Configs/networks.example.json --revision 1 --ttl 3600 \
+  --output public/.well-known/celestia-networks.json > network-directory.json
+```
+
+1. Die erzeugte Datei `public/.well-known/celestia-networks.json` per HTTPS an genau der angegebenen Domain unter `/.well-known/celestia-networks.json` bereitstellen. Auf dem Webserver müssen die Verzeichnisse für den ausliefernden Prozess lesbar sein. Bei jeder erneuten Publikation die Revision erhöhen, auch wenn lediglich der Gültigkeitszeitraum verlängert wird. Vor Ablauf erneuern, höchstens 24 Stunden Gültigkeit. Ein leeres `networks`-Array entfernt alle dynamischen Einträge.
+2. `network-directory.json` enthält den öffentlichen Schlüssel, den festen HTTPS-Ursprung und die Mindestrevision. Diese Datei über einen unabhängig vertrauenswürdigen Weg in `Configs/network-directory.json` installieren. Den Schlüssel vorab mit dem Herausgeber vergleichen. Die letzten 32 Bytes aus `openssl pkey -in "$key" -pubout -outform DER` entsprechen dem Feld `public_key` in Hexadezimaldarstellung. Niemals den privaten Schlüssel verteilen.
+3. Im Client **Connect to network → Refresh trusted networks** auswählen. HTTPAgent lädt die Liste ohne Anmeldedaten. Die erfolgreiche Prüfung zeigt die Revisionsnummer. Der Client startet auch offline und lädt nur auf Anforderung nach. Canvas und Aegis prüfen bei jedem Lesen Signatur, Ursprung, Zeit und Mindestrevision. Nur Einträge mit `party: "second"` sind zulässig. Verwende eindeutige IDs, druckbare ASCII-Namen und HTTPS-Adressen. Lokal konfigurierte Netzwerke dürfen sich mit keinem Eintrag überschneiden.
+4. Eine fehlgeschlagene Aktualisierung belässt die letzte verwertbare Liste bis zum Ablauf. Frühere Revisionen oder geänderte Inhalte unter derselben Revision dürfen den lokalen Stand nicht ersetzen. Der lokale Cache unter `Runtime/network-directory/catalogue.json` enthält ausschließlich öffentliches Verzeichnis-Material. Bei einem Schlüsselwechsel zuerst über einen vertrauenswürdigen Kanal die neue Konfiguration und Mindestrevision installieren, den bisherigen Cache im geschlossenen Client entfernen und die Liste neu abrufen. Bei einem verlorenen Cache sichert nur die konfigurierte Mindestrevision gegen ältere gültig signierte Listen ab.
+
+Für geschützte Fernaktionen gelten die [Regeln für Mesh-Zugriff](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md). Die Aufnahme ins Verzeichnis gewährt keine Administratorrechte.
 
 ## Plan erstellen und prüfen
 
@@ -62,10 +98,9 @@ node Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/script
   "$INFRA_CELESTIA_WORKSPACE"
 ```
 
-Der zweite Befehl startet das bereits gebaute Portal aus dem benachbarten Projekt `EpicNovaWebFoundation/apps/network-portal`. Es muss die Freigabeseite `/network/device/` anbieten. In einem zweiten Terminal ist ausschließlich für diese lokale Browserfreigabe die Loopback-Adresse erlaubt.
+Der zweite Befehl startet das bereits gebaute Portal aus `../Nova-Web-Foundation/apps/network-portal/dist/server/entry.mjs` relativ zum Entwicklungsarbeitsverzeichnis. Alternativ erkennt der Starter auch den bisherigen Ordnernamen `EpicNovaWebFoundation`. Die lokale Browserfreigabe nutzt standardmäßig `http://127.0.0.1:4321/network/device/`. Die [lokale Freigaberoute](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/dev-approval.yml) lässt beim Entwicklungsplan `POST http://127.0.0.1:18080/api/v1/native-login/decision` zu. `INFRA_GATEWAY_PORT` kann den Standardport 18080 ersetzen. Im zweiten Terminal den Netzwerkclient starten.
 
 ```bash
-CELESTIA_NOVA_ID_PORTAL_ORIGIN=http://127.0.0.1:4321 \
   CELESTIA_LOCAL_UI_CLIENT=1 ./Binaries/CelestiaNova
 ```
 
@@ -73,17 +108,25 @@ Standardmäßig bestätigt das Network Portal die Geräteanmeldung. Sollen auch 
 
 **Local development** auswählen. Die Gateway-Verbindung bleibt HTTPS. Der lokale Katalog setzt die installierten Anwendungsstandards voraus. Eigene Knotenkonfigurationen, Ferninstallation und produktive Endpunkte gehören in einen getrennt geprüften Plan.
 
+Die Freigabe eines Gerätecodes läuft über die Sitzung des Network Portals. Nur der lokale Entwicklungsplan bindet die [zusätzliche Traefik-Regel](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/dev-approval.yml) ein. Sie lässt am Loopback-Host `127.0.0.1` ausschließlich `POST /api/v1/native-login/decision` mit Bearer, ohne Browser-Origin und mit höchstens 1024 Byte zu. Die Auth-API entscheidet über die Berechtigung. Der Terminalclient erreicht weiterhin `https://localhost:8443`. Die Portal-Anmeldung nutzt `http://127.0.0.1:4321/network/device/`. Bei geändertem `INFRA_GATEWAY_PORT` denselben Wert beim Portalstart setzen.
+
+Der [Test der Browserfreigabe](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/test-dev-approval.cjs) benötigt das gebaute Netzwerkportal, Node.js mit Playwright, Chromium, einen freien Port 4321 und Traefik 3.7.19. Er verwendet ein temporäres Arbeitsverzeichnis und eine simulierte Auth-API.
+
+```sh
+node Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/test-dev-approval.cjs /absoluter/Pfad/Nova-Web-Foundation /absoluter/Pfad/traefik
+```
+
 ## Nachweise und Grenzen
 
-Die Modus- und Katalogtests prüfen Zuweisungen, Ursprungsbindung und Menüschema. Der Linux-Test nutzt ein temporäres Terminal mit den kompilierten Erweiterungen. Die Plantests prüfen die lokale Dateierzeugung, die zusammengesetzte Compose-Konfiguration und den TLS-Abbruch bei ungültigem Material.
+Die Modus- und Katalogtests prüfen Zuweisungen, Ursprungsbindung und Menüschema. Der Offline-Test signiert echte Verzeichnisdaten und prüft Manipulation, Ablauf und Rollback mit dem C++-Client. Der Linux-Terminaltest nutzt vorbereitete Status- und Fleet-Dateien und die kompilierten Erweiterungen. `--directory` prüft den HTTPS-Abruf von einem temporären lokalen Server und die Ablehnung einer manipulierten Antwort. Die Plantests prüfen die lokale Dateierzeugung, die zusammengesetzte Compose-Konfiguration und den TLS-Abbruch bei ungültigem Material.
 
 ```bash
 canvas=Extensions/Core/CanvasCore
 c++ -std=c++17 -Wall -Wextra -Wpedantic -fsanitize=address,undefined \
   -fno-omit-frame-pointer -no-pie -I Source/Public -I Source/ThirdParty \
-  "$canvas/Tests/ClientModeTests.cpp" -o /tmp/celestia-mode-tests
-/tmp/celestia-mode-tests
-python3 "$canvas/Tests/ClientMenuPty.py" --planner
+  "$canvas/Tests/ClientModeTests.cpp" -lcrypto -o /tmp/celestia-mode-tests
+python3 "$canvas/Tests/NetworkDirectory.py" /tmp/celestia-mode-tests
+python3 "$canvas/Tests/ClientMenuPty.py" --planner --directory
 node --test Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/{planner,overlays}.test.mjs
 ```
 

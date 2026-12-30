@@ -19,7 +19,8 @@
     "serviceCapabilities": [
       "valve.limit.check",
       "valve.policy.list",
-      "valve.check.v1"
+      "valve.check.v1",
+      "valve.buckets.v1"
     ],
     "rateLimitPolicies": [
       {

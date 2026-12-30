@@ -124,7 +124,7 @@ http:
 
     gateway-execution:
       entryPoints: [gateway]
-      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && (Path(`/gateway/v1/query`) || Path(`/gateway/v1/command`))'
+      rule: '(Host(`api.epicnova.net`) || Host(`127.0.0.1`) || Host(`localhost`)) && Method(`POST`) && (Path(`/gateway/v1/query`) || Path(`/gateway/v1/command`) || Path(`/gateway/v1/mesh/control`))'
       service: gateway-runtime
       middlewares: [bounded-execution]
 

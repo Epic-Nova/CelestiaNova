@@ -1,0 +1,31 @@
+[Unit]
+Description=Celestia offsite append-only HTTPS backup vault
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/celestia-vault
+
+[Service]
+User=celestia-vault
+Group=celestia-vault
+UMask=0077
+EnvironmentFile=/etc/celestia-vault/bind
+ExecStartPre=/usr/bin/mountpoint -q /srv/celestia-vault
+ExecStart=/usr/bin/restic-rest-server --listen ${LISTEN} --path /srv/celestia-vault --private-repos --append-only --htpasswd-file /etc/celestia-vault/identities --tls --tls-cert /etc/celestia-vault/tls.crt --tls-key /etc/celestia-vault/tls.key
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/srv/celestia-vault
+
+[Install]
+WantedBy=multi-user.target

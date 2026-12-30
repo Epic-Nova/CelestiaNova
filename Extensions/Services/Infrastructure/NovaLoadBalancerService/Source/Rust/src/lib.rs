@@ -292,7 +292,7 @@ impl Config {
 
 struct Runtime {
     cfg: Config,
-    valve: Valve,
+    valve: nova_valve_cluster::Meter,
     client: Http,
     auth: hyper::header::HeaderValue,
     verifiers: verifier::Verifiers,
@@ -346,7 +346,7 @@ impl Ingress {
         {
             return Err(INVALID.into());
         }
-        let valve = Valve::required(host)?;
+        let valve = nova_valve_cluster::Meter::new(Valve::required(host)?)?;
         let (chain, key) = match (&cfg.certificate, &cfg.key) {
             (Some(cert), Some(key)) => (cert.clone(), key.clone()),
             (None, None) => {

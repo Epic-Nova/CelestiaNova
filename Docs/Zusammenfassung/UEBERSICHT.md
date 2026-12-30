@@ -1,10 +1,10 @@
 # 🌌 Celestia Nova · Projektübersicht
 
-[🌙 12 Hauptdiagramme und 2 Detailansichten](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
+[🌙 12 Hauptdiagramme und 4 Detailansichten](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
 
 [🎯 Dein Auftrag](#dein-auftrag) · [📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
 
-**Direkt ansehen** · [Ausfallseite animiert](../Abbildungen/gateway-503.gif) · [VPN-Hinweis animiert](../Abbildungen/gateway-vpn.gif) · [Beide ohne Bewegung](../REGIONALES-ROUTING.md#ausfall-und-private-portale) · [Regionale Eingänge](../Abbildungen/regionales-routing.png) ([SVG](../Abbildungen/regionales-routing.svg)) · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
+**Direkt ansehen** · [Client und Fernsteuerung](../Abbildungen/client-steuerung.png) · [Backups und Staging](../Abbildungen/datensicherung.png) · [Ausfallseite animiert](../Abbildungen/gateway-503.gif) · [VPN-Hinweis animiert](../Abbildungen/gateway-vpn.gif) · [Beide ohne Bewegung](../REGIONALES-ROUTING.md#ausfall-und-private-portale) · [Regionale Eingänge](../Abbildungen/regionales-routing.png) ([SVG](../Abbildungen/regionales-routing.svg)) · [Gateway im Detail](../Abbildungen/gateway-routing.png) ([SVG](../Abbildungen/gateway-routing.svg)) · [Developer-Dashboard](Diagramme/12-developer-dashboard.png) · [Updateverteilung](Diagramme/11-update-server-a.png) · [Versionswechsel](Diagramme/10-versionswechsel.png) · [Server Registry](Diagramme/09-server-registry.png)
 
 [🦀 Gateway und Lastverteilung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) · [🔑 Token und Rollen](../NETWORK-ROUTING.md#token-und-gateway-pools) · [Rust-SDK](../../Source/Rust/README.md) · [Registry und Updateablauf](15-Serververwaltung.md)
 
@@ -12,15 +12,17 @@
 
 **Bestehende Auth-API aktualisieren** · [Änderung für den Mesh-Client](https://github.com/Epic-Nova/Auth-API/commit/fd61a081b018145959e2846ea034351b97ea23fe) übernehmen und `php artisan nova:publish-api-schema` ausführen. Für den Zugang muss ein Administrator die Netzwerkrolle vergeben. Die Erstinstallation vergibt keine Administratorrechte.
 
-🟢 **Im Labor bestanden** · Animierte Gateway-Seiten im Novaverse-Design, ValveCore im Rust-Gateway, regionales Routing, GeoDNS, Mesh-Rechte, Menüs, Planer und Datenbank-Wiederherstellung.
+🟢 **Im Labor bestanden** · Automatische Menüwahl, signierte Partnerlisten, Mesh-Steuerung, gemeinsame ValveCore-Limits, DNS-Profile, Staging-Abgleich und Backup-Wiederherstellung.
 
 [🖥️ Client und Plan](../CLIENT-MODI.md) · [🌐 Routing und Limits](../REGIONALES-ROUTING.md) · [📡 Domainvorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [🛟 Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
 
 [🗄️ Neues Netzwerk einrichten](../DATENBANKSTART.md) · [🔑 Auth-API installieren](https://github.com/Epic-Nova/Auth-API/blob/fd61a081b018145959e2846ea034351b97ea23fe/README.md#initialize-auth-on-a-fresh-network) · [🧪 Testnachweise](../Done.md)
 
-🟡 **Meine Einschätzung** · Für isoliertes Staging geeignet. Echte WAN-Last, XDP auf physischer Hardware, der vollständige lokale Browser-Login und externe Sicherungsziele sind offen.
+🟡 **Meine Einschätzung** · Bereit für isoliertes Staging. Offen bleiben der Gesamttest mit echter Nova ID, zwei Standorte, WAN-Last, physisches XDP und externe Alarmempfänger.
 
-**Grenzen** · ValveCore begrenzt Anfragen je Prozess, je nach Endpunkt, Client und Last. Der Gateway nutzt feste Tokio-Worker und regelt die Parallelität zur Laufzeit. Die [Routenablage](../../Extensions/Services/Infrastructure/NovaGatewayService/Content/Routing/README.md) exportiert geprüfte Dateien für den Start. Laufende Freigaben kommen aus der Registry. Die private Auth-API prüft die Tokens. Das Rust-SDK erreicht explizit freigegebene Funktionen. Eine Engpassfreiheit unter beliebiger Last ist nicht nachgewiesen.
+**Im Ausfalltest** · Ein Administrator bereitete eine Änderung am ersten Gateway vor. Nach dessen Abmeldung bestätigte der Primary die Änderung über das zweite Gateway genau einmal. Eine Wiederholung des Auftrags wurde abgelehnt. [Testprotokoll und Grenzen](../Done.md#client-betrieb-und-zugriffsschutz)
+
+**Grenzen** · Die gemeinsame Begrenzung und die Fernsteuerung müssen ausdrücklich aktiviert werden. Bei aktiviertem Redis-Budget kostet eine normale Anfrage einen zusätzlichen Netzweg. Bei Ausfall des Writers antwortet der Eingang mit `503`. Der Mesh-Client darf das Gewicht ändern und Ziele herausnehmen oder wieder zulassen. Der Primary prüft Rolle und Einzelberechtigung. Staging erhält zeitgesteuerte Snapshots freigegebener Tabellen. Nutzerfelder benötigen eine eigene Freigabe. Die Webverwaltung bleibt ein eigenes Projekt. Öffentliche DNS-Änderungen und produktive Datenübernahmen wurden nicht ausgeführt. Die Laborpakete bleiben unsigniert.
 
 **Tests** · 159 Auth-Tests, 44 DeploymentKit-Tests und fünf Tests für den PostgreSQL-Start mit KeyForge bestanden. Die Auth-API hat 43 Auth- und 22 Restrictions-Migrationen auf einer leeren MariaDB ausgeführt. Nach Entzug der temporären Migrationsrechte startete der Installer zweimal mit normalen Dienstkonten. Die Seeds erzeugten keine Benutzerkonten oder VPN-Schlüssel.
 
@@ -44,10 +46,10 @@ Die aktuelle Linux-Laborversion enthält die Datenbankwerkzeuge, den erweiterten
 
 | Bereich | Ergebnis | Was noch aussteht |
 | --- | --- | --- |
-| [Client und Plan](../CLIENT-MODI.md) | Einzel- und Mehrfachaufgaben, Explorer, Netzwerkwahl, Anmeldung und lokale Planung über FTXUI und CLI. | Partner-Gateways eintragen, echte Schlüsselbünde und komplettes Entwicklungsnetz abnehmen. |
-| [Regionen und ValveCore](../REGIONALES-ROUTING.md) | Klassen pro Endpunkt, 429 mit Wartezeit, aktive Eingänge, Lastreserve und private VPN-Hinweisseite. | Regionale Lastgrenzen und NAT-Effekte messen. Die Zähler gelten pro Prozess. |
-| [DNS-Profile](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) | Getrennte private und öffentliche Zonen, Delegationen und gemeinsame Website-Ziele. | Adressen, Inhaberschaft und Mail-TXT-Einträge prüfen. Keine echten Domains geändert. |
-| [3-2-1 und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) | Zwei verschlüsselte Sicherungsziele, Wiederherstellung, Alarm und ausgewählte Datenübernahme. | Unabhängige Medien, echten zweiten Standort und Empfänger einrichten. |
+| [Client und Plan](../CLIENT-MODI.md) | Fleet, installierte Rollen und aktuelle Dienstmeldungen steuern das Menü. Signierte Partnerlisten, lokale Gerätefreigabe und [Mesh-Befehle](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) sind geprüft. | Produktive Partneradressen signieren. Echte Nova ID und native Schlüsselbünde mit dem gesamten Entwicklungsnetz testen. |
+| [Regionen und ValveCore](../REGIONALES-ROUTING.md) | Zwei Eingänge teilen optional ein [Redis-Budget](../../Source/Rust/ValveCluster/README.md) per mTLS. Die lokale Vorprüfung bleibt aktiv. | Redis bereitstellen, Latenz und NAT-Effekte messen und die gewünschten [Schutzfunktionen beim Zertifikatswechsel](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/GATEWAY_ROLLOUT.md) festlegen. |
+| [DNS-Profile](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) | Getrennte Sichten, eigene Subzonen, gemeinsame Website-Ziele, SRV, SPF, DKIM und DMARC. Die Prüfung umfasst Delegation, Glue und PTR. | Echte IPs und öffentliche DKIM-Schlüssel bereitstellen. Registrar und Adressanbieter müssen die externen Einträge übernehmen. |
+| [3-2-1 und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md) | Zwei verschlüsselte Ziele, HTTPS-Tresor, Restore, Fehlerüberwachung und wiederkehrende Kopien aller freigegebenen Tabellen. Nutzerdaten erfordern eine gesonderte Freigabe. | Getrennte physische Medien, zweiten Standort und Empfänger einrichten. Staging braucht eigene Migrationen und ein geprüftes Manifest. |
 | [Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) | Alle Abonnenten erhalten dieselbe Liste über WireGuard und RabbitMQ mit gegenseitigem TLS 1.3. Jeder Host filtert lokal. Der Primary gibt die Zielversion frei. | Releases signieren und den Betrieb an zwei Standorten abnehmen. |
 | [Labor](../Done.md) | Alle 44 DeploymentKit-Tests bestanden mit einem isolierten RabbitMQ-Broker über mTLS auf Loopback. Im vorherigen Lauf wurden KeyForge, WireGuard und ein Patchwechsel mit zwei Celestia-Prozessen geprüft. | Produktividentitäten, Hardwarekarte und Wechsel auf Bare Metal abnehmen. |
 | [Datenbankstart](../DATENBANKSTART.md) | Eigene Logins, Startwerte und Wiederholungsprüfungen für die ausgewählten Dienste. | Produktive Identitäten, echte Routen und DNS-Zonen vor Ort bereitstellen. |
@@ -113,10 +115,12 @@ Die Versionsverwaltung enthält die [Quellen](../../), [Betriebsanleitungen](#be
 
 ## Diagramme
 
-Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkle Farbpalette. PNG und SVG lassen sich direkt im Browser öffnen.
+Die zwölf Hauptdiagramme, vier Detailansichten und die interaktive Mailansicht verwenden eine feste dunkle Farbpalette. PNG und SVG lassen sich direkt im Browser öffnen.
 
 | Nr. | Ansicht | Weitere Formate |
 | --- | --- | --- |
+| Detail | [Client, Mesh-Zugang und bestätigte Änderungen](../Abbildungen/client-steuerung.png) | [SVG](../Abbildungen/client-steuerung.svg) |
+| Detail | [Datensicherung und Staging](../Abbildungen/datensicherung.png) | [SVG](../Abbildungen/datensicherung.svg) |
 | Detail | [Regionale Gateways und GeoDNS](../Abbildungen/regionales-routing.png) | [SVG](../Abbildungen/regionales-routing.svg) |
 | Detail | [Gateway und Zielauswahl](../Abbildungen/gateway-routing.png) | [SVG](../Abbildungen/gateway-routing.svg) |
 | 12 | [Developer-Dashboard · vom Schema zum Celestia-Command](Diagramme/12-developer-dashboard.png) | [SVG](Diagramme/12-developer-dashboard.svg) |
@@ -147,6 +151,8 @@ Alle zwölf Diagramme und die interaktive Mailansicht verwenden eine feste dunkl
 | Bedienung und Tests | [FTXUI und Ratatui](../FTXUI-RATATUI.md) · [Lokale Integration](../LOCAL_INTEGRATION.md) · [Staging-Abnahme](../MAIL-DNS-STAGING.md) |
 
 ## Code und Tests
+
+[Partnerliste signieren](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/discovery/publish_networks.py) · [Browserfreigabe](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/test-dev-approval.cjs) · [Terminal und Mesh](../../Extensions/Core/AegisCore/Tests/MeshClientPty.py) · [Gateway-Wechsel](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_ingress.py) · [Verteilte Limits](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/cluster_limits.py)
 
 - **Gateway und Replikation** · [Test mit Laravel und Redis](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_auth_exchange.py) · [Versionswechsel bis zur ersten Antwort](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_update_flow.py) · [Latenzmessung](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/benchmarks/GATEWAY-BENCHMARK.md) · [Rust-Eingang](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/test_ingress.py) · [Scheduler](../../Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/src/lib.rs) · [Hostereignisse](../../Tools/DeploymentKit/fleet_traffic.py) · [Migrationshelfer](../../Tools/DeploymentKit/split_registry.py) · [Nachweise](../Done.md#gateway-server-registry-und-paketdienste)
 

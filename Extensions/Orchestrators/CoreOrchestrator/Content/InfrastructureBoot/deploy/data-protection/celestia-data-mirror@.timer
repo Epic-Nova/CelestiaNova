@@ -1,0 +1,10 @@
+[Unit]
+Description=Celestia periodic staging snapshot for %i
+
+[Timer]
+OnCalendar=*-*-* *:10,40:00 UTC
+Persistent=yes
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

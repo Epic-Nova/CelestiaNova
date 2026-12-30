@@ -5,17 +5,23 @@ import { prepareRuntime } from './bootstrap.mjs';
 import { requireWorkspace, root } from './workspace.mjs';
 
 requireWorkspace();
-const portal = resolve(root, '../EpicNovaWebFoundation/apps/network-portal');
+const portal = ['Nova-Web-Foundation', 'EpicNovaWebFoundation']
+    .map(name => resolve(root, '..', name, 'apps/network-portal'))
+    .find(folder => existsSync(resolve(folder, 'dist/server/entry.mjs')));
+if (!portal) throw new Error('Build Nova-Web-Foundation/apps/network-portal before starting the local server.');
 const entrypoint = resolve(portal, 'dist/server/entry.mjs');
 const identity = resolve(root, '.runtime/portal-nova-id');
 const sandbox = resolve(root, '.runtime/active-portal-sandbox');
-if (!existsSync(entrypoint)) throw new Error('Build Epic Nova Network Portal before starting the local server.');
 prepareRuntime();
 
 const port = Number(process.env.INFRA_PORTAL_PORT ?? '4321');
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local portal port.');
 const environment = process.env.EPIC_NOVA_PORTAL_ENVIRONMENT ??
     (existsSync(sandbox) && readFileSync(sandbox, 'utf8').trim() === 'development' ? 'development' : 'production');
+const localPlan = environment === 'development' && existsSync(resolve(root, '.runtime/dev-client-approval'));
+const gatewayPort = Number(process.env.INFRA_GATEWAY_PORT ?? '18080');
+if (localPlan && (port !== 4321 || !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535))
+    throw new Error('The local approval portal requires loopback port 4321 and a valid Gateway port.');
 let registryControl = process.env.EPIC_NOVA_PACKAGE_STORAGE_CONTROL_ORIGIN;
 if (!registryControl && environment === 'development') {
     const registryPort = Number(process.env.INFRA_REGISTRY_CONTROL_PORT ?? '18076');
@@ -44,6 +50,7 @@ const child = spawn(process.execPath, [entrypoint], {
         HOST: '127.0.0.1',
         PORT: String(port),
         EPIC_NOVA_PORTAL_ENVIRONMENT: environment,
+        ...(localPlan && { EPIC_NOVA_NOVA_ID_AUTH_ORIGIN: 'http://127.0.0.1:' + gatewayPort }),
         ...(registryControl && { EPIC_NOVA_PACKAGE_STORAGE_CONTROL_ORIGIN: registryControl }),
         ...(sharedAssignments && {
             EPIC_NOVA_PACKAGE_ASSIGNMENTS_SHARED: sharedAssignments,

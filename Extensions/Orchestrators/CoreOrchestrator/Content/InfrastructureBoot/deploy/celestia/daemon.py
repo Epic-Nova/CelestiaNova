@@ -14,6 +14,7 @@ import threading
 
 from topology import Topology
 from server_registry import BoundedHTTPServer, serve_registry, UNAVAILABLE
+from mesh_control import serve_control
 
 
 NATIVE_PORT = 9080
@@ -256,7 +257,7 @@ def run_daemon():
 
     # The independent voter uses the host VPN. Keep the unprivileged bridge local there.
     bridge = "127.0.0.1" if os.environ.get("CELESTIA_PRIMARY_BRIDGE_LOCAL_ONLY") == "1" else "0.0.0.0"
-    with serve_registry(topology.registry), StatusServer(
+    with serve_registry(topology.registry), serve_control(topology.registry), StatusServer(
             (bridge, BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
         worker = subprocess.Popen(native_command())
         server.worker = worker

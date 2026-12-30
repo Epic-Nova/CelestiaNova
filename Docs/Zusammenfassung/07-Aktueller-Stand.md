@@ -6,6 +6,10 @@
 
 [Client-Modi und Plan](../CLIENT-MODI.md) · [Regionen und ValveCore](../REGIONALES-ROUTING.md) · [Vorlagen für echte Domainnamen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) · [Backups und Staging](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/README.md)
 
+[Menüwahl und Fernsteuerung](../Abbildungen/client-steuerung.png) · [Backups und Datenkopien](../Abbildungen/datensicherung.png) · [Gemeinsame Rate-Limits](../../Source/Rust/ValveCluster/README.md)
+
+Die Gerätefreigabe lief mit dem gebauten Portal, Traefik und Chromium gegen eine simulierte Auth-API. Der separate Terminaltest verwendete ein simuliertes Gateway und die echte Registry. Für den Einsatz eines Mandanten muss der Betreiber die signierte Partnerliste, die privaten Identitäten und die erlaubten Ziele einrichten. Gemeinsame Limits sind je öffentlichem Eingang zu aktivieren. Vor Freigabe zusätzlich die Antwortzeit zum Redis-Writer unter WAN-Last messen.
+
 Die reguläre CLI, der Menüeditor und die Rollenprüfung sind separat geprüft. Den echten Login mit Browser, Auth-API, HTTPS und Betriebssystem-Schlüsselbund im selben Lauf nachholen. Die Staging-Migrationen nur in der Zieldatenbank ausführen. Den ersten Test ohne Nutzerfelder durchführen. Für einen belastbaren Wiederherstellungsnachweis die Sicherungen von getrennten physischen Medien und am zweiten Standort lesen.
 
 Der [Start mit leeren Datenbanken](../DATENBANKSTART.md) ist für die einzelnen Dienste geprüft. Für Staging die tatsächlichen Schlüssel, Dienstkonten, Shards, DNS-Zonen und freigegebenen Routen einsetzen. Der gemeinsame Durchlauf an zwei Standorten samt Restore bleibt offen.

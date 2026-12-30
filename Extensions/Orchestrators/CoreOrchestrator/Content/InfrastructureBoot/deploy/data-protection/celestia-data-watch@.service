@@ -2,6 +2,7 @@
 Description=Celestia Verify database backup freshness for %i
 Wants=network-online.target
 After=network-online.target
+OnFailure=celestia-data-alert@%i.service
 
 [Service]
 Type=oneshot
@@ -9,7 +10,7 @@ User=celestia-data
 Group=celestia-data
 UMask=0077
 ExecStart=/usr/bin/python3 -IB /opt/celestianova/Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/data-protection/protect.py /etc/celestia-data/%i.json watch
-TimeoutStartSec=45s
+TimeoutStartSec=3min
 SyslogLevel=info
 SyslogLevelPrefix=yes
 StandardOutput=journal

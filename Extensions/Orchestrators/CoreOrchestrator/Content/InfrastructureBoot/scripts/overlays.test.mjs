@@ -179,6 +179,23 @@ test('operator policy folders are opt-in, read-only and separate from credential
         assert(mount.read_only && !mount.bind.create_host_path);
         assert.equal(mount.source, id === 'gateway-runtime' ? '/srv/worker-policy' : '/srv/ingress-policy');
     }
+    env.CELESTIA_CONTROL_ENDPOINT = 'http://primary.test/gateway/v1/mesh/control';
+    env.CELESTIA_CONTROL_IDENTITY = '/srv/internal';
+    assert.throws(render, /HTTPS control/);
+    env.CELESTIA_CONTROL_ENDPOINT = 'https://primary.test/gateway/v1/mesh/control';
+    env.CELESTIA_VALVE_DIRECTORY = '/srv/valve';
+    const protectedNodes = render();
+    const pool = protectedNodes['gateway-pool'], worker = protectedNodes['gateway-runtime'];
+    assert.equal(pool.environment.NOVA_VALVE_CLUSTER_FILE, '/run/valve/cluster.json');
+    assert.ok(!worker.environment.NOVA_VALVE_CLUSTER_FILE);
+    assert.ok(pool.volumes.some(v=>v.target==='/run/valve' && v.read_only && !v.bind.create_host_path));
+    assert.equal(worker.environment.GATEWAY_MESH_CONTROL_URL, env.CELESTIA_CONTROL_ENDPOINT);
+    assert.ok(worker.volumes.some(v=>v.target==='/run/control' && v.read_only && !v.bind.create_host_path));
+    assert.ok(deploymentOverlays(['gateway-runtime'],env).includes('deploy/gateway-direct-valve.compose.yaml'));
+    assert.throws(()=>deploymentOverlays(['gateway-runtime'],{...env,GATEWAY_PRIVATE_POOL_WORKER:'1'}),/public listener/);
+    delete env.CELESTIA_CONTROL_ENDPOINT;
+    delete env.CELESTIA_CONTROL_IDENTITY;
+    delete env.CELESTIA_VALVE_DIRECTORY;
     env.GATEWAY_ROLE = 'shared';
     assert.throws(render, /shared gateway role/);
     env.GATEWAY_WORKLOAD_CLUSTER = 'live-eu';
@@ -238,4 +255,19 @@ test('only the development profile opts into example grants and replicas skip in
     assert.equal(start({}), 'php artisan infra:install-auth --with-profile --force --no-interaction\n'
         + 'php artisan infra:seed-portal-nova-id-client --no-interaction\n' + supervisor);
     assert.throws(() => start({ EXIT_CODE: '1' }), error => !error.stdout.includes('supervisord'));
+});
+
+test('control and shared limits require local operator files', t => {
+    const dir = mkdtempSync(resolve(tmpdir(), 'operator-'));
+    t.after(() => rmSync(dir, {recursive:true,force:true}));
+    const settings = { CELESTIA_GATEWAY_TLS_HEALTH_HOST: 'gateway.test', CELESTIA_CONTROL_IDENTITY: dir,
+        CELESTIA_CONTROL_ENDPOINT: 'https://primary.test/gateway/v1/mesh/control', CELESTIA_VALVE_DIRECTORY: dir };
+    const plan = () => stagedEnvironment(['gateway-runtime'], settings);
+    assert.throws(plan, /cluster.json/);
+    writeFileSync(resolve(dir,'cluster.json'), '{}', {mode:0o600});
+    assert.throws(plan, /ca.pem/);
+    for (const name of ['ca.pem','client.pem','client-key.pem'])
+        writeFileSync(resolve(dir,name),'fixture',{mode:0o600});
+    assert.equal(plan().CELESTIA_CONTROL_IDENTITY,dir);
+    assert.equal(plan().CELESTIA_VALVE_DIRECTORY,dir);
 });

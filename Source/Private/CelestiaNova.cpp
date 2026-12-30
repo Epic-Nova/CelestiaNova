@@ -14,6 +14,7 @@
 #include "Utils/TerminalUtils.h"
 #include <atomic>
 #include <array>
+#include "json.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -391,7 +392,8 @@ ServiceModeOptions ParseServiceModeOptions(int argc, const char* argv[]) {
     return options;
 }
 
-bool WriteServiceStatusSnapshot(const std::filesystem::path& statusFile) {
+bool WriteServiceStatusSnapshot(const ServiceModeOptions& options, bool running = false) {
+    const auto& statusFile = options.StatusFile;
     try {
         const bool createdStatusDirectory = std::filesystem::create_directories(statusFile.parent_path());
         const auto temporaryFile = statusFile.string() + ".tmp";
@@ -399,7 +401,15 @@ bool WriteServiceStatusSnapshot(const std::filesystem::path& statusFile) {
         if (!output) {
             return false;
         }
-        output << Core::StatusApiSurface::BuildExtensionsStatusJson();
+        auto snapshot = nlohmann::json::parse(Core::StatusApiSurface::BuildExtensionsStatusJson());
+        if (options.Enabled && !options.RunOnce) {
+            const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            snapshot["managed"] = {{"schema_version", 1}, {"running", running},
+                                   {"captured_at", now}, {"expires_at", now + options.StatusIntervalSeconds * 2 + 10},
+                                   {"requested", options.RequiredExtensions}};
+        }
+        output << snapshot.dump(2);
         output << '\n';
         output.flush();
         if (!output.good()) throw std::runtime_error("Status snapshot write failed");
@@ -447,7 +457,7 @@ int RunServiceMode(const ServiceModeOptions& options) {
         lastTick = now;
 
         if (now >= nextStatusWrite) {
-            WriteServiceStatusSnapshot(options.StatusFile);
+            WriteServiceStatusSnapshot(options, true);
             nextStatusWrite = now + std::chrono::seconds(options.StatusIntervalSeconds);
         }
     }
@@ -460,7 +470,7 @@ int RunServiceMode(const ServiceModeOptions& options) {
 
     // Always leave a final snapshot so the API/dashboard can distinguish a
     // clean stop from a stale heartbeat.
-    WriteServiceStatusSnapshot(options.StatusFile);
+    WriteServiceStatusSnapshot(options);
     NOVA_LOG("Service mode stopped cleanly", LogType::Log);
     return 0;
 }
@@ -655,7 +665,7 @@ int main(int argc, const char* argv[])
     // the long-running status daemon it must return a truthful systemd result
     // once those synchronous orchestration actions have completed.
     if (serviceModeOptions.RunOnce) {
-        WriteServiceStatusSnapshot(serviceModeOptions.StatusFile);
+        WriteServiceStatusSnapshot(serviceModeOptions);
         return Core::ProgressTracker::Read().failed ? 1 : 0;
     }
 

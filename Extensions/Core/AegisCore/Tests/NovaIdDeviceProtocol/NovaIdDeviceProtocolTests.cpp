@@ -47,6 +47,11 @@ Json TokenBody() {
 }
 
 void TestOrigins() {
+    Expect(ApprovalOrigin("local-dev", "https://localhost:8443", "") == LocalApprovalOrigin, "Dev-only browser default");
+    Expect(ApprovalOrigin("local-dev", Gateway, Portal) == LocalApprovalOrigin, "Dev cannot reuse the Epic Nova portal");
+    Expect(ApprovalOrigin("epic-nova", Gateway, LocalApprovalOrigin) == Gateway, "Dev override cannot affect Epic Nova");
+    Expect(ApprovalOrigin("epic-nova", Gateway, Portal) == Portal, "Epic Nova portal override");
+    Expect(ApprovalOrigin("partner", Gateway, Portal) == Gateway, "Partner must use its own gateway");
     Expect(IsTrustedOrigin(Gateway, false), "HTTPS origin with port");
     Expect(IsTrustedOrigin("https://nested.portal.example", false), "HTTPS nested origin");
     Expect(IsTrustedOrigin("http://127.0.0.1:3020", true), "Explicit IPv4 loopback");
@@ -145,6 +150,12 @@ void TestToken() {
         Expect(ParseDeviceToken(reply).status == DeviceTokenStatus::Invalid, "Malformed response never grants an operator token");
     };
     auto modified = testToken;
+    const auto atLimit = "a.b." + std::string(7793 - 4, 'x');
+    modified["access_token"] = atLimit;
+    Expect(ParseDeviceToken(JsonReply(200, TokenOperation, modified)).status == DeviceTokenStatus::Granted,
+           "Device token fits the 7800-byte Authorization value");
+    modified["access_token"] = atLimit + "x";
+    invalid(JsonReply(200, TokenOperation, modified));
     modified["access_token"] = "example.operator.sample\r\n";
     invalid(JsonReply(200, TokenOperation, modified));
     modified["access_token"] = "example.too.many.fragments";

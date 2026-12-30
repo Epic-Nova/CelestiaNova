@@ -34,6 +34,38 @@ MAX_HOSTS = 100  # The ACME certificate includes one SAN per public hostname.
 LOCAL_DOCKER = ("docker", "--host", "unix:///var/run/docker.sock")
 
 
+# Fixed assets only. An operator manifest cannot inject a Compose file.
+OVERLAYS = {
+    "valve": "deploy/gateway-direct-valve.compose.yaml",
+    "mesh-control": "deploy/gateway-mesh-control.compose.yaml",
+    "mesh": "deploy/gateway-mesh.compose.yaml",
+    "policy": "deploy/gateway-policy.compose.yaml",
+}
+MOUNTS = {
+    "valve": "/run/valve",
+    "mesh-control": "/run/control",
+    "policy": "/run/gateway-policy",
+    "private-ca": "/run/tls/trust-bundle.pem",
+}
+MATERIAL = {"valve": ("cluster.json",), "mesh-control": ("ca.pem", "client.pem", "client-key.pem")}
+FEATURES = {
+    "NOVA_VALVE_CLUSTER_FILE": "valve",
+    "GATEWAY_MESH_CONTROL_URL": "mesh-control",
+    "NOVA_GATEWAY_POLICY_FILE": "policy",
+    "GATEWAY_VPN_PORTALS": "VPN portals",
+    "GATEWAY_ROUTING_READERS": "routing readers",
+    "GATEWAY_WORKLOAD_PG_CONFIG": "shared workload",
+    "GATEWAY_PROVIDER_HOSTS_FILE": "local provider stack",
+    "GATEWAY_INSTANCE_DEV_HTTP_PORT": "development stack",
+}
+FLAGS = {
+    "GATEWAY_ROUTING_REQUIRE_REVISION=1": "mesh",
+    "GATEWAY_PRIVATE_POOL_WORKER=1": "private pool worker",
+    "GATEWAY_ROLE=shared": "shared workload",
+}
+UNSUPPORTED = {"private pool worker", "shared workload", "local provider stack", "development stack"}
+
+
 class RolloutError(ValueError):
     pass
 
@@ -91,6 +123,7 @@ class Rollout:
     hosts: tuple
     shared_services: frozenset
     candidates: frozenset
+    overlays: tuple = ()
 
     @property
     def gateway_role(self):
@@ -140,6 +173,12 @@ def load_rollout(path):
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise RolloutError("Supply an ACME account email address.")
 
+    requested = config.get("gateway_overlays", [])
+    if (not isinstance(requested, list) or any(type(name) is not str or name not in OVERLAYS for name in requested)
+            or len(set(requested)) != len(requested)):
+        raise RolloutError("Use distinct gateway_overlays from valve, mesh-control, mesh and policy.")
+    if "valve" in requested and config["mode"] != "direct":
+        raise RolloutError("The Valve overlay requires direct ingress with the original client address.")
     inventory = resolve("inventory")
     roster = document(inventory, 64 * 1024)
     if roster["schema_version"] != 1:
@@ -180,7 +219,7 @@ def load_rollout(path):
         project, config["mode"], *scope, f"https://{primary.netloc}", zone, zone_id, ingress,
         str(public_ip), str(bind_ip), email,
         ((ingress, 200), *((name, routes[name][0]) for name in sorted(names))),
-        services, frozenset(candidates),
+        services, frozenset(candidates), tuple(name for name in OVERLAYS if name in requested),
     )
 
 
@@ -317,9 +356,74 @@ def verify_compose_owner(rollout):
         raise RolloutError("The existing Gateway Compose project belongs to a different operator workspace.")
 
 
+def rendered_features(rollout, runtime):
+    env = runtime.get("environment", {})
+    mounted = {item["target"]: item.get("source") for item in runtime.get("volumes", [])
+               if item.get("type") == "bind" and item.get("read_only") is True}
+    active = {feature for key, feature in FEATURES.items() if env.get(key)}
+    for flag, feature in FLAGS.items():
+        name, value = flag.split("=")
+        if env.get(name) == value:
+            active.add(feature)
+    if rollout.ca_bundle:
+        active.add("private-ca")
+    if (active & UNSUPPORTED or not set(rollout.overlays) <= active
+            or any(target not in mounted for name, target in MOUNTS.items() if name in active)):
+        raise RolloutError("Gateway Compose configuration lacks a required read-only mount or conflicts with public mode.")
+    for name in MATERIAL.keys() & active:
+        path = Path(mounted[MOUNTS[name]] or "")
+        if not path.is_absolute() or path.resolve() != path or not path.is_dir() or path.stat().st_mode & 0o077:
+            raise RolloutError(f"Provide a private, non-symlink directory for {name}.")
+        for filename in MATERIAL[name]:
+            info = (path / filename).lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_mode & 0o077 or not 1 <= info.st_size <= 65536):
+                raise RolloutError(f"Invalid protected file {filename} for {name}.")
+    if "mesh-control" in active:
+        endpoint = urlsplit(env["GATEWAY_MESH_CONTROL_URL"])
+        if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
+                or endpoint.port == 0 or endpoint.path != "/gateway/v1/mesh/control"
+                or endpoint.geturl() != env["GATEWAY_MESH_CONTROL_URL"] or endpoint.query or endpoint.fragment):
+            raise RolloutError("Mesh control requires the private HTTPS /gateway/v1/mesh/control endpoint.")
+    return active
+
+
+# Ask Docker for marker names, fixed flags and mount destinations only.
+# No runtime credentials or process environment values enter the output.
+INSPECT = (
+    '{{range .Config.Env}}{{$name := index (split . "=") 0}}'
+    '{{if and (ne . (print $name "=")) (eq $name ' +
+    ' '.join(json.dumps(key) for key in FEATURES) +
+    ')}}{{println $name}}{{else if eq . ' +
+    ' '.join(json.dumps(key) for key in FLAGS) +
+    '}}{{println .}}{{end}}{{end}}{{range .Mounts}}{{println .Destination}}{{end}}'
+)
+
+
+def verify_runtime_features(rollout, selected, *, installed=False):
+    ids = run([*LOCAL_DOCKER, "ps", "-a", "--filter", f"label=com.docker.compose.project={rollout.project}",
+               "--filter", "label=com.docker.compose.service=gateway-runtime", "--format", "{{.ID}}"],
+              "Gateway runtime lookup", timeout=10, env=docker_environment()).splitlines()
+    if installed and not ids:
+        raise RolloutError("Gateway runtime missing after rollout.")
+    for uid in ids:
+        if not re.fullmatch(r"[a-f0-9]{12,64}", uid):
+            raise RolloutError("Invalid Gateway runtime identity.")
+        markers = run([*LOCAL_DOCKER, "inspect", "--type", "container", "--format", INSPECT, uid],
+                      "Gateway protection inspection", timeout=10, env=docker_environment()).splitlines()
+        active = {FEATURES[key] for key in markers if key in FEATURES}
+        active.update(FLAGS[key] for key in markers if key in FLAGS)
+        active.update(feature for feature, location in MOUNTS.items() if location in markers)
+        if active - selected:
+            raise RolloutError("Refusing to remove Gateway protections: " + ", ".join(sorted(active - selected)))
+        if installed and selected - active:
+            raise RolloutError("Installed Gateway is missing protections: " + ", ".join(sorted(selected - active)))
+
+
 def compose(rollout, action, certificate_hash="pending"):
     paths = ["compose.yaml", "deploy/gateway-runtime.compose.yaml", "deploy/gateway-production.compose.yaml",
              "deploy/gateway-direct.compose.yaml" if rollout.mode == "direct" else "deploy/gateway-host-proxy.compose.yaml"]
+    paths.extend(OVERLAYS[name] for name in rollout.overlays)
     if rollout.ca_bundle:
         paths.append("deploy/gateway-private-ca.compose.yaml")
     command = [*LOCAL_DOCKER, "compose", "--env-file", str(rollout.settings),
@@ -449,6 +553,8 @@ def apply(rollout):
         verify_compose_owner(rollout)
         rendered = json.loads(compose(rollout, ["config", "--format", "json"]))
         runtime = rendered["services"]["gateway-runtime"]
+        selected = rendered_features(rollout, runtime)
+        verify_runtime_features(rollout, selected)
         identity = runtime["user"].split(":")
         if len(identity) != 2 or not all(part.isascii() and part.isdecimal() for part in identity):
             raise RolloutError("The Gateway Compose user must use a numeric UID and GID.")
@@ -462,7 +568,9 @@ def apply(rollout):
         fingerprint = certificate_material(rollout, int(identity[1]))
         services = ["gateway-runtime"] if rollout.mode == "direct" else ["gateway-runtime", "gateway-host-proxy"]
         verify_compose_owner(rollout)
+        verify_runtime_features(rollout, selected)
         compose(rollout, ["up", "-d", "--build", "--wait", "--wait-timeout", "180", *services], fingerprint)
+        verify_runtime_features(rollout, selected, installed=True)
         verify_ingress(rollout)
         if provider.snapshot(names) != before:
             raise RolloutError("The Cloudflare records changed during preparation. Review DNS and rerun the rollout.")
@@ -482,6 +590,7 @@ def main():
         if args.action == "plan":
             print(json.dumps({"ingress": rollout.gateway_role, "environment": rollout.environment,
                               "deployment": rollout.deployment, "zone": rollout.zone,
+                              "gateway_overlays": rollout.overlays,
                               "certificate_names": [hostname for hostname, _ in rollout.hosts],
                               "dns_records": rollout.dns_records()}, indent=2))
         else:

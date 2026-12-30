@@ -28,6 +28,7 @@
 #include <string_view>
 #include <utility>
 #include <future>
+#include <regex>
 #include <algorithm>
 
 namespace {
@@ -38,6 +39,23 @@ constexpr std::size_t RegistryPageSize = 6;
 Core::IAegisOperatorSession* FindOperatorSession() {
     return dynamic_cast<Core::IAegisOperatorSession*>(
         Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("aegiscore"));
+}
+
+std::future<Core::SecureHttpsResponse> ControlRequest(std::uint64_t expected, const nlohmann::json& body) {
+    auto* session = FindOperatorSession();
+    auto* network = dynamic_cast<Core::INetworkClientSession*>(session);
+    auto* http = dynamic_cast<Core::IHTTPAgent*>(Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("httpagent"));
+    if (!expected || !network || !http || session->OperatorSessionGeneration() != expected) return {};
+    const auto origin = network->GatewayOrigin();
+    Core::SecureHttpsRequest request;
+    request.url = origin + Core::MeshControlPath;
+    request.method = "POST";
+    request.headers = {{"Accept", "application/json"}, {"Content-Type", "application/json"}};
+    request.body = body.dump();
+    request.timeoutMs = 5000;
+    std::uint64_t generation = 0;
+    if (!session->AuthorizeOperatorRequest(origin, request, generation) || generation != expected) return {};
+    return http->DispatchSecureHttpsFuture(request);
 }
 
 std::string NowUtcIso8601() {
@@ -183,6 +201,31 @@ struct MeshCoreModule::RegistryViewState {
     std::chrono::steady_clock::time_point receivedAt{};
     std::size_t page = 0;
 };
+
+std::future<Core::SecureHttpsResponse> MeshCoreModule::ListMeshTargets(std::uint64_t session) {
+    return ControlRequest(session, {{"action", "list"}});
+}
+
+std::future<Core::SecureHttpsResponse> MeshCoreModule::ReviewMeshChange(
+        std::uint64_t session, const Core::MeshChange& change) {
+    static const std::regex label("[a-z0-9][a-z0-9.-]{0,62}");
+    if (!change.term || !change.revision || !std::regex_match(change.service, label) ||
+        !std::regex_match(change.id, label)) return {};
+    nlohmann::json body{{"action", "prepare"}, {"operation", change.operation}, {"service", change.service},
+                        {"id", change.id}, {"term", change.term}, {"instance_revision", change.revision}};
+    if (change.operation == "weight") {
+        if (change.weight < 1 || change.weight > 100) return {};
+        body["weight"] = change.weight;
+    } else if ((change.operation != "offline" && change.operation != "restore") || change.weight) return {};
+    return ControlRequest(session, body);
+}
+
+std::future<Core::SecureHttpsResponse> MeshCoreModule::ConfirmMeshChange(
+        std::uint64_t session, const std::string& ticket) {
+    static const std::regex token("[A-Za-z0-9_-]{43}");
+    if (!std::regex_match(ticket, token)) return {};
+    return ControlRequest(session, {{"action", "confirm"}, {"ticket", ticket}});
+}
 
 void MeshCoreModule::RefreshRegistryView() {
     std::lock_guard<std::mutex> readLock(RegistryReadMutex_);

@@ -23,7 +23,7 @@ Core::NovaCapabilityDescriptor ValveCoreModule::GetCapabilityDescriptor() const 
     descriptor.providerId = "valvecore";
     descriptor.displayName = "ValveCore";
     descriptor.description = "Traffic shaping and application-level rate limiting core.";
-    descriptor.serviceCapabilities = { "valve.limit.check", "valve.policy.list", "valve.check.v1" };
+    descriptor.serviceCapabilities = { "valve.limit.check", "valve.policy.list", "valve.check.v1", "valve.buckets.v1" };
     return descriptor;
 }
 
@@ -60,6 +60,16 @@ bool ValveCoreModule::Invoke(const std::string& caller, const std::string& opera
         output.clear();
         for (const auto& name : ListActivePolicies()) output += name + '\n';
         return true;
+    }
+    if (operation == "valve.buckets.v1" && input.empty()) {
+        // Both admission meters support the same burst and continuous refill.
+        // Export the effective configuration, never the tracked client keys.
+        auto buckets = nlohmann::json::object();
+        for (const auto& rule : limiter_.ActiveRules()) {
+            buckets[rule.name] = {rule.capacity, rule.requestsPerInterval, rule.intervalMillis};
+        }
+        output = buckets.dump();
+        return !buckets.empty();
     }
     const auto split = input.find('\n');
     if (operation != "valve.check.v1" || input.size() > 256 || split == std::string::npos

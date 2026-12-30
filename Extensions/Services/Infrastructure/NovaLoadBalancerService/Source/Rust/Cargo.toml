@@ -9,6 +9,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
+nova-valve-cluster = {path="../../../../../../Source/Rust/ValveCluster"}
 nova-gateway-pages = {path="../../../../../../Source/Rust/GatewayPages"}
 libc = "0.2"
 nova_admission = { path = "../../../../../../Source/Rust/Admission" }

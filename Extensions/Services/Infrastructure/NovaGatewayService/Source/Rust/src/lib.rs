@@ -205,6 +205,7 @@ mod deployment;
 mod http;
 mod input;
 mod local;
+mod mesh;
 mod provider;
 mod workload;
 
@@ -303,6 +304,7 @@ struct App {
     authority: String,
     credential: String,
     default_host: String,
+    control: Option<mesh::Bridge>,
     published: bool,
     catalog: catalog::Catalog,
     routes: deployment::Routes,
@@ -370,6 +372,7 @@ impl App {
             primary,
             authority,
             credential,
+            control: mesh::Bridge::load(&default_host)?,
             default_host,
             published: env("GATEWAY_AUTH_PUBLISHED_ROUTING_ENABLED") == "1",
             catalog,
@@ -410,8 +413,10 @@ async fn gateway_read(app: &App, req: &Req) -> Result<Reply> {
 }
 async fn dispatch(app: &App, req: &Req) -> Result<Reply> {
     let unknown = || Fault::new(404, "unknown_route", "The endpoint does not exist.");
-    if let Some(result) = deployment::route(app, req).await {
-        return result;
+    if req.uri().path() != mesh::PATH {
+        if let Some(result) = deployment::route(app, req).await {
+            return result;
+        }
     }
     let host = req.headers()[header::HOST]
         .to_str()
@@ -429,6 +434,9 @@ async fn dispatch(app: &App, req: &Req) -> Result<Reply> {
     }
     if req.uri().query().is_some() && path != "/" {
         return Err(unknown());
+    }
+    if path == mesh::PATH {
+        return app.control.as_ref().ok_or_else(unknown)?.post(req).await;
     }
     let get = matches!(
         path,

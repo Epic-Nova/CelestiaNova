@@ -14,7 +14,7 @@ namespace CanvasCore::Client {
 
 enum class Mode { Local, Single, Multiple, SignIn, Network };
 
-// Only explicit host assignments count. Autostarted dependencies are not
+// Only host assignments count. Autostarted dependencies are not
 // assignments. A remote-only launcher or a connected peer never falls back
 // to the local catalogue when a credential expires.
 inline Mode ResolveMode(bool mesh, bool authenticated, bool admin, std::size_t assignments) {

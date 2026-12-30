@@ -20,9 +20,13 @@
       "slow-motion-dogs.de": []
     },
     "mail": {},
+    "mail_policy": {},
+    "api_aliases": [],
+    "services": [],
     "children": {}
   },
   "internal": {
+    "services": [],
     "nameservers": {
       "dns": [],
       "dns2": []

@@ -1,9 +1,11 @@
 """Generate a loopback-only CoreDNS specification for one reviewed DNS view."""
 import argparse
+import base64
 import ipaddress
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = "epicnova.net"
@@ -119,6 +121,76 @@ def website(spec, ips):
     record(spec, "www", "CNAME", spec["name"])
 
 
+def label(value):
+    require(isinstance(value, str) and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", value),
+            "expected one canonical DNS label")
+    return value
+
+
+def service_records(root, zones, entries, lab, *, private=False):
+    require(isinstance(entries, list) and len(entries) <= 256, "invalid service inventory")
+    for entry in entries:
+        fields = ("server_id", "environment", "host_id", "deployment")
+        keys(entry, {*fields, "addresses"})
+        owner = ".".join(label(entry[k]) for k in fields)
+        require(entry["deployment"] + "." + ROOT not in zones and len(owner + "." + ROOT) <= 253
+                and not any(rr["name"] == owner for rr in root["records"]),
+                "duplicate service, delegated deployment name or oversized name")
+        host(root, owner, addresses(entry["addresses"], private=private, lab=lab))
+
+
+def dkim(entry):
+    keys(entry, {"algorithm", "public_key"})
+    algorithm = entry["algorithm"]
+    value = entry["public_key"]
+    require(algorithm in ("rsa", "ed25519") and isinstance(value, str) and 1 <= len(value) <= 1024,
+            "invalid DKIM public key")
+    data = base64.b64decode(value, validate=True)
+    require(base64.b64encode(data).decode() == value and any(data), "invalid DKIM encoding")
+    if algorithm == "ed25519":
+        require(len(data) == 32, "expected a 32-byte Ed25519 public key")
+    else:
+        # Require canonical public DER SubjectPublicKeyInfo. Reject private keys.
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        try:
+            key = serialization.load_der_public_key(data)
+        except (ValueError, UnsupportedAlgorithm) as exc:
+            raise ValueError("invalid DKIM public key") from exc
+        require(isinstance(key, rsa.RSAPublicKey) and 2048 <= key.key_size <= 4096 and
+                key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) == data,
+                "expected a 2048 to 4096 bit RSA public key")
+    return f"v=DKIM1; k={algorithm}; p={value}"
+
+
+def mail_records(zones, policies, mail):
+    require(isinstance(policies, dict) and (not policies or 1 <= len(mail) <= 10),
+            "SPF mx requires one to ten mail hosts")
+    ports = {"imaps": 993, "submission": 587, "submissions": 465, "jmap": 443}
+    for domain, policy in policies.items():
+        require(domain in {ROOT, EMPLOYEE, *PARTIES["second_party"], *PARTIES["third_party"], MIRROR},
+                "unmanaged mail domain")
+        keys(policy, {"dmarc", "dkim", "services"})
+        selectors, protocols = policy["dkim"], policy["services"]
+        require(isinstance(selectors, dict) and 1 <= len(selectors) <= 8 and
+                policy["dmarc"] in ("none", "quarantine", "reject") and isinstance(protocols, list)
+                and len(protocols) == len(set(protocols)) and set(protocols) <= ports.keys(), "invalid mail policy")
+        if domain not in zones:
+            continue
+        spec = zones[domain]
+        record(spec, "@", "TXT", "v=spf1 mx -all")
+        record(spec, "_dmarc", "TXT", "v=DMARC1; p=" + policy["dmarc"])
+        for selector, key in sorted(selectors.items()):
+            record(spec, label(selector) + "._domainkey", "TXT", dkim(key))
+        for node in sorted(mail, key=lambda x: int(x[5:])):
+            priority = int(node[5:]) * 10
+            if domain != ROOT:
+                record(spec, "@", "MX", f"{priority} {node}.{ROOT}")
+            for protocol in sorted(protocols):
+                record(spec, "_" + protocol + "._tcp", "SRV", f"{priority} 0 {ports[protocol]} {node}.{ROOT}")
+
+
 def generate(config, view):
     require(view in ("public", "internal"), "expected public or internal")
     require(isinstance(config, dict) and set(config) <= {"version", "public", "internal", "lab"}
@@ -126,7 +198,8 @@ def generate(config, view):
     lab = config.get("lab", False)
     require(type(lab) is bool, "lab must be a boolean")
     public = config["public"]
-    keys(public, {"nameservers", "mail", "children", *PARTIES})
+    optional = {"services", "api_aliases", "mail_policy"}
+    keys(public, {"nameservers", "mail", "children", *PARTIES} | (set(public) & optional))
     ns = public_ns = servers(public, False, lab)
     sites = {}
     for key, domains in PARTIES.items():
@@ -139,12 +212,14 @@ def generate(config, view):
     for label, ips in mail.items():
         require(re.fullmatch(r"mlsrv[1-9][0-9]{0,2}", label), "expected numbered mlsrv label")
         addresses(ips, lab=lab)
+    all_mail_ips = [ip for ips in mail.values() for ip in ips]
+    require(len(all_mail_ips) == len(set(all_mail_ips)), "each mail IP needs one canonical PTR target")
 
     internal = view == "internal"
     hosts = {}
     if internal:
         private = config["internal"]
-        keys(private, {"nameservers", "hosts"})
+        keys(private, {"nameservers", "hosts"} | (set(private) & {"services"}))
         ns = servers(private, True, lab)
         hosts = private["hosts"]
         require(isinstance(hosts, dict) and len(hosts) <= 64
@@ -163,6 +238,12 @@ def generate(config, view):
     api = zone(API, ns, parent=root)
     host(api, "gateway", sites[GATEWAY])
     record(api, "auth", "CNAME", GATEWAY)
+    aliases = public.get("api_aliases", [])
+    require(isinstance(aliases, list) and len(aliases) <= 128 and len(set(aliases)) == len(aliases),
+            "invalid API aliases")
+    for alias in aliases:
+        require(free_label(alias) and alias not in public_ns, "reserved API alias")
+        record(api, alias, "CNAME", GATEWAY)
     employee = zone(EMPLOYEE, ns, parent=root)
     website(employee, sites[EMPLOYEE])
     zones = {ROOT: root, API: api, EMPLOYEE: employee}
@@ -192,16 +273,79 @@ def generate(config, view):
         if parent in zones:
             zones[child] = zone(child, ns, parent=zones[parent])
             website(zones[child], ips)
+    service_records(root, zones, public.get("services", []), lab)
+    if internal:
+        service_records(root, zones, private.get("services", []), lab, private=True)
+    mail_records(zones, public.get("mail_policy", {}), mail)
     require(len(zones) <= 32 and sum(len(z["records"]) for z in zones.values()) <= 4096,
             "result exceeds CoreDNS plan limits")
     return {"schema_version": 1, "bindAddress": "127.0.0.1",
             "listenPort": 10554 if internal else 10553, "zones": list(zones.values())}
 
 
+def external(config):
+    """Nameserver delegations at registrars and reverse records at address providers."""
+    zones = generate(config, "public")["zones"]
+    public = config["public"]
+    ns = {key + "." + ROOT: ips for key, ips in public["nameservers"].items()}
+    delegates = {z["name"]: {"NS": sorted(ns), "glue": ns if z["name"] == ROOT else {}}
+                 for z in zones if z["name"].count(".") == 1}
+    ptr = {ipaddress.ip_address(ip).reverse_pointer: node + "." + ROOT
+           for node, ips in public["mail"].items() for ip in ips}
+    return {"registrar": delegates, "address_provider": ptr}
+
+
+def verify(config, servers, *, dig="dig"):
+    expected = external(config)
+    keys(servers, {"parents", "resolver", "port"})
+    keys(servers["parents"], expected["registrar"])
+    port = servers["port"]
+    require(type(port) is int and 1 <= port <= 65535, "invalid DNS port")
+
+    def ask(address, name, kind, recursive=False):
+        ip = ipaddress.ip_address(address)
+        require(str(ip) == address and "%" not in address and not ip.is_unspecified and not ip.is_multicast
+                and (not config.get("lab") or ip.is_loopback), "expected an explicit DNS server IP")
+        answer = subprocess.run([dig, "-r", "@" + address, "-p", str(port), "+tcp", "+tries=1", "+time=3",
+                                 "+recurse" if recursive else "+norecurse", "+noall", "+comments", "+answer",
+                                 "+authority", "+additional", name + ".", kind], check=True,
+                                capture_output=True, timeout=6, text=True).stdout
+        require("status: NOERROR," in answer, "DNS lookup failed")
+        if not recursive:
+            require(";; AUTHORITY SECTION:" in answer, "parent delegation referral required")
+            answer = answer.split(";; AUTHORITY SECTION:", 1)[1]
+        records = {}
+        for line in answer.splitlines():
+            fields = line.lower().split()
+            if not line.startswith(";") and len(fields) == 5 and fields[2] == "in":
+                records.setdefault((fields[0].rstrip("."), fields[3].upper()), set()).add(fields[4].rstrip("."))
+        return records
+
+    for domain, values in expected["registrar"].items():
+        referral = ask(servers["parents"][domain], domain, "NS")
+        require(referral.get((domain, "NS")) == set(values["NS"]), "unexpected delegation for " + domain)
+        for name, ips in values["glue"].items():
+            actual = referral.get((name, "A"), set()) | referral.get((name, "AAAA"), set())
+            require(actual == set(ips), "missing or unexpected registrar glue for " + name)
+    for reverse, hostname in expected["address_provider"].items():
+        answers = ask(servers["resolver"], reverse, "PTR", True)
+        require(answers.get((reverse, "PTR")) == {hostname}, "unexpected PTR for " + reverse)
+        for ip in config["public"]["mail"][hostname.split(".")[0]]:
+            address = ipaddress.ip_address(ip)
+            if address.reverse_pointer == reverse:
+                kind = "A" if address.version == 4 else "AAAA"
+                require(ip in ask(servers["resolver"], hostname, kind, True).get((hostname, kind), set()),
+                        "forward DNS mismatch for " + hostname)
+    return {"delegations": len(expected["registrar"]), "ptr": len(expected["address_provider"])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("--view", choices=["public", "internal"], required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--view", choices=["public", "internal"])
+    mode.add_argument("--external", action="store_true")
+    mode.add_argument("--verify", type=Path)
     args = parser.parse_args()
     try:
         if str(args.config) == "-":
@@ -210,8 +354,12 @@ def main():
             with args.config.open("rb") as f:
                 data = f.read(65537)
         require(len(data) <= 65536, "configuration too large")
-        plan = generate(json.loads(data, object_pairs_hook=distinct), args.view)
-    except (ValueError, KeyError, TypeError, RecursionError, OSError) as exc:
+        config = json.loads(data, object_pairs_hook=distinct)
+        if args.verify:
+            plan = verify(config, json.loads(args.verify.read_text(), object_pairs_hook=distinct))
+        else:
+            plan = external(config) if args.external else generate(config, args.view)
+    except (ValueError, KeyError, TypeError, RecursionError, OSError, subprocess.SubprocessError, ImportError) as exc:
         print("Invalid domain inventory:", str(exc) if type(exc) is ValueError else "check template fields",
               file=sys.stderr)
         return 2

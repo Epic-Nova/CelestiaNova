@@ -6,7 +6,7 @@ services:
       - "127.0.0.1:${INFRA_GATEWAY_PORT:-18080}:8080"
     volumes:
       - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/traefik.yml:/etc/traefik/traefik.yml:ro
-      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/routes.yml:/etc/traefik/routes.yml:ro
+      - ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/network/routes.yml:/etc/traefik/dynamic/routes.yml:ro
     networks: [edge, control, workloads]
     read_only: true
     cap_drop: [ALL]

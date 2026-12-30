@@ -1,4 +1,4 @@
-use crate::{env, Fault, Reply, Req, Result};
+use crate::{env, invalid, Fault, Reply, Req, Result};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{body::Bytes, header, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -6,7 +6,12 @@ use hyper_util::{
     client::legacy::{connect::HttpConnector, Client},
     rt::{TokioExecutor, TokioTimer},
 };
-use std::{fs::File, io::BufReader, time::Duration};
+use std::{
+    fs::{File, OpenOptions},
+    io::{BufReader, Read},
+    path::Path,
+    time::Duration,
+};
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 
 pub type Http = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
@@ -18,7 +23,46 @@ fn unavailable() -> Fault {
     )
 }
 
+pub(super) fn private_file(path: &Path) -> Result<Vec<u8>> {
+    if !path.is_absolute() || path.is_symlink() {
+        return Err(invalid());
+    }
+    let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.read(true).open(path).map_err(|_| invalid())?;
+    let metadata = file.metadata().map_err(|_| invalid())?;
+    if !metadata.is_file() || metadata.len() > 8192 {
+        return Err(invalid());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid has no arguments or preconditions.
+        if metadata.mode() & 0o077 != 0
+            || metadata.nlink() != 1
+            || ![0, unsafe { libc::geteuid() }].contains(&metadata.uid())
+        {
+            return Err(invalid());
+        }
+    }
+    let mut bytes = vec![];
+    file.take(8193)
+        .read_to_end(&mut bytes)
+        .map_err(|_| invalid())?;
+    if bytes.is_empty() || bytes.len() > 8192 {
+        return Err(invalid());
+    }
+    Ok(bytes)
+}
+
 pub(super) fn tls_config(ca: &str) -> Result<ClientConfig> {
+    tls_identity(ca, None)
+}
+pub(super) fn tls_identity(ca: &str, identity: Option<(&str, &str)>) -> Result<ClientConfig> {
     let mut roots = RootCertStore::empty();
     let system = env("SSL_CERT_FILE");
     let path = if !ca.is_empty() {
@@ -40,12 +84,25 @@ pub(super) fn tls_config(ca: &str) -> Result<ClientConfig> {
     ))
     .with_protocol_versions(&[&tokio_rustls::rustls::version::TLS13])
     .map_err(|_| unavailable())?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    Ok(tls)
+    .with_root_certificates(roots);
+    if let Some((cert, key)) = identity {
+        let chain = rustls_pemfile::certs(&mut BufReader::new(
+            File::open(cert).map_err(|_| invalid())?,
+        ))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|_| invalid())?;
+        let key = rustls_pemfile::private_key(&mut &private_file(Path::new(key))?[..])
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        return tls.with_client_auth_cert(chain, key).map_err(|_| invalid());
+    }
+    Ok(tls.with_no_client_auth())
 }
 pub fn client(ca: &str, internal: bool) -> Result<Http> {
-    let builder = HttpsConnectorBuilder::new().with_tls_config(tls_config(ca)?);
+    build_client(tls_config(ca)?, internal)
+}
+pub(super) fn build_client(tls: ClientConfig, internal: bool) -> Result<Http> {
+    let builder = HttpsConnectorBuilder::new().with_tls_config(tls);
     let connector = if internal {
         builder.https_or_http()
     } else {

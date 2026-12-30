@@ -1,0 +1,16 @@
+# Only the gateway can use this mTLS identity. The private control listener
+# must also pin its certificate and independently authorize each operator.
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_DEFAULT_HOST: "${CELESTIA_GATEWAY_TLS_HEALTH_HOST:?Set the gateway hostname}"
+      GATEWAY_MESH_CONTROL_URL: "${CELESTIA_CONTROL_ENDPOINT:?Set the primary HTTPS URL including /gateway/v1/mesh/control}"
+      GATEWAY_MESH_CA_FILE: /run/control/ca.pem
+      GATEWAY_MESH_CERT_FILE: /run/control/client.pem
+      GATEWAY_MESH_KEY_FILE: /run/control/client-key.pem
+    volumes:
+      - type: bind
+        source: "${CELESTIA_CONTROL_IDENTITY:?Choose this gateway's KeyForge directory}"
+        target: /run/control
+        read_only: true
+        bind: {create_host_path: false}

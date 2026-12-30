@@ -5,6 +5,7 @@
 1. Open **Connect to network**. Check the displayed gateway before choosing **Epic Nova**, **Local development** or a trusted second-party network.
 2. Open the Nova ID approval page in a browser. Sign in, compare the code with the one displayed by Celestia and approve that device.
 3. After the selected network confirms your administrator role, open **Network Dashboard**. Select **Auth** or **CDN**, then an operation. Select a record first if the operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
+4. For an enrolled network, expand **Manage network traffic** below the Mesh list, then **Load targets**. Review a new weight, take a service out of rotation, or restore a previously offline instance. **Confirm change** sends the one-use approval within 30 seconds. Reload to verify. The [operator setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) requires a separately enabled mTLS listener, the selected network's elected Primary and an explicit account and target allowlist.
 
 The gateway deployment needs the published native login, discovery,
 `authentication.validate`, `authentication.logout` and
@@ -27,12 +28,12 @@ catalogue entry.
 
 The Auth API setting `NATIVE_DEVICE_VERIFICATION_URI` must match the browser
 approval origin followed by `/network/device/`. The origin defaults to the
-gateway. For Epic Nova and local development, set
+gateway. For Epic Nova, set
 `CELESTIA_NOVA_ID_PORTAL_ORIGIN` when the trusted HTTPS portal uses a different
 origin. Second-party approval stays at that network's gateway.
 
-For the local developer portal only, set
-`CELESTIA_NOVA_ID_PORTAL_ORIGIN=http://127.0.0.1:4321` in the client and
+The local developer client automatically uses the browser listener at
+`http://127.0.0.1:4321`. The development overlay sets
 `NATIVE_DEVICE_VERIFICATION_URI=http://127.0.0.1:4321/network/device/` in
 Auth API. Only the local browser approval page can use this HTTP exception.
 The local gateway still requires trusted HTTPS, including for device
@@ -44,8 +45,8 @@ to select testing.
 
 KeyForge generates a fresh S256 PKCE proof for each sign-in attempt. Aegis
 waits for approval in outgoing requests of up to 20 seconds each. It sends
-the resulting operator bearer only to Auth and CDN routes at the selected
-gateway. Aegis validates the session through the published Auth operation and
+the resulting operator bearer only to Auth, CDN and the exact Mesh control
+POST route at the selected gateway. Aegis validates the session through the published Auth operation and
 matches the server's reply to this exact account and token. Auth checks the
 token and intersects its issued roles with current membership. Aegis refreshes
 this check after 10 seconds during use. The UI expires a successful check

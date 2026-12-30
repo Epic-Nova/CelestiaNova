@@ -47,6 +47,8 @@ services:
       CELESTIA_PRIMARY_BRIDGE_LOCAL_ONLY: "1"
       CELESTIA_MESH_LEASE_SOURCE: postgres
       CELESTIA_MESH_SYNC_CONFIG: /etc/celestia/mesh-sync.json
+      # Optional mTLS operator endpoint, disabled until an explicit private ACL is staged.
+      CELESTIA_MESH_CONTROL_FILE: ${CELESTIA_MESH_CONTROL_FILE:-}
       CELESTIA_SERVER_REGISTRY_CONFIG: /etc/celestia/server-registry.json
       CELESTIA_STATUS_INSTANCES_FILE: /etc/celestia/instances.json
       CELESTIA_CATALOG_ENVIRONMENT: ${CELESTIA_CATALOG_ENVIRONMENT:?Set the election environment}

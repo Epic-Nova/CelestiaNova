@@ -1,5 +1,7 @@
 # Gateway-Pool mit Rust und TLS 1.3
 
+[Gemeinsame ValveCore-Limits](../../../../Source/Rust/ValveCluster/README.md) · [Netzwerksteuerung per mTLS](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md)
+
 [Regionen, ValveCore, PROXY-Protokoll und VPN-Seiten](../../../../Docs/REGIONALES-ROUTING.md) · [Limits pro Endpunkt](../../../Core/ValveCore/README.md) · [Betriebsdiagramm](../../../../Docs/Abbildungen/regionales-routing.png)
 
 [Projektübersicht](../../../../Docs/Zusammenfassung/UEBERSICHT.md) · [Rust-SDK](../../../../Source/Rust/README.md) · [Server Registry](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md) · [Konfigurationsbeispiel](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/network/gateway-pool.example.json)

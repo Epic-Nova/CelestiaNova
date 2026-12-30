@@ -46,6 +46,7 @@ public:
     void Stop();
     Core::ValveLimitStatus Check(const std::string& policyName, const std::string& key, TimePoint now);
     std::vector<std::string> ListPolicies() const;
+    std::vector<RatePolicy> ActiveRules() const;
     RateLimiterSnapshot Snapshot() const;
 
 private:

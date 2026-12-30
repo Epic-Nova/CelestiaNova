@@ -73,7 +73,7 @@ bool IsUserCode(std::string_view value) {
 }
 
 bool IsCompactBearer(std::string_view value) {
-    if (value.empty() || value.size() > 8192) return false;
+    if (value.empty() || value.size() > OperatorTokenLimit) return false;
     const auto first = value.find('.');
     const auto second = first == std::string_view::npos ? first : value.find('.', first + 1);
     return first != std::string_view::npos && second != std::string_view::npos &&

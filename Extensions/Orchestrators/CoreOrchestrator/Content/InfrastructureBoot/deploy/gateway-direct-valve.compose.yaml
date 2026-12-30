@@ -1,0 +1,12 @@
+# Opt-in shared quota only at the public listener, never on a pooled worker.
+services:
+  gateway-runtime:
+    environment:
+      GATEWAY_PRIVATE_POOL_WORKER: "0"
+      NOVA_VALVE_CLUSTER_FILE: /run/valve/cluster.json
+    volumes:
+      - type: bind
+        source: "${CELESTIA_VALVE_DIRECTORY:?Set this listener's private KeyForge directory}"
+        target: /run/valve
+        read_only: true
+        bind: {create_host_path: false}

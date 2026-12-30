@@ -10,6 +10,7 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/ICanvasLiveFieldProvider.h"
 #include "MeshCoreClientDelegate.h"
+#include "ExtensionSpecific/IMeshOperator.h"
 
 #include <map>
 #include <memory>
@@ -33,6 +34,7 @@ class MESHCORE_API MeshCoreModule : public IExtensionInterface,
                                     public Core::INovaCapabilityProvider,
                                     public Core::IInstanceConnectivityProvider,
                                     public Core::IExtensionCliProvider,
+                                    public Core::IMeshOperator,
                                     public Core::ICanvasLiveFieldProvider {
 public:
     MeshCoreModule();
@@ -50,6 +52,10 @@ public:
     std::vector<Core::FExtensionCliArgDescriptor> GetCliArgDescriptors() const override;
     void ApplyCliArgs(const std::vector<Core::FExtensionCliArg>& args) override;
     bool ReadCanvasLiveField(const std::string& key, std::string& value) const override;
+
+    std::future<Core::SecureHttpsResponse> ListMeshTargets(std::uint64_t session) override;
+    std::future<Core::SecureHttpsResponse> ReviewMeshChange(std::uint64_t session, const Core::MeshChange&) override;
+    std::future<Core::SecureHttpsResponse> ConfirmMeshChange(std::uint64_t session, const std::string& ticket) override;
 
 private:
     struct LocalClientState;

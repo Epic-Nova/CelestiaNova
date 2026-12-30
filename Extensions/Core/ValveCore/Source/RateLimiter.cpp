@@ -140,6 +140,15 @@ std::vector<std::string> RateLimiter::ListPolicies() const {
     return names;
 }
 
+std::vector<RatePolicy> RateLimiter::ActiveRules() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<RatePolicy> rules;
+    if (state_ == LimiterState::Ready) {
+        for (const auto& entry : policies_) rules.push_back(entry.second.config);
+    }
+    return rules;
+}
+
 RateLimiterSnapshot RateLimiter::Snapshot() const {
     std::lock_guard<std::mutex> lock(mutex_);
     RateLimiterSnapshot snapshot{state_, policies_.size(), 0, admitted_, denied_};

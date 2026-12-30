@@ -1,5 +1,6 @@
 #include "CanvasCore.h"
-#include "ClientMode.h"
+#include "HostAssignments.h"
+#include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 #include "MenuSchema/CanvasMenuRuntime.h"
 #include "Core/ExtensionRegistry.h"
 #include "ExtensionSpecific/IAegisOperatorSession.h"
@@ -18,6 +19,7 @@
 #include <future>
 #include <sstream>
 #include <thread>
+#include "NetworkDirectory.h"
 
 namespace {
 using namespace ftxui;
@@ -57,6 +59,48 @@ Element Panel(const std::string& title, const std::string& mode, Element body, c
         separatorLight() | color(Muted), std::move(body) | flex,
         separatorLight() | color(Muted), text("  " + hint) | color(Muted)
     }) | color(Ice) | bgcolor(Ink) | borderRounded | color(Muted) | flex;
+}
+
+// A directory fetch is an explicit action. Startup and restoration only
+// read already signed, unexpired data from the local cache.
+std::string RefreshNetworks(Core::IHTTPAgent* agent, bool mouse) {
+    if (!agent) return "Refresh requires HTTPAgent.";
+    try {
+        const auto origin = Core::NetworkDirectory::Trust("Configs/networks.json").origin;
+        Core::SecureHttpsRequest request;
+        request.url = origin + "/.well-known/celestia-networks.json";
+        request.method = "GET";
+        request.headers["Accept"] = "application/json";
+        request.timeoutMs = 5000;
+        request.maxResponseBytes = 65536;
+        auto future = agent->DispatchSecureHttpsFuture(request);
+        if (!future.valid()) return "Directory transport unavailable.";
+        auto screen = ScreenInteractive::Fullscreen();
+        screen.TrackMouse(mouse);
+        Repaint repaint(screen);
+        const auto timeout = std::chrono::steady_clock::now() + 6s;
+        bool cancelled = false;
+        auto view = Renderer([&] {
+            return Panel("Connect to network", "Directory",
+                         vbox({text("  Checking signed network list"), paragraph(origin)}),
+                         "Esc to cancel");
+        }) | CatchEvent([&](Event event) {
+            if (event == Event::Escape) cancelled = true;
+            if (cancelled || std::chrono::steady_clock::now() >= timeout ||
+                future.wait_for(0ms) == std::future_status::ready) screen.Exit();
+            return true;
+        });
+        screen.Loop(view);
+        if (cancelled) return "Refresh cancelled.";
+        if (future.wait_for(0ms) != std::future_status::ready) return "Directory timed out.";
+        const auto response = future.get();
+        if (!response.transportSucceeded || response.statusCode != 200)
+            return "Directory unavailable. Only valid entries are shown.";
+        const auto revision = UpdateDirectory(response.body, origin);
+        return "Verified directory revision " + std::to_string(revision) + ".";
+    } catch (const std::exception&) {
+        return "Refresh failed. Check signature, validity, revision and cache access.";
+    }
 }
 
 // Render only the visible rows. Their actual terminal boxes are used for both
@@ -343,7 +387,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
     try { prefs.Read(); } catch (...) { notice = "Check Configs/client-options.json. Using device defaults."; }
     std::vector<Core::NetworkEndpoint> networks;
     try { networks = Core::LoadNetworkCatalog(); }
-    catch (...) { notice = "Check Configs/networks.json. Network access is disabled."; }
+    catch (...) { notice = "Check networks.json and network-directory.json. Network access disabled."; }
 
     const auto connected = [&] { return startMenuId == "meshcore_main" || GetCanvasStatusPill().ModeLabel == "CLIENT"; };
     const auto authenticated = [&] { return auth && auth->OperatorSessionGeneration() != 0; };
@@ -355,8 +399,8 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
     const auto local = [&] { return !connected() && !hasNetwork() && !authenticated(); };
     std::vector<std::string> assignments;
     if (startMenuId != "meshcore_main") {
-        try { assignments = Assignments(Responsibilities_); }
-        catch (...) { outError = "Check Configs/responsibilities.json or --load-extension."; return false; }
+        try { assignments = HostAssignments(Responsibilities_); }
+        catch (...) { outError = "Check responsibility, service status, role profile and Fleet journal files."; return false; }
         for (const auto& id : assignments) if (!registry.GetExtensionDescriptor(id)) {
             outError = "Assigned extension unavailable: " + id;
             return false;
@@ -378,16 +422,33 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
             return false;
         }
         int index = 0;
-        std::vector<Item> choices;
-        for (const auto& network : networks)
-            choices.push_back({"network:" + network.id, network.label, network.gateway +
-                "    Sign in with a network administrator account."});
-        choices.push_back({"options", "Options", "Configure secure login retention on this device."});
-        choices.push_back({"back", "Back", "Leave network selection."});
         while (true) {
+            std::vector<Item> choices;
+            try {
+                networks = Core::LoadNetworkCatalog();
+                for (const auto& network : networks)
+                    choices.push_back({"network:" + network.id, network.label, network.gateway +
+                        "    Sign in with a network administrator account."});
+                if (fs::exists(Core::NetworkDirectory::PinPath("Configs/networks.json"))) {
+                    const auto origin = Core::NetworkDirectory::Trust("Configs/networks.json").origin;
+                    choices.push_back({"refresh", "Refresh trusted networks",
+                        "Fetch and verify the signed Second-Party list from " + origin + "."});
+                }
+            } catch (const std::exception&) {
+                networks.clear();
+                notice = "Check networks.json and network-directory.json. Network access disabled.";
+                return false;
+            }
+            choices.push_back({"options", "Options", "Configure secure login retention on this device."});
+            choices.push_back({"back", "Back", "Leave network selection."});
             const auto chosen = Pick("Connect to network", "Sign in", choices, prefs.mouse, index, notice);
             if (chosen.empty() || chosen == "back") return false;
             if (chosen == "options") { Options(options, prefs, session); continue; }
+            if (chosen == "refresh") {
+                notice = RefreshNetworks(dynamic_cast<Core::IHTTPAgent*>(load("httpagent")), prefs.mouse);
+                index = 0;
+                continue;
+            }
             const auto& network = networks.at(static_cast<std::size_t>(index));
             if (session->SelectNetwork(network.id, network.gateway, session->RememberLoginEnabled())) {
                 notice.clear();

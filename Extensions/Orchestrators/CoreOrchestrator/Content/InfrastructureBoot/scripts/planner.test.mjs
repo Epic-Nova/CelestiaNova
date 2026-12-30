@@ -64,6 +64,16 @@ test('Dev Compose keeps API and browser approval on loopback with isolated TLS b
     assert.equal(services['auth-api'].environment.NATIVE_DEVICE_VERIFICATION_URI, 'http://127.0.0.1:4321/network/device/');
     assert.equal(services['auth-api'].environment.NATIVE_DEVICE_NOVAVERSE_CLIENT_ID_FILE,
         '/run/secrets/dev-native-device-client-id');
+    const gateway = services.gateway;
+    assert.ok(gateway.ports.every(p => p.host_ip === '127.0.0.1'));
+    const dynamic = gateway.volumes.filter(v => v.target.startsWith('/etc/traefik/dynamic/'));
+    assert.equal(dynamic.length, 2);
+    assert.ok(dynamic.every(v => v.read_only));
+    const approval = readFileSync(dynamic.find(v => v.target.endsWith('dev-approval.yml')).source, 'utf8');
+    assert.ok(approval.includes('Host(`127.0.0.1`) && Method(`POST`) && Path(`/api/v1/native-login/decision`)'));
+    assert.ok(approval.includes('!HeaderRegexp(`Origin`') && approval.includes('HeaderRegexp(`Authorization`'));
+    assert.ok(!readFileSync(join(assets, 'deploy/network/routes.yml'),'utf8').includes('native-login/decision'));
+    assert.ok(!readFileSync(join(assets, 'deploy/network.compose.yaml'),'utf8').includes('dev-approval'));
     const endpoint = services['dev-client'];
     assert.equal(endpoint.user, '1102:1103');
     assert.equal(endpoint.ports.length, 1);

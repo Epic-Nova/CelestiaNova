@@ -8,7 +8,19 @@
 
 namespace AegisLogin {
 
+// Ingress and the gateway limit the complete Authorization value to 7,800 bytes.
+inline constexpr auto OperatorTokenLimit = 7800 - std::string_view("Bearer ").size();
+
 inline constexpr std::string_view DeviceApprovalPath = "/network/device/";
+inline constexpr std::string_view LocalApprovalOrigin = "http://127.0.0.1:4321";
+
+// A local browser listener must never become the approval page for another network.
+inline std::string ApprovalOrigin(std::string_view network, std::string_view gateway, std::string_view configured) {
+    if (network == "local-dev") return std::string(LocalApprovalOrigin);
+    if (network == "epic-nova" && !configured.empty() && configured != LocalApprovalOrigin)
+        return std::string(configured);
+    return std::string(gateway);
+}
 
 struct Pkce {
     std::string verifier;
