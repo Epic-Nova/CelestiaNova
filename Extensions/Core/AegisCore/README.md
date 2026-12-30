@@ -4,7 +4,7 @@
 
 1. Open **Connect to network**. Check the displayed gateway before choosing **Epic Nova**, **Local development** or a trusted second-party network.
 2. Open the Nova ID approval page in a browser. Sign in, compare the code with the one displayed by Celestia and approve that device.
-3. After the selected network confirms your administrator role, open **Network Dashboard**. Select **Auth** or **CDN**, then an operation. Select a record first if the operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
+3. After the selected network confirms your administrator role, open **Dashboard → Infrastructure**. The client loads the same resource catalogue as the web dashboard. Switch to **Auth & CDN** to use the existing API discovery tools. Select a record first if an operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
 4. For an enrolled network, expand **Manage network traffic** below the Mesh list, then **Load targets**. Review a new weight, take a service out of rotation, or restore a previously offline instance. **Confirm change** sends the one-use approval within 30 seconds. Reload to verify. The [operator setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) requires a separately enabled mTLS listener, the selected network's elected Primary and an explicit account and target allowlist.
 
 The gateway deployment needs the published native login, discovery,
@@ -15,6 +15,47 @@ The gateway deployment needs the published native login, discovery,
 role explicitly to the intended account in the chosen network. Each protected
 operation still requires permission under its own API policy. A dashboard
 login never authorizes direct commands to managed hosts.
+
+## Manage infrastructure
+
+The [Primary](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard.py) publishes version 1 of the catalogue through the selected Gateway. The network administrator role allows sign-in. Account grants determine the visible networks, service instances, website zones, worker commands and KeyForge downloads. An empty list means no visible resources. Check the [Mesh control setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) and the account in `CELESTIA_DASHBOARD_FILE` if access is denied. Run the [operations workers](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops.md) for operational resources.
+
+1. Choose **Refresh network**, or use the initial view. Check the environment, deployment and Primary term. Use **All sections** and **All networks** to narrow the results. The network selector includes the party and network ID. Each page contains at most 512 entries. The client collects up to 2,048, rejecting a changed scope, duplicate ID or inconsistent pagination.
+2. Select a service or resource on the left. The right pane lists the stable identifier, status and published attributes. Move right to scroll through long DNS records and certificate fingerprints. Press Enter on either list to reach its actions. Available actions depend on server policy, current service state and the installed adapters.
+3. Choose an action, press **Open action** and fill in the required fields. Text, multiline input, whole numbers, choices, hidden codes and website files are supported. A `!` marks potentially disruptive changes. Only the authenticated operator route receives the resulting JSON. The catalogue cannot select a shell command, a different origin or a local path.
+4. Choose **Review request**. Read the Primary's preview and any additional pages. **Confirm change** sends a one-use ticket valid for at most 30 seconds. On conflict, expiry or a lost response, refresh and check the actual state before starting over. A worker may have accepted a job that is still running. **Refresh network** shows its published status.
+5. Press Esc to return to the network session. Leaving the dashboard discards its pending review. Switching networks or losing administrator rights invalidates that session's controls.
+
+### Websites
+
+Open **Websites → Add a website** to register an authorized name. Review the required delegation, addresses and TXT challenge. **Upload release** accepts an absolute local path to a built `.html` or `.zip` file up to 16 MiB, or a staged 64-character lowercase SHA-256 digest. If available, the Legal and Nova Login switches start off. Leave the optional page name blank for automatic placement.
+
+**Stage and review** uploads a copy to the protected staging slot for this account and site. The client authenticates every 10,752-byte block and compares the final hash with the local file. It sends the digest and chosen options for review. The path stays local. Cancelling leaves any transferred data unpublished. A new upload restarts the slot. Transfers run in the background. Use **Cancel upload** to stop sending blocks.
+
+Block starts are spaced by at least 110 ms. Only an explicit Gateway rate-limit response (HTTP 429 with the ValveCore error envelope) retries a block, after one and then two seconds, with a six-retry budget per file. A lost response, other error, review or confirmation never triggers automatic replay.
+
+A 16 MiB file needs 1,561 sequential requests and about 172 seconds even on a fast connection. At 200 ms per complete request it takes over five minutes, beyond the maximum native session lifetime. Start with a fresh login, allow time to review, and use a smaller ZIP or a previously staged digest on slower connections. An expired session stops the transfer. Sign in again and check the staged state before restarting. Partial uploads do not resume.
+
+Confirming the staging operation leaves the live site unchanged. Use **Check DNS** and the separately confirmed publish action when available. Only configured domains, targets and operations are accepted. Shared service and DNS changes continue to use their respective Primary.
+
+### VPN and certificates
+
+[KeyForge](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_keys.md) can publish personal WireGuard profiles and approved public certificates. Select the intended network and device, then **Open action**. Enter your own fresh two-factor code for a protected download. The input is masked. **Download** saves a new file under `~/CelestiaDownloads` on Linux and macOS, or `%USERPROFILE%\CelestiaDownloads` on Windows. The client never imports a profile or changes the trust store automatically.
+
+The directory must be private. Unix permissions are `0700` for the directory and `0600` for files. Windows uses a protected owner-only file ACL. Existing files are never replaced. Verify a root certificate's fingerprint independently before trusting it. A `.conf` contains your device's private key. Keep it private and revoke the peer if the file is lost. The client rejects private-key PEMs, unsafe file names and configuration hooks.
+
+### Verification
+
+Run the following checks from the CelestiaNova root on Linux after a Production build.
+
+```sh
+cmake -S Extensions/Core/AegisCore/Tests -B /tmp/aegis-tests
+cmake --build /tmp/aegis-tests
+ctest --test-dir /tmp/aegis-tests --output-on-failure
+python3 -B Extensions/Core/AegisCore/Tests/MeshClientPty.py
+```
+
+The C++ tests cover schema and input errors, paging, upload acknowledgements, retry limits and hash verification, path restrictions, WireGuard content and exclusive file creation. The terminal test uses the real FTXUI client and mTLS Primary with local Auth and Gateway fixtures. It exercises weight changes, third-party registration, recovering from a simulated Gateway throttle while staging an HTML file with the Legal option, and downloading a public CA certificate. It never publishes the test website. Real-account approval, production VPN issuance, WAN transfer time and native Windows and macOS file handling require separate acceptance.
 
 ## Trusted endpoints
 

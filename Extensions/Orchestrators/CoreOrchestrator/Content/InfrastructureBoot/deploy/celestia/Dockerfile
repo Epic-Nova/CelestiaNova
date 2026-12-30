@@ -4,12 +4,13 @@ FROM ${CELESTIA_RUNTIME_IMAGE}
 RUN apt-get update \
     && curl_runtime=libcurl4 \
     && if apt-cache show libcurl4t64 >/dev/null 2>&1; then curl_runtime=libcurl4t64; fi \
-    && apt-get install -y --no-install-recommends ca-certificates openssl python3 "$curl_runtime" \
+    && apt-get install -y --no-install-recommends ca-certificates openssl python3 bind9-dnsutils "$curl_runtime" \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/celestianova/content /var/lib/celestianova/status
 
 COPY --from=celestia_release / /opt/celestianova/
 COPY daemon.py /opt/infrastructureboot/daemon.py
+COPY --chmod=0644 dashboard.py dashboard_sites.py dashboard_inject.py dashboard_origin.py dashboard_keys.py dashboard_ops.py /opt/infrastructureboot/
 COPY mesh_control.py /opt/infrastructureboot/mesh_control.py
 COPY server_registry.py /opt/infrastructureboot/server_registry.py
 COPY topology.py /opt/infrastructureboot/topology.py

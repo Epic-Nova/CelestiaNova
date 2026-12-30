@@ -15,6 +15,7 @@
     "projectName":  "AegisCore",
     "outputName":  "AegisCore",
     "linkNovaCore":  true,
+    "windowsSystemLibraries": ["Advapi32"],
     "canvas": {
         "supportsDirectInvocation": true,
         "menuDefinitions": { "schema": "canvas.menu.definitions.v1", "file": "MenuDefinitions/AegisCore_MenuDefinitions.json", "ownerExtensionId": "aegiscore" }

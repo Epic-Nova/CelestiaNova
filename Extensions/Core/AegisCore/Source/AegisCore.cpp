@@ -1,5 +1,6 @@
 #include "AegisCore.h"
 #include "NetworkDashboard.h"
+#include "InfrastructureDashboard.h"
 #include "NovaIdBrowser.h"
 
 #include "Core/ExtensionRegistry.h"
@@ -577,7 +578,7 @@ bool AegisCoreModule::AuthorizeOperatorRequest(const std::string& origin, Core::
         return false;
     }
     const bool mesh = request.url == origin + Core::MeshControlPath && request.method == "POST" &&
-        !request.body.empty() && request.body.size() <= 2048;
+        AegisDashboard::Infrastructure::IsControlBody(request.body);
     if (!mesh && !AegisDashboard::IsOperatorRoute(origin, request.url)) return false;
     request.headers["Authorization"] = "Bearer " + Session_.accessToken;
     generation = SessionGeneration_;

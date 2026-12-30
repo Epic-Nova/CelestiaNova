@@ -39,7 +39,7 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 
 - **[VPN und Zertifikate](../KEYFORGE-DOWNLOADS.md)** mit freigegebenen Rollen, persönlicher TOTP-Bestätigung und separatem Geräteprofil. Der KeyForge-Umschlag wurde im Labor zusätzlich durch Laravel verschlüsselt und in einer MariaDB-Testtabelle gespeichert. Der Auth-Seeder reserviert den geschützten Profiltyp. Produktiver Aussteller, Rollenabgleich beim Abruf und Weboberfläche bleiben offen.
 
-- **[Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command)** als separates Webprojekt planen. Formulare aus den Schemas der Extensions ableiten, autorisierte Celestia-Commands gemeinsam mit CLI und CanvasCore nutzen. Der DNS-Aktionskatalog ist vorhanden. Die allgemeine Webschnittstelle ist offen.
+- **[Developer-Dashboard](../CONTROL-CENTER.md)** liegt auf `Nova-Web-Foundation/feature/celestia-control`. Web und Terminal verwenden den Aktionskatalog des Primary. Statische Uploads funktionieren im Labor mit optionalem Rechtshinweis und Konto-Link. Für Staging noch reale Anmeldung, 2FA, DNS, TLS und Worker-Profile verbinden.
 
 - **[Update-Kanal im Deployment Kit](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md)** · Alle berechtigten Hosts erhalten denselben RabbitMQ-Broadcast. Die Verbindung nutzt WireGuard, TLS 1.3, AES-256-GCM und gegenseitige ECDSA-P-256-Zertifikate von KeyForge. Der Host filtert lokal vor seinen Containern. Erst der Primary autorisiert die Ausführung.
 
@@ -50,7 +50,7 @@ Den DNS-Primary `mirai.epicnova.net` im isolierten Staging vorbereiten. Echte Te
 - **DNS** schreibt ausschließlich am Primary in PostgreSQL. Bei Cache-Miss fragt der jeweilige DNS-Dienst selbst die Datenbank ab. Bei Ausfall gibt es ohne Treffer `SERVFAIL`. Lokale Dateiprofile sind getrennte Altmodi.
 - **Mail** verwendet im Staging PostgreSQL für die gemeinsame Stalwart-Registry und Maildaten. Die öffentlichen Mailprotokolle und das private Panel haben getrennte Zertifikatswege über KeyForge. Das Panel bleibt im WireGuard-Netz. Öffentliches JMAP ist ein Vorschlag. Die Abnahme mit echten Hardware-Keys ist offen.
 - **Deployment** beginnt mit einer leeren Ubuntu-Base. Primary und Host weisen Rollen zu. KeyForge, AMQPS und ContentForge schützen Zugriff und Paketbezug. Die fünfminütige Patchfrist und die konfigurierbaren Feature-Fristen sind im Labor geprüft. Die produktive Ablösung auf Bare Metal steht aus.
-- **Netze** im künftigen Dashboard gemeinsam oder gefiltert anzeigen. First Party umfasst Epic Nova, Second Party eigenständig verwaltete Partner, Third Party externe Kundenprojekte. Rechte begrenzen die Sicht. Pfotenpfad und Atelier Linde sind fiktive Beispiele. Es wurde keine der beiden Websites veröffentlicht.
+- **Netze** sind im Dashboard gemeinsam oder gefiltert sichtbar. First Party umfasst Epic Nova, Second Party eigenständig verwaltete Partner, Third Party externe Kundenprojekte. Rechte begrenzen die Sicht. Pfotenpfad und Atelier Linde sind fiktive Beispiele. Es wurde keine der beiden Websites veröffentlicht.
 
 Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verweise in den Fachtexten auf Code, Installationspakete oder Ursprungsdateien werden zusätzlich die passenden Checkouts, Downloads oder Anhänge benötigt. Social-Media-Inhalte bleiben zur späteren Sichtung vorgemerkt.
 
@@ -68,7 +68,7 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 - [01 · CoreDNS · Zonen, Verteilung und Plugins](01-DNS.md)
 - [02 · Stalwart, WireGuard und KeyForge](02-Mail-und-Vertrauen.md)
 - [03 · Hostnamen, Gateway und Auth-API](03-Netzwerk.md)
-- [04 · Dashboard · Was später ins Web gehört](04-Dashboard.md)
+- [04 · Dashboard · Stand und Ausbau](04-Dashboard.md)
 - [05 · Tests, Grenzen und nächster Staging-Lauf](05-Staging.md)
 - [06 · Weitere Ideen aus dem Chat und den Anhängen](06-Ideensammlung.md)
 - [08 · Datenbanken und Hochverfügbarkeit](08-Datenbanken-und-HA.md)

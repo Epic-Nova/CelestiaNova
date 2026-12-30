@@ -7,3 +7,15 @@ target_compile_features(AegisDashboardTests PRIVATE cxx_std_17)
 target_include_directories(AegisDashboardTests PRIVATE
     ../Source ../../../../Source/Public ../../../../Source/ThirdParty)
 add_test(NAME AegisDashboard COMMAND AegisDashboardTests)
+
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+add_executable(AegisInfrastructureTests InfrastructureTests.cpp ../Source/NetworkDashboard.cpp
+    ../Source/InfrastructureDashboard.cpp ../Source/DashboardArtifact.cpp)
+target_compile_features(AegisInfrastructureTests PRIVATE cxx_std_17)
+target_include_directories(AegisInfrastructureTests PRIVATE
+    ../Source ../../../../Source/Public ../../../../Source/ThirdParty)
+target_link_libraries(AegisInfrastructureTests PRIVATE OpenSSL::Crypto)
+if(WIN32)
+    target_link_libraries(AegisInfrastructureTests PRIVATE Advapi32)
+endif()
+add_test(NAME AegisInfrastructure COMMAND AegisInfrastructureTests)

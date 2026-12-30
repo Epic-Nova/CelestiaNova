@@ -486,8 +486,16 @@ private:
 
 } // namespace
 
+Component BuildInfrastructureView(const Core::IAegisOperatorSession& session);
+
 Component BuildView(const Core::IAegisOperatorSession& session) {
-    return Make<Dashboard>(session);
+    auto selected = std::make_shared<int>(0);
+    auto switcher = Toggle(std::vector<std::string>{"Infrastructure", "Auth & CDN"}, selected.get());
+    auto contents = Container::Tab({BuildInfrastructureView(session), Make<Dashboard>(session)}, selected.get());
+    auto navigation = Container::Vertical({switcher, contents});
+    return Renderer(navigation, [selected, switcher, contents] {
+        return vbox({switcher->Render(), separatorLight(), contents->Render() | flex});
+    });
 }
 
 } // namespace AegisDashboard

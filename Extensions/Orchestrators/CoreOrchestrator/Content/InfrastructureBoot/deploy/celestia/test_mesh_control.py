@@ -53,7 +53,7 @@ def identity_files(root, name):
     key, cert = str(root / (name + ".key")), str(root / (name + ".crt"))
     subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "ec",
                     "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", "/CN=" + name,
-                    "-addext", "subjectAltName=IP:127.0.0.1", "-days", "1",
+                    "-addext", "subjectAltName=IP:127.0.0.1,DNS:gateway.example.test" if name == "gateway" else "subjectAltName=IP:127.0.0.1", "-days", "1",
                     "-addext", "basicConstraints=critical,CA:TRUE" if name == "issuer" else "basicConstraints=critical,CA:FALSE",
                     "-addext", "keyUsage=critical,keyCertSign,cRLSign" if name == "issuer" else "keyUsage=critical,digitalSignature",
                     *(["-CA", str(root / "issuer.crt"), "-CAkey", str(root / "issuer.key")] if name != "issuer" else []),

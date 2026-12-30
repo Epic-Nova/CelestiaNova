@@ -1,0 +1,103 @@
+"""Disposable browser-test backend. A real mTLS Primary with local test claims only."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import ssl
+import sys
+import tempfile
+import time
+from unittest.mock import patch
+
+import test_mesh_control as mesh
+import dashboard_ops
+import dashboard_sites
+from server_registry import write_json
+
+
+def sample(root):
+    networks = {
+        "core": dict(party="internal", label="Core infrastructure", owner="Network operations"),
+        "first": dict(party="first", label="Epic Nova", owner="Epic Nova"),
+        "partner": dict(party="second", label="Partner sandbox", owner="Studio"),
+        "client": dict(party="third", label="Demo tenant", owner="Customer"),
+    }
+    sites = root / "sites"
+    sites.mkdir(mode=0o700)
+    cfg = dict(schema_version=1, networks=networks, operators={mesh.OWNER: dict(
+        networks=list(networks), keys=True, sites=["client"], profiles={})},
+        sites=dict(root=str(sites), integrations={"legal_url": "https://legal.example.test/banner",
+                  "account_url": "https://portal.example.test/network/?account-settings=open"},
+                  zones={"customer.test": dict(network="client", subdomains=True,
+                         addresses=["192.0.2.10"], nameservers=["ns1.example.test", "ns2.example.test"])}),
+        operations={"profiles": {}})
+    for i, (network, kind, label) in enumerate([
+        ("core", "gateways", "Frankfurt ingress"), ("core", "gateways", "Amsterdam ingress"),
+        ("first", "mail", "mail.example.test"), ("first", "dns", "ns.example.test"),
+        ("first", "backups", "Encrypted backups"), ("partner", "dns", "partner.example.test"),
+        ("client", "dns", "customer.test"), ("core", "fleet", "Ubuntu base"),
+        ("core", "backups", "Staging mirror"), ("partner", "fleet", "Studio API")]):
+        key = "test" + str(i)
+        folder = root / key
+        folder.mkdir(mode=0o700)
+        profile = dict(network=network, kind=kind, label=label, directory=str(folder), commands=[])
+        cfg["operations"]["profiles"][key] = profile
+        cfg["operators"][mesh.OWNER]["profiles"][key] = []
+    observe(cfg)
+    return cfg
+
+
+def observe(cfg):
+    """Match the worker's full revision format and refresh interval for long browser tests."""
+    now = int(time.time())
+    for key, profile in cfg["operations"]["profiles"].items():
+        binding = dashboard_ops.binding(profile)
+        status = "degraded" if profile["label"] == "Staging mirror" else "healthy"
+        write_json(Path(profile["directory"]) / "snapshot.json", dict(
+            binding=binding, profile=key, revision=dashboard_ops.digest([binding, status, "1.0.0"]),
+            status=status, observed=now, attributes=[{"label": "Version", "value": "1.0.0"}],
+            detail="Test deployment", actions=[]))
+
+
+def serve():
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        path = root / "dashboard.json"
+        cfg = sample(root)
+        with patch.dict(os.environ, CELESTIA_DASHBOARD_FILE=str(path)), mesh.fixture() as (env, server, auth, acl):
+            authority = root / "certs" / "authority"
+            authority.mkdir(parents=True)
+            authority.parent.chmod(0o700)
+            cert = Path(env["GATEWAY_MESH_CA_FILE"]).read_bytes()
+            (authority / "ca.pem").write_bytes(cert)
+            digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.decode())).hexdigest()
+            cfg["keys"] = dict(root=str(root), pki=str(authority.parent), roots={"first": digest})
+            write_json(path, cfg)
+            write_json(root / "policy.json", dict(networks={"first": {mesh.OWNER: ["network-admin"]}}))
+            server.control.registry.commit_observations([
+                (("auth-api", row["id"]), (2, row["instance_revision"]), "healthy", "1.0.0", int(time.time()))
+                for row in server.control.registry.snapshot()["instances"]])
+            encoded = base64.urlsafe_b64encode(json.dumps(auth.claims).encode()).decode().rstrip("=")
+            mesh.TOKEN = "fixture." + encoded + ".signature"
+
+            def lookup(name, record):
+                if record == "NS":
+                    return {"ns1.example.test", "ns2.example.test"}
+                if record == "A":
+                    return {"192.0.2.10"}
+                if record == "TXT":
+                    domain = name.removeprefix("_celestia.")
+                    return {json.loads((root / "sites" / domain / "site.json").read_text())["challenge"]}
+                return set()
+
+            with patch.object(dashboard_sites, "lookup", lookup):
+                print(json.dumps(dict(env=env, token=mesh.TOKEN, account=mesh.OWNER)), flush=True)
+                while not select.select([sys.stdin], [], [], 30)[0]:
+                    observe(cfg)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    serve()

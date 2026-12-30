@@ -49,17 +49,18 @@ impl Bridge {
             ));
         }
         let token = bearer(req)?;
-        if req.body().len() > 2048 {
+        let input = parse_input(req)?;
+        let upload = input["action"] == "dashboard" && input["op"] == "upload";
+        if req.body().len() > if upload { 16_384 } else { 2048 } {
             return Err(Fault::new(
                 413,
                 "payload_too_large",
                 "The control request is too large.",
             ));
         }
-        let input = parse_input(req)?;
         if !matches!(
             input["action"].as_str(),
-            Some("list" | "prepare" | "confirm")
+            Some("list" | "prepare" | "confirm" | "dashboard")
         ) {
             return Err(Fault::new(
                 400,
@@ -73,7 +74,14 @@ impl Bridge {
             .header(header::CONTENT_TYPE, "application/json")
             .body(req.body().clone())
             .map_err(|_| invalid())?;
-        let res = http::exchange(&self.client, &self.origin, request, 3500, 65536).await?;
+        // The dashboard also validates DNS and calls KeyForge after the primary's
+        // live account check. Leave the existing traffic-only budget unchanged.
+        let budget = if input["action"] == "dashboard" {
+            6000
+        } else {
+            3500
+        };
+        let res = http::exchange(&self.client, &self.origin, request, budget, 65536).await?;
         let code = res.status().as_u16();
         let unavailable = || Fault::new(503, "control_unavailable", "The primary is unavailable.");
         let body = read_json(res.body()).map_err(|_| unavailable())?;

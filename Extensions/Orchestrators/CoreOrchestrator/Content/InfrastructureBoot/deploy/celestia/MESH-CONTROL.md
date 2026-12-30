@@ -52,7 +52,7 @@ Die Funktion ist optional und standardmäßig aus. Der lokale Dev-Plan benötigt
 
 ## Auftrag und Prüfumfang
 
-MeshCore sendet ausschließlich strukturierte JSON-Aufträge bis 2 KiB an den gewählten HTTPS-Ursprung. Eine Antwort ist auf 64 KiB begrenzt. Der Server verknüpft die zufällige einmalige Bestätigung mit Account, JTI, Dienst, Instanz, Aktion, aktuellem Start, Wahlperiode und Instanzrevision. Die Bestätigung gilt nur für die Vorschau dieses Primary-Prozesses. Eine neue Wahl, konkurrierende Änderung, geänderte Berechtigung oder fehlende Reserve blockiert die Ausführung. Das Protokoll erfasst erfolgreiche Änderungen mit Account, Aktion, Ziel, Wahlperiode und neuer Revision. Token und Bestätigungsticket dürfen in keinen Log gelangen.
+MeshCore und Portal senden strukturierte JSON-Aufträge bis 2 KiB. Allein `action=dashboard` mit `op=upload` darf bis 16 KiB einschließlich Base64-Daten übertragen. Der [Dashboard-Katalog](../../../../../../../Docs/CONTROL-CENTER.md) verwendet zusätzlich `view`, `prepare`, `confirm` und `download`. Eine Antwort ist auf 64 KiB begrenzt. Der Server verknüpft die zufällige einmalige Bestätigung mit Account, JTI, Dienst, Instanz, Aktion, aktuellem Start, Wahlperiode und Instanzrevision. Die Bestätigung gilt nur für die Vorschau dieses Primary-Prozesses. Eine neue Wahl, konkurrierende Änderung, geänderte Berechtigung oder fehlende Reserve blockiert die Ausführung. Das Protokoll erfasst erfolgreiche Änderungen mit Account, Aktion, Ziel, Wahlperiode und neuer Revision. Token und Bestätigungsticket dürfen in keinen Log gelangen.
 
 | Aufruf | JSON-Beispiel | Antwort |
 |---|---|---|

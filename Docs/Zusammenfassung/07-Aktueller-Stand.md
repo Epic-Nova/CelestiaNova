@@ -1,5 +1,11 @@
 # Nächste Schritte
 
+[Web und Client einrichten](../CONTROL-CENTER.md) · [Neue Website](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Arbeitsliste](../DASHBOARD-BACKLOG.md)
+
+🟢 **Im Labor getestet** · Web und Client steuern freigegebene Netzressourcen. Statische Websites lassen sich mit DNS-Prüfung, optionalem Nova-Rechtshinweis und Kontolink veröffentlichen und zurückrollen.
+
+🟡 **Einschätzung** · Bereit für isoliertes Staging. Echte Nova ID, produktive 2FA, öffentliche Domains und TLS stehen aus. PHP- und Laravel-Builds sind offen.
+
 [Übersicht](README.md) · [Done und Nachweise](../Done.md) · [Staging-Anleitung](../MAIL-DNS-STAGING.md)
 
 ## Was jetzt belastbar ist
@@ -61,5 +67,5 @@ Ubuntu-Image, Laravel-, CoreDNS- und Stalwart-Rollen liegen als unsignierte Labo
 - [QuickStart](01-DNS.md#abgleich-mit-coredns-quickstart) um zusätzliche Masterfile-Syntax und DNSSEC-Lebenszyklus erweitern.
 - [Infrastructure Boot](../MAIL-DNS-STAGING.md) für den vollständigen Aufbau aus einer Datei mit mehreren Hosts und Rücknahme.
 - [VPN-Profile und Zertifikate](04-Dashboard.md#keyforge-katalog-und-vpn-downloads) mit dem Auth-Seeder, frischer rollenbezogener 2FA und Einmaldownload verbinden.
-- [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) aus versionierten Schemas erzeugen und freigegebene Celestia-Commands für Zonen, Mail, VPN, Zertifikate, Server und Updates ausführen. Die gemeinsame Webschnittstelle steht aus.
+- [Web und Client](../CONTROL-CENTER.md) mit denselben persönlichen Konten in Staging abnehmen. Besonders prüfen, dass ein entzogener Zugriff einen vorbereiteten Auftrag sperrt und die andere Kundenseite von einer Rücknahme unberührt bleibt.
 - [Weitere Projektideen](06-Ideensammlung.md) mit dem Debug Assist Interface und Ashs Motivation in FH.

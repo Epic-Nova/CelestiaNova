@@ -9,11 +9,13 @@ from hashlib import sha256
 import http.client
 import http.server
 import json
+import os
 from pathlib import Path
 import ssl
 import sys
 import tempfile
 import threading
+import time
 from unittest.mock import patch
 
 sys.path.insert(0, "Extensions/Core/CanvasCore/Tests")
@@ -75,10 +77,17 @@ class Gateway(http.server.BaseHTTPRequestHandler):
             self.reply({"status": "revoked"})
             return
         assert self.path == control.PATH
-        self.server.actions.append(message["action"])
+        action = message.get("op", message["action"])
+        if action == "upload":
+            self.server.blocks.append((time.monotonic(), message["offset"], sha256(raw).digest()))
+            if len(self.server.blocks) == 1:
+                # Match ValveCore's Gateway response before forwarding anything.
+                self.send(b'{"version":1,"schema_version":1,"error":{"code":"rate_limited"}}', 429)
+                return
+        self.server.actions.append(action)
         # Keep the HTTP response back until the busy UI has rendered. This
         # makes focus traversal deterministic even on a very fast loopback.
-        if not self.server.release[message["action"]].wait(4):
+        if not self.server.release[action].wait(4):
             self.send_error(503)
             return
         conn = http.client.HTTPSConnection("127.0.0.1", self.server.primary.server_port, timeout=3,
@@ -121,13 +130,96 @@ def run(root, binaries, server, ca):
         server.release["confirm"].set()
         see("Primary applied weight")
         assert server.actions == ["list", "prepare", "confirm"]
+        # Open the shared, generated dashboard through the same login. Select
+        # the weight form on the first resource, then review and confirm.
+        see("Select a resource", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
+        see("Routing weight", b"\x1b[B\x1b[B\x1b[B\r\x1b[B\r\x1b[C\r")
+        see("Waiting for the Primary", b"\x05\x7f\x7f45\x1b[B\x1b[C\r")
+        see("Confirm change")
+        assert server.primary.control.registry.snapshot()["instances"][0]["weight"] == 25
+        see("weight 45", b"\x1b[C\r")
+        assert server.actions == ["list", "prepare", "confirm", "view", "prepare", "confirm"]
+        see("Manage network traffic", b"\x1b")
+        sites(root, see, server)
+        certificate(root, ca, see, server)
         see("Local development", b"\x1b")
         see("ShutdownModule", b"\x1b")
-    assert server.primary.control.registry.snapshot()["instances"][0]["weight"] == 25
+    assert server.primary.control.registry.snapshot()["instances"][0]["weight"] == 45
+
+
+def sites(root, see, server):
+    # The account now has a third-party site grant. Its first-party backend
+    # should no longer appear in this dashboard.
+    folder = root / "sites"
+    folder.mkdir(mode=0o700)
+    domain = "example.test"
+    settings = {"schema_version": 1,
+                "operators": {control.OWNER: {"networks": ["customer"], "sites": ["customer"]}},
+                "networks": {"customer": {"party": "third", "label": "Client"}}}
+    settings["sites"] = {"root": str(folder), "zones": {domain: {
+        "network": "customer", "subdomains": True, "nameservers": ["ns.example.test"],
+        "addresses": ["192.0.2.1"]}}, "integrations": {
+            "legal_url": "https://portal.example.test/legal/",
+            "account_url": "https://portal.example.test/network/?account-settings=open"}}
+    control.write_json(root / "dashboard.json", settings)
+    down, right = b"\x1b[B", b"\x1b[C"
+    see("Add a website", down * 10 + b"\x1b[D\x1b[D\r")
+    see("Project name", down * 3 + right + b"\r")
+    see("Confirm change", b"example.test" + down + b"Example" + down + right + b"\r")
+    assert not (folder / domain).exists()
+    see("Site created", right + b"\r")
+    assert (folder / domain / "site.json").is_file()
+    see("Manage network traffic", b"\x1b")
+    page = root / "index.html"
+    page.write_text("<html><body>" + ("x" * 12300) + "</body></html>")
+    see("Add a website", down * 10 + b"\x1b[D\x1b[D\r")
+    see("Static website", down * 3)
+    see("Add Nova login", down + b"\r" + down + b"\r" + right + b"\r")
+    # Enable Legal while leaving Login off. A blank page selects the default.
+    see("Waiting to retry this block", str(page).encode() + down + b"\r\x1b[F\r" + down * 4 + right + b"\r")
+    see("Confirm change")
+    see("Release staged", right + b"\r")
+    assert not (folder / domain / "current").exists()
+    digest = json.loads((folder / domain / "site.json").read_text())["candidate"]
+    html = (folder / domain / "releases" / digest / "index.html").read_text()
+    assert 'data-nova="legal"' in html and 'data-nova="account"' not in html
+    assert server.actions.count("upload") == 2
+    limited, first, second = server.blocks
+    assert limited[1:] == first[1:] and first[1] == 0 and second[1] == 10752
+    # Request arrival times include TLS setup and scheduler jitter.
+    assert first[0] - limited[0] >= .98 and second[0] - first[0] >= .09
+    see("Manage network traffic", b"\x1b")
+
+
+def certificate(root, ca, see, server):
+    pem = Path(ca).read_bytes()
+    (root / "authority").mkdir(mode=0o700)
+    path = root / "authority/ca.pem"
+    path.write_bytes(pem)
+    path.chmod(0o600)
+    fingerprint = sha256(ssl.PEM_cert_to_DER_cert(pem.decode())).hexdigest()
+    control.write_json(root / "policy.json", {"resources": {}, "networks": {
+        "internal": {control.OWNER: ["network-admin"]}}})
+    control.write_json(root / "dashboard.json", {"schema_version": 1,
+        "operators": {control.OWNER: {"networks": ["internal"], "keys": True}},
+        "networks": {"internal": {"party": "internal", "label": "Private"}},
+        "keys": {"root": str(root), "pki": str(root), "roots": {"internal": fingerprint}}})
+    see("Internal root CA", b"\x1b[B"*10 + b"\x1b[D\x1b[D\r")
+    see("a new file under", b"\x1b[B"*3 + b"\x1b[C\r")
+    see("CelestiaDownloads/root-ca.pem", b"\x1b[C\r")
+    saved = root / "CelestiaDownloads/root-ca.pem"
+    assert saved.read_bytes() == pem and saved.stat().st_mode & 0o777 == 0o600
+    assert server.actions[-1] == "download"
+    see("Manage network traffic", b"\x1b")
 
 
 if __name__ == "__main__":
-    with control.fixture() as (env, primary, auth, acl), tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory() as work, patch.dict(
+            os.environ, CELESTIA_DASHBOARD_FILE=str(Path(work) / "dashboard.json")), control.fixture() as (
+            env, primary, auth, acl):
+        control.write_json(Path(work) / "dashboard.json", {"schema_version": 1,
+            "operators": {control.OWNER: {"networks": ["first"]}},
+            "networks": {"first": {"party": "first", "label": "Epic Nova"}}})
         listener = acl["listener"]
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(listener["cert"], listener["key"])
@@ -137,9 +229,11 @@ if __name__ == "__main__":
         bearer = "e30." + encoded(json.dumps(auth.claims).encode()) + ".fixture"
         with control.BoundedHTTPServer(("127.0.0.1", 0), Gateway, tls) as server, patch.object(control, "TOKEN", bearer):
             server.primary, server.auth, server.peer = primary, auth, peer
-            server.actions = []
+            server.actions, server.blocks = [], []
             server.approved = threading.Event()
-            server.release = {name: threading.Event() for name in ("list", "prepare", "confirm")}
+            server.release = {name: threading.Event() for name in ("list", "prepare", "confirm", "view", "upload", "download")}
+            for key in ("view", "upload", "download"):
+                server.release[key].set()
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
@@ -147,4 +241,4 @@ if __name__ == "__main__":
             finally:
                 server.shutdown()
                 worker.join()
-    print("Mesh sign-in, traffic review and explicit confirmation passed.")
+    print("Mesh sign-in, traffic review, generated dashboard and explicit confirmation passed.")

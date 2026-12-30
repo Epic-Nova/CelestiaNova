@@ -1,11 +1,22 @@
 # Was im Dashboard noch fehlt
 
+[Aktueller Umfang und Installation](CONTROL-CENTER.md) · [Betriebsaktionen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops.md) · [Testgrenzen](CONTROL-CENTER.md#abnahmegrenzen)
+
+## Hosting und Freigabe
+
+- [x] Netz auswählen, Domain oder Subdomain registrieren, DNS prüfen, statische Inhalte als ZIP oder HTML bereitstellen. Optional einen Rechtshinweis und den Zugang zu den Nova-Kontoeinstellungen einbauen.
+- [x] Website veröffentlichen, Verlauf zeigen, zurückrollen oder sperren. Das Portal-Cookie bleibt am Portal.
+- [ ] Registrar- und Zertifikatsanbindung für den automatischen Wechsel im Zielnetz abnehmen. Vor dem Wechsel die öffentliche HTTPS-Erreichbarkeit der neuen Version prüfen.
+- [ ] Für Laravel und andere dynamische Anwendungen isolierte Builds, Laufzeit, Datenbank, Secrets und rückwärtskompatible Migrationen bereitstellen. Für Kundensitzungen einen eigenen OAuth-Client je Anwendung verwenden.
+- [ ] Große Uploads nach Sitzungswechsel fortsetzen und die Replikation des Release-Speichers beim Standortwechsel abnehmen.
+
 ## Schemabasierte Steuerung als Grundlage
 
 [Vom Schema zum Command](Zusammenfassung/04-Dashboard.md#vom-schema-zum-command) · [Ablaufdiagramm](Zusammenfassung/Diagramme/12-developer-dashboard.png)
 
-- [ ] Versionierte Schemas und freigegebene Aktionen pro Extension, Ziel und Rolle abrufen. Mit dem DNS-Editor beginnen und dieselben Aktionen in CLI, CanvasCore und Developer-Dashboard prüfen.
-- [ ] Formulare und Bestätigungen aus der Definition erzeugen. Den Auftrag mit Aktions-ID, Vertragsversion, Ziel und erwarteter Revision an Celestia senden. Serverseitig Berechtigungen und Eingaben prüfen. Keine frei eingegebenen Shell-Befehle ausführen.
+- [x] Schema 1 mit freigegebenen Ressourcen, Formularen, Netzfiltern und Bestätigungen in Portal und nativem Client verwenden.
+- [ ] Weitere Extensions zur Laufzeit aus deren eigenen veröffentlichten Schemas entdecken.
+- [x] Eingaben, Rolle und Ziel serverseitig kontrollieren und Vorschauen über ein kurzlebiges persönliches Ticket bestätigen.
 - [ ] Vorschau, Konflikte, Teilerfolge und Auftragsstatus je Schritt anzeigen. Wiederholungen anhand derselben Auftrags-ID erkennen. Aktionen ohne Geheimnisse protokollieren.
 - [ ] Die übrigen Bereiche über diesen Weg anbinden. Für jede Funktion das Schema, die erlaubten Commands und die Grenzen der jeweiligen Berechtigung dokumentieren.
 
@@ -22,7 +33,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 - [ ] Je Pool das [Speicherverfahren](../Extensions/Services/Infrastructure/NovaGatewayService/Content/Workload/README.md), die registrierte Clusterkennung und die Bereitschaft für Workload-Befehle getrennt vom allgemeinen API-Status anzeigen. Bei 409 die bestätigte Revision neu laden. Nach einem Verbindungsabbruch eine Änderung vor erneutem Absenden abgleichen. Zugangsdaten bleiben im privaten Dienstkonto.
 
 - [ ] [Richtlinien und Wahl](../Extensions/Services/Infrastructure/NovaLoadBalancerService/Content/Coordination/README.md) nach Umgebung, Deployment und Pool anzeigen. Koordinator, Wahlperiode, Stimmen, CPU, RAM und bestätigte Revision von den lokalen Workload-Schreibrechten unterscheiden.
-- [ ] Grenzen für Parallelität und Zielzeit als Schema anbieten. Nur autorisierte Pool-Administratoren dürfen Änderungen mit erwarteter Revision einreichen. Bei Konflikten neu laden und erneut bestätigen. Die Datenbank-Identität bleibt im Backend. Persönliche Freigabe und Zeitpunkt protokollieren.
+- [x] Grenzen für Parallelität und Zielzeit als freigegebenen Vorschlag mit geprüfter Revision anbieten. Die Aktivierung benötigt das Quorum.
 - [ ] Pro Eingang aktuelle Auslastung, Wartezeiten, Ablehnungen und Richtlinienfehler anzeigen. Neustartpflichtige Threadzahl getrennt von laufend wirksamen Grenzen darstellen. [Architektur](Abbildungen/gateway-routing.png)
 
 - [ ] Die [kombinierten Zielwerte](NETWORK-ROUTING.md#token-und-gateway-pools) aus Shard, Umgebung und Deployment anzeigen. Nur autorisierte Kombinationen zur Auswahl anbieten. Das Formular beantragt ein Deployment-Token. Keine Tokenwerte oder internen Verifier-Schlüssel im Dashboard protokollieren.
@@ -50,7 +61,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## Netzbereiche und Kundenwebsites
 
-- [ ] **Gemeinsame Netzwerkübersicht** nach dem [Zwiebelmodell](Zusammenfassung/Diagramme/07-netzbereiche.svg) anzeigen. In der Ansicht „Alle Netzbereiche“ sehen berechtigte Personen gleichzeitig die Infrastruktur von Epic Nova (First Party), Community- und Partnernetze (Second Party) sowie externe Kundenprojekte (Third Party). Jeden Bereich einzeln filtern können.
+- [x] **Gemeinsame Netzwerkübersicht** mit Internal, First, Second und Third Party, Filtern und Ressourcen je Berechtigung.
 - [ ] Für jedes Netz Betreiber, Organisation, Projekte, Dienste und Status zeigen. Bereichsübergreifende Verbindungen kenntlich machen, etwa die DNS- und HTTPS-Dienste von Epic Nova für eine Kundenwebsite. Bei einem Wechsel von Second zu First Party alle Freigaben separat überprüfen und protokollieren.
 - [ ] Die API begrenzt Netze, Verbindungen und Zähler auf die jeweiligen Leserechte. Zur Abnahme mit einem berechtigten Plattformkonto alle drei Bereiche gemeinsam prüfen. Ein Kundenkonto für Pfotenpfad darf weder Atelier Linde noch interne Netze über Filter, Zähler oder Detailansichten entdecken.
 - [ ] Für [zwei getrennte Kundenwebsites](Zusammenfassung/14-Netzbereiche-und-Webhosting.md) jeweils eigene Domainbestätigung, Zertifikat, Gateway-Route, Netz und Dienstidentität verwalten. Konflikte zwischen Mandanten vor der Freigabe anzeigen und blockieren.
@@ -60,7 +71,8 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 ## Zonen und verbundene Domains
 
 - [ ] **Berechtigungen** aus der angemeldeten Organisation und nachgewiesenen Domain-Zuordnung ableiten. Dem Primary nur die freigegebenen Namen übergeben. Domainwechsel, Entzug, Subdomains und zwei Mandanten mit ähnlichen Namen testen. Die lokale `domains`-Liste ersetzt keine Eigentumsprüfung.
-- [ ] **Zoneneditor** aus [Schema und Aktionen](../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) aufbauen. SOA, NS, TTL und Records bearbeiten, validieren, Änderungen vor dem Speichern anzeigen. Gelöschte Zonen und Rücknahmen ausdrücklich bestätigen. Pro Auftrag Benutzer, Zeit, Ziel und Revision protokollieren.
+- [x] Zoneneinstellungen, Record-Aktionen, DNS-Proben und Wiederherstellung mit Revision für freigegebene Zonen.
+- [ ] Große Zonen ohne manuell festgelegte Seitenprofile durchblättern. Mehrere Record-Änderungen in einem gemeinsamen Entwurf sammeln.
 - [ ] **Alle Schreibaufträge** an mirai senden. Nur der Primary erhält den PostgreSQL-Writer. Der Browser erhält keine Datenbankzugänge.
 - [ ] **Synchronisierung** zeigt PostgreSQL-Revision, lokalen Stand, Redis-Treffer und Fehler pro Knoten. Bei konfligierendem Stand neu vergleichen. Nach Commit und fehlender Aktivierung nur den Refresh wiederholen.
 - [ ] **Betriebsansicht** mit getrennten internen und öffentlichen Endpunkten, DNS-Proben über TCP und UDP, Alter des letzten gültigen Stands sowie Cache- und RRL-Metriken. Diagnose nur im privaten Netz. Vor `enforce` Grenzwerte gegen normalen Spitzenverkehr prüfen.
@@ -68,7 +80,7 @@ Hier stehen die Aufgaben für Portal, Auth-API und Infrastructure Boot. Die [üb
 
 ## VPN-Explorer, Zertifikate und Rollen
 
-[Die lokale KeyForge-Freigabe](KEYFORGE-DOWNLOADS.md) ist implementiert. Die folgenden Aufgaben betreffen das Webprojekt und die Auth-API.
+[KeyForge](KEYFORGE-DOWNLOADS.md) liefert freigegebene Dateien über den [gemeinsamen Adapter](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_keys.md). Offen sind vor allem der produktive Aussteller und die laufende Synchronisierung.
 
 - [ ] Pro Gerät den [Zugriff am Portalhost](KEYFORGE-DOWNLOADS.md#derselbe-dienst-für-zwei-persönliche-peers) und die Download-Erlaubnis getrennt anzeigen. Beim Widerruf das Ergebnis der laufenden und der gespeicherten WireGuard-Konfiguration prüfen. Ausstehende Bestätigung nach einem Hostausfall sichtbar lassen.
 - [ ] Für `mail-admin` denselben Portalzugang mit einzelnen Geräteprofilen anbieten. Pro Download TOTP des aktuellen Kontos prüfen und eine signierte, kurzlebige Freigabe mit Gerätebindung ausstellen. Für geschützte Serverzertifikate ausschließlich `network-admin` des jeweiligen Netzes mit frischer 2FA zulassen.

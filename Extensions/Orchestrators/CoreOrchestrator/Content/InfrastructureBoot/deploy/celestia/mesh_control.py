@@ -1,5 +1,6 @@
 """Opt-in native operator control on the current Primary, isolated from the registry API."""
 from contextlib import contextmanager
+import dashboard
 import hashlib
 import http.client
 import http.server
@@ -54,7 +55,10 @@ def single(headers, key):
 def command(raw):
     message = strict_object(raw)
     action = message.get("action")
-    if action == "list":
+    if action == "dashboard":
+        require(len(raw) <= MAX_BODY or message.get("op") == "upload")
+        dashboard.validate(message)
+    elif action == "list":
         require(set(message) == {"action"})
     elif action == "confirm":
         require(set(message) == {"action", "ticket"} and isinstance(message["ticket"], str)
@@ -125,7 +129,7 @@ def grants(config, registry):
     result = {}
     require(isinstance(config["operators"], dict) and len(config["operators"]) <= 256)
     for account, rules in config["operators"].items():
-        require(ACCOUNT.fullmatch(account) and isinstance(rules, list) and 1 <= len(rules) <= 128)
+        require(ACCOUNT.fullmatch(account) and isinstance(rules, list) and len(rules) <= 128)
         allowed = {}
         for rule in rules:
             require(set(rule) == {"service", "id", "network", "actions"})
@@ -171,6 +175,7 @@ class Control:
         self.auth_tls = ssl.create_default_context(cafile=config["auth_ca_file"])
         self.auth_tls.minimum_version = ssl.TLSVersion.TLSv1_3
         self.tickets = {}
+        self.dashboard = dashboard.Dashboard(os.environ.get("CELESTIA_DASHBOARD_FILE"))
 
     def execute(self, pin, bearer, request):
         config = private_json(self.path)
@@ -182,8 +187,15 @@ class Control:
         config = private_json(self.path)
         require(all(config[k] == v for k, v in self.fixed.items()))
         allowed = grants(config, self.registry).get(account)
-        if not allowed or pin not in config["gateway_fingerprints"]:
+        if allowed is None or pin not in config["gateway_fingerprints"]:
             raise Denied
+        if request["action"] == "dashboard":
+            return self.dashboard.execute(self, allowed, account, jti, expiry, request)
+        if not allowed:
+            raise Denied
+        return self.traffic(allowed, account, jti, expiry, request)
+
+    def traffic(self, allowed, account, jti, expiry, request):
         # The registry lock is reentrant. No network I/O may occur inside.
         with self.registry.lock:
             if time.time() >= expiry:
@@ -256,12 +268,13 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
             require(not self.headers.get_all("Transfer-Encoding") and
                     single(self.headers, "Content-Type").split(";")[0].strip().lower() == "application/json")
             size = single(self.headers, "Content-Length")
-            require(re.fullmatch("[1-9][0-9]{0,3}", size) and int(size) <= MAX_BODY)
+            require(re.fullmatch("[1-9][0-9]{0,4}", size) and int(size) <= 16384)
             body = self.rfile.read(int(size))
             require(len(body) == int(size))
             if self.path != PATH:
                 raise Denied
             request = command(body)
+            require(len(body) <= MAX_BODY or request.get("op") == "upload")
             if not self.headers.get_all("Authorization"):
                 raise Denied
             bearer = single(self.headers, "Authorization")
@@ -272,9 +285,16 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
         else:
             try:
                 status, reply = 200, self.server.control.execute(pin, bearer, request)
+            except dashboard.BadInput:
+                status, reply = 400, {"error": "invalid_input"}
+            except PermissionError:
+                if request["action"] != "dashboard":
+                    status, reply = 503, {"error": "control_unavailable"}
+                else:
+                    status, reply = 403, {"error": "forbidden"}
             except Denied:
                 status, reply = 403, {"error": "forbidden"}
-            except Conflict:
+            except (Conflict, dashboard.Conflict):
                 status, reply = 409, {"error": "refresh_required"}
             except UNAVAILABLE:
                 status, reply = 503, {"error": "control_unavailable"}

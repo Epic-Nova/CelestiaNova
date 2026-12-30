@@ -4,6 +4,15 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Netzwerksteuerung und Website-Releases
+
+[Einrichtung und Schaubild](CONTROL-CENTER.md) · [Portal](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal) · [Client](../Extensions/Core/AegisCore/README.md#manage-infrastructure) · [Tests der Betriebsaktionen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops_tests.py)
+
+- Der Primary stellt einen gefilterten Aktionskatalog bereit. Web und Terminal lesen Netzbereiche, Zustände, Projekte und individuelle Freigaben. Der aktive Primary prüft zeitlich begrenzte Bestätigungen. Ein Worker prüft die Freigabe und die Revision vor dem Start erneut.
+- Statische Websites unterstützen eigene Domains und Unterzonen, TXT-Bestätigung, HTML und ZIP ohne Projektkonfiguration, zwei optionale Einfügepunkte, Veröffentlichung, Rücknahme und Sperre. Nur eine vorher veröffentlichte Version steht für die Rücknahme zur Auswahl. Die letzte gültige aktive Version bleibt bei fehlgeschlagenem Entpacken erhalten.
+- 52 Python-Tests einschließlich lokalem PostgreSQL, CoreDNS, KeyForge mit Testaussteller und privatem Webserver, 17 Rust-Gateway-Tests, zwei C++-Testprogramme, 35 Foundation- und 25 Portaltests bestanden. Der Terminaltest verwendete ein isoliertes Konto. Bei der Browserprüfung mit echtem Rust-Gateway und mTLS-Primary wurden Login-Antworten, DNS und Dienstmeldungen simuliert. Der Browser änderte ein Gewicht, lud ein CA-Zertifikat, übertrug eine Website nach anfänglicher Drosselung und prüfte den Sitzungsentzug. Eine zweite Browserprüfung verifizierte den Banner und die Skriptfreigabe je Host.
+- Die Abnahme mit produktiver Nova ID, echter Rollenänderung, realem 2FA-Aussteller, Live-Domains, Mailbetrieb, Fleet-Rollout und externen Sicherungszielen bleibt aus. [Weitere Aufgaben](DASHBOARD-BACKLOG.md) einschließlich dynamischer Anwendungen und standortübergreifender Freigaben sind dokumentiert.
+
 ## Client, Betrieb und Zugriffsschutz
 
 [Menüwahl und Steuerung](Abbildungen/client-steuerung.png) · [Datensicherung und Staging](Abbildungen/datensicherung.png)

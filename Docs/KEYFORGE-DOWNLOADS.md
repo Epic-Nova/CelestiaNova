@@ -2,7 +2,7 @@
 
 [Projektübersicht](Zusammenfassung/UEBERSICHT.md) · [VPN-Explorer und Netzwerkansicht](Zusammenfassung/04-Dashboard.md#keyforge-katalog-und-vpn-downloads) · [KeyForge-Betrieb](KEYFORGE.md) · [Abnahmetest](../Extensions/Core/KeyForge/Tests/ProtectedDownloadSmoke.py)
 
-**Im Linux-Labor implementiert** sind das Versiegeln und die einmalige Ausgabe durch KeyForge. Das Beispiel zeigt die Schnittstelle für einen vertrauenswürdigen lokalen Dienst. Der spätere Weg vom Browser bis zur Datei benötigt noch die Login-UI, einen produktiven Aussteller, die Anbindung an die Auth-API, den Abgleich von Rollen und Peers sowie einen Download-Endpunkt. Der Testaussteller prüft im Modus `--totp` persönliche Einmalcodes für zwei lokale Testkonten. Der externe Auth-Provider und die Login-Oberfläche sind daran nicht beteiligt.
+**Im Linux-Labor implementiert** sind Versiegelung, einmalige Ausgabe, der [Web- und Client-Katalog](CONTROL-CENTER.md) und der [KeyForge-Adapter](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_keys.md) mit privatem Worker. Im Browser wurde der öffentliche CA-Download geprüft. Eigene VPN-Dateien, geschützte Zertifikate, Widerruf und Wiederholschutz wurden separat mit einem lokalen mTLS-Testaussteller geprüft. Die produktive Auth-Anbindung für frische 2FA und der laufende Rollen- und Peer-Abgleich bleiben offen.
 
 ## Wer bekommt welche Datei?
 

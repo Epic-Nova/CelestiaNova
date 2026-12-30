@@ -1,6 +1,6 @@
 # Celestia Nova · Gespräch und Projektstand
 
-**Ziel** ist ein reproduzierbares Deployment von CoreDNS und Stalwart aus einer Infrastructure-Boot-Datei. Celestia Nova übernimmt den Betrieb und bietet eine CLI sowie einen schemabasierten Terminaleditor. Das geplante [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) nutzt Schemas und dieselben freigegebenen Celestia-Aktionen. Der Staging-Primary heißt `mirai.epicnova.net`. Der vollständige Staging-Lauf steht aus.
+**Ziel** ist ein reproduzierbares Deployment von CoreDNS und Stalwart aus einer Infrastructure-Boot-Datei. Celestia Nova übernimmt den Betrieb und bietet eine CLI sowie einen schemabasierten Terminaleditor. Das [Developer-Dashboard](../CONTROL-CENTER.md) nutzt Schemas und dieselben freigegebenen Celestia-Aktionen. Der Staging-Primary heißt `mirai.epicnova.net`. Der vollständige Staging-Lauf steht aus.
 
 **Direkter Einstieg** · [Alle Links und Downloads](UEBERSICHT.md) · [Gesamtplan für Serververwaltung und Updates](15-Serververwaltung.md) · [Done](../Done.md) · [Setup und Debian 12](12-Setup-und-Staging.md) · [Was wir jetzt tun können](07-Aktueller-Stand.md) · [Von der Installation bis zur Netzwerkfreigabe](09-Installation-und-Netzwerk.md) · [Netzbereiche und zwei Websites](14-Netzbereiche-und-Webhosting.md) · [Zwölf editierbare Diagramme](Diagramme/Celestia-Netzwerk.drawio)
 
@@ -16,7 +16,7 @@
 | [Öffentliches JMAP](11-JMAP-oeffentlich.md) | Vorschlag für `jmap.epicnova.net` als gemeinsamen Clientzugang. Die Verwaltung bleibt im VPN. | Methoden- und Kontoprüfung, Sitzungsadressen, Anmeldung und externe Abnahme. Kein öffentlicher Listener aktiviert. |
 | [Datenbanken und HA](08-Datenbanken-und-HA.md) | Mail und DNS teilen sich den PostgreSQL-Cluster. Je Dienst eigene Datenbank, Rolle und WireGuard-Verbindung. MariaDB für APIs. | Failover und Wiederherstellung im Zielnetz abnehmen |
 | [Gateway und Inventar](03-Netzwerk.md) | Celestia führt das Inventar. MeshCore lädt Revisionen per mTLS. Der Rust-Eingang prüft den Tokenkontext über Auth. | Übernahme des Primary, Fleet-Datenmigration und Lastverhalten im Standortverbund prüfen. |
-| [Dashboard](04-Dashboard.md) | Alle drei Netzbereiche gemeinsam und einzeln nach Leserechten anzeigen. Die Weboberfläche folgt später. | Zonen, Mail, VPN, Zertifikate, Netzwerk und Berechtigungen |
+| [Dashboard und Client](../CONTROL-CENTER.md) | Vier Netzebenen, Website-Onboarding und gemeinsame Command-Formulare. | [Zielnetz und weitere Ansichten](../DASHBOARD-BACKLOG.md) |
 | [Tests und Staging](05-Staging.md) | Lokale Tests und herunterladbares Paket liegen vor. | Gesamtablauf über Infrastructure Boot und Rücknahme testen |
 | [Weitere Notizen](06-Ideensammlung.md) | Enthält jetzt das Debug Assist Interface und Ashs Suche nach einem sicheren Ort in FH. | Priorisierung und spätere Sichtung der Social-Media-Verweise |
 

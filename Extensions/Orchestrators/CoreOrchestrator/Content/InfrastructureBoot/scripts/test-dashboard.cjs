@@ -1,0 +1,195 @@
+// Production-built portal against the real Primary. Only Auth, DNS and host observations use fixtures.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { randomBytes, randomUUID, createHash } = require('node:crypto');
+const { once } = require('node:events');
+const { createInterface } = require('node:readline');
+const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const host='127.0.0.1';
+const nonce=()=>randomBytes(32).toString('base64url');
+
+async function run(){
+ const dir=fs.mkdtempSync(join(tmpdir(),'portal-test-'));
+ const web=resolve(process.argv[2], 'apps/network-portal');
+ const children=[];
+ let browser, auth;
+ const write=(name,data)=>{const file=join(dir,name);fs.writeFileSync(file,data,{mode:0o600});return file};
+ const child=(cmd,args,opts)=>{
+   const proc=spawn(cmd,args,{stdio:['pipe','pipe','inherit'],...opts});
+   children.push(proc);return proc;
+ };
+ try{
+   const backend=child('python3',['-B',resolve(__dirname,'../deploy/celestia/test_portal_backend.py')],{cwd:dir});
+   const line=async proc=>(await once(createInterface({input:proc.stdout}),'line'))[0];
+   const {env,token,account}=JSON.parse(await line(backend));
+   const challenge=nonce(), client=randomUUID(), secret=nonce(), submission=nonce(), code=nonce(), device=nonce();
+   const bearer=[nonce(),nonce(),nonce()].join('.');
+   const bind=async()=>{const probe=http.createServer().listen(0,host); await once(probe,'listening');
+     const value=probe.address().port; await new Promise(resolve=>probe.close(resolve));return value};
+   const port=await bind();
+   const origin='http://'+host+':'+port;
+   let pkce, approved=false;
+   let controlUrl=env.GATEWAY_MESH_CONTROL_URL;
+   let tls={ca:fs.readFileSync(env.GATEWAY_MESH_CA_FILE),cert:fs.readFileSync(env.GATEWAY_MESH_CERT_FILE),
+     key:fs.readFileSync(env.GATEWAY_MESH_KEY_FILE)};
+   if(process.argv[3]){
+     const gateway=await bind();
+     const native=child(resolve(process.argv[3]),[],{cwd:dir,env:{
+       ...env,GATEWAY_TLS_CERT_FILE:env.GATEWAY_MESH_CERT_FILE,GATEWAY_TLS_KEY_FILE:env.GATEWAY_MESH_KEY_FILE,
+       GATEWAY_DEFAULT_HOST:'gateway.example.test',GATEWAY_PORT:String(gateway),GATEWAY_CATALOG_ENVIRONMENT:'production',
+       GATEWAY_CATALOG_DEPLOYMENT:'release',GATEWAY_SHARD:'core',GATEWAY_ROLE:'primary',GATEWAY_STATE_DIRECTORY:dir,
+       INFRA_AUTHORITY_TOKEN_FILE:write('fixture-authority',nonce()),GATEWAY_AUTHORITY_URL:'https://127.0.0.1:1'}});
+     assert.equal(await line(native),'ready');
+     tls={ca:tls.ca,headers:{Host:'gateway.example.test'}};
+     controlUrl='https://127.0.0.1:'+gateway+'/gateway/v1/mesh/control';
+   }
+   let limitedOnce=false, revoked=0;
+   auth=http.createServer(async(req,res)=>{
+     let data='';for await(const part of req)data+=part;
+     const body=JSON.parse(data||'{}');
+     const reply=(status,out)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(out))};
+     if(req.url==='/api/v1/authentication/challenges' && body.client_id===client) return reply(201,{
+       challenge_id:challenge,provider_id:'com.epicnova.authentication_provider.password',
+       submission_nonce:submission,expires_in:300,step:{id:'password',type:'knowledge',label_key:'auth.step.password.label',
+       fields:[{id:'password',type:'password',required:true,masked:true,label_key:'auth.field.password.label',
+         autocomplete:'current-password',input_mode:'text',validation:{min_length:1,max_length:512}}]}});
+     if(req.url==='/api/v1/authentication/challenges/'+challenge+'/steps/password'&&body.submission_nonce===submission)
+       return reply(200,{status:'complete',challenge_id:challenge,authorization_code:code});
+     if(req.url==='/api/v1/authentication/exchange'&&body.code===code&&req.headers.authorization==='Basic '+Buffer.from(client+':'+secret).toString('base64'))
+       return reply(200,{response_mode:'identity_only',identity:{authenticatable_id:account,email:'member@example.test',
+         email_verified:true,display_name:'Nova Operator'},portal_access:{access_token:bearer,expires_in:300}});
+     if(req.url==='/api/auth/v1/native-login/device-authorization'&&body.client_id==='celestia-native'){
+       pkce=body.code_challenge; approved=false;
+       return reply(200,{user_code:'ABCDE-FGHJK',device_code:device,expires_in:300,interval:5,verification_uri:origin+'/network/device/'});
+     }
+     if(req.url==='/api/v1/native-login/decision'&&req.headers.authorization==='Bearer '+bearer&&body.user_code==='ABCDE-FGHJK'&&body.decision==='approve'){
+       approved=true;return reply(200,{status:'approved'});
+     }
+     if(req.url==='/api/auth/v1/native-login/device-token'&&approved&&body.device_code===device&&
+       createHash('sha256').update(body.code_verifier).digest('base64url')===pkce){
+       approved=false;return reply(200,{access_token:token,token_type:'Bearer',expires_in:300});
+     }
+     if(req.url==='/api/auth/v1/authentication/logout' && req.headers.authorization==='Bearer '+token) {
+       revoked++; return reply(200,{});
+     }
+     if(req.url==='/gateway/v1/mesh/control'&&req.headers.authorization==='Bearer '+token){
+       if(body.op==='upload'&&!limitedOnce){
+         limitedOnce=true;
+         return reply(429,{version:1,schema_version:1,error:{code:'rate_limited'}});
+       }
+       const proxied=https.request(controlUrl,{...tls,method:'POST',headers:{...tls.headers,Authorization:'Bearer '+token,
+         'Content-Length':Buffer.byteLength(data),'Content-Type':'application/json'}},upstream=>{
+          console.log('mesh',upstream.statusCode);res.writeHead(upstream.statusCode,{'Content-Type':'application/json'});upstream.pipe(res);
+       });
+       proxied.on('error',err=>{console.log('test relay',err.code);reply(503,{})});proxied.end(data);return;
+     }
+     reply(403,{error:'denied'});
+   }).listen(0,host);
+   await once(auth,'listening');
+   const address='http://'+host+':'+auth.address().port;
+   const server=child(process.execPath,[join(web,'dist/server/entry.mjs')],{cwd:web,env:{
+     HOST:host,PORT:String(port),PATH:process.env.PATH,HOME:dir,EPIC_NOVA_NOVA_ID_AUTH_ORIGIN:address,
+     EPIC_NOVA_NOVA_ID_CLIENT_ID:client,EPIC_NOVA_NOVA_ID_CLIENT_SECRET_FILE:write('oauth',secret),
+     EPIC_NOVA_NOVA_ID_SESSION_KEY_FILE:write('key',nonce()),EPIC_NOVA_CONTROL_ORIGIN:address}});
+   for(let i=0;i<80;i++){
+     if(await fetch(origin+'/network/control/',{redirect:'manual'}).then(r=>r.status===302).catch(()=>false))break;
+     await delay(120);
+   }
+   browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--disable-dev-shm-usage']});
+   const page=await browser.newPage({viewport:{width:1460,height:1000},reducedMotion:'reduce'});
+   page.setDefaultTimeout(15000);
+   const errs=[];page.on('pageerror',err=>errs.push(err.message));
+   page.on('response',resp=>{if(resp.url().endsWith('/api/control')) console.log('operator response',resp.status())});
+   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+   const screenshot=async name=>{
+     if(process.env.CELESTIA_SCREENSHOTS)await page.screenshot({path:join(process.env.CELESTIA_SCREENSHOTS,name+'.png'),animations:'disabled',fullPage:name!=='onboarding'});
+   };
+   try{
+     await page.goto(origin+'/network/control/');
+     const signed=await page.evaluate(async()=>{
+       const post=(path,payload)=>fetch('/network/api/nova-id/'+path,{method:'POST',headers:{
+         'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(payload)});
+       const c=await post('challenges',{provider_id:'com.epicnova.authentication_provider.password',identifier:{type:'email',value:'member@example.test'}});
+       const result=await post('challenges/'+(await c.json()).challenge_id+'/steps/password',{fields:{password:'fixture'}});
+       return [c.status,result.status];
+     });
+     assert.deepEqual(signed,[201,200]);
+     await page.goto(origin+'/network/control/');
+     const click=name=>page.getByRole('button',{name,exact:true}).click();
+     const stale=await page.evaluate(async()=>(await fetch('/network/api/control',{method:'POST',body:'{}'})).status);
+     assert.equal(stale,403);
+     await click('Connect to Celestia');
+     await click('Approve connection');
+     await page.locator('#nc-rows .nc-row').first().waitFor();
+     assert.equal(await page.locator('#nc-layers button').count(),4);
+     assert.ok(!(await page.content()).includes(token));
+     await screenshot('control');
+     await page.setViewportSize({width:390,height:844});
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+     await screenshot('mobile');
+     await page.setViewportSize({width:1460,height:1000});
+     await page.locator('#nc-layers .nc-third').click();
+     assert.equal(await page.locator('#nc-rows .nc-row').count(),1);
+     await click('All layers');
+     await click('Edit weight');
+     await page.locator('[name=weight]').fill('33');
+     await click('Review');
+     await click('Confirm change');
+     await page.getByText('blue · ready · weight 33').waitFor();
+     await click('Certificates');
+     const download=page.waitForEvent('download');
+     await click('Download PEM');
+     await click('Download');
+     const pem=await download;
+     assert.equal(pem.suggestedFilename(),'root-ca.pem');
+     assert.ok(fs.readFileSync(await pem.path(),'utf8').startsWith('-----BEGIN CERTIFICATE-----'));
+     await click('New site');await click('Continue');
+     await page.locator('#nc-form [name=name]').fill('Demo project');
+     await page.locator('#nc-form [name=domain]').fill('studio.customer.test');
+     await click('Review');await click('Confirm change');
+     await click('Check DNS');await click('Review');await click('Confirm change');
+     await click('Upload release');
+     await page.locator('input[type=file]').setInputFiles({name:'index.html',mimeType:'text/html',
+        buffer:Buffer.from('<html><body>'+' '.repeat(13000)+'<h1>Test</h1></body></html>')});
+     assert.equal(await page.locator('[name=legal_page]').isVisible(),false);
+     await page.locator('[name=legal]').check();await page.locator('[name=account]').check();
+     assert.equal(await page.locator('[name=legal_page]').isVisible(),true);
+     assert.equal(await page.locator('[name=account_page]').isVisible(),true);
+     await screenshot('onboarding');
+     await click('Review');await click('Confirm change');
+     await click('Publish release');await click('Review');await click('Confirm change');
+     await page.getByText(/Published release/).waitFor();
+     assert.ok(limitedOnce);
+     await page.locator('a[href="https://studio.customer.test/"]').waitFor();
+     await screenshot('release');
+     await click('Disconnect');
+     await page.locator('#nc-connect').waitFor();
+     assert.equal(revoked,1);
+     await click('Connect to Celestia'); await click('Approve connection');
+     await page.locator('#nc-rows .nc-row').first().waitFor();
+     assert.equal(await page.evaluate(async()=>(await fetch('/network/api/nova-id/logout',{method:'POST',
+       headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:'{}'})).status),200);
+     assert.equal(revoked,2);
+     await click('Refresh');
+     await page.getByText('Sign in to Nova ID again to continue.').waitFor();
+     assert.equal(await page.locator('#nc-rows .nc-row').count(),0);
+     assert.deepEqual(errs,[]);
+     console.log('PASS portal login, CSRF, approval, four networks, scoped weight, PEM, website and logout');
+   }catch(error){
+     console.log('Feedback:',await page.locator('#nc-feedback').textContent().catch(()=>''),await page.locator('#nc-error').textContent().catch(()=>''),errs);
+     await screenshot('failure');throw error;
+   }
+ }finally{
+   await browser?.close();
+   auth?.close();
+   for(const proc of children){proc.stdin.end();proc.kill()}
+   fs.rmSync(dir,{recursive:true,force:true});
+ }
+}
+run().catch(e=>{console.error(e.message);process.exitCode=1});

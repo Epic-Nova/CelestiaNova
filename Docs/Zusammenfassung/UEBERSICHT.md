@@ -1,5 +1,11 @@
 # 🌌 Celestia Nova · Projektübersicht
 
+[🖥️ Dashboard](../Abbildungen/network-control.png) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
+
+🟢 **Im Labor getestet** · Web und Client steuern freigegebene Netzressourcen. Statische Websites lassen sich mit DNS-Prüfung, optionalem Nova-Rechtshinweis und Kontolink veröffentlichen und zurückrollen.
+
+🟡 **Einschätzung** · Bereit für isoliertes Staging. Echte Nova ID, produktive 2FA, öffentliche Domains und TLS stehen aus. PHP- und Laravel-Builds sind offen.
+
 [🌙 12 Hauptdiagramme und 4 Detailansichten](#diagramme) · [📦 Downloads im Cloud-Arbeitsbereich](#downloads) · [🧭 Übergabe für den nächsten Chat](UEBERGABE.md)
 
 [🎯 Dein Auftrag](#dein-auftrag) · [📍 Projektstand](#stand-der-umsetzung) · [📚 Alle 15 Themen](#themen) · [🛠️ Technische Anleitungen](#betriebsanleitungen) · [🧪 Code und Tests](#code-und-tests) · [💡 Ideen](#ideen) · [🐙 GitHub](#github) · [🗃️ Frühere Downloads](#frühere-downloads)
@@ -22,7 +28,7 @@
 
 **Im Ausfalltest** · Ein Administrator bereitete eine Änderung am ersten Gateway vor. Nach dessen Abmeldung bestätigte der Primary die Änderung über das zweite Gateway genau einmal. Eine Wiederholung des Auftrags wurde abgelehnt. [Testprotokoll und Grenzen](../Done.md#client-betrieb-und-zugriffsschutz)
 
-**Grenzen** · Die gemeinsame Begrenzung und die Fernsteuerung müssen ausdrücklich aktiviert werden. Bei aktiviertem Redis-Budget kostet eine normale Anfrage einen zusätzlichen Netzweg. Bei Ausfall des Writers antwortet der Eingang mit `503`. Der Mesh-Client darf das Gewicht ändern und Ziele herausnehmen oder wieder zulassen. Der Primary prüft Rolle und Einzelberechtigung. Staging erhält zeitgesteuerte Snapshots freigegebener Tabellen. Nutzerfelder benötigen eine eigene Freigabe. Die Webverwaltung bleibt ein eigenes Projekt. Öffentliche DNS-Änderungen und produktive Datenübernahmen wurden nicht ausgeführt. Die Laborpakete bleiben unsigniert.
+**Grenzen** · Die gemeinsame Begrenzung und die Fernsteuerung müssen ausdrücklich aktiviert werden. Bei aktiviertem Redis-Budget kostet eine normale Anfrage einen zusätzlichen Netzweg. Bei Ausfall des Writers antwortet der Eingang mit `503`. Der Mesh-Client darf das Gewicht ändern und Ziele herausnehmen oder wieder zulassen. Der Primary prüft Rolle und Einzelberechtigung. Staging erhält zeitgesteuerte Snapshots freigegebener Tabellen. Nutzerfelder benötigen eine eigene Freigabe. Das [Webprojekt und der Client](../CONTROL-CENTER.md) lesen den gemeinsamen Aktionskatalog. Öffentliche DNS-Änderungen und produktive Datenübernahmen wurden nicht ausgeführt. Die Laborpakete bleiben unsigniert.
 
 **Tests** · 159 Auth-Tests, 44 DeploymentKit-Tests und fünf Tests für den PostgreSQL-Start mit KeyForge bestanden. Die Auth-API hat 43 Auth- und 22 Restrictions-Migrationen auf einer leeren MariaDB ausgeführt. Nach Entzug der temporären Migrationsrechte startete der Installer zweimal mit normalen Dienstkonten. Die Seeds erzeugten keine Benutzerkonten oder VPN-Schlüssel.
 
@@ -40,7 +46,7 @@ Die aktuelle Linux-Laborversion enthält die Datenbankwerkzeuge, den erweiterten
 
 - 🟢 **Im Labor getestet** · [DNS, Mail, KeyForge, Rolleninstallation und Updates](../Done.md). Der [gesicherte Update-Kanal](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) läuft über WireGuard und RabbitMQ mit gegenseitigem TLS.
 - 🟡 **Nächste Abnahme** · [Staging an zwei Standorten](../MAIL-DNS-STAGING.md). Zuerst eine Testzone über `mirai.epicnova.net` veröffentlichen, die SOA-Seriennummer auf beiden Hosts vergleichen und den Datenbankzugriff bei Redis-Ausfall prüfen.
-- 🔵 **Geplant** · Standortübergreifende Abnahme, mandantenfähige Inventarsuche und [Developer-Dashboard mit schemabasierten Commands](04-Dashboard.md#vom-schema-zum-command).
+- 🔵 **Geplant** · Standortübergreifende Abnahme, mandantenfähige Inventarsuche und [weitere Dashboard-Funktionen](../DASHBOARD-BACKLOG.md).
 
 [📋 Nächste Schritte](07-Aktueller-Stand.md) · [✅ Abgeschlossene Arbeiten](../Done.md) · [🖥️ Dashboard-Backlog](../DASHBOARD-BACKLOG.md)
 
@@ -59,8 +65,8 @@ Die aktuelle Linux-Laborversion enthält die Datenbankwerkzeuge, den erweiterten
 | [Gateway-Pool](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) | Zwei Rust-Eingänge, TLS 1.3, dynamische Parallelität und mehrere Gateways. [Tokenkontext](../NETWORK-ROUTING.md#token-und-gateway-pools) im Token oder in Redis. Redis verfolgt in beiden Fällen die Token-ID. | Rollen veröffentlichen und die echte Auth-API über den Eingang unter WAN-Last prüfen. |
 | [Serververwaltung](15-Serververwaltung.md) | [Server Registry](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/SERVER-REGISTRY.md), [MeshCore](../../Extensions/Core/MeshCore/README-SYNC.md) und [PostgreSQL-Wahl](../../Extensions/Core/MeshCore/Content/RegistryLease/README.md) sind verfügbar. Der Host meldet den Versionswechsel an den Primary. | Reale Netztrennung, Übergabe und standortspezifische Zuordnung der Dienste testen. |
 | [Paketdienst](../../Extensions/Services/Infrastructure/NovaPackageService/README.md) und [Fleet Registry](../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) | Zwei private Celestia-Dienste mit mTLS, separatem SQLite-Speicher und Übernahmewerkzeug. | Altdaten nach Sicherung in Staging übernehmen und den gemeinsamen Brokerpfad freigeben. |
-| [Developer-Dashboard](04-Dashboard.md#vom-schema-zum-command) | Der Ablauf vom Formular zum Command ist am Beispiel des vorhandenen DNS-Schemas beschrieben. | Weboberfläche und gemeinsame Schnittstelle für autorisierte Aufträge entwickeln. |
-| [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | First, Second und Third Party sowie zwei Beispielwebsites sind skizziert. | Die gemeinsame Dashboard-Ansicht und die Veröffentlichung der Websites bleiben offen. |
+| [Developer-Dashboard](../CONTROL-CENTER.md) | Web und Terminal lesen dasselbe Schema. Die getesteten Aktionen umfassen Dienstgewicht, Website-Releases, DNS, PostgreSQL-Poolgrenzen und KeyForge. | Echte Nova-ID-Sitzung, privater Aussteller, alle Dienstprofile im Zielnetz und [weitere Ansichten](../DASHBOARD-BACKLOG.md). |
+| [Netzbereiche](14-Netzbereiche-und-Webhosting.md) | Vier filterbare Ebenen mit freigegebenen Projekten. HTML und ZIP lassen sich für eigene Domains und Subdomains veröffentlichen. | Reale Registrar-Delegation, TLS und die beiden Kundenprojekte abnehmen. |
 
 ## Dein Auftrag
 
@@ -82,6 +88,8 @@ Die Versionsverwaltung enthält die [Quellen](../../), [Betriebsanleitungen](#be
 
 | Vorhaben | Im Cloud-Workspace | Einstieg auf GitHub |
 | --- | --- | --- |
+| Dashboard und Client | `Celestia-Control.zip` mit beiden Quellständen und unsignierter Linux-x86_64-Laufzeit in `Artifacts/Releases/network-control/` | [Einrichtung](../CONTROL-CENTER.md) · [Testgrenzen](../CONTROL-CENTER.md#abnahmegrenzen) |
+| Erste Website | `Beispielsite.zip` direkt im Projekt hochladen. Beide optionalen Einfügepunkte sind enthalten. | [HTML](../Beispielsite/index.html) · [Onboarding](../Abbildungen/network-onboarding.png) |
 | Gateway im Labor prüfen | `CelestiaNova-Gateway-Linux.tar.gz` und `Auth-API-Gateway.zip`, separat zu konfigurieren | [Betriebsanleitung](../../Extensions/Services/Infrastructure/NovaLoadBalancerService/README.md) |
 | Früheres Linux-Labor prüfen | `CelestiaNova-Linux-Labor.zip` mit Laufzeit und CoreDNS-Image für Linux amd64 | [Staging](../MAIL-DNS-STAGING.md) |
 | In einem neuen Chat fortsetzen | `CelestiaNova-Uebergabe.zip` mit Dokumenten und Diagrammen | [Übergabe](UEBERGABE.md) |
@@ -171,6 +179,8 @@ Die zwölf Hauptdiagramme, vier Detailansichten und die interaktive Mailansicht 
 [Nach Zuständigkeit](../Ideen/README.md) · [Infrastruktur](../Ideen/CELESTIA.md) · [Portal und Dashboard](../Ideen/DASHBOARD-IDEEN.md) · [Gorgeous Things und Debug Assist](../Ideen/GORGEOUS-THINGS.md) · [FH, Ash, Studios und Web](../Ideen/PROJEKTE.md) · [Spätere Sichtung und Social Media](../Ideen/SICHTUNG.md)
 
 ## GitHub
+
+[Web Foundation und Portal · `7819170`](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/7819170f5f1ddc4eee66b6c02dc22c7f52c56222) · [Portal einrichten](https://github.com/Epic-Nova/Nova-Web-Foundation/blob/feature/celestia-control/apps/network-portal/README.md#celestia-network-control)
 
 Aktuelle Feature-Branches für [Celestia Nova](https://github.com/Epic-Nova/CelestiaNova/tree/feature/mail-dns-keyforge) und die [Auth-API mit Tokenvertrag](https://github.com/Epic-Nova/Auth-API/blob/feature/gateway-token-context/docs/ECOSYSTEM.md#gateway-deployment-tokens). Beide Quellstände liegen auch im [Cloud-Paket](#downloads).
 

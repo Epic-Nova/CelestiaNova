@@ -1,5 +1,7 @@
 # Drei Netzbereiche und zwei externe Websites
 
+Die [interaktive Karte](../Abbildungen/network-control.png) zeigt zusätzlich die internen Infrastrukturressourcen als eigenen Filter **Internal**. [Statische Websites](../CONTROL-CENTER.md#eine-website-veröffentlichen) sind im Labor verfügbar. Das folgende Modell enthält auch die noch offenen Schritte für Datenbanken, dynamische Anwendungen und externe Kunden.
+
 **Aktuelle Domainzuordnung** · [Die Vorlagen](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Presets/README.md) erfassen interne Dienste, `epicnova.net` samt `employee` und `api`, die Partner `simsalabim.studio` und `auroradreams.studio` sowie die externen Websites `frafdochtom.de`, `slow-motion-dogs.de` und `floetztalspitze.de`. Die letzten beiden Domains teilen ein Webziel. Hostnamen, Zertifikate und Zonen bleiben getrennt. Das nachfolgende ältere Beispiel erklärt weiterhin die Mandantentrennung.
 
 [Übersicht](README.md) · [Zwiebelmodell](Diagramme/07-netzbereiche.svg) · [Beide Websites](Diagramme/08-websites.svg) · [Bearbeitbare Seiten 07 und 08](Diagramme/Celestia-Netzwerk.drawio) · [Staging](12-Setup-und-Staging.md)

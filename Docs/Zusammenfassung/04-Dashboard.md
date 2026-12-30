@@ -2,7 +2,9 @@
 
 [Gesamtüberblick](README.md) · [Ausführliche Aufgabenliste](../DASHBOARD-BACKLOG.md) · [Weitere Portalideen](../Ideen/DASHBOARD-IDEEN.md)
 
-Der Celestia-Terminaleditor und das private Stalwart-Panel existieren bereits. Die folgenden Aufgaben gehören zum künftigen Web-Dashboard. Die Reihenfolge ist ein Vorschlag für die Umsetzung.
+[**Heute nutzbar**](../CONTROL-CENTER.md) · [Weboberfläche](../Abbildungen/network-control.png) · [Upload mit Nova-Ergänzungen](../Abbildungen/network-onboarding.png) · [Aktueller Steuerweg](../CONTROL-CENTER.md#steuerweg)
+
+Web und Terminal erhalten das Schema vom Celestia-Primary. Im Labor sind Netzfilter, Dienststeuerung, Website-Releases, KeyForge und die Dienstprofile verfügbar. Der folgende Entwurf bleibt als Ziel für zusätzliche Komponenten, dynamisch entdeckte Extensions und die vollständige Anbindung der Auth-API erhalten. Diagramm 12 zeigt diesen Entwurf.
 
 [Steuerung](#vom-schema-zum-command) · [DNS-Beispiel](#beispiel-für-eine-änderung-am-mx-eintrag) · [Funktionsumfang](#welche-funktionen-diesen-weg-nutzen-sollen)
 
@@ -12,7 +14,7 @@ Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-server
 
 ## Vom Schema zum Command
 
-**Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit FTXUI dieselben fachlichen Regeln und Ergebnisse verwenden. Die gemeinsame Webschnittstelle für Commands und das Dashboard sind noch offen.
+**Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit FTXUI dieselben fachlichen Regeln und Ergebnisse verwenden. Für den aktuellen Katalog läuft die gemeinsame Schnittstelle über `POST /gateway/v1/mesh/control` mit der Aktion `dashboard`. Die Dienstprofile begrenzen Ziele und Befehle.
 
 [Diagramm als PNG](Diagramme/12-developer-dashboard.png) · [SVG](Diagramme/12-developer-dashboard.svg) · [Aktionskatalog von CoreDNS](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) · [Zonenschema](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Schemas/coredns-zone-management.schema.json)
 

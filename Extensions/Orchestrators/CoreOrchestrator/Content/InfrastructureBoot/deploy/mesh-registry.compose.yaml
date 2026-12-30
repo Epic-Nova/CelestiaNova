@@ -48,6 +48,7 @@ services:
       CELESTIA_MESH_LEASE_SOURCE: postgres
       CELESTIA_MESH_SYNC_CONFIG: /etc/celestia/mesh-sync.json
       # Optional mTLS operator endpoint, disabled until an explicit private ACL is staged.
+      CELESTIA_DASHBOARD_FILE: ${CELESTIA_DASHBOARD_FILE:-}
       CELESTIA_MESH_CONTROL_FILE: ${CELESTIA_MESH_CONTROL_FILE:-}
       CELESTIA_SERVER_REGISTRY_CONFIG: /etc/celestia/server-registry.json
       CELESTIA_STATUS_INSTANCES_FILE: /etc/celestia/instances.json
