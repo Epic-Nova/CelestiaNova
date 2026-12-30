@@ -88,7 +88,8 @@ if [ "$check_only" = 1 ] || [ "$test_client" = 1 ]; then
   # change xcode-select or the active SDK.
   (
     if [ "$platform" = Darwin ]; then
-      export CMAKE_PREFIX_PATH="$(brew --prefix openssl@3)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+      CMAKE_PREFIX_PATH="$(brew --prefix openssl@3)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+      export CMAKE_PREFIX_PATH
     fi
     python3 -B -m unittest discover -s Utilities/Tests -v
   )

@@ -47,10 +47,10 @@ nova_select_macos_toolchain() {
     developer=$(cd -P -- "$developer" && pwd) || continue
     case "$seen_developers" in *$'\n'"$developer"$'\n'*) continue ;; esac
     seen_developers+="$developer"$'\n'
-    cc=$(DEVELOPER_DIR="$developer" SDKROOT= xcrun --no-cache --sdk macosx --find clang 2>/dev/null) || continue
-    cxx=$(DEVELOPER_DIR="$developer" SDKROOT= xcrun --no-cache --sdk macosx --find clang++ 2>/dev/null) || continue
+    cc=$(DEVELOPER_DIR="$developer" SDKROOT='' xcrun --no-cache --sdk macosx --find clang 2>/dev/null) || continue
+    cxx=$(DEVELOPER_DIR="$developer" SDKROOT='' xcrun --no-cache --sdk macosx --find clang++ 2>/dev/null) || continue
     [ -x "$cc" ] && [ -x "$cxx" ] || continue
-    default_sdk=$(DEVELOPER_DIR="$developer" SDKROOT= xcrun --no-cache --sdk macosx --show-sdk-path 2>/dev/null || true)
+    default_sdk=$(DEVELOPER_DIR="$developer" SDKROOT='' xcrun --no-cache --sdk macosx --show-sdk-path 2>/dev/null || true)
     seen_sdks=$'\n'
     while IFS= read -r candidate; do
       [ -d "$candidate" ] || continue

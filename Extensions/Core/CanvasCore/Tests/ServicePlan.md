@@ -1,17 +1,17 @@
 # Edit an Ubuntu owner plan
 
-From the source root run [`bash Celestia.command`](../../../../Celestia.command) to build the native client. In **Plan**, select **Import .infraboot**. On macOS choose the file in the system dialog. On Linux first enter an absolute source path in **Plan file**. Celestia selects the `owner` catalog and saves a private working copy named `owner.infraboot`. A conflicting draft in that workspace is preserved. Choose a separate folder per server.
+From the source root run [`bash Celestia.command`](../../../../Celestia.command) to build the native client. In **Plan**, select **Import .infraboot**. On macOS choose the file in the system dialog, or enter a new absolute path under **Plan file** before importing. On Linux the path is required. Celestia selects the `owner` catalog and saves a private working copy named `owner.infraboot`. A conflicting draft in that workspace is preserved. Choose a separate folder per server.
 
-To create a plan from scratch, choose **Plan**. Use an existing absolute workspace directory and an absolute path ending in `.infraboot`. Use a directory you own with no symbolic links or group/world write access. For a new file, set **Trusted catalog** to `owner`, leave **Offerings** empty and press **Create new plan**. The local preset includes all required infrastructure placements.
+To create a plan from scratch, choose **Plan**. Use an existing absolute workspace directory and an absolute path ending in `.infraboot`. Use a directory you own with mode `0700` and no symbolic links. For a new file, set **Trusted catalog** to `owner`, leave **Offerings** empty and press **Create new plan**. The local preset includes all required infrastructure placements.
 
 Choose **Edit services**. The list shows services with editable source settings. An asterisk marks enabled services that still need values. Use the arrow keys to select a service, Enter to edit, Space to toggle its enabled status and Tab to move through fields. The editor keeps changes in memory across selections. Reference a public or private GitHub repository by its credential-free HTTPS or SSH clone URL. Pin a commit with the full lowercase 40-character hash. Set the build context, Dockerfile or preset recipe, domain and container port. The environment file field is a workspace-relative reference such as `env/api.env`. The editor never opens that file. Keep credentials and environment contents outside the plan.
 
 **Save draft** updates the plan atomically and preserves the original graph and catalog pin. On Unix, the editor requires a private file and writes mode `0600`. Use **Discard** or Escape to exit without saving. If another program changed the plan, return to **Plan** and reopen the new version before editing again. **Validate plan** checks the saved topology and source formats through InfrastructureBoot. A valid draft may still have missing source values. Deployment requires every enabled service to be complete.
 
-**Prepare files** generates missing operator templates in the private workspace. **Set up server** returns the terminal to the packaged installer for interactive authorization. See the [Ubuntu setup guide](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md). After a Linux client build the installed menu can be tested without contacting any server.
+**Prepare files** generates missing operator templates in the private workspace. **Set up server** returns the terminal to the packaged installer for interactive authorization. See the [Ubuntu setup guide](../../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md). On macOS or Linux, test the installation in a temporary directory. The menu test cancels before SSH and leaves saved desktop sessions alone.
 
 ```sh
-python3 -B Extensions/Core/CanvasCore/Tests/ClientMenuPty.py --installed-client "Intermediate/client-Linux-$(uname -m)/Install"
+bash Celestia.command --test
 ```
 
 For tests using a full Linux Production build, run the following from the source root.

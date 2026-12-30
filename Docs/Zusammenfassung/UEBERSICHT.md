@@ -2,7 +2,11 @@
 
 [💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
-🟡 **Einzelserver** · Mit `bash Celestia.command` im Quellordner bauen und starten. In **Plan** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Tests laufen im Linux-Labor. Der echte Mac, YubiKey und Zielserver sowie die Rollenimages und produktiven Zugangsdaten stehen aus.
+🖥️ **Terminal** · [Menü ansehen](../Abbildungen/celestia-menu.png) · [Navigation und Bedienung](../CLIENT-MODI.md#navigation) · [Apple-Silicon-Test auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/workflows/macos-client.yml?query=branch%3Afeature%2Fmail-dns-keyforge)
+
+Im Projektordner prüft `bash Celestia.command --check` die Toolchain und die TLS-Verknüpfung. `bash Celestia.command --test` baut zusätzlich den Client und prüft die Menüs an einer isolierten Installation. Der Test endet vor SSH.
+
+🟡 **Einzelserver** · Mit `bash Celestia.command` bauen und starten. In **Plan** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Abnahme mit eigenem Mac, YubiKey, Zielserver, Rollenimages und produktiven Zugangsdaten steht aus. Für Mail vorab die [Versand-IP und den PTR](../MAIL-DNS-STAGING.md#reverse-dns-für-den-versand) abstimmen.
 
 [🖥️ Dashboard](../Abbildungen/network-control.png) · [🔐 VPN](../Abbildungen/network-vpn.png) · [Menü-Schemas](../CONTROL-CENTER.md#vpn-und-weitere-menüs) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
 
