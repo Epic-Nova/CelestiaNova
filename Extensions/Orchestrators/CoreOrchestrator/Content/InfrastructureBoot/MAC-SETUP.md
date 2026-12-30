@@ -12,6 +12,10 @@ Quellpaket vollständig entpacken und im Ordner mit der obersten `Celestia.comma
 bash Celestia.command
 ```
 
+Der Starter prüft das SDK und den Linker zuerst mit einem C- und einem C++17-Programm. Er nutzt bevorzugt die aktive Apple-Entwicklungsumgebung und ein ausdrücklich gesetztes `SDKROOT`. Bei einem Fehler prüft er weitere installierte macOS-SDKs, die Command Line Tools und Xcode unter `/Applications`. Für jede passende Kombination aus Compiler und SDK wird ein eigener CMake-Build unter `Intermediate/client-Darwin-<Architektur>/` verwendet. Die systemweite Xcode-Auswahl und die SDK-Dateien bleiben unverändert.
+
+**Falls `ld: tapi error` mit `arm64e.x1` erscheint**, kann der Linker die Architekturangabe in einer SDK-Datei nicht lesen. Wenn danach eine Zeile mit **macOS SDK** und dem gewählten Pfad erscheint, hat der Starter eine funktionierende Alternative gefunden. Scheitern alle Versuche, unter **Systemeinstellungen → Allgemein → Softwareupdate** die Command Line Tools aktualisieren oder ein kompatibles Xcode installieren und den Befehl wiederholen. Ein separat installiertes Xcode lässt sich für einen einzelnen Lauf mit `DEVELOPER_DIR="/Pfad/zu/Xcode.app/Contents/Developer" bash Celestia.command` auswählen.
+
 Der erste Lauf installiert über Homebrew fehlende Pakete für CMake, Ninja, OpenSSL 3, Node, Python, OpenSSH und WireGuard. CMake lädt FTXUI und cpptrace mit festgelegten SHA-256-Prüfsummen. Der Befehl erzeugt einen lokalen Production-Build, prüft den Beispielplan mit der kompilierten Anwendung und öffnet das Hauptmenü. Die Ausführung mit `--build-only` endet nach der Prüfung und zeigt den Binärpfad. Weitere Aufrufe verwenden den vorhandenen Build. Wird der Quellordner verschoben, für einen neuen Build ein frisch entpacktes Quellpaket verwenden.
 
 1. Im unverbundenen Client **Plan → Import .infraboot** wählen. Im Dateidialog [ubuntu22-owner.infraboot](examples/ubuntu22-owner.infraboot) oder einen eigenen Ubuntu-22.04-Plan mit Katalog `owner` wählen. Der Dateipfad wird lokal verarbeitet und an keinen Server übermittelt. Im Linux-Client den absoluten Quellpfad unter **Plan file** eintragen und dann importieren.

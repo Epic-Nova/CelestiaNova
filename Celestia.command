@@ -18,13 +18,21 @@ fi
 platform=$(uname -s)
 arch=$(uname -m)
 build="$root/Intermediate/client-$platform-$arch"
-prefix="$build/Install"
 options=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
 die() { echo "$*" >&2; exit 1; }
 case "$platform" in
   Darwin)
-    xcode-select -p >/dev/null 2>&1 && xcrun --find clang++ >/dev/null 2>&1 ||
-      die "Install Apple's Command Line Tools with xcode-select --install and run this command again."
+    source "$root/Utilities/select_macos_toolchain.sh"
+    nova_select_macos_toolchain "$arch" || exit 1
+    # Never inherit a failed compiler check (or a cached SDK from a different
+    # Xcode). Keep repeat builds incremental when the selected tools match.
+    toolchain_id=$(
+      { printf '%s\n' "$DEVELOPER_DIR" "$SDKROOT" "$CC" "$CXX"; "$CC" --version; } |
+        shasum -a 256 | cut -c1-16
+    )
+    build="$build/$toolchain_id"
+    options+=("-DCMAKE_C_COMPILER=$CC" "-DCMAKE_CXX_COMPILER=$CXX"
+              "-DCMAKE_OSX_SYSROOT=$SDKROOT" "-DFETCHCONTENT_BASE_DIR=$build/_deps")
     if [ "$arch" = arm64 ]; then
       export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     else
@@ -54,6 +62,7 @@ case "$platform" in
     ;;
   *) die "Unsupported client build platform · $platform" ;;
 esac
+prefix="$build/Install"
 for tool in cmake ninja python3 node git; do
   command -v "$tool" >/dev/null || die "Missing prerequisite · $tool"
 done
