@@ -737,6 +737,64 @@ def bootstrap_mail(req,images):
         (output/'response').unlink()
 
 
+# Docker removes the failed one-shot container during rollback. Only relay
+# known stages and error codes, never SQL, stack traces or credential values.
+MIGRATION_PHASES = {'bootstrap','schema','profile','seed','portal','mesh'}
+MIGRATION_ERRORS = {
+    'profile-config': (b'configure the auth api shard',),
+    'profile-conflict': (b'shard conflicts', b'identity conflicts', b'capability conflicts', b'bootstrap role already'),
+    'profile-init': (b'profile could not be initialized',),
+    'portal-config': (b'mounted portal nova id credentials',),
+    'portal-seed': (b'portal nova id client could not be provisioned',),
+    'mesh-config': (b'provider mesh client identifiers',),
+    'mesh-seed': (b'provider mesh clients could not be provisioned',),
+    'db-login': (b'access denied for user',b'[1045]'),
+    'db-permissions': (b'command denied',b'[1142]',b'[1044]'),
+    'db-tls': (b'certificate verify failed',b'ssl connection',b'cannot connect to mysql using ssl'),
+    'db-duplicate': (b'duplicate entry',b'already exists',b'duplicate column'),
+    'db-connect': (b'[2002]',b'[2003]',b'server has gone away'),
+    'db-schema': (b'sqlstate[',),
+    'php-runtime': (b'uncaught error',b'php fatal error',b'could not find driver'),
+    'redis-connect': (b'predis',b'redisexception',b'wrongpass'),
+    'app-key': (b'unsupported cipher',b'no application encryption key'),
+    'permission': (b'permission denied',b'operation not permitted'),
+    'missing-file': (b'no such file or directory',b"can't stat"),
+    'disk-full': (b'no space left',),
+}
+REASONS.update(MIGRATION_ERRORS)
+REASONS.update({'migration-exit','migration-logs-unavailable'})
+
+
+def report_migration(container,status):
+    phase='bootstrap'
+    category='migration-logs-unavailable'
+    stamp='-'
+    sql='-'
+    try:
+        proc=subprocess.run(['docker','logs','--tail','160',container],capture_output=True,timeout=10)
+        if proc.returncode==0:
+            output=(proc.stdout[-65536:]+b'\n'+proc.stderr[-65536:]).lower()
+            for marker,step in [(b'running migrations','schema'),(b'preparing database','schema'),
+                                (b'auth api shard','profile'),(b'infrastructure profile','profile'),
+                                (b'auth api workload shard','seed'),(b'seeding database','seed'),
+                                (b'portal nova id','portal'),(b'provider mesh','mesh')]:
+                if marker in output:
+                    phase=step
+            failed=re.search(rb'\b(\d{4}_\d{2}_\d{2}_\d{6})_[a-z0-9_]+[^\n]{0,180}\bfail\b',output)
+            if failed:
+                stamp=failed[1].decode()
+                phase='schema'
+            state=re.search(rb'sqlstate\[([a-z0-9]{5})\]',output)
+            if state:
+                sql=state[1].decode().upper()
+            category=next((k for k,patterns in MIGRATION_ERRORS.items()
+                           if any(x in output for x in patterns)), 'migration-exit')
+    except (OSError,subprocess.TimeoutExpired):
+        pass
+    print('NOVA_MIGRATION',phase,stamp,sql,flush=True)
+    failure(('docker','wait'),int(status) if re.fullmatch('[0-9]{1,3}',status) else -1,category)
+
+
 def launch(name,image,public,req,migrate=False):
     container='cn-owner-'+name+('-migration' if migrate else '')
     links=networks(name)
@@ -834,7 +892,9 @@ def launch(name,image,public,req,migrate=False):
     run('docker','start',container)
     if migrate:
         status=run('docker','wait',container,timeout=900)
-        require(status=='0','Migration failed for '+name)
+        if status!='0':
+            report_migration(container,status)
+            raise RuntimeError('Migration failed for '+name)
         run('docker','rm',container)
     else:
         wait_service(container, name, req)
