@@ -5,6 +5,14 @@ umask 077
 mkdir -p /srv/auth/storage/framework/cache/data /srv/auth/storage/framework/sessions \
     /srv/auth/storage/framework/views /srv/auth/storage/logs /run/auth
 
+# The owner runtime supplies only the public CA. Keep the system bundle intact.
+if [ -f /run/secrets/owner-ca.pem ]; then
+    cat /etc/ssl/certs/ca-certificates.crt /run/secrets/owner-ca.pem >/run/auth/owner-bundle.pem
+    chmod 0644 /run/auth/owner-bundle.pem
+    printf '%s\n' 'openssl.cafile=/run/auth/owner-bundle.pem' 'curl.cainfo=/run/auth/owner-bundle.pem' > /usr/local/etc/php/conf.d/owner-tls.ini
+    chmod 0644 /usr/local/etc/php/conf.d/owner-tls.ini
+fi
+
 cp /run/secrets/infra_auth_jwk /run/auth/auth-jwk.json
 cp /run/secrets/infra_keyforge_authority /run/auth/authority.token
 cp /run/secrets/infra_auth_profile /run/auth/profile.pem

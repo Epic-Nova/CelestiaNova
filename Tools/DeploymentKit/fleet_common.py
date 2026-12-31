@@ -65,7 +65,7 @@ def call(cfg, origin, path, body=None, token=None, mutual=False, target=None, ti
         raise ValueError("Expected HTTPS origin")
     ctx = ssl.create_default_context(cafile=None if github or signed_redirect else cfg["ca_file"])
     if mutual:
-        ctx.load_cert_chain(cfg["cert"], cfg["key"])
+        ctx.load_cert_chain(cfg.get("client_cert", cfg["cert"]), cfg.get("client_key", cfg["key"]))
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + secret(token)

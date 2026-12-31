@@ -118,15 +118,25 @@ class TestOwner(unittest.TestCase):
         (self.root/'owner.json').write_text(json.dumps(settings))
         for path in (self.root/'env').glob('*.env'):
             path.write_text(path.read_text().replace('APP_KEY=\n','APP_KEY=synthetic\n').replace('REDIS_PASSWORD=\n','REDIS_PASSWORD=test-only\n'))
+        for target in ('gateway','network-portal','novaverse','document-center','everything-gorgeous-api'):
+            for ext in ('.crt','.key'):
+                (self.root/'secrets/edge'/(target+ext)).write_text('local-only')
+        # The shared runtime provisions signing and mesh material on the host.
+        shared = dict(settings['images'])
+        shared.update(dict.fromkeys(owner.NATIVE,shared['celestia']))
+        (self.root/'owner.json').write_text(json.dumps(dict(settings,images=shared)))
+        _,_,native = owner.collect(self.root,p)
+        self.assertTrue(native['native_roles'])
+        self.assertIn('INFRA_KEYFORGE_AUTHORITY_URL=https://keyforge.internal:8070',native['env']['auth-api'])
+        self.assertNotIn('auth-api/infra_auth_jwk',native['files'])
+        self.assertNotIn('gateway/client-key.pem',native['files'])
+        (self.root/'owner.json').write_text(json.dumps(settings))
         for name in owner.AUTH_FILES:
             (self.root/'secrets/auth-api'/name).write_text('test-only')
         (self.root/'secrets/auth-api/infra_workload_verifier').write_text("a"*43)
         (self.root/'secrets/auth-api/infra_portal_client_id').write_text("00000000-0000-0000-0000-000000000001")
         for field in ('client-key.pem','client.pem','ca.pem'):
             (self.root/'secrets/gateway'/field).write_text("test-only")
-        for target in ('gateway','network-portal','novaverse','document-center','everything-gorgeous-api'):
-            for ext in ('.crt','.key'):
-                (self.root/'secrets/edge'/(target+ext)).write_text('local-only')
         with self.assertRaisesRegex(ValueError,'portal client secret'):
             owner.collect(self.root,p)
         (self.root/'secrets/auth-api/infra_portal_client_secret').write_text('p'*43)

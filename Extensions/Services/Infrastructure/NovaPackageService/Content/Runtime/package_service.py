@@ -77,6 +77,12 @@ class Releases:
 
 
 class PackageHandler(ControlHandler, Handler):
+    def do_PUT(self):
+        if self.state.verifier is None:
+            self.close_connection = True
+            return self.reply(503, {"error": "release_signer_not_enrolled"})
+        return Handler.do_PUT(self)
+
     def control(self, token, body):
         if self.path != "/v1/internal/catalog" or set(body) != {"role"}:
             raise PermissionError()
@@ -111,17 +117,22 @@ def build(cfg):
     if "base_token_file" in cfg:
         paths.append(cfg["base_token_file"])
     check_tokens(paths)
-    if not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", cfg["fingerprint"]):
-        raise ValueError("Supply the pinned release signer fingerprint")
-    ring = Path(cfg["keyring"])
-    if not ring.is_absolute() or not ring.is_file():
-        raise ValueError("Missing release verification keyring")
-    binary = Path(cfg.get("gpgv", "/usr/bin/gpgv"))
-    mode = binary.lstat()
-    if (not binary.is_absolute() or binary.name != "gpgv" or not stat.S_ISREG(mode.st_mode)
-            or not os.access(binary, os.X_OK) or mode.st_uid not in (0, os.geteuid()) or mode.st_mode & 0o022):
-        raise ValueError("Install a trusted gpgv executable")
-    verifier = GpgPinnedVerifier(ring, cfg["fingerprint"], str(binary))
+    if cfg.get("catalog_only") is True:
+        if "keyring" in cfg or "fingerprint" in cfg:
+            raise ValueError("Choose catalog-only or signed publication")
+        verifier = None
+    else:
+        if not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", cfg["fingerprint"]):
+            raise ValueError("Supply the pinned release signer fingerprint")
+        ring = Path(cfg["keyring"])
+        if not ring.is_absolute() or not ring.is_file():
+            raise ValueError("Missing release verification keyring")
+        binary = Path(cfg.get("gpgv", "/usr/bin/gpgv"))
+        mode = binary.lstat()
+        if (not binary.is_absolute() or binary.name != "gpgv" or not stat.S_ISREG(mode.st_mode)
+                or not os.access(binary, os.X_OK) or mode.st_uid not in (0, os.geteuid()) or mode.st_mode & 0o022):
+            raise ValueError("Install a trusted gpgv executable")
+        verifier = GpgPinnedVerifier(ring, cfg["fingerprint"], str(binary))
     state = State(Path(cfg["storage"]), Path(cfg["database"]), secret(cfg["upload_token_file"]),
                   secret(cfg["base_token_file"]) if "base_token_file" in cfg else "",
                   verifier, cfg.get("max_upload", 512 * 1024 * 1024))

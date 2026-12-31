@@ -13,7 +13,7 @@ def healthy(filename):
     name = os.environ.get("CELESTIA_HEALTH_HOST") or cfg["bind"]
     tls = ssl.create_default_context(cafile=cfg["ca_file"])
     tls.minimum_version = ssl.TLSVersion.TLSv1_3
-    tls.load_cert_chain(cfg["cert"], cfg["key"])
+    tls.load_cert_chain(cfg.get("client_cert", cfg["cert"]), cfg.get("client_key", cfg["key"]))
     connection = http.client.HTTPConnection(name, cfg["port"], timeout=2)
     try:
         with socket.create_connection((cfg["bind"], cfg["port"]), timeout=2) as raw:

@@ -4,6 +4,7 @@ set -euo pipefail
 assets=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 role=${1:-}
 case "$role" in
+    owner) extensions=(keyforge novagatewayservice novafleetregistryservice novapackageservice novaapiservice novaauthenticationproviderservice corednsorchestrator) ;;
     gateway) extensions=(novagatewayservice) ;;
     ingress) extensions=(novaloadbalancerservice) ;;
     fleet) extensions=(novafleetregistryservice) ;;
@@ -15,7 +16,7 @@ case "$role" in
     coredns) extensions=(corednsorchestrator) ;;
     planner) extensions=(coreorchestrator novagatewayservice novaapiservice novaauthenticationproviderservice mariadborchestrator
         redisorchestrator rabbitmqorchestrator novacdnservice wireguardorchestrator) ;;
-    *) printf 'Usage: build-native-role.sh gateway|ingress|fleet|packages|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
+    *) printf 'Usage: build-native-role.sh owner|gateway|ingress|fleet|packages|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
 esac
 extension_roots=$(IFS=';'; printf '%s' "${extensions[*]}")
 
@@ -41,7 +42,7 @@ rsync -a --exclude=Binaries --exclude=Intermediate --exclude=.git --exclude='._*
     "$checkout/Utilities" "$checkout/Content" "$checkout/Docs" "$work/source/"
 
 declare -a cache_args=()
-if [[ "$role" == gateway || "$role" == ingress || "$role" == planner ]]; then
+if [[ "$role" == owner || "$role" == gateway || "$role" == ingress || "$role" == planner ]]; then
     cache_args+=("-DNOVA_RUST_SERVICES=ON")
 fi
 if [[ -n "${NOVA_OPENSSL_RUNTIME_LICENSE:-}" ]]; then

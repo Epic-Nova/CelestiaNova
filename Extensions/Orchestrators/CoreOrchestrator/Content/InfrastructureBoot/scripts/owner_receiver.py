@@ -180,7 +180,11 @@ def settings(req):
 
 def build(req, work):
     images=dict(req['images'])
+    pulled=set()
     for name,ref in images.items():
+        if ref in pulled:
+            continue
+        pulled.add(ref)
         print('Pulling',name,flush=True)
         run('docker','pull',ref,timeout=1200)
         config=json.loads(run('docker','image','inspect','--format','{{json .Config}}',ref))
@@ -277,6 +281,105 @@ def launch_origin(image, req):
     raise RuntimeError('Private website origin unavailable')
 
 
+# The first assignments come from the pinned Plan, before a catalog or broker exists.
+ROLES = {'keyforge':('keyforge',), 'gateway':('novagatewayservice',),
+         'fleet-registry':('novafleetregistryservice','--fleet-serve'),
+         'package-service':('novapackageservice','--package-serve')}
+BINARY = '/opt/celestianova/bin/CelestiaNova'
+
+
+def provision_native(req):
+    image=req['images']['celestia']
+    require(all(req['images'][k]==image for k in ROLES),'Expected one approved native runtime')
+    folder=ROOT/'native'
+    folder.mkdir(mode=0o700,exist_ok=True)
+    require(folder.resolve()==folder and folder.stat().st_mode & 0o777==0o700,'Invalid native workspace')
+    os.chown(folder,10001,10001)
+    mounts=ROOT/'secrets'
+    # Existing operator-provided JWK must match a retry and is never replaced.
+    inputs=(('auth-api','infra_auth_jwk','auth','auth-jwk.json'),
+            ('package-service','release.gpg','package-service','release.gpg'),
+            ('package-service','fingerprint','package-service','fingerprint'))
+    for src,name,role,target in inputs:
+        if src+'/'+name in req['files']:
+            data=(mounts/src/name).read_bytes()
+            destination=folder/role/target
+            require(not destination.exists() or destination.read_bytes()==data,'Native input changed during retry')
+            put(destination,data)
+            for path in (destination.parent,destination):
+                os.chown(path,10001,10001)
+    endpoints={k:networks(k)[-1][1] for k in ('fleet-registry','package-service')}
+    run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL',
+        '--security-opt','no-new-privileges','--user','10001:10001','--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777',
+        '-e','CELESTIA_RUNTIME_ROOT=/tmp/runtime','-e','CELESTIA_LOG_DIRECTORY=/tmp/logs',
+        '--mount','type=bind,src='+str(folder)+',dst=/bootstrap','--entrypoint','python3',
+        image,'-IB','/opt/infrastructureboot/owner_runtime.py',json.dumps(endpoints),*sorted(req['env']))
+    def copy(role, name, source):
+        require(source.resolve()==source and source.is_file() and source.stat().st_size<=65536,'Invalid bootstrap output')
+        put(mounts/role/name,source.read_bytes())
+    copy('auth-api','infra_auth_jwk',folder/'auth/auth-jwk.json')
+    if 'auth-api/infra_auth_profile' not in req['files']:
+        copy('auth-api','infra_auth_profile',folder/'auth/profile.pem')
+    copy('auth-api','owner-ca.pem',folder/'auth/ca.pem')
+    if 'gateway/client.pem' not in req['files']:
+        for name,src in [('ca.pem','ca.pem'),('client.pem','client.pem'),('client-key.pem','client.key')]:
+            copy('gateway',name,folder/'gateway'/src)
+    for name,src in [('authority-token','infra_keyforge_authority'),('workload-verifier-token','infra_workload_verifier')]:
+        copy('keyforge',name,mounts/'auth-api'/src)
+
+
+def verify_assignments(expected, port=8444):
+    """The host never accepts arbitrary commands or out-of-Plan roles from the registry."""
+    host=ROOT/'native/host'
+    tls=ssl.create_default_context(cafile=str(host/'ca.pem'))
+    tls.minimum_version=ssl.TLSVersion.TLSv1_3
+    tls.load_cert_chain(host/'client.pem',host/'client.key')
+    name='fleet-registry.internal'
+    with socket.create_connection((networks('fleet-registry')[-1][1],port),timeout=5) as sock:
+        client=http.client.HTTPConnection(name,port,timeout=5)
+        try:
+            client.sock=tls.wrap_socket(sock,server_hostname=name)
+            client.request('POST','/v1/fleet/view',b'{"host":"owner-host"}',
+                           {'Content-Type':'application/json','Authorization':'Bearer '+(host/'view').read_text().strip()})
+            reply=client.getresponse()
+            require(reply.status==200,'Fleet did not authorize this host')
+            rows=json.loads(reply.read(65536))['items']
+            require(len(rows)==len(expected) and
+                    {r['role'] for r in rows if r['host']=='owner-host' and r['assigned'] is True}==set(expected),
+                    'Fleet assignment does not match the reviewed Plan')
+        finally:
+            client.close()
+
+
+def role_args(name, args, req):
+    extension,*flags=ROLES[name]
+    args.extend(('--entrypoint',BINARY,'--cap-drop','ALL','--init','--read-only',
+                 '--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777','-e','CELESTIA_RUNTIME_ROOT=/tmp/runtime',
+                 '-e','CELESTIA_LOG_DIRECTORY=/tmp/logs','-e','CELESTIA_STATUS_API_ENABLED=0',
+                 '--network-alias',name+'.internal'))
+    if name!='gateway':
+        args.extend(('--mount',f'type=bind,src={ROOT}/native/{name},dst=/run/owner,readonly'))
+    if name=='keyforge':
+        for key,value in dict(HOST='0.0.0.0',PORT='8070',STATE_PATH='/state/registry.json',
+                ROOT_KEY_FILE='/run/owner/root-key',ADMIN_TOKEN_FILE='/run/owner/admin-token',
+                AUTHORITY_TOKEN_FILE='/run/secrets/authority-token',TLS_CERT_FILE='/run/owner/tls.pem',
+                TLS_KEY_FILE='/run/owner/tls.key',WORKLOAD_AUTHORITY_URL='http://auth-api:8080',
+                WORKLOAD_ALLOW_INTERNAL_HTTP='true',WORKLOAD_AUTHORITY_TOKEN_FILE='/run/secrets/workload-verifier-token',
+                WORKLOAD_JWKS_FILE='/run/owner/auth-jwks').items():
+            args.extend(('-e','KEYFORGE_'+key+'='+value))
+        probe='curl -fsS --noproxy "*" --cacert /run/owner/ca.pem --resolve keyforge.internal:8070:127.0.0.1 https://keyforge.internal:8070/health'
+    elif name=='gateway':
+        domain=req['sources']['auth-api']['domain']
+        require(re.fullmatch('[a-z0-9.-]+',domain),'Invalid Gateway health name')
+        probe=f'curl -fsS --noproxy "*" --resolve {domain}:443:127.0.0.1 https://{domain}/gateway/v1/status'
+    else:
+        key='FLEET_REGISTRY' if name=='fleet-registry' else 'PACKAGE'
+        args.extend(('-e',f'CELESTIA_{key}_CONFIG=/run/owner/service.json','-e','CELESTIA_HEALTH_HOST='+name+'.internal'))
+        probe='python3 -IB /opt/infrastructureboot/private_health.py /run/owner/service.json'
+    args.extend(('--health-cmd',probe,'--health-interval','5s','--health-timeout','4s','--health-retries','12'))
+    return ['--service-mode','--load-extension',extension,'--status-file','/tmp/runtime/status.json',*flags]
+
+
 def launch(name,image,public,req,migrate=False):
     container='cn-owner-'+name+('-migration' if migrate else '')
     links=networks(name)
@@ -352,7 +455,11 @@ def launch(name,image,public,req,migrate=False):
             args.extend(('-p',f'{public}:53:53/udp'))
     if not migrate:
         args.extend(('--restart','unless-stopped'))
-    args.append(image)
+    command=[]
+    if req.get('native_roles') and name in ROLES:
+        require(numeric==10001,'Expected Celestia owner runtime user 10001')
+        command=role_args(name,args,req)
+    args.extend([image,*command])
     if migrate and name=='novaverse':
         args.extend(('sh','-ec','php artisan migrate --force --no-interaction && '
                      'php artisan migrate --database=status --path=database/migrations/status --force --no-interaction'))
@@ -508,15 +615,26 @@ def main():
         require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
         req=receive(sys.stdin.buffer,Path(tmp))
         settings(req)
-        binding=dashboard(req,public)
         print('Ubuntu packages and private bridges',flush=True)
         install()
         images=build(req,Path(tmp))
+        if req.get('native_roles'):
+            print('Initializing KeyForge and private Fleet roles',flush=True)
+            provision_native(req)
+        binding=dashboard(req,public)
         print('Provisioning databases',flush=True)
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
         req['attempt']=secrets.token_hex(16)
         try:
-            for name in START_ORDER:
+            order=START_ORDER
+            if req.get('native_roles'):
+                # Offline trust and the private registry cannot depend on themselves.
+                for role in ('keyforge','fleet-registry'):
+                    print('Starting',role,flush=True)
+                    launch(role,images[role],public,req)
+                verify_assignments(images)
+                order=tuple(role for role in START_ORDER if role not in ('keyforge','fleet-registry'))
+            for name in order:
                 if name not in images:
                     continue
                 print('Starting',name,flush=True)

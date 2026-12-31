@@ -4,6 +4,7 @@ import contextlib
 import secrets
 import owner_canvas
 import owner_onboarding
+import owner_images
 from owner_diagnostics import Diagnostics, PIN_RESULT, classify
 import hashlib
 import json
@@ -143,6 +144,10 @@ def save_identity(workspace, path, host_key=None, *, original=None):
     config['identity'] = str(path)
     if host_key is not None:
         config['host_key'] = str(host_key)
+    save_settings(workspace, config, previous)
+
+
+def save_settings(workspace, config, previous):
     with tempfile.NamedTemporaryFile(mode='w', dir=workspace, delete=False) as out:
         try:
             os.fchmod(out.fileno(), 0o600)
@@ -598,6 +603,7 @@ def setup(workspace, path):
     confirm(tr('Create missing local templates and check access?', 'Fehlende lokale Vorlagen ergänzen und den Zugang prüfen?'))
     require(read_plan(path) == raw, tr('File changed. Review the plan again.', 'Die Datei wurde geändert. Prüfe den Plan erneut.'))
     prepare_files(workspace, plan)
+    vpn_only = ui and not owner_images.review(ui, workspace, save_settings)
     handle, host_key, pinned, address = credentials(workspace)
 
     def verify():
@@ -614,7 +620,7 @@ def setup(workspace, path):
         except owner_menu.Invalid as exc:
             raise SetupError(str(exc)) from None
     resumed = os.path.lexists(profile)
-    if ui and not resumed:
+    if ui and not resumed and not vpn_only:
         reserve_account()
     opts = ['--identity', handle, '--host-key', host_key]
     prepared_here = False
@@ -635,14 +641,19 @@ def setup(workspace, path):
                 ui.confirm(tr('Review DNS before installing. Keep the current nameservers.',
                               'DNS vor Installation prüfen. Bisherige Nameserver beibehalten.') +
                            '\n\n' + '\n\n'.join(owner_onboarding.dns_steps(enabled(plan), ip)))
-                preflight(workspace, plan, handle, host_key)
+                if not vpn_only:
+                    preflight(workspace, plan, handle, host_key)
+                else:
+                    note(tr('VPN only. Public SSH stays enabled. No applications will be installed.',
+                            'Nur VPN. Öffentliches SSH bleibt aktiv. Keine Anwendungen werden installiert.'))
             note(tr('Use a fresh Ubuntu 22.04 VM. Keep the provider console open.', 'Nur auf einer leeren Ubuntu-22.04-VM starten. Provider-Konsole offen halten.'))
             note('SSH', user+'@'+ip)
             note(tr('Enter the initial password only in the Server password dialog.' if ui else 'Enter the password only at the OpenSSH prompt.',
                     'Startpasswort nur im Dialog Serverpasswort eingeben.' if ui else 'Das erste Passwort fragt ausschließlich OpenSSH ab.'))
             confirm(tr('Prepare WireGuard and the server firewall?', 'WireGuard und Firewall auf dem Server vorbereiten?'))
             verify()
-            check_sources(workspace, plan)
+            if not vpn_only:
+                check_sources(workspace, plan)
             verify()
             run(BOOT, 'prepare', *opts, '--expected-fingerprint', owner.bootstrap.fingerprint(pinned), '--host', ip, '--bootstrap-user', user, '--output', profile)
             prepared_here = True
@@ -658,6 +669,10 @@ def setup(workspace, path):
     confirm(tr('Is the VPN active and the YubiKey ready for verification?', 'VPN aktiv und YubiKey bereit für die Serverprüfung?'))
     verify()
     state = probe(handle, host_key)
+    if vpn_only:
+        note(tr('VPN verified. No applications installed or SSH policy changed in this step. Resume setup with approved images.',
+                'VPN geprüft. In diesem Schritt keine Installation oder SSH-Änderung. Mit freigegebenen Images fortsetzen.'))
+        return
     if state.startswith(('installed ', 'deferred ')):
         images = json.loads(owner.private(workspace, 'owner.json'))['images']
         expected = hashlib.sha256(json.dumps([enabled(plan), images], sort_keys=True).encode()).hexdigest()

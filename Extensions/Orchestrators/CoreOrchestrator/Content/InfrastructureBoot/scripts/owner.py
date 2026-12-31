@@ -25,6 +25,7 @@ import bootstrap
 
 AUTH_FILES = ("infra_auth_jwk", "infra_keyforge_authority", "infra_auth_profile", "infra_workload_verifier",
               "infra_portal_client_id", "infra_portal_client_secret")
+NATIVE = ("celestia","keyforge","gateway","fleet-registry","package-service")
 CORE = ("keyforge", "redis", "rabbitmq", "celestia", "provider-host", "package-service", "fleet-registry",
         "coredns", "stalwart", "gateway")
 DIGEST = re.compile(r"[a-z0-9][a-z0-9._/-]{1,200}@sha256:[0-9a-f]{64}")
@@ -132,6 +133,12 @@ def init(root, *, create_plan=True, draft=None):
                           lambda m: auth if m[0].startswith('auth.') else portal, template)
         create(root/name, "# "+k+" · Docker env-file · read only at runtime\n"+template)
     create(root/'secrets/network-portal/session-key',secrets.token_urlsafe(32)+"\n")
+    auth_secrets=root/'secrets/auth-api'
+    for name in ('infra_keyforge_authority','infra_workload_verifier'):
+        create(auth_secrets/name, secrets.token_urlsafe(32)+'\n')
+    if not any((auth_secrets/('infra_portal_client_'+key)).exists() for key in ('id','secret')):
+        create(auth_secrets/'infra_portal_client_id',str(uuid.uuid4())+'\n')
+        create(auth_secrets/'infra_portal_client_secret',secrets.token_urlsafe(32)+'\n')
     owner_providers.init(root)
     create(root/'.gitignore',"*\n")
 
@@ -227,7 +234,22 @@ def collect(root,plan):
             if not data:
                 raise ValueError("Empty file in "+k)
             files[k+'/'+path.name]=base64.b64encode(data).decode()
-    needed=['auth-api/'+name for name in AUTH_FILES]+['gateway/ca.pem','gateway/client.pem','gateway/client-key.pem','network-portal/session-key']
+    shared=all(images[name]==images['celestia'] for name in NATIVE)
+    required=set(AUTH_FILES)
+    mesh={'gateway/ca.pem','gateway/client.pem','gateway/client-key.pem'}
+    if shared:
+        required-={'infra_auth_jwk','infra_auth_profile'}
+        if not mesh.intersection(files):
+            mesh.clear()
+        if any(line.startswith('KEYFORGE_') for line in env['keyforge'].splitlines()):
+            raise ValueError('Remove conflicting KeyForge settings from env/keyforge.env')
+        env['auth-api']='\n'.join(line for line in env['auth-api'].splitlines()
+            if not line.startswith(('INFRA_KEYFORGE_AUTHORITY_URL=', 'INFRA_KEYFORGE_AUTHORITY_ALLOW_INTERNAL_HTTP=')))
+        env['auth-api']+='\nINFRA_KEYFORGE_AUTHORITY_URL=https://keyforge.internal:8070\nINFRA_KEYFORGE_AUTHORITY_ALLOW_INTERNAL_HTTP=false\n'
+        signer={'package-service/release.gpg','package-service/fingerprint'}
+        if signer.intersection(files) and not signer<=files.keys():
+            raise ValueError('Provide the public keyring and signer fingerprint together')
+    needed=['auth-api/'+name for name in required]+list(mesh)+['network-portal/session-key']
     for k in [*sources,'gateway']:
         t='edge/'+k
         if k not in ('auth-api',):
@@ -259,6 +281,11 @@ def collect(root,plan):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
     owner_providers.configure(root,private,env,files,expected,client)
     result=dict(images=images,sources=sources,env=env,files=files)
+    if shared:
+        authority=base64.b64decode(files['auth-api/infra_keyforge_authority']).strip()
+        if not re.fullmatch(rb'[a-zA-Z0-9_-]{43}',authority) or authority==base64.b64decode(files['gateway/authority']).strip():
+            raise ValueError('Expected a separate KeyForge authority credential')
+        result['native_roles']=True
     # A blank address on the current paired release defers enrollment until after install.
     defaults=json.loads((HERE/'../examples/ubuntu22-owner.infraboot').read_bytes())
     paired=all(all(sources.get(n['id'],{}).get(k)==n['source'][k] for k in ('repository','ref','context','dockerfile'))
