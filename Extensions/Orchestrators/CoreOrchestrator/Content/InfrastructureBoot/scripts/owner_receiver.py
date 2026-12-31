@@ -60,6 +60,7 @@ SIGNALS = {
     'buildx': (b'buildx component is missing', b'buildkit is enabled but'),
     'permission': (b'permission denied', b'operation not permitted'),
     'cmake': (b'cmake error',),
+    'cargo-offline': (b'no matching package named', b'but --offline was specified', b"you're using offline mode"),
     'rust-build': (b'could not compile', b'failed to get `'),
     'missing-file': (b'no such file or directory', b'failed to calculate checksum'),
 }

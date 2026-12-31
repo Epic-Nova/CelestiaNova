@@ -105,6 +105,16 @@ def entry(out,name,data):
     out.addfile(info,io.BytesIO(data))
 
 
+def owner_builder(recipe):
+    # Compose this on the client so existing Git pins also get a warm Cargo cache.
+    build=b'RUN mkdir /work && bash '
+    if recipe.count(build)!=1 or b'COPY . .' not in recipe.partition(build)[0]:
+        raise ValueError('Unsupported owner build recipe')
+    fetch=(b"""RUN cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')" """
+           b'--manifest-path Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/Cargo.toml\n')
+    return recipe.replace(build,fetch+build,1)
+
+
 def contexts(spec,folder,snapshots):
     check(spec)
     provider(snapshots,folder/'build-provider-host')
@@ -129,7 +139,7 @@ def contexts(spec,folder,snapshots):
                         entry(out,path.name,src.extractfile(m).read())
                 runtime=data('celestia/Dockerfile').replace(b'ARG CELESTIA_RUNTIME_IMAGE=ubuntu:24.04\n',b'').replace(
                     b'FROM ${CELESTIA_RUNTIME_IMAGE}',b'FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09').replace(b'--from=celestia_release / ',b'--from=celestia_release /release/ ')
-                entry(out,'Dockerfile',data('owner/owner.Dockerfile')+b'\n'+runtime)
+                entry(out,'Dockerfile',owner_builder(data('owner/owner.Dockerfile'))+b'\n'+runtime)
             for role in ('redis','rabbitmq','stalwart','coredns'):
                 with owner_sources.docker_context(folder/('build-'+role)) as out:
                     recipe=data('owner/'+role+'.Dockerfile')

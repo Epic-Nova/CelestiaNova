@@ -26,6 +26,21 @@ class BuildOnHost(unittest.TestCase):
         owner.init(self.root)
         self.spec=dict(celestia='b'*40,providers=owner_build.PROVIDER_REV)
 
+    def test_owner_prefetch_before_native_build(self):
+        recipe=(Path(__file__).resolve().parents[1]/'deploy/owner/owner.Dockerfile').read_bytes()
+        prepared=owner_build.owner_builder(recipe)
+        self.assertIn(b'cargo fetch --locked --target',prepared)
+        self.assertLess(prepared.index(b'cargo fetch'),prepared.index(b'build-native-role.sh'))
+        with self.assertRaises(ValueError):
+            owner_build.owner_builder(b'FROM scratch')
+
+    def test_missing_offline_crate_diagnostic(self):
+        proc=Mock(returncode=1,stdout=b'',stderr=b'error: no matching package named `hyper` found')
+        with patch.object(receiver.subprocess,'run',return_value=proc), patch.object(receiver,'failure') as report:
+            with self.assertRaises(RuntimeError):
+                receiver.run('docker','build')
+            report.assert_called_once_with(('docker','build'),1,'cargo-offline')
+
     def test_pax_build_context_is_repeatable_and_detectable_on_stdin(self):
         for name in ('one','two'):
             with owner_sources.docker_context(self.root/name) as archive:
@@ -130,5 +145,12 @@ class BuildOnHost(unittest.TestCase):
                 self.assertIn(b'FROM ',archive.extractfile(name).read())
                 self.assertFalse(any(Path(m.name).name.startswith('.env') or m.name.endswith('.key') for m in archive))
                 if role=='owner':
+                    recipe=archive.extractfile(name).read()
+                    gateway='Extensions/Services/Infrastructure/NovaGatewayService/Source/Rust/'
+                    self.assertIn(gateway+'Cargo.lock',archive.getnames())
+                    self.assertIn(b'--manifest-path '+gateway.encode()+b'Cargo.toml',recipe)
+                    self.assertEqual(recipe.count(b'cargo fetch --locked'),1)
+                    self.assertLess(recipe.index(b'COPY . .'),recipe.index(b'cargo fetch'))
+                    self.assertLess(recipe.index(b'cargo fetch'),recipe.index(b'RUN mkdir /work'))
                     self.assertIn('owner_runtime.py',archive.getnames())
                     self.assertIn('Extensions/Core/KeyForge/Source/CertificateStore.cpp',archive.getnames())
