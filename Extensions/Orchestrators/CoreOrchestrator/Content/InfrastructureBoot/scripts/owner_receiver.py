@@ -48,7 +48,8 @@ SIGNALS = {
     'registry-auth': (b'pull access denied', b'failed to authorize', b'unauthorized:'),
     'image-platform': (b'no matching manifest', b'no match for platform'),
     'image-missing': (b'manifest unknown', b'manifest not found'),
-    'dns': (b'could not resolve', b'temporary failure resolving', b'no such host', b'temporary failure in name resolution'),
+    'asset-import': (b'unresolved_import', b'could not resolve import', b'could not resolve "./', b"could not resolve './"),
+    'dns': (b'could not resolve host', b'temporary failure resolving', b'no such host', b'temporary failure in name resolution'),
     'tls': (b'x509:', b'certificate verify failed', b'certificate signed by unknown'),
     'connection': (b'connection refused', b'connection reset', b'network is unreachable'),
     'timeout': (b'timed out', b'deadline exceeded', b'i/o timeout'),
@@ -378,22 +379,39 @@ def verify_edge(req):
                 run('openssl','pkey','-in',base/(cert+'.key'),'-passin','pass:','-pubout'),'TLS key mismatch')
 
 
+def build_image(work,name,source,meta,recipe,extra=(),timeout=2400):
+    # The protected journal binds the entire verified archive, recipe and build
+    # options to an immutable local image ID. Never authorize reuse by tag alone.
+    signature=hashlib.sha256(json.dumps([source,meta['digest'],recipe,extra]).encode()).hexdigest()
+    checkpoint=ROOT/'builds'/(name+'.json')
+    if checkpoint.is_file():
+        saved=json.loads(checkpoint.read_bytes())
+        ref=saved.get('image','')
+        if saved.get('signature')==signature and re.fullmatch('sha256:[0-9a-f]{64}',ref):
+            check=subprocess.run(['docker','image','inspect','--format','{{.Id}}',ref],
+                                 capture_output=True,timeout=30)
+            if check.returncode==0 and check.stdout.strip()==ref.encode():
+                print('Reusing',name,flush=True)
+                return ref
+    print('Building',name,flush=True)
+    iid=work/('iid-'+name)
+    with (work/source).open('rb') as src:
+        run('docker','build','--progress=plain','--pull',*extra,'--file',recipe,'--iidfile',str(iid),
+            '-t','cn-owner/'+name+':'+meta['digest'][:24],'-',stdin=src,timeout=timeout)
+    ref=iid.read_text().strip()
+    require(re.fullmatch('sha256:[0-9a-f]{64}',ref),'Invalid local build result for '+name)
+    put(checkpoint,json.dumps(dict(signature=signature,image=ref)))
+    return ref
+
+
 def local_images(req,work):
-    # Image IDs are local Docker content identifiers, never registry digests.
     result={}
     for role,meta in req['builds'].items():
-        print('Building',role,flush=True)
         dockerfile='Host/Dockerfile' if role=='provider-host' else 'Dockerfile'
-        iid=work/('iid-'+role)
-        with (work/('build-'+role)).open('rb') as src:
-            extra=[]
-            if role=='provider-host':
-                extra=['--build-arg','PROVIDER_HOST_BASE=php:8.4-cli-bookworm@sha256:eec8e51a94704052a2f2bee0eac0338b2b7c232428c0a6cc5f7d3374165de4bf']
-            run('docker','build','--progress=plain','--pull',*extra,'--file',dockerfile,'--iidfile',str(iid),
-                '-t','cn-owner/'+role+':'+meta['digest'][:24],'-',stdin=src,timeout=7200)
-        ref=iid.read_text().strip()
-        require(re.fullmatch('sha256:[0-9a-f]{64}',ref),'Invalid local build result for '+role)
-        result[role]=ref
+        extra=[]
+        if role=='provider-host':
+            extra=['--build-arg','PROVIDER_HOST_BASE=php:8.4-cli-bookworm@sha256:eec8e51a94704052a2f2bee0eac0338b2b7c232428c0a6cc5f7d3374165de4bf']
+        result[role]=build_image(work,role,'build-'+role,meta,dockerfile,extra,7200)
     native=result.pop('owner')
     result.update(dict.fromkeys([*ROLES,'celestia'],native))
     require(result.keys()==req['images'].keys(),'Unexpected built role set')
@@ -422,11 +440,7 @@ def build(req, work):
         if name in ('gateway','celestia') and 'CelestiaNova' in str(config.get('Entrypoint')):
             require(config.get('Cmd'),'Provide role arguments in your Celestia image: '+name)
     for name,archive in req['archives'].items():
-        print('Building',name,flush=True)
-        image='cn-owner/'+name+':'+archive['digest'][:24]
-        with (work/name).open('rb') as src:
-            run('docker','build','--progress=plain','--pull','--file',archive['recipe'],'-t',image,'-',stdin=src,timeout=2400)
-        images[name]=image
+        images[name]=build_image(work,name,name,archive,archive['recipe'])
     return images
 
 

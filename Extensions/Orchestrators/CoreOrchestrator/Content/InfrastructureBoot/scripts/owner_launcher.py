@@ -801,9 +801,13 @@ def setup(workspace, path):
         verify()
         state = probe(handle, host_key, workspace)
     require(state == 'locked', tr('SSH hardening is unconfirmed. Verify the server before continuing.', 'Keine bestätigte SSH-Absicherung. Prüfe den Server, bevor du fortfährst.'))
-    if ui: ui.step(7, tr('Install server', 'Server installieren'))
+    continuing = resumed and (workspace/'install.log').is_file()
+    if ui:
+        ui.step(7, tr('Continue installation','Installation fortsetzen') if continuing else tr('Install server','Server installieren'))
     note(tr('SSH over WireGuard verified. The server will build the pinned Git commits.', 'SSH über WireGuard bestätigt. Die Installation baut die im Plan festgelegten Git-Commits auf dem Server.'))
-    if field(tr('Start initial installation? Type INSTALL', 'Erstinstallation starten? Eingabe INSTALL')) != 'INSTALL':
+    question = (tr('Continue and verify saved images? Type INSTALL','Fortsetzen und gespeicherte Images prüfen? Eingabe INSTALL')
+                if continuing else tr('Start initial installation? Type INSTALL','Erstinstallation starten? Eingabe INSTALL'))
+    if field(question) != 'INSTALL':
         raise Cancelled
     verify()
     require(preflight(workspace, plan, handle, host_key) == reviewed, tr('Configuration changed. Review again.', 'Konfiguration geändert. Bitte erneut prüfen.'))

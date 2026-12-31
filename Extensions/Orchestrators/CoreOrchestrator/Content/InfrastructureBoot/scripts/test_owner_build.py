@@ -82,7 +82,7 @@ class BuildOnHost(unittest.TestCase):
                 return ''
             self.assertEqual(cmd[:3],('docker','image','inspect'))
             return json.dumps(dict(Entrypoint=['/start'],Healthcheck=dict(Test=['CMD','/probe'])))
-        with patch.object(receiver,'run',side_effect=run):
+        with patch.object(receiver,'ROOT',self.root), patch.object(receiver,'run',side_effect=run):
             actual=receiver.build(request,other)
         self.assertEqual(set(actual),set(owner.CORE))
         self.assertEqual(len(set(actual.values())),6)

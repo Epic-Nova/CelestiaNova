@@ -47,21 +47,34 @@ def review(ui, workspace, save):
         if not isinstance(images,dict) or set(images)-set(owner.CORE):
             raise ValueError('Invalid role map')
         path = workspace/'approved-images.json'
-        message = message or tr('Build from Git on the server or import approved releases. Existing image pins are preserved.',
-                     'Auf dem Server aus Git bauen oder freigegebene Releases importieren. Gültige Einträge bleiben erhalten.')
         pending = missing(images)
         if not pending:
             return True
-        ui.step(1, tr('Deployment images','Deployment-Images'))
-        controls = [('import',tr('Import approved-images.json','approved-images.json importieren')),
-                    ('native',tr('Assign one Celestia image to native services','Ein Celestia-Image für native Dienste')),
-                    ('edit',tr('Enter an individual image','Einzelnes Image eintragen')),
-                    ('reload',tr('Reload owner.json','owner.json neu laden')),
-                    ('vpn',tr('Prepare WireGuard only · no deployment','Nur WireGuard vorbereiten · keine Installation'))]
+        pinned = config.get('server_build')
+        ui.step(1, tr('Server setup','Server einrichten'))
+        controls = []
         if len(pending)==len(owner.CORE):
-            controls.insert(0,('build',tr('Build all images on the Ubuntu server','Alle Images auf dem Ubuntu-Server bauen')))
-        action = ui.choose(message+'\n\n'+str(len(owner.CORE)-len(pending))+' / '+str(len(owner.CORE))+
-                           '\n'+', '.join(pending)+'\n\n'+str(path),controls)
+            if pinned:
+                owner_build.check(pinned)
+                controls.append(('resume',tr('Continue server build','Server-Build fortsetzen')))
+            else:
+                controls.append(('build',tr('Build on Ubuntu','Auf Ubuntu bauen')))
+        controls.extend([('vpn',tr('WireGuard only','Nur WireGuard')),
+                         ('advanced',tr('Release images …','Release-Images …'))])
+        summary = (tr('Saved Git revisions · completed images will be checked.',
+                      'Gespeicherte Git-Stände · fertige Images werden geprüft.') if pinned else
+                   tr('Build from Git, prepare VPN access or use a published release.',
+                      'Aus Git bauen, VPN vorbereiten oder ein Release verwenden.'))
+        action = ui.choose(message or summary,controls)
+        message = None
+        if action=='resume':
+            return True
+        if action=='advanced':
+            action=ui.choose(tr('Missing roles','Fehlende Rollen')+'  ·  '+', '.join(pending),[
+                ('import',tr('Import approved-images.json','approved-images.json importieren')),
+                ('native',tr('Shared Celestia image','Gemeinsames Celestia-Image')),
+                ('edit',tr('Assign one role','Einzelne Rolle zuweisen')),
+                ('reload',tr('Back','Zurück'))])
         if action=='build':
             pinned=config.get('server_build') or dict(celestia=owner_build.revision(),providers=owner_build.PROVIDER_REV)
             owner_build.check(pinned)

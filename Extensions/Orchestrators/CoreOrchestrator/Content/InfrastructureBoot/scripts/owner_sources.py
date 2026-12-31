@@ -148,7 +148,15 @@ def context(repository, source, result, *, api_domain=''):
         "@celestia/astro": {"package.json","package-lock.json"},
         "@celestia/laravel": {"composer.json","artisan","public/index.php"},
     }.get(recipe,set())
+    # Novaverse imports this document via Vite. Its unanchored export-ignore
+    # rule also hides the nested changelog. Restore only this regular Git blob.
+    legal = "Legal/CHANGELOG.md"
+    restore = False
     for line in git("ls-tree","-r",tree,directory=repository).splitlines():
+        if (source.get("repository","").endswith("Epic-Nova/Novaverse-Website.git")
+                and tree == commit and recipe == "@celestia/laravel"
+                and line.startswith(b"100644 blob ") and line.endswith(b"\t"+legal.encode())):
+            restore = True
         # This repository ships an optional operator-only gitlink. It must not
         # enter the Laravel image or cause a second remote to receive credentials.
         if line.startswith(b"160000 ") and not (source["repository"].endswith("Epic-Nova/Everything-Gorgeous.git")
@@ -168,6 +176,8 @@ def context(repository, source, result, *, api_domain=''):
                     continue
                 if path.name.startswith(".env") or path.name in (".gitmodules",".npmrc",".netrc","auth.json","id_rsa","id_ed25519") or path.suffix in (".key",".p12",".pfx"):
                     continue
+                if item.name == legal:
+                    restore = False
                 found |= item.name == recipe
                 required.discard(item.name)
                 # Git archives of a subtree otherwise carry the time of extraction.
@@ -177,6 +187,11 @@ def context(repository, source, result, *, api_domain=''):
                 item.mode &= 0o755
                 item.uid = item.gid = 0
                 out.addfile(item,src.extractfile(item))
+            if restore:
+                content = git("cat-file","blob",commit+":"+legal,directory=repository)
+                entry = tarfile.TarInfo(legal)
+                entry.size = len(content)
+                out.addfile(entry,io.BytesIO(content))
             if required:
                 raise BuildInputError("Missing files in "+source["context"]+": "+", ".join(sorted(required)))
             if custom:

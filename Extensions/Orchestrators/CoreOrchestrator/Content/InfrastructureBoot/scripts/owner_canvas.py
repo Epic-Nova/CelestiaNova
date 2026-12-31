@@ -247,7 +247,7 @@ def installation(wizard, stream, log=None):
              b'Initializing KeyForge and private Fleet roles': (2, tr('Initialize KeyForge and Fleet', 'KeyForge und Fleet einrichten')),
              b'Provisioning databases': (3, tr('Provision databases', 'Datenbanken einrichten')),
              b'Checking provider placement': (5, tr('Check providers and services', 'Provider und Dienste prüfen'))}
-    actions = {b'Pulling': (2, tr('Pull image', 'Image laden')), b'Building': (2, tr('Build image', 'Image bauen')), b'Starting': (4, tr('Start service', 'Dienst starten'))}
+    actions = {b'Reusing': (2, tr('Resume · verified image','Fortsetzen · geprüftes Image')), b'Pulling': (2, tr('Pull image', 'Image laden')), b'Building': (2, tr('Build image', 'Image bauen')), b'Starting': (4, tr('Start service', 'Dienst starten'))}
     with contextlib.ExitStack() as active:
         update = None
         hidden = False
@@ -269,7 +269,7 @@ def installation(wizard, stream, log=None):
                     log.stage(line.decode('ascii').lower().replace(' ','-'))
                 stage, label = fixed[line]
             else:
-                match = re.fullmatch(rb'(Pulling|Building|Starting) ([a-z0-9-]{1,80})', line)
+                match = re.fullmatch(rb'(Pulling|Building|Starting|Reusing) ([a-z0-9-]{1,80})', line)
                 if not match:
                     continue
                 if log and match[2].decode('ascii') in (*receiver.ORDER,'owner'):

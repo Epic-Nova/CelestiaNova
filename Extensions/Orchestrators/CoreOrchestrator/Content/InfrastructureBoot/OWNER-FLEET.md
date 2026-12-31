@@ -1,10 +1,10 @@
 # Owner Fleet bootstrap
 
-In Plan, open **Server setup → Deployment images**. Choose **Prepare WireGuard only** to provision the host tunnel and test access before any registry exists. This installs the VPN and firewall on a fresh host, keeps public SSH available and stops before application deployment. Keep the provider console open. Import the private `~/.celestia-owner/owner.conf` into WireGuard on your Mac. Resume with the same plan and workspace.
+In Plan, open **Server setup**. Choose **WireGuard only** to provision the host tunnel and test access before any registry exists. This installs the VPN and firewall on a fresh host, keeps public SSH available and stops before application deployment. Keep the provider console open. Import the private `~/.celestia-owner/owner.conf` into WireGuard on your Mac. Resume with the same plan and workspace.
 
 ## Build on the target server
 
-Start `Celestia.command` in the Git checkout on the Mac. In **Plan → Server setup → Deployment images** select **Build all images on the Ubuntu server** in a workspace without approved image pins. The wizard asks you to review the two Git revisions and saves the selection in your private owner.json. No approved-images.json, local Docker engine or publishing account is needed. The alternative release import below remains available for prebuilt deployments.
+Start `Celestia.command` in the Git checkout on the Mac. In **Plan → Server setup** select **Build on Ubuntu** in a workspace without approved image pins. The wizard asks you to review the two Git revisions and saves the selection in your private owner.json. No approved-images.json, local Docker engine or publishing account is needed. The alternative release import below remains available for prebuilt deployments.
 
 1. The Mac uses the committed Celestia source, the pinned Nova-Authentication-Providers revision and the enabled Git sources from Plan. Local edits outside those commits stay on the Mac. The wizard prepares the two provider packages using Node and fills blank Laravel and Redis secrets. Existing values are preserved. Git access to the repositories, a verified server host key, reviewed public DNS and the usual login and VPN checks still apply.
 2. After you verify the tunnel, secure SSH and confirm INSTALL, the host receives the build archives over SSH. Each archive is checked against its SHA-256 before building. Ubuntu 22.04 installs Docker, configures the bridges and builds six infrastructure images plus the enabled applications. Internet access to upstream images, dependency repositories and Ubuntu packages is required. The generated owner Dockerfile fetches the locked gateway dependencies from crates.io for the server architecture before Ninja runs Cargo offline. If an earlier run failed with a missing offline crate such as `hyper`, update the Mac checkout, relaunch Celestia and retry Install with the same plan and Git pins. Native compilation can take considerable time and disk space.
@@ -13,6 +13,14 @@ Start `Celestia.command` in the Git checkout on the Mac. In **Plan → Server se
 5. The single-host Corefile handles configured public zones via the PostgreSQL reader and Redis. Internal zones stay out of public DNS. Check authoritative answers before delegation. This plan has one Gateway and does not enable regional ingress or XDP. See [regional routing](../../../../../Docs/REGIONALES-ROUTING.md) for the separate multi-host configuration.
 
 The source path has been checked with Git snapshot and archive tests, simulated Docker commands and isolated native service tests. A full fresh Ubuntu host run remains a staging check.
+
+### Continue after an interrupted image build
+
+Open the same plan and workspace, choose **Server setup → Continue server build**, verify the VPN and SSH identity, and confirm **INSTALL**. The client sends the reviewed archives again. The server verifies their digests and checks each saved image ID against Docker. The private journal under `/etc/celestia-owner/builds/` records completed builds by archive digest, recipe and build arguments. An absent image or a changed input triggers a build. On the first retry from older installers only Docker's layer cache is available. Do not prune it.
+
+A failed image restarts at Docker's cached layers. The wizard still checks the host and prepares packages and networks. It blocks reinstalling an installed host or overwriting leftover containers. **Release images …** holds import and manual assignments.
+
+Novaverse needs the tracked `Legal/CHANGELOG.md` at build time. The client restores that one regular file from the pinned revision when Git export rules omit it. A missing frontend import appears as `asset-import` in diagnostics.
 
 ### Live image progress
 
