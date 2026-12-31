@@ -55,3 +55,15 @@ Keep nameservers set to the future CoreDNS hosts. The portal compares the observ
 2. Run at least two independent authoritative servers. Check authoritative SOA, NS, serials and service answers on each over UDP and TCP 53. Register glue where needed. A single default host is insufficient.
 3. Coordinate DNSSEC with the registrar. Avoid stale parent DS records. Keep Cloudflare serving during propagation. Change the registrar delegation only when ready.
 4. Remove cloudflare_nameservers from the active policy and reload the Primary. Verify public delegation, DNSSEC, web, mail and challenges from independent resolvers. Site verification may pause during NS propagation. Retain the old zone and rollback settings through TTL expiry.
+
+## Existing Epic Nova installation with the default mirai target
+
+If the portal expects only mirai.epicnova.net, confirm your assigned nameservers in Cloudflare first. Run this from the Mac checkout with WireGuard connected. Replace the example pair with the assigned names.
+
+```sh
+python3 Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/repair_portal.py --cloudflare alice.ns.cloudflare.com bob.ns.cloudflare.com
+```
+
+The helper checks the observed delegation inside the Primary, updates its private zone policy and briefly restarts only that container. Reconnect and reload the dashboard. The legacy portal collapses the guide on a fresh matched session. The updated portal also remembers Later in this browser per zone and target.
+
+Legacy builds share one nameserver list between verification and the zone editor. Pause CoreDNS editing on those builds. Run the same command after upgrading to separate the staged mirai target from the live pair. Use --restore-mirai instead of --cloudflare with the same pair to revert to the single original target. This changes no registrar records. Configure a second independent authoritative server before any real migration.
