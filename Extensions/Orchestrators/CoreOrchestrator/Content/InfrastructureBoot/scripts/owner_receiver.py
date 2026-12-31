@@ -972,7 +972,8 @@ def proxy_config(req,public):
         elif name=='auth-api':
             lines.extend(['location ^~ /providers/ { return 404; }',
                           'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
-                          'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
+                          # Jammy nginx 1.18 omits TLS 1.3 by default. Rust accepts only TLS 1.3.
+                          'proxy_ssl_protocols TLSv1.3;', 'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
                           'proxy_ssl_trusted_certificate '+(str(ROOT/'trust/keyforge.crt') if 'gateway' in req.get('internal_tls',{}) else '/etc/ssl/certs/ca-certificates.crt')+';',
                           'location / { proxy_pass https://'+networks('gateway')[0][1]+':443; }'])
         else:

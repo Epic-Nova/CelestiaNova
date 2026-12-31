@@ -236,3 +236,18 @@ briefly restarts that container. Unknown revisions are refused. Reconnect in
 Network control after the health check. Container replacement requires a
 Celestia image built from this fixed revision or later. No changes to the DNS
 zone or the reserved administrator account are required.
+
+### HTTP 502 after operator approval on Ubuntu 22.04
+
+Run the following command on the Mac with the owner VPN and YubiKey connected.
+
+```sh
+python3 Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/repair_portal.py --repair-gateway
+```
+
+The check requests the public gateway status from the portal container, through
+the same nginx upstream as mesh control. On a 502 with the original proxy
+configuration, it explicitly enables TLS 1.3 to the Rust listener, keeps SNI
+and certificate verification enabled, tests the config and reloads the owner
+nginx service. The old file is restored if the gateway does not report ready.
+The status check does not exercise a signed-in operator grant.

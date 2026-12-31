@@ -112,6 +112,7 @@ class TestOwner(unittest.TestCase):
         self.assertIn('allow 10.77.240.2;',cfg)
         self.assertIn('allow 172.30.242.10;',cfg)
         self.assertIn('proxy_ssl_verify on;',cfg)
+        self.assertIn('proxy_ssl_protocols TLSv1.3;\nproxy_ssl_server_name on;',cfg)
         self.assertIn('proxy_pass https://172.30.240.17:443;',cfg)
         self.assertEqual(receiver.networks('network-portal'),[('portal','172.30.242.10')])
 
