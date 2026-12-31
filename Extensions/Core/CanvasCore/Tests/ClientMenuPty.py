@@ -660,8 +660,8 @@ def import_and_cancel(root, folder, *, installed=False):
                 see("Setup cancelled.", BACK)
                 assert list(private.iterdir()) == [copy]
                 see("Create missing local", ENTER)
-                see("Import resident SSH keys", TAB + ENTER)
-                see("Choose a local handle", DOWN)
+                see("Use existing PIV 9a", TAB + ENTER)
+                see("Choose a local handle", DOWN*2)
                 see("Absolute path", ENTER)
                 see("Refresh USB status", BACK)
                 see("Setup cancelled.", BACK)

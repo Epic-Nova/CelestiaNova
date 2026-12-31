@@ -219,6 +219,7 @@ def choose_identity(workspace, settings):
             files.sort(key=lambda f: f.parent != recent)
         choices = [(str(i), 'SSH · ' + str(file.relative_to(folder) if file.is_relative_to(folder) else file))
                    for i, file in enumerate(files, 1)]
+        choices.append(('piv9a', tr('Use existing PIV 9a certificate', 'PIV-Zertifikat aus 9a verwenden')))
         choices.extend([('read',tr('Import resident SSH keys', 'Residenten Schlüssel einlesen')), ('path',tr('Choose a local handle', 'Handle auf dem Mac wählen')),
                         ('new',tr('Create a new SSH key', 'Neuen SSH-Schlüssel anlegen')), ('refresh',tr('Refresh USB status', 'USB erneut prüfen'))])
         with busy(tr('Checking USB devices …', 'USB-Geräte prüfen …')) if sys.platform == 'darwin' else contextlib.nullcontext():
@@ -228,8 +229,33 @@ def choose_identity(workspace, settings):
         diag.record('selection', usb=usb, local_handles=len(files))
         hint = (tr('Log in workspace · yubikey.log', 'Log im Arbeitsordner · yubikey.log') if diag.available
                 else tr('Cannot write private yubikey.log', 'Privates yubikey.log nicht beschreibbar'))
-        key = ui.choose(device + '\n' + hint + '\n\n' + (status or tr('Connect one key. USB detection does not check for SSH credentials. Use the FIDO2 PIN for SSH. PIV and OpenPGP have separate PINs.', 'USB-Erkennung prüft keine SSH-Schlüssel. Nur einen Key anschließen. '
-            'Für SSH brauchst du die FIDO2-PIN, keine PIV- oder OpenPGP-PIN.')), choices)
+        key = ui.choose(device + '\n' + hint + '\n\n' + (status or tr('Connect one key. For slot 9a use the PIV smart card PIN. Resident SSH keys use the separate FIDO2 PIN.', 'Nur einen Key anschließen. Für 9a die PIV-Smartcard-PIN verwenden. '
+            'Residente SSH-Schlüssel verwenden die separate FIDO2-PIN.')), choices)
+        if key == 'piv9a':
+            diag.record('piv9a-read')
+            try:
+                owner.bootstrap.piv_provider()
+                with busy(tr('Reading PIV slot 9a …', 'PIV-Slot 9a lesen …')):
+                    pub, fingerprint, expiry = owner.bootstrap.piv_certificate()
+                ui.confirm(tr('Use the existing PIV authentication certificate in slot 9a?',
+                              'Vorhandenes PIV-Zertifikat in Slot 9a verwenden?') +
+                           f'\n\n{pub.split()[0]}  ·  UTC {expiry}\nSHA256\n{fingerprint}\n\n' +
+                           tr('Verify this fingerprint. Only the public key is saved. PIN and touch are enforced by the card policy. SSH cannot enforce FIDO2 verification or certificate expiry for PIV.',
+                              'Fingerabdruck prüfen. Nur der öffentliche Schlüssel wird gespeichert. Die Karte regelt PIN und Berührung. SSH prüft bei PIV weder FIDO2-Bestätigung noch Zertifikatsablauf.'))
+                selected = owner.bootstrap.remember_piv(folder, pub)
+                owner.bootstrap.admin_key(selected)
+                diag.record('piv9a-signature-verified')
+                return selected
+            except Cancelled:
+                continue
+            except owner.bootstrap.Invalid as exc:
+                diag.record('piv9a-failed')
+                status = str(exc)
+            except (ValueError, OSError, subprocess.SubprocessError):
+                diag.record('piv9a-unavailable')
+                status = tr('PIV 9a unavailable. Check your card, OpenSSL 3 and yubico-piv-tool.',
+                            'PIV 9a nicht verfügbar. Karte, OpenSSL 3 und yubico-piv-tool prüfen.')
+            continue
         if key == 'refresh':
             status = ''
             continue
@@ -302,7 +328,7 @@ def choose_identity(workspace, settings):
             if count:
                 status = tr('Done. New handles appear first. Select the correct SSH handle.', 'Vorgang abgeschlossen. Neue Handles stehen oben. Wähle den passenden SSH-Handle.')
             else:
-                status = tr('No SSH handle saved. Choose an existing handle or create a new SSH key.', 'Kein SSH-Handle gespeichert. Vorhandenen Handle wählen oder neuen SSH-Schlüssel anlegen.')
+                status = tr('No resident SSH keys imported. For a smart card certificate choose PIV 9a.', 'Keine residenten SSH-Schlüssel importiert. Für ein Smartcard-Zertifikat PIV 9a wählen.')
         except Cancelled:
             continue
         except subprocess.TimeoutExpired as exc:
@@ -407,10 +433,10 @@ STATUS = ('if sudo -n -l /usr/bin/python3 >/dev/null 2>&1; then '
 
 
 def probe(handle, host_key):
-    ssh = owner.bootstrap.owner_ssh(handle, host_key)
     while True:
         try:
-            reply = owner.bootstrap.capture([*ssh, STATUS], data=b'', timeout=60, failure=tr('VPN check failed.', 'VPN-Prüfung fehlgeschlagen.'))
+            with owner.bootstrap.owner_connection(handle, host_key) as ssh:
+                reply = owner.bootstrap.capture([*ssh, STATUS], data=b'', timeout=60, failure=tr('VPN check failed.', 'VPN-Prüfung fehlgeschlagen.'))
         except (owner.bootstrap.Invalid, subprocess.TimeoutExpired):
             note(tr('No verified response. Check the VPN, YubiKey and server console. No reinstall will run.', 'Keine bestätigte Rückmeldung. Prüfe VPN, YubiKey und Serverkonsole. Es wird nichts neu installiert.'))
             confirm(tr('Retry connection check?', 'Verbindung erneut prüfen?'))

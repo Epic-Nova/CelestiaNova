@@ -36,6 +36,8 @@ int main(int argc, char** argv) try {
         if (!std::getline(std::cin, request)) return 1;
         model = Json::parse(request);
     } else {
+        const bool piv = std::getenv("CELESTIA_PIV_LOGIN") != nullptr;
+        if (piv && prompt.rfind("Enter passphrase for PKCS#11", 0) != 0) return 1;
         const bool pin = importPin || prompt.find("Enter PIN for ") == 0;
         // Only a resident-key import may consume the single pre-authorized answer.
         // Never reuse it for a passphrase or for a second PIN attempt.
@@ -60,6 +62,13 @@ int main(int argc, char** argv) try {
             {"items",Json::array({{{"id","answer"},{"type","input"},{"secret",true},{"submit",true},
                 {"label",!german ? (pin ? "FIDO2 PIN" : repeat ? "Repeat passphrase" : "SSH passphrase") : pin ? "FIDO2-PIN" : repeat ? "Passphrase wiederholen" : "SSH-Passphrase"}},
                 {{"id","send"},{"label",german ? "An OpenSSH senden" : "Send to OpenSSH"}},{{"id","cancel"},{"label",german ? "Abbrechen" : "Cancel"}}})}};
+    }
+    if (!form && std::getenv("CELESTIA_PIV_LOGIN")) {
+        model["title"] = "YubiKey · PIV 9a";
+        model["notice"] = german
+            ? "PIV-Smartcard-PIN für die Anmeldung eingeben. FIDO2 und OpenPGP haben eigene PINs. Bei blinkendem Schlüssel die Kontaktfläche berühren. Bei Unsicherheit abbrechen."
+            : "Enter the PIV smart card PIN. FIDO2 and OpenPGP have separate PINs. Touch the key if it flashes. Cancel if unsure.";
+        model["items"][0]["label"] = german ? "PIV-Smartcard-PIN" : "PIV smart card PIN";
     }
     if (german) model["language"] = "de";
     const int output = dup(STDOUT_FILENO);
@@ -94,7 +103,7 @@ int main(int argc, char** argv) try {
     else {
         if (reply["id"] != "answer" && reply["id"] != "send") return importPin ? 2 : 1;
         line = reply.at("values").at("answer").get<std::string>();
-        if (importPin && (line.empty() || line.size() > 63)) return 13;
+        if ((importPin || std::getenv("CELESTIA_PIV_LOGIN")) && (line.empty() || line.size() > 63)) return 13;
         if (line.find_first_of("\r\n") != std::string::npos) return 13;
     }
     line += '\n';

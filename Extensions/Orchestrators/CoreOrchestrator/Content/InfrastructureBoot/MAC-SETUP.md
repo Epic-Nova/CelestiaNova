@@ -108,12 +108,22 @@ Im Arbeitsordner `owner.json`, `env/` und `secrets/` lokal ergänzen. Der Plan e
 Einen frischen Ubuntu-Server 22.04 mit direkt zugewiesener öffentlicher IPv4 und eigener Provider-Konsole verwenden. Bei vorgeschaltetem NAT, aktiver UFW oder einem vorhandenen Datenbankserver stoppen. Für die Erstverbindung TCP 22 auf die eigene Quelladresse beschränken und UDP 51820 zulassen. Der SSH-Hostschlüssel muss unabhängig von dieser Verbindung bestätigt werden.
 
 1. In der Provider-Konsole `cat /etc/ssh/ssh_host_ed25519_key.pub` ausführen und nur die öffentliche Zeile als `~/.celestia-owner/host.pub` speichern. Fingerabdruck mit der Provider-Konsole abgleichen.
-2. Im [YubiKey-Menü](../../../../../Docs/Abbildungen/yubikey.png) den passenden lokalen SSH-Handle wählen oder einen residenten Schlüssel einlesen. Über **USB erneut prüfen** aktualisierst du die Erkennung. Die Anzeige sagt nur, ob das System einen YubiKey über USB meldet. Ob der Schlüssel SSH unterstützt, prüft OpenSSH separat.
+2. Im [YubiKey-Menü](../../../../../Docs/Abbildungen/yubikey.png) **PIV-Zertifikat aus 9a verwenden**, den passenden lokalen SSH-Handle wählen oder einen residenten Schlüssel einlesen. Über **USB erneut prüfen** aktualisierst du die Erkennung. Die Anzeige sagt nur, ob das System einen YubiKey über USB meldet. Ob der Schlüssel SSH unterstützt, prüft OpenSSH separat.
 3. Bei der Auswahl eines neuen Servers fragt Celestia die IPv4 und den Startbenutzer ab. Das Passwort ausschließlich in der lokalen OpenSSH-Eingabe eingeben. Ein anderer Startbenutzer als root benötigt `sudo -n`. Die neue Datei `~/.celestia-owner/owner.conf` enthält den privaten Geräte-Schlüssel. Die WireGuard-App für macOS separat installieren. Auf diesem Mac in WireGuard mit **⌘⇧G** im Dateidialog auswählen und aktivieren.
 4. Die SSH-Absicherung bei offener Provider-Konsole bestätigen. Die erste Login-Prüfung über den Tunnel startet die Umschaltung. Die zweite unabhängige Verbindung muss innerhalb von 120 Sekunden gelingen. Bei einem Fehler greift der Rückweg aus der [Serveranleitung](scripts/server-bootstrap/README.md). Danach den Eigentümerzugang erneut prüfen, die Wiederherstellung testen und öffentliches TCP 22 auch beim Provider entfernen. Bei verlorenem YubiKey oder Mac ist die unabhängige Konsole nötig. Das Verfahren schützt die SSH-Anmeldung. Provider-Konsolen und lokale Systemkonten bleiben separat.
 5. Die Installation erst nach erfolgreicher Vorprüfung freigeben. Die Freigabe mit `INSTALL` startet den Lauf. Der Server prüft den gesperrten SSH-Zustand, baut die Quellen, installiert native Datenbanken, startet die Rollen und veröffentlicht nach den Dienstprüfungen die HTTPS-Konfiguration. Fehlgeschlagene Läufe entfernen nur die eigenen neu gestarteten Container. Paketinstallation, DB-Migrationen, Daten und Firewall bleiben erhalten. Vor einem Wiederanlauf die Ursache und den Datenbestand kontrollieren.
 
+### Vorhandenes Zertifikat in Slot 9a
+
+Im Plan **Set up server → Use existing PIV 9a certificate** auswählen. Nur den gewünschten YubiKey einstecken. SHA-256-Fingerabdruck mit dem bekannten Zertifikat abgleichen. Im maskierten Dialog die **PIV-Smartcard-PIN** eingeben und bei Bedarf den Sensor berühren. Bei unbekannter PIN abbrechen. Die Anmeldung kann in mehreren Schritten erneut erforderlich sein.
+
+Celestia liest das öffentliche Zertifikat, prüft Gültigkeitszeitraum und Signaturverwendung und testet eine Signatur vor der Servereinrichtung. Kein Slot wird beschrieben. Gespeichert wird der öffentliche SSH-Schlüssel in `keys/piv-9a-….pub`. Unterstützt werden P-256, P-384 und RSA ab 2048 Bit. Für den Mac installiert `Celestia.command` auch `yubico-piv-tool`.
+
+Der Server vertraut dem einzelnen öffentlichen Schlüssel. Er prüft weder die Zertifikatskette noch Ablauf oder Widerruf des PIV-Zertifikats. Die Karte bestimmt die PIN- und Berührungsregeln. Bei Schlüsselverlust den Zugang über die unabhängige Provider-Konsole sperren. Die Auswahl ersetzt keinen schon eingerichteten Serverzugang.
+
 ### Welche PIN brauche ich?
+
+- **PIV-Smartcard-PIN** für Slot 9a.
 
 - **FIDO2-PIN** für den SSH-Sicherheitsschlüssel. Die Smartcard-PIN (PIV) und die OpenPGP-PIN gehören zu anderen Anwendungen. Berühre den YubiKey, wenn er blinkt.
 - **SSH-Passphrase** für die lokale Handle-Datei, falls OpenSSH danach fragt. Bei der Ersteinrichtung fragt OpenSSH das Serverpasswort separat im Terminal ab.

@@ -47,11 +47,11 @@ case "$platform" in
     fi
     command -v brew >/dev/null || die 'Install Homebrew from https://brew.sh and run this command again.'
     brew_root=$(brew --prefix)
-    export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/python/libexec/bin:$brew_root/bin:$PATH"
+    export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/openssl@3/bin:$brew_root/opt/python/libexec/bin:$brew_root/bin:$PATH"
     missing=()
     export PATH="$HOME/.cargo/bin:$PATH"
     if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then missing+=(rust); fi
-    for formula in cmake ninja openssl@3 python openssh wireguard-tools; do
+    for formula in cmake ninja openssl@3 python openssh wireguard-tools yubico-piv-tool; do
       if ! brew list --versions "$formula" >/dev/null 2>&1; then
         missing+=("$formula")
       fi

@@ -251,7 +251,8 @@ def execute(root, action, plan):
     validate(root,plan,action!='fetch')
     if action!='fetch':
         identity,pin,request=collect(root,plan)
-        ssh=bootstrap.owner_ssh(identity,pin)
+        bootstrap.check_identity(identity)
+        bootstrap.pin(pin)
         db=owner_databases.install_payload().encode()
         request['db']=base64.b64encode(db).decode()
         if action=='check':
@@ -288,7 +289,7 @@ def execute(root, action, plan):
         remote="sudo -n /usr/bin/python3 -I -c 'import sys;exec(sys.stdin.buffer.read("+str(len(code))+"))'"
         # A single private SSH connection carries code, settings and archives in order.
         # No password, secret value or Git credential is placed on either command line.
-        with subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.fido_env()) as process:
+        with bootstrap.owner_connection(identity,pin) as ssh, subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.fido_env()) as process:
             with process.stdin as target:
                 target.write(code)
                 target.write(payload)

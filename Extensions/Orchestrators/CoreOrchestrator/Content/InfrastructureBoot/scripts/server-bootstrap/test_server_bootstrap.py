@@ -51,6 +51,26 @@ class ServerTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises((ValueError, self.b.Refused)):
                 self.b.inputs({**env, "CELESTIA_"+key: value})
 
+    def test_piv_requires_explicit_mode(self):
+        with tempfile.TemporaryDirectory() as root:
+            for kind in ("ecdsa", "rsa"):
+                path = Path(root)/kind
+                subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-f", path], check=True)
+                env = dict(CELESTIA_ADMIN_KEY=path.with_suffix(".pub").read_text(),
+                           CELESTIA_PEER_KEY=CFG["peer"], CELESTIA_PUBLIC_HOST=CFG["host"],
+                           CELESTIA_PUBLIC_IP="8.8.8.8")
+                with self.assertRaises(self.b.Refused):
+                    self.b.inputs(env)
+                cfg = self.b.inputs(dict(env, CELESTIA_SSH_MODE="piv9a"))
+                policy = self.b.ssh_policy(cfg)
+                self.assertIn('restrict,pty,from="10.77.240.2"', self.b.owner_key(cfg))
+                self.assertNotIn("verify-required", policy)
+                self.assertIn("PasswordAuthentication no", policy)
+                self.assertIn("ListenAddress 10.77.240.1", policy)
+                if kind == "rsa":
+                    self.assertIn("PubkeyAcceptedAlgorithms rsa-sha2-512,rsa-sha2-256", policy)
+        self.assertIn("verify-required", self.b.ssh_policy(CFG))
+
     def test_private_key_never_leaves_mac(self):
         data = self.b.profile(CFG, "server-public-key")
         self.assertEqual(data, "[Interface]\nPrivateKey = __CELESTIA_PRIVATE_KEY__\nAddress = 10.77.240.2/32\n\n"

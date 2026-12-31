@@ -126,12 +126,18 @@ def inputs(env):
     peer = env["CELESTIA_PEER_KEY"]
     decoded = base64.b64decode(peer, validate=True)
     check(len(decoded) == 32 and any(decoded) and base64.b64encode(decoded).decode() == peer)
+    mode = env.get("CELESTIA_SSH_MODE", "fido2")
+    check(mode in ("fido2", "piv9a"), "Unsupported owner authentication mode")
+    allowed = (("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
+               if mode == "fido2" else ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ssh-rsa"))
     fields = env["CELESTIA_ADMIN_KEY"].split()
     check(len(env["CELESTIA_ADMIN_KEY"].splitlines()) == 1 and len(fields) >= 2
-          and fields[0] in ("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
-          and re.fullmatch(r"[a-zA-Z0-9+/]{20,1024}={0,2}", fields[1]), "A FIDO2 SSH public key is required")
+          and fields[0] in allowed
+          and re.fullmatch(r"[a-zA-Z0-9+/]{20,1024}={0,2}", fields[1]), "Key does not match the owner authentication mode")
     key = " ".join(fields[:2])
-    run("ssh-keygen", "-lf", "-", data=key+"\n")
+    fingerprint = run("ssh-keygen", "-lf", "-", data=key+"\n")
+    if fields[0] == "ssh-rsa":
+        check(int(fingerprint.split()[0]) >= 2048, "RSA key too short")
     return dict(owner=owner, address=str(address), host=host, port=int(port), peer=peer, key=key)
 
 
@@ -206,10 +212,14 @@ table inet {TABLE} {{
 
 
 def owner_key(cfg):
-    return f'restrict,pty,verify-required,from="{CLIENT}" {cfg["key"]}\n'
+    verify = "verify-required," if cfg["key"].startswith("sk-") else ""
+    return f'restrict,pty,{verify}from="{CLIENT}" {cfg["key"]}\n'
 
 
 def ssh_policy(cfg):
+    kind = cfg["key"].split()[0]
+    algorithms = "rsa-sha2-512,rsa-sha2-256" if kind == "ssh-rsa" else kind
+    verify = "PubkeyAuthOptions verify-required" if kind.startswith("sk-") else ""
     return f"""# Managed by Celestia Nova. No inherited cloud-image login exceptions.
 AddressFamily inet
 Port 22
@@ -220,8 +230,8 @@ PermitRootLogin no
 AllowUsers {cfg['owner']}@{CLIENT}
 PubkeyAuthentication yes
 AuthenticationMethods publickey
-PubkeyAcceptedAlgorithms {cfg['key'].split()[0]}
-PubkeyAuthOptions verify-required
+PubkeyAcceptedAlgorithms {algorithms}
+{verify}
 AuthorizedKeysFile {KEY}
 PasswordAuthentication no
 PermitEmptyPasswords no

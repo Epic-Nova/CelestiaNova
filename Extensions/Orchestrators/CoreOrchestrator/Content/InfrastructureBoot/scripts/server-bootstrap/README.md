@@ -7,7 +7,9 @@ Start with the [Mac setup guide](../mac-bootstrap/README.md). The Mac helper sen
 - One directly assigned public IPv4 address, systemd, OpenSSH on TCP 22, kernel WireGuard and nftables support. A floating IP handled by provider NAT does not meet the direct-address check.
 - The initial SSH account is root or an existing account with noninteractive sudo. Allow TCP 22 only from the operator's current network in the provider firewall and UDP 51820 or the selected custom port from the Mac. Remove the public SSH exception at the provider after confirmation.
 - Use a fresh image with UFW and firewalld inactive, iptables-nft and no custom SSH key providers. Reconcile pre-existing firewall policy at the console before enrollment. This installer owns its own inet table and replaces the SSH configuration at lockdown. Existing listeners and forwarding paths outside the allowlist become unreachable. DNS must bind the public IP explicitly to coexist with the systemd-resolved stub.
-- Reserve 10.77.240.1 and 10.77.240.2. The Mac and VM must route these addresses without conflicts. Set a PIN on the FIDO2 key. The server requires the enrolled SK public key, authenticator verification and user presence. It does not attest a specific hardware manufacturer.
+- Reserve 10.77.240.1 and 10.77.240.2. The Mac and VM must route these addresses without conflicts.
+- **PIV 9a** requires explicit enrollment by the Mac wizard. Only the approved public key from the WireGuard owner address is authorized. RSA uses SHA-2. SSH sees a regular public key and cannot enforce hardware origin, PIN, touch, certificate expiry or revocation. Remove the authorized key independently if access must end.
+- **FIDO2** remains the default. Set a PIN on the FIDO2 key. The server requires the enrolled SK public key, authenticator verification and user presence. It does not attest a specific hardware manufacturer.
 
 ## Sequence and recovery
 

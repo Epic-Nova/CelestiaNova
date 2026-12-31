@@ -7,8 +7,8 @@ This helper performs the initial SSH and WireGuard handoff. Run it from a truste
 Use the WireGuard app for macOS, Python 3.10 or later, WireGuard tools, and FIDO-enabled OpenSSH. Some Apple builds lack the built-in security key provider. With Homebrew:
 
 ```sh
-brew install python openssh wireguard-tools
-export PATH="$(brew --prefix openssh)/bin:$(brew --prefix python)/libexec/bin:$(brew --prefix wireguard-tools)/bin:$PATH"
+brew install python openssh wireguard-tools openssl@3 yubico-piv-tool
+export PATH="$(brew --prefix openssl@3)/bin:$(brew --prefix openssh)/bin:$(brew --prefix python)/libexec/bin:$(brew --prefix wireguard-tools)/bin:$PATH"
 ssh -V
 python3 --version
 umask 077
@@ -20,7 +20,15 @@ PIN="$HOME/.celestia-owner/host.pub"
 
 From the provider's independent console, copy the **public** line in `/etc/ssh/ssh_host_ed25519_key.pub` to `$PIN` on your Mac. Confirm its fingerprint independently with `ssh-keygen -lf "$PIN"` and the same command against that public key on the server. An unauthenticated network scan cannot establish this trust. The two addresses use the same verified key. A mismatch stops the connection.
 
-## Use your own YubiKey
+## Existing PIV authentication certificate (slot 9a)
+
+In Plan select **Set up server → Use existing PIV 9a certificate**. Connect only the intended card. Compare the SHA-256 fingerprint with your enrollment record. Use the **PIV smart card PIN** in the masked prompt and touch if requested. Cancel if unsure to avoid using up PIN attempts. Separate operations may prompt again.
+
+The wizard reads 9a, checks its dates and digital signature usage when present, then tests a signature before server preparation. It accepts P-256, P-384 or RSA 2048+ with SHA-2. It creates no key on the card. Only the public SSH identity is saved under `keys/piv-9a-*.pub`. Use that exact path for `KEY` in the bootstrap commands below. Each operation starts a temporary private agent with Homebrew YKCS11, pins the selected public identity and disables agent forwarding.
+
+SSH trusts the approved public key directly. No CA chain or revocation check is performed. The server cannot check X.509 expiry or the card’s PIN and touch policy. Check that policy independently before choosing PIV. Keep the provider console open. This option enrolls a fresh host and does not rotate existing access.
+
+## FIDO2 alternative
 
 Use a FIDO2 PIN and a dedicated OpenSSH security-key identity enrolled with `verify-required`. The server enforces both user verification and presence. If you already have the local handle, set `KEY` to its path. To recover handles for existing resident credentials, insert only the intended YubiKey and run:
 

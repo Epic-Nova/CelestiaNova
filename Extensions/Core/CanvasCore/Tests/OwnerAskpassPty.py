@@ -12,7 +12,7 @@ import time
 
 def check(binary):
     child = """
-import fcntl, sys, termios, subprocess
+import os, fcntl, sys, termios, subprocess
 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 def ask(prompt):
     return subprocess.run([sys.argv[1], prompt], stdin=subprocess.DEVNULL,
@@ -21,6 +21,10 @@ unknown = ask("Password:")
 assert unknown.returncode and not unknown.stdout
 pin = ask("Enter PIN for authenticator: ")
 assert pin.returncode == 0 and pin.stdout == b'563928\\n'
+os.environ['CELESTIA_PIV_LOGIN']='1'
+assert ask("Enter PIN for authenticator: ").returncode
+piv = ask("Enter passphrase for PKCS#11: ")
+assert piv.returncode == 0 and piv.stdout == b'786512\\n'
 """
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 28, 110, 0, 0))
@@ -41,10 +45,12 @@ assert pin.returncode == 0 and pin.stdout == b'563928\\n'
         os.write(master, b'563928')
         until('•'.encode())
         os.write(master, b'\r')
+        until(b'PIV smart card PIN')
+        os.write(master, b'786512\r')
         assert proc.wait(timeout=10) == 0
         while select.select([master], [], [], 0)[0]:
             display.extend(os.read(master, 16384))
-        assert b'563928' not in display
+        assert b'563928' not in display and b'786512' not in display
     finally:
         if proc.poll() is None:
             proc.kill()

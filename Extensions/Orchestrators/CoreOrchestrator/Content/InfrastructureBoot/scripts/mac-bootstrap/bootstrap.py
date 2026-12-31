@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Mac operator for a single pinned, fresh Ubuntu 22.04 host. See README.md."""
 import argparse
+import contextlib
+import tempfile
+import time
 import base64
 import hashlib
 import ipaddress
@@ -141,7 +144,133 @@ def capture(argv, *, data=None, timeout=120, failure="Command failed."):
     return result.stdout
 
 
+PIV_TYPES = ('ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ssh-rsa')
+
+
+def is_piv(identity):
+    return bool(re.fullmatch(r'piv-9a-[0-9a-f]{64}\.pub', Path(identity).name))
+
+
+def piv_read(cmd, failure, data=b''):
+    result = subprocess.run(cmd, input=data, capture_output=True, timeout=20, env=ssh_env())
+    require(result.returncode == 0, failure)
+    return result.stdout
+
+
+def piv_certificate():
+    """Export the public certificate from exactly 9a. No token write operations."""
+    cert = piv_read([tool('yubico-piv-tool'), '-a', 'read-certificate', '-s', '9a'],
+                    'Cannot read PIV 9a. Connect one YubiKey with an authentication certificate.')
+    require(cert.count(b'-----BEGIN CERTIFICATE-----') == 1, 'Expected one certificate in PIV 9a.')
+    x509 = [tool('openssl'), 'x509', '-noout']
+    details = piv_read([*x509, '-dates', '-dateopt', 'iso_8601', '-fingerprint', '-sha256', '-ext', 'keyUsage'],
+                       'Cannot inspect PIV certificate. Use OpenSSL 3.', cert).decode('ascii')
+    attrs = dict(line.split('=', 1) for line in details.splitlines() if '=' in line)
+    now = time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime())
+    dates = [attrs.get(k, '') for k in ('notBefore', 'notAfter')]
+    require(all(re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ', d) for d in dates)
+            and dates[0] <= now < dates[1], 'PIV 9a certificate expired or not yet valid.')
+    require('X509v3 Key Usage:' not in details or 'Digital Signature' in details,
+            'PIV 9a certificate does not permit digital signatures.')
+    fingerprint = re.search(r'(?i)fingerprint=((?:[a-f0-9]{2}:){31}[a-f0-9]{2})', details)
+    require(fingerprint, 'Missing certificate fingerprint.')
+    pem = piv_read([*x509, '-pubkey'], 'Cannot read PIV public key.', cert)
+    keygen = tool('ssh-keygen')
+    raw = piv_read([keygen, '-i', '-m', 'PKCS8', '-f', '/dev/stdin'],
+                   'Unsupported PIV key. Use P-256, P-384 or RSA 2048+.', pem)
+    key = public_key(raw, PIV_TYPES)
+    record = piv_read([keygen, '-lf', '-'], 'Invalid SSH public key.', raw).split()
+    require(record and record[0].isdigit() and (not key.startswith('ssh-rsa ') or int(record[0]) >= 2048),
+            'SSH requires RSA 2048 or stronger.')
+    return key, fingerprint[1], dates[1]
+
+
+def piv_path(folder, key):
+    return folder / ('piv-9a-' + hashlib.sha256(key.encode()).hexdigest() + '.pub')
+
+
+def remember_piv(folder, key):
+    dest = piv_path(folder, key)
+    data = (key + '\n').encode()
+    if not os.path.lexists(dest):
+        write_new(dest, data)
+    require(read_file(dest, private=True) == data, 'PIV public key file changed.')
+    return dest
+
+
+def piv_provider():
+    # The plan may not select executable PKCS#11 modules.
+    for prefix in ('/opt/homebrew', '/usr/local'):
+        path = Path(prefix)/'opt/yubico-piv-tool/lib/libykcs11.dylib'
+        if path.is_file():
+            provider = path.resolve(strict=True)
+            require(provider.is_relative_to(Path(prefix)/'Cellar/yubico-piv-tool')
+                    and provider.stat().st_uid in (0, os.getuid()) and not provider.stat().st_mode & 0o022,
+                    'Untrusted YKCS11 installation.')
+            return str(provider)
+    raise Invalid('Install Homebrew yubico-piv-tool with libykcs11.')
+
+
+@contextlib.contextmanager
+def piv_agent(identity, *, test=False):
+    key, _, _ = piv_certificate()
+    require(piv_path(identity.parent, key) == identity and
+            read_file(identity, private=True) == (key+'\n').encode(),
+            'Slot 9a does not match the selected SSH key. Check your YubiKey.')
+    provider = piv_provider()
+    # Short socket name on macOS. Never add keys to the desktop agent.
+    with tempfile.TemporaryDirectory(prefix='nova-piv-', dir='/tmp') as tmp:
+        sock = Path(tmp)/'agent'
+        pub = Path(tmp)/'owner.pub'
+        write_new(pub, (key+'\n').encode())
+        env = ssh_env()
+        cmd = [tool('ssh-agent'), '-D', '-a', str(sock), '-P', provider]
+        with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, env=env) as agent:
+            try:
+                for _ in range(100):
+                    if sock.is_socket() or agent.poll() is not None:
+                        break
+                    time.sleep(.02)
+                require(sock.is_socket() and agent.poll() is None, 'Cannot start private PIV agent.')
+                login = fido_env()
+                login.update(SSH_AUTH_SOCK=str(sock), CELESTIA_PIV_LOGIN='1')
+                add = tool('ssh-add')
+                result = subprocess.run([add, '-s', provider], env=login, stdin=subprocess.DEVNULL,
+                                        capture_output=True, timeout=90)
+                require(result.returncode == 0, 'PIV login failed or cancelled. Do not guess the smart card PIN.')
+                if test:
+                    result = subprocess.run([add, '-T', str(pub)], env=login, stdin=subprocess.DEVNULL,
+                                            capture_output=True, timeout=60)
+                    require(result.returncode == 0, 'Could not verify a signature with the PIV 9a public key.')
+                yield key, sock, pub
+            finally:
+                agent.terminate()
+                try:
+                    agent.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    agent.kill()
+
+
+@contextlib.contextmanager
+def owner_connection(identity, host_key):
+    if not is_piv(identity):
+        yield owner_ssh(identity, host_key)
+        return
+    base = ssh_base(pin(host_key))
+    with piv_agent(check_identity(identity)) as (key, sock, pub):
+        base[base.index('IdentityAgent=none')] = 'IdentityAgent=' + str(sock)
+        kind = key.split()[0]
+        algorithms = 'rsa-sha2-512,rsa-sha2-256' if kind == 'ssh-rsa' else kind
+        yield [*base, '-i', str(pub), '-o', 'PubkeyAcceptedAlgorithms=' + algorithms,
+               '-o', 'PreferredAuthentications=publickey', '-o', 'PubkeyAuthentication=yes',
+               '-o', 'PasswordAuthentication=no', '-b', SOURCE, '-l', ADMIN, '--', TUNNEL]
+
+
 def admin_key(identity):
+    if is_piv(identity):
+        with piv_agent(check_identity(identity), test=True) as (key, _, _):
+            return key
     # OpenSSH owns all interaction with the security key. Only the public key
     # and a one-time self-test signature reach this process.
     handle = str(check_identity(identity))
@@ -249,6 +378,8 @@ def prepare(args):
     host_key = pin(args.host_key)
     fields = {"CELESTIA_ADMIN_KEY": admin_key(args.identity), "CELESTIA_PUBLIC_HOST": args.host,
               "CELESTIA_WG_PORT": str(args.wg_port), "CELESTIA_OWNER": ADMIN, "CELESTIA_PUBLIC_IP": ip}
+    if is_piv(args.identity):
+        fields['CELESTIA_SSH_MODE'] = 'piv9a'
     binding = hashlib.sha256(json.dumps([host_key, args.bootstrap_user, fields], sort_keys=True).encode()).hexdigest()
     private = pending_key(pending, binding)
     peer = wg_key(capture([tool("wg"), "pubkey"], data=(private + "\n").encode(),
@@ -269,7 +400,11 @@ def prepare(args):
 
 
 def commit(identity, host_key):
-    ssh = owner_ssh(identity, host_key)
+    with owner_connection(identity, host_key) as ssh:
+        commit_session(ssh)
+
+
+def commit_session(ssh):
     # A successful SSH login from the assigned address is required before the
     # server stages lockdown. An independent second connection confirms it.
     reply = capture([*ssh, CONTROL + " commit"], data=b"", timeout=100,
@@ -299,7 +434,7 @@ def main(argv=None):
     import_cmd.add_argument("--directory", type=Path, required=True)
     for action in ("prepare", "commit", "ssh"):
         cmd = commands.add_parser(action, allow_abbrev=False)
-        cmd.add_argument("--identity", type=Path, required=True, help="Local FIDO SK handle.")
+        cmd.add_argument("--identity", type=Path, required=True, help="Local FIDO SK handle or wizard-approved PIV 9a public identity.")
         cmd.add_argument("--host-key", type=Path, required=True, help="Independent ssh_host_ed25519_key.pub pin.")
         if action == "prepare":
             cmd.add_argument("--host", required=True)
@@ -318,9 +453,9 @@ def main(argv=None):
     elif args.action == "commit":
         commit(args.identity, args.host_key)
     else:
-        ssh = owner_ssh(args.identity, args.host_key)
-        ssh[ssh.index("-T")] = "-t"
-        return subprocess.run(ssh, env=ssh_env()).returncode
+        with owner_connection(args.identity, args.host_key) as ssh:
+            ssh[ssh.index("-T")] = "-t"
+            return subprocess.run(ssh, env=ssh_env()).returncode
     return 0
 
 
