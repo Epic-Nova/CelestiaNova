@@ -42,8 +42,11 @@ def classify(stderr):
 
 
 class Diagnostics:
+    header = HEADER
+    filename = 'yubikey.log'
+
     def __init__(self, workspace):
-        self.path = workspace / 'yubikey.log'
+        self.path = workspace / self.filename
         self.start = time.monotonic()
         self.available = True
         self.record('wizard-open', os_name=os.uname().sysname, arch=os.uname().machine,
@@ -65,14 +68,30 @@ class Diagnostics:
                         info.st_nlink != 1 or info.st_mode & 0o077):
                     self.available = False
                     return
-                if info.st_size and os.pread(log.fileno(), len(HEADER), 0) != HEADER:
+                if info.st_size and os.pread(log.fileno(), len(self.header), 0) != self.header:
                     self.available = False
                     return
                 if info.st_size + len(line) > 65536:
                     log.truncate(0)
-                    log.write(HEADER)
+                    log.write(self.header)
                 elif not info.st_size:
-                    log.write(HEADER)
+                    log.write(self.header)
                 log.write(line)
         except (OSError, ValueError):
             self.available = False
+
+
+class InstallDiagnostics(Diagnostics):
+    filename = 'install.log'
+    header = b'Celestia Nova installation diagnostics v1\n'
+    last = 'local-preflight'
+    failure = ''
+
+    def stage(self, name):
+        self.last = name
+        self.record('stage', name=name)
+
+    def failed(self, reason):
+        if not self.failure:
+            self.failure = reason
+            self.record('failure', stage=self.last, reason=reason)

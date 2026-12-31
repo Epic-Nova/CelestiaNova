@@ -134,6 +134,41 @@ class WizardTests(unittest.TestCase):
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_install_failure_log(self):
+        import owner_receiver as receiver
+        from owner_diagnostics import InstallDiagnostics
+        wizard = Mock()
+        wizard.busy.return_value = contextlib.nullcontext(Mock())
+        with tempfile.TemporaryDirectory() as tmp:
+            log = InstallDiagnostics(Path(tmp))
+            raw = io.StringIO()
+            proc = subprocess.CompletedProcess([], 1, b'', b'Temporary failure resolving secret.example')
+            with patch.object(subprocess,'run',return_value=proc), contextlib.redirect_stdout(raw):
+                with self.assertRaises(RuntimeError):
+                    receiver.run('docker','build','secret')
+            events = (b'NOVA_STAGE bridge-app\nBuilding owner\n'+raw.getvalue().encode()
+                      + b'NOVA_STOP 102 validation\nNOVA_FAIL docker-build 1 secret\n'
+                      + b'NOVA_STAGE secret\nBuilding secret\nsecret.example\n')
+            canvas.installation(wizard,io.BytesIO(events),log)
+            self.assertEqual(log.failure,'docker-build exit=1 category=dns')
+            content=log.path.read_text()
+            self.assertIn('bridge-app',content)
+            self.assertIn('stage=Building-owner',content)
+            self.assertIn('line=102',content)
+            self.assertNotIn('secret',content+raw.getvalue())
+            self.assertEqual(log.path.stat().st_mode & 0o777,0o600)
+            self.assertFalse((Path(tmp)/'yubikey.log').exists())
+
+    def test_install_log_refuses_links(self):
+        from owner_diagnostics import InstallDiagnostics
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'protected').write_text('private')
+            (root/'install.log').symlink_to(root/'protected')
+            self.assertFalse(InstallDiagnostics(root).available)
+            self.assertEqual((root/'protected').read_text(),'private')
+
+
     def test_external_output_is_never_copied(self):
         raw = b'PIN_INVALID secret=555888 /Users/private/path\nProvider "internal" returned failure -4\n'
         tags = classify(raw)

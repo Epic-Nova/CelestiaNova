@@ -355,7 +355,7 @@ if(missing.length)console.log('Incomplete fields:',missing.join(', '));"""
 
 
 @contextlib.contextmanager
-def source_panel(wizard, plan, spec):
+def source_panel(wizard, plan, spec, deploying):
     if not wizard:
         yield None
         return
@@ -364,6 +364,8 @@ def source_panel(wizard, plan, spec):
     with wizard.busy(tr('Review build inputs', 'Build-Dateien prüfen'), terminal=True,
                      title=tr('Git snapshots', 'Git-Quellen'), subtitle=f'Git   /   0 · {total}', percent=0) as update:
         def progress(name, index):
+            if deploying:
+                print('NOVA_STAGE source-'+name,flush=True)
             update(tr('Check sources','Quellen prüfen')+'   /   '+name,
                    f'Git   /   {index+1} · {total}', index*100//total)
         yield progress
@@ -386,7 +388,7 @@ def execute(root, action, plan, *, wizard=None):
         api_domain=next((node['source']['domain'] for node in plan['nodes']
                          if node['id']=='portfolio-api' and node['source']['enabled']), '')
         spec=json.loads(private(root,'owner.json')).get('server_build') if action=='fetch' else request.get('server_build')
-        with source_panel(wizard, plan, spec) as progress:
+        with source_panel(wizard, plan, spec, action=='deploy') as progress:
             for node in plan['nodes']:
                 src=node.get('source')
                 if not src or not src['enabled'] or not src['repository'] or not src['ref']:
@@ -424,6 +426,8 @@ def execute(root, action, plan, *, wizard=None):
         remote="sudo -n /usr/bin/python3 -I -c 'import sys;exec(sys.stdin.buffer.read("+str(len(code))+"))'"
         # A single private SSH connection carries code, settings and archives in order.
         # No password, secret value or Git credential is placed on either command line.
+        if wizard:
+            print('NOVA_STAGE ssh-connect',flush=True)
         with bootstrap.owner_connection(identity,pin) as ssh, subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.fido_env()) as process:
             with process.stdin as target:
                 target.write(code)

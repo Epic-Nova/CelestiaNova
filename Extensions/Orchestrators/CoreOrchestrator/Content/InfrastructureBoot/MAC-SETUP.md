@@ -180,3 +180,9 @@ Vor der Freigabe zuerst ohne VPN prüfen, dass SSH und Dashboard gesperrt bleibe
 ### Setup-Konsole
 
 Die Git-Prüfung, die Servervorbereitung nach der SSH-Anmeldung und die Installation zeigen jeweils eine laufende Konsole. Die Prozentzahl bezieht sich auf Phasen oder geprüfte Quellen. Die Ansicht zeigt die letzten 40 freigegebenen Meldungen, soweit Platz ist. Esc blendet die Ansicht aus und lässt den Vorgang weiterlaufen. Passwörter und PINs bleiben in den separaten Dialogen. Der Inhalt des WireGuard-Profils erscheint nie im Verlauf.
+
+### Fehler in Schritt 7
+
+Beim Start der Installation schreibt der Assistent im privaten Arbeitsordner `install.log` (0600, maximal 64 KiB). **Show install.log in Finder** markiert die Datei nach einem Fehler. Alternativ auf dem Mac `open -R ~/.celestia-owner/install.log` verwenden. Der letzte Abschnitt ab `wizard-open` enthält Phasen, Rückgabecodes und erkannte Fehlerkategorien. Die Zeile bei `receiver-stop` gehört zur übertragenen Fassung von `owner_receiver.py`. Ein Exitcode des lokalen Aufrufs kann vom Exitcode des Serverbefehls abweichen.
+
+Der Assistent speichert keine rohen Docker-Ausgaben oder Zugangsdaten. Frühere Versuche lassen sich daraus nicht rekonstruieren. Vor einem erneuten Versuch auf dem Server mit `sudo test -f /etc/celestia-owner/installed.json && echo installed` prüfen, ob der Abschluss bereits vermerkt ist. In diesem Fall keine Erstinstallation wiederholen. Keine Volumes oder Installationsmarkierungen löschen.

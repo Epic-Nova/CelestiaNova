@@ -7,7 +7,7 @@ import secrets
 import owner_canvas
 import owner_onboarding
 import owner_images
-from owner_diagnostics import Diagnostics, PIN_RESULT, classify
+from owner_diagnostics import Diagnostics, InstallDiagnostics, PIN_RESULT, classify
 import hashlib
 import json
 import os
@@ -811,9 +811,25 @@ def setup(workspace, path):
     if not ui:
         subprocess.run(command, check=True)
         return
+    log = InstallDiagnostics(workspace)
+    log.stage('local-preflight')
+    log.record('receiver',sha256=hashlib.sha256(Path(owner.owner_receiver.__file__).read_bytes()).hexdigest()[:16])
     with subprocess.Popen(command, stdout=subprocess.PIPE) as deploy:
-        owner_canvas.installation(ui, deploy.stdout)
-        require(deploy.wait() == 0, tr('Installation failed. Check server state and logs before retrying.', 'Installation fehlgeschlagen. Prüfe Serverzustand und Protokoll vor einem neuen Versuch.'))
+        owner_canvas.installation(ui, deploy.stdout, log)
+        code = deploy.wait()
+    log.record('deploy-exit',code=code)
+    if code:
+        detail = log.failure or tr('No server error received. Check Git and SSH.', 'Kein Serverfehler empfangen. Git und SSH prüfen.')
+        message = tr('Installation failed','Installation fehlgeschlagen') + f' · {log.last}\n{detail}'
+        if log.available:
+            message += '\n\n' + str(log.path)
+            if sys.platform=='darwin' and os.environ.get('CELESTIA_DISABLE_DESKTOP_SESSION')!='1':
+                reply = ui.show(message, [dict(id='logs',label=tr('Show install.log in Finder','install.log im Finder zeigen')),
+                                          dict(id='back',label=tr('Back to Plan','Zurück zum Plan'))], severity=3)
+                if reply.get('id')=='logs':
+                    subprocess.run(['/usr/bin/open','-R',str(log.path)],check=False)
+                raise Cancelled
+        raise SetupError(message)
     verify()
     installed=probe(handle, host_key, workspace)
     require(installed.startswith(('installed ','deferred ')),tr('Verify installation on the server.', 'Installation auf dem Server prüfen.'))

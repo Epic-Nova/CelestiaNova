@@ -192,8 +192,13 @@ class Wizard:
                 view.wait()
 
 
-def installation(wizard, stream):
+def installation(wizard, stream, log=None):
     """Only take over the terminal after SSH has authenticated and received the plan."""
+    import owner_receiver as receiver
+    stages = {'host-check', 'receive', 'settings', 'docker-start', 'dashboard', 'publish'}
+    stages.update({'ssh-connect','postgres-repo','ubuntu-install','buildx','image-check'})
+    stages.update('source-'+name for name in receiver.ORDER)
+    stages.update('bridge-'+name for name in receiver.BRIDGES)
     phases = ['Ubuntu', 'Images', tr('Databases', 'Datenbanken'), tr('Services', 'Dienste'), tr('Verify', 'Prüfung')]
     fixed = {b'Ubuntu packages and private bridges': (1, tr('Ubuntu packages and private networks', 'Ubuntu-Pakete und private Netze')),
              b'Initializing KeyForge and private Fleet roles': (2, tr('Initialize KeyForge and Fleet', 'KeyForge und Fleet einrichten')),
@@ -205,12 +210,20 @@ def installation(wizard, stream):
         hidden = False
         for raw in stream:
             line = raw.rstrip(b'\r\n')
+            if line.startswith(b'NOVA_'):
+                if log:
+                    diagnostic(log,line,stages,receiver)
+                continue
             if line in fixed:
+                if log:
+                    log.stage(line.decode('ascii').lower().replace(' ','-'))
                 stage, label = fixed[line]
             else:
                 match = re.fullmatch(rb'(Pulling|Building|Starting) ([a-z0-9-]{1,80})', line)
                 if not match:
                     continue
+                if log and match[2].decode('ascii') in (*receiver.ORDER,'owner'):
+                    log.stage('-'.join(x.decode('ascii') for x in match.groups()))
                 stage, action = actions[match[1]]
                 label = action + '   /   ' + match[2].decode('ascii')
             if hidden:
@@ -225,3 +238,17 @@ def installation(wizard, stream):
                     update(label, subtitle, percent)
             except (OSError, subprocess.SubprocessError):
                 hidden = True
+
+
+def diagnostic(log, line, stages, receiver):
+    # The remote stream is untrusted. Only record known codes and bounded numbers.
+    fields = line.decode('ascii',errors='replace').split()
+    if len(fields)==2 and fields[0]=='NOVA_STAGE' and fields[1] in stages:
+        log.stage(fields[1])
+    elif (len(fields)==4 and fields[0]=='NOVA_FAIL' and fields[1] in receiver.OPS | {'other'}
+          and re.fullmatch(r'-?[0-9]{1,3}',fields[2]) and fields[3] in receiver.REASONS):
+        log.failed(f'{fields[1]} exit={fields[2]} category={fields[3]}')
+    elif (len(fields)==3 and fields[0]=='NOVA_STOP' and re.fullmatch(r'[0-9]{1,5}',fields[1])
+          and fields[2] in receiver.REASONS):
+        log.record('receiver-stop',line=fields[1],category=fields[2])
+        log.failed(f'{fields[2]} at owner_receiver.py:{fields[1]}')

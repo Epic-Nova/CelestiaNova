@@ -40,11 +40,61 @@ def require(ok, why):
         raise RuntimeError(why)
 
 
+# Only these category names and numeric metadata may cross the diagnostics channel.
+SIGNALS = {
+    'disk-full': (b'no space left',),
+    'out-of-memory': (b'out of memory', b'oom-kill', b'killed signal terminated'),
+    'registry-limit': (b'toomanyrequests', b'pull rate limit', b'429 too many requests'),
+    'registry-auth': (b'pull access denied', b'failed to authorize', b'unauthorized:'),
+    'image-platform': (b'no matching manifest', b'no match for platform'),
+    'image-missing': (b'manifest unknown', b'manifest not found'),
+    'dns': (b'could not resolve', b'temporary failure resolving', b'no such host', b'temporary failure in name resolution'),
+    'tls': (b'x509:', b'certificate verify failed', b'certificate signed by unknown'),
+    'connection': (b'connection refused', b'connection reset', b'network is unreachable'),
+    'timeout': (b'timed out', b'deadline exceeded', b'i/o timeout'),
+    'bridge-overlap': (b'pool overlaps', b'address already in use'),
+    'firewall': (b'failed to program', b'iptables failed'),
+    'apt-lock': (b'could not get lock',),
+    'package-missing': (b'unable to locate package', b'no installation candidate'),
+    'buildx': (b'buildx component is missing', b'buildkit is enabled but'),
+    'permission': (b'permission denied', b'operation not permitted'),
+    'cmake': (b'cmake error',),
+    'rust-build': (b'could not compile', b'failed to get `'),
+    'missing-file': (b'no such file or directory', b'failed to calculate checksum'),
+}
+OPS = {'apt-get','systemctl','curl','gpg','openssl','wg','python3','docker',
+       'docker-build','docker-pull','docker-network','docker-image','docker-run',
+       'docker-create','docker-start','docker-exec','docker-inspect','docker-wait'}
+REASONS = set(SIGNALS) | {'command','validation','missing-tool','exception','busy','already-installed'}
+
+
+def operation(cmd):
+    name = Path(cmd[0]).name
+    if name == 'docker' and len(cmd)>1 and 'docker-'+cmd[1] in OPS:
+        return 'docker-'+cmd[1]
+    return name if name in OPS else 'other'
+
+
+def failure(cmd, code, reason):
+    print('NOVA_FAIL',operation(cmd),code,reason,flush=True)
+
+
 def run(*cmd, data=None, stdin=None, timeout=600):
-    # Never relay docker build output or environment data to the client or audit logs.
-    proc=subprocess.run(cmd,input=data,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                        timeout=timeout,check=False)
-    require(proc.returncode==0,'Operation failed: '+' '.join(str(x) for x in cmd[:2]))
+    # Never relay raw command arguments, output or environment data.
+    try:
+        proc=subprocess.run(cmd,input=data,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                            timeout=timeout,check=False)
+    except subprocess.TimeoutExpired:
+        failure(cmd,124,'timeout')
+        raise
+    except FileNotFoundError:
+        failure(cmd,127,'missing-tool')
+        raise
+    if proc.returncode:
+        tail=(proc.stderr[-65536:] + proc.stdout[-65536:]).lower()
+        reason=next((k for k,patterns in SIGNALS.items() if any(x in tail for x in patterns)), 'command')
+        failure(cmd,proc.returncode,reason)
+        raise RuntimeError('Operation failed: '+operation(cmd))
     return proc.stdout.decode().strip()
 
 
@@ -79,6 +129,7 @@ def install():
     run('apt-get','-q','update')
     run(*apt,'ca-certificates','curl','gpg','iproute2','nftables','openssl')
     # Jammy's default PG14 is below the coordination service support floor.
+    print('NOVA_STAGE postgres-repo',flush=True)
     key=run('curl','--proto','=https','--tlsv1.2','-fsS','https://www.postgresql.org/media/keys/ACCC4CF8.asc')
     listing=run('gpg','--batch','--with-colons','--show-keys',data=key.encode()).splitlines()
     require(sum(s.startswith('pub:') for s in listing)==1 and
@@ -97,16 +148,20 @@ def install():
                 and not list(Path('/etc/postgresql').glob('*/*/postgresql.conf')),
                 'Requires a fresh, dedicated host')
         put(ROOT/'provisioning','owner-v1\n')
+    print('NOVA_STAGE ubuntu-install',flush=True)
     run('systemctl','mask','nginx.service')
     run(*apt,'nginx-core','docker.io','mariadb-server','postgresql-15',timeout=1200)
     if subprocess.run(['apt-cache','show','docker-buildx'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:
+        print('NOVA_STAGE buildx',flush=True)
         run(*apt,'docker-buildx',timeout=600)
+    print('NOVA_STAGE docker-start',flush=True)
     run('systemctl','enable','--now','docker.service')
     require(not run('docker','ps','-aq','--filter','name=^/cn-owner-'),'Previous installation detected. Inspect the host first.')
     names=run('docker','network','ls','--format','{{.Name}}').splitlines()
     for name,prefix in BRIDGES.items():
         subnet=f'172.30.{prefix}.0/24'
         network='cn-'+name
+        print('NOVA_STAGE bridge-'+name,flush=True)
         if network not in names:
             run('docker','network','create',*(['--internal'] if name=='sites' else []),'--driver','bridge','--subnet',subnet,
                 '--opt','com.docker.network.bridge.name=br-'+network,network)
@@ -278,6 +333,7 @@ def local_images(req,work):
 def build(req, work):
     if 'server_build' in req:
         req['images']=local_images(req,work)
+    print('NOVA_STAGE image-check',flush=True)
     images=dict(req['images'])
     pulled=set()
     for name,ref in images.items():
@@ -832,13 +888,16 @@ def await_providers():
 
 def main():
     os.umask(0o077)
+    print('NOVA_STAGE host-check',flush=True)
     public=host()
     ROOT.mkdir(mode=0o700,exist_ok=True)
     require(ROOT.stat().st_uid==0 and not ROOT.is_symlink() and ROOT.stat().st_mode&0o077==0,'Unsafe owner directory')
     with (ROOT/'.deployment.lock').open('a') as lock, tempfile.TemporaryDirectory() as tmp:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
+        print('NOVA_STAGE receive',flush=True)
         req=receive(sys.stdin.buffer,Path(tmp))
+        print('NOVA_STAGE settings',flush=True)
         edge_plan(req)
         settings(req)
         if not req.get("internal_tls"):
@@ -853,6 +912,7 @@ def main():
                 verify_edge(req)
         if 'server_build' in req:
             generated_services(req)
+        print('NOVA_STAGE dashboard',flush=True)
         binding=dashboard(req,public)
         print('Provisioning databases',flush=True)
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
@@ -877,6 +937,7 @@ def main():
                 launch(name,images[name],public,req)
             if binding:
                 launch_origin(images['celestia'],req)
+            print('NOVA_STAGE publish',flush=True)
             publish(req,public)
             print('Checking provider placement',flush=True)
             await_providers()
@@ -896,4 +957,13 @@ if __name__=='__main__':
     try:
         main()
     except Exception as exc:
-        sys.exit(str(exc) if type(exc) is RuntimeError else 'Deployment interrupted. Inspect the server privately.')
+        tb=exc.__traceback__
+        while tb.tb_next and tb.tb_next.tb_frame.f_code.co_filename==tb.tb_frame.f_code.co_filename:
+            tb=tb.tb_next
+        reason='validation' if isinstance(exc,RuntimeError) else 'exception'
+        if isinstance(exc,BlockingIOError):
+            reason='busy'
+        if str(exc).startswith('This is an initial install.'):
+            reason='already-installed'
+        print('NOVA_STOP',tb.tb_lineno,reason,flush=True)
+        sys.exit(1)
