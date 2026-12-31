@@ -1,0 +1,76 @@
+"""Exercise the installed wizard with a fake keygen. No hardware or network access."""
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+
+def check(prefix):
+    scripts = prefix / 'Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts'
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        fake = root / 'ssh-keygen'
+        fake.write_text("""#!/bin/sh
+echo "hidden diagnostic" >&2
+answer=$("$SSH_ASKPASS" "Enter PIN for authenticator: ") || exit 1
+[ "$answer" = 563928 ] || exit 1
+echo 'Provider "internal" returned failure -4' >&2
+exit 1
+""")
+        fake.chmod(0o700)
+        child = """
+import fcntl, os, sys, termios
+from pathlib import Path
+fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+sys.path.insert(0,sys.argv[1])
+import owner_launcher as app
+app.owner_canvas.device_status = lambda: 'YubiKey verbunden'
+app.ui = app.owner_canvas.Wizard(app.owner.bootstrap.canvas_tool(), app.Cancelled)
+try:
+    app.choose_identity(Path(sys.argv[2]), {})
+except app.Cancelled:
+    sys.exit(0)
+sys.exit(1)
+"""
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 132, 0, 0))
+        env = dict(os.environ, PATH=str(root), TERM='xterm-256color', CELESTIA_OWNER_CANVAS='1')
+        original = termios.tcgetattr(slave)
+        proc = subprocess.Popen([sys.executable, '-I', '-B', '-c', child, scripts, root],
+                                stdin=slave, stdout=slave, stderr=slave, start_new_session=True, env=env)
+        output = bytearray()
+
+        def wait_for(*labels):
+            end = time.monotonic() + 15
+            while not all(label.encode() in output for label in labels):
+                assert proc.poll() is None and time.monotonic() < end, labels
+                if select.select([master], [], [], .1)[0]:
+                    output.extend(os.read(master, 16384))
+
+        try:
+            wait_for('Residenten', 'YubiKey')
+            os.write(master, b'\r')
+            wait_for('Warte auf OpenSSH', 'Smartcard')
+            os.write(master, b'563928\r')
+            wait_for('device', '−4')
+            assert b'563928' not in output and b'hidden diagnostic' not in output
+            os.write(master, b'\x1b')
+            assert proc.wait(timeout=10) == 0
+            assert termios.tcgetattr(slave) == original
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            os.close(slave)
+            os.close(master)
+
+
+if __name__ == '__main__':
+    check(Path(sys.argv[1]).resolve())

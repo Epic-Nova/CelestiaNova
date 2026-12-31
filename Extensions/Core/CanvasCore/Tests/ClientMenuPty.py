@@ -136,7 +136,7 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
 
     display = CanvasScreen(width)
 
-    def see(expect, keys=b""):
+    def see(expect, keys=b"", *, also=""):
         if keys:
             os.write(master, keys)
         # A cold hosted Mac may need to load the dylibs, Python and Node.
@@ -152,7 +152,7 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
             screen = display.feed(part)
             buf += part
             text = re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))
-            if expect and expect in screen and ("\x1b[?25l" in buf.decode(errors="ignore")):
+            if expect and expect in screen and also in screen and ("\x1b[?25l" in buf.decode(errors="ignore")):
                 return screen
             if expect is not None and expect in text:
                 if expect == "ShutdownModule":
@@ -588,7 +588,7 @@ def custom_owner_sources(root, folder):
         see("Existing owner draft", F2)
         see("6/11", TAB * 5)
         see("novaverse / Repository", ENTER)
-        assert "novaverse / Repository" in see("Zurück zum Plan", TAB * 4 + ENTER)
+        see("Zurück zum Plan", TAB * 4 + ENTER, also="novaverse / Repository")
         see("Service map", ENTER)
         see("Build in the selected folder", REVERSE_TAB * 3 + ENTER)
         see("Review normalized Git", REVERSE_TAB * 2 + ENTER)
@@ -737,6 +737,8 @@ if __name__ == "__main__":
             shutil.copytree(args.installed_client, runtime, ignore=skip_state)
             from OwnerAskpassPty import check as check_askpass
             check_askpass(runtime / "bin/NovaOwnerCanvas")
+            from OwnerTouchPty import check as check_touch
+            check_touch(runtime)
             installed_shortcuts(runtime)
             installed_topology(runtime, folder)
             installed_preferences(runtime)

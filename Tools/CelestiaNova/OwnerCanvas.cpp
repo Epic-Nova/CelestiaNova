@@ -57,7 +57,12 @@ int main(int argc, char** argv) try {
         });
         return 0;
     }
-    auto reply = Core::RunCanvas(model);
+    const pid_t parent = getppid();
+    auto reply = form ? Core::RunCanvas(model) : Core::RunCanvas(model, [parent](const Json&) -> Json {
+        // Close a masked prompt if OpenSSH exited during the device timeout.
+        if (parent == 1 || getppid() != parent) return {{"exit", "cancel"}};
+        return Json::object();
+    });
     std::string line;
     if (form) line = reply.dump();
     else {

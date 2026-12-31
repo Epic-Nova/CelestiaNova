@@ -1,35 +1,114 @@
 """Non-secret dialog models for the native Plan installer."""
 import contextlib
+import os
 import json
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import sys
+import termios
+
+
+def _mac_inventory():
+    # Limit the registry query to USB devices. Some macOS releases include
+    # non-plist values in the full IOUSB tree, even when -a was requested.
+    query = ['/usr/sbin/ioreg', '-r', '-c', 'IOUSBHostDevice', '-d', '1', '-l']
+    errors = (OSError, ValueError, TypeError, plistlib.InvalidFileException, subprocess.SubprocessError)
+    def read(args):
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=3)
+
+    try:
+        nodes = plistlib.loads(read([*query, '-a']))
+        if isinstance(nodes, dict):
+            nodes = [nodes]
+        if isinstance(nodes, list) and nodes and all(isinstance(n, dict) for n in nodes):
+            devices = [n for n in nodes if 'idVendor' in n or 'USB Product Name' in n]
+            if devices:
+                return sum(str(n.get('idVendor')).lower() in ('4184', '0x1050') or
+                           'yubikey' in str(n.get('USB Product Name', '')).lower() for n in devices)
+    except errors:
+        pass
+    try:
+        raw = read([*query, '-w', '0'])
+        vendors = re.findall(rb'"idVendor"\s*=\s*(0x[0-9a-f]+|[0-9]+)', raw, re.I)
+        if vendors:
+            return sum(value.lower() in (b'4184', b'0x1050') for value in vendors)
+    except errors:
+        pass
+    # Independent USB inventory for systems where IORegistry returns no usable data.
+    raw = read(['/usr/sbin/system_profiler', 'SPUSBDataType', '-json', '-detailLevel', 'full'])
+    pending = list(json.loads(raw)['SPUSBDataType'])
+    count = 0
+    while pending:
+        item = pending.pop()
+        pending.extend(item.get('_items', []))
+        if str(item.get('vendor_id', '')).lower().startswith('0x1050') or 'yubikey' in str(item.get('_name', '')).lower():
+            count += 1
+    return count
 
 
 def device_status():
-    """USB inventory only. Never display device identifiers or infer SSH enrollment."""
+    """Detect USB presence independently of the resident SSH credential list."""
     try:
         if sys.platform == 'darwin':
-            raw = subprocess.check_output(['/usr/sbin/ioreg', '-a', '-p', 'IOUSB', '-l'],
-                                          stderr=subprocess.DEVNULL, timeout=4)
-            pending = list(plistlib.loads(raw))
-            products = []
-            while pending:
-                node = pending.pop()
-                pending.extend(node.get('IORegistryEntryChildren', []))
-                products.append(str(node.get('USB Product Name') or node.get('IORegistryEntryName', '')))
+            count = _mac_inventory()
         else:
             usb = Path('/sys/bus/usb/devices')
             if not usb.is_dir():
                 return 'USB-Status unbekannt'
-            products = [path.read_text() for path in usb.glob('*/product')]
-        count = sum('yubikey' in name.lower() for name in products)
+            count = sum(path.read_text().strip().lower() == '1050' for path in usb.glob('*/idVendor'))
         if count == 1:
             return 'YubiKey verbunden · USB'
         return f'{count} YubiKeys · nur einen einstecken' if count else 'Kein YubiKey über USB erkannt'
-    except (OSError, ValueError, AttributeError, TypeError, plistlib.InvalidFileException, subprocess.SubprocessError):
-        return 'USB-Status unbekannt'
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError):
+        return 'USB-Abfrage fehlgeschlagen · SSH-Auswahl weiterhin möglich'
+
+
+@contextlib.contextmanager
+def touch_panel(operation):
+    # AskPass owns input and the alternate screen. Keep the underlying terminal
+    # on this step when it closes, without a second event loop reading the PIN.
+    if not sys.stderr.isatty():
+        yield
+        return
+    fd = sys.stderr.fileno()
+    saved = termios.tcgetattr(fd)
+    quiet = saved.copy()
+    quiet[3] &= ~(termios.ECHO | termios.ECHONL)
+    termios.tcsetattr(fd, termios.TCSAFLUSH, quiet)
+    try:
+        rows = min(200, os.get_terminal_size(fd).lines)
+        print('\n' * rows + '\033[H\033[1;96m  ✦  CELESTIA NOVA   /   YubiKey\033[0m\n'
+              '\033[35m  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m\n'
+              f'  {operation}\n\n'
+              '  Berühre den YubiKey, wenn er blinkt.\n'
+              '  Die FIDO2-PIN nur im maskierten Dialog eingeben.\n'
+              '  Eine SSH-Passphrase schützt die lokale Datei.\n\n'
+              '  Warte auf OpenSSH · maximal 120 Sekunden',
+              file=sys.stderr, flush=True)
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSAFLUSH, saved)
+        print('\033[H\033[J', end='', file=sys.stderr, flush=True)
+
+
+def key_error(stderr):
+    # Never echo external text (user names, paths, terminal escapes).
+    error = stderr.lower()
+    if b'pin blocked' in error or b'pin_blocked' in error:
+        return 'FIDO2-PIN gesperrt. Keine weiteren Versuche. Status im Yubico Authenticator prüfen.'
+    if b'incorrect pin' in error or b'invalid pin' in error or b'pin_invalid' in error:
+        return 'FIDO2-PIN abgelehnt. PIN nicht raten. PIV und OpenPGP haben eigene PINs.'
+    if b'no resident' in error or b'no credentials' in error:
+        return 'Kein residenter SSH-Schlüssel gefunden. Vorhandenen lokalen Handle wählen oder neuen SSH-Schlüssel anlegen.'
+    if b'device not found' in error or b'failure -4' in error:
+        return ('OpenSSH meldet „device not found“ (−4). USB und FIDO2 sind getrennte Prüfungen. '
+                'Nur einen Key direkt anschließen und FIDO2 im Yubico Authenticator prüfen. '
+                'Für den Import muss schon ein residenter SSH-Schlüssel existieren.')
+    if b'not supported' in error or b'unknown key type' in error or b'provider not found' in error:
+        return 'OpenSSH oder Gerät unterstützt diese FIDO2-Funktion nicht. OpenSSH mit FIDO-Unterstützung prüfen.'
+    return 'OpenSSH abgebrochen oder fehlgeschlagen. Prüfe FIDO2 und Berührung. Vor erneutem Anlegen vorhandene Schlüssel prüfen.'
 
 
 class Wizard:
@@ -99,7 +178,6 @@ class Wizard:
 
 def installation(wizard, stream):
     """Only take over the terminal after SSH has authenticated and received the plan."""
-    import re
     phases = ['Ubuntu', 'Images', 'Datenbanken', 'Dienste', 'Prüfung']
     fixed = {b'Ubuntu packages and private bridges': (1, 'Ubuntu-Pakete und private Netze'),
              b'Provisioning databases': (3, 'Datenbanken einrichten'),

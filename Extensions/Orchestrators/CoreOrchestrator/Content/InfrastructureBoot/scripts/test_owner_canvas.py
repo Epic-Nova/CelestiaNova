@@ -15,21 +15,42 @@ class WizardTests(unittest.TestCase):
     def test_inventory(self):
         for products, expected in [([], 'Kein YubiKey'), (['YubiKey 5'], 'YubiKey verbunden'),
                                    (['YubiKey', 'YubiKey'], '2 YubiKeys')]:
-            data = plistlib.dumps([{'IORegistryEntryChildren': [{'USB Product Name': p} for p in products]}])
+            data = plistlib.dumps([{'idVendor': 1452}, *[{'USB Product Name': p} for p in products]])
             with patch.object(canvas.sys, 'platform', 'darwin'), patch.object(subprocess, 'check_output', return_value=data):
                 self.assertIn(expected, canvas.device_status())
 
+    def test_mac_fallbacks(self):
+        for replies in [
+            [plistlib.dumps({'idVendor': 4184})],
+            [b'broken plist', b'"idVendor" = 4184'],
+            [b'broken plist', b'', b'{"SPUSBDataType":[{"_items":[{"vendor_id":"0x1050 (Yubico)"}]}]}'],
+        ]:
+            with patch.object(canvas.sys, 'platform', 'darwin'), patch.object(subprocess, 'check_output', side_effect=replies):
+                self.assertIn('verbunden', canvas.device_status())
+
+    def test_safe_errors(self):
+        self.assertIn('FIDO2-PIN', canvas.key_error(b'Incorrect PIN'))
+        self.assertIn('resident', canvas.key_error(b'No resident keys'))
+        self.assertNotIn('secret', canvas.key_error(b'device not found secret'))
+        self.assertNotIn('secret', canvas.key_error(b'unknown error secret'))
+
     def test_retry_after_empty_import(self):
         wizard = Mock()
+        wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()
         wizard.choose.side_effect = ['read', 'read', '1']
         attempts = []
-        def read(_, action, flag, target):
-            target.mkdir(mode=0o700)
-            attempts.append(target)
+        def read(cmd, *, cwd, timeout, env, stdin, stdout, stderr):
+            self.assertEqual(cmd[1:], ['-K'])
+            self.assertEqual(timeout, 120)
+            self.assertEqual((stdin, stdout, stderr), (subprocess.DEVNULL, subprocess.DEVNULL, subprocess.PIPE))
+            attempts.append(cwd)
             if len(attempts) == 1:
-                raise subprocess.CalledProcessError(1, 'ssh-keygen')
-            (target/'handle').touch(mode=0o600)
-        with tempfile.TemporaryDirectory() as tmp, patch.object(launcher, 'ui', wizard), patch.object(launcher, 'run', read):
+                return subprocess.CompletedProcess(cmd, 1, stderr=b'Provider "internal" returned failure -4')
+            (cwd/'handle').touch(mode=0o600)
+            return subprocess.CompletedProcess(cmd, 0)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(launcher, 'ui', wizard), \
+                patch.object(canvas, 'device_status', return_value='YubiKey verbunden'), \
+                patch.object(subprocess, 'run', read):
             picked = launcher.choose_identity(Path(tmp).resolve(), {})
             self.assertEqual(picked, attempts[1]/'handle')
             self.assertIn('OpenSSH', wizard.choose.call_args_list[1].args[0])

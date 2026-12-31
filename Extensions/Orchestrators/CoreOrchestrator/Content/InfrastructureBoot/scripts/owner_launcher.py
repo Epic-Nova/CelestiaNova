@@ -187,6 +187,7 @@ def choose_identity(workspace, settings):
     folder = workspace/'keys'
     owner.bootstrap.secure_directory(folder)
     status = ''
+    recent = None
     while True:
         candidates = []
         if settings.get('identity'):
@@ -207,11 +208,14 @@ def choose_identity(workspace, settings):
                 files.append(owner.bootstrap.check_identity(candidate))
             except (OSError, owner.bootstrap.Invalid):
                 continue
+        if recent:
+            files.sort(key=lambda f: f.parent != recent)
         choices = [(str(i), 'SSH · ' + str(file.relative_to(folder) if file.is_relative_to(folder) else file))
                    for i, file in enumerate(files, 1)]
         choices.extend([('read','Residenten Schlüssel einlesen'), ('path','Handle auf dem Mac wählen'),
                         ('new','Neuen SSH-Schlüssel anlegen'), ('refresh','USB erneut prüfen')])
-        device = owner_canvas.device_status()
+        with busy('USB-Geräte prüfen …') if sys.platform == 'darwin' else contextlib.nullcontext():
+            device = owner_canvas.device_status()
         key = ui.choose(device + '\n' + (status or 'USB-Erkennung prüft keine SSH-Schlüssel. Nur einen Key anschließen. '
             'Für SSH brauchst du die FIDO2-PIN, keine PIV- oder OpenPGP-PIN.'), choices)
         if key == 'refresh':
@@ -235,19 +239,31 @@ def choose_identity(workspace, settings):
             if key == 'new':
                 ui.confirm('Neuen residenten SSH-Schlüssel auf dem YubiKey erzeugen? '
                            'Benötigt einen freien Speicherplatz und Ed25519-SK. Vorhandene Zugänge bleiben erhalten.')
-                owner.bootstrap.secure_directory(target, new=True)
-                subprocess.run([owner.bootstrap.tool('ssh-keygen'), '-t', 'ed25519-sk', '-O', 'resident',
-                                '-O', 'verify-required', '-O', 'application=ssh:celestia-'+secrets.token_hex(8),
-                                '-f', str(target/'id_ed25519_sk')], env=owner.bootstrap.fido_env(), check=True)
+            owner.bootstrap.secure_directory(target, new=True)
+            args = ['-K'] if key == 'read' else [
+                '-t', 'ed25519-sk', '-O', 'resident', '-O', 'verify-required',
+                '-O', 'application=ssh:celestia-'+secrets.token_hex(8), '-f', str(target/'id_ed25519_sk')]
+            with owner_canvas.touch_panel('Residenten SSH-Schlüssel einlesen' if key == 'read'
+                                          else 'Neuen SSH-Schlüssel anlegen'):
+                result = subprocess.run([owner.bootstrap.tool('ssh-keygen'), *args],
+                                        cwd=target, env=owner.bootstrap.fido_env(), timeout=120,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.PIPE)
+            if result.returncode:
+                status = owner_canvas.key_error(result.stderr)
+                continue
+            recent = target
+            if any(f.is_file() and f.suffix != '.pub' for f in target.iterdir()):
+                status = 'Vorgang abgeschlossen. Neue Handles stehen oben. Wähle den passenden SSH-Handle.'
             else:
-                run(BOOT, 'identity', '--directory', target)
-            status = 'Vorgang beendet. Wähle den passenden lokalen SSH-Handle.'
+                status = 'Kein SSH-Handle gespeichert. Vorhandenen Handle wählen oder neuen SSH-Schlüssel anlegen.'
         except Cancelled:
             continue
-        except (OSError, subprocess.CalledProcessError, owner.bootstrap.Invalid):
-            status = ('OpenSSH konnte den Vorgang nicht abschließen. Prüfe FIDO2, USB und Berührung. '
-                      'Import benötigt einen residenten SSH-Schlüssel. PIN nicht raten. '
-                      'Vor erneutem Anlegen vorhandene Schlüssel prüfen.')
+        except subprocess.TimeoutExpired:
+            status = ('OpenSSH nach 120 Sekunden beendet. Prüfe vorhandene Schlüssel, bevor du einen neuen anlegst. '
+                      'Bei blinkendem Key die Kontaktfläche berühren.')
+        except (OSError, owner.bootstrap.Invalid):
+            status = 'OpenSSH konnte nicht starten. Prüfe ssh-keygen, NovaOwnerCanvas und die Rechte im Schlüsselordner.'
 
 
 def identity(workspace, settings):

@@ -119,6 +119,10 @@ Einen frischen Ubuntu-Server 22.04 mit direkt zugewiesener öffentlicher IPv4 un
 - **SSH-Passphrase** für die lokale Handle-Datei, falls OpenSSH danach fragt. Bei der Ersteinrichtung fragt OpenSSH das Serverpasswort separat im Terminal ab.
 - Die native Oberfläche nutzt für FIDO2 und Passphrase den mitgelieferten OpenSSH-AskPass-Dialog. Er maskiert die Eingabe und antwortet über eine Pipe. Der Plan enthält keine PIN.
 
+**USB erneut prüfen** liest unter macOS die USB-Geräte über `ioreg` aus. Bei unbrauchbarer Ausgabe versucht Celestia die Textdarstellung und anschließend `system_profiler`. Fehlt auch dort eine verwertbare Antwort, bleibt die manuelle SSH-Auswahl möglich. Eine erkannte USB-Verbindung bestätigt weder die FIDO2-Funktion noch einen gespeicherten SSH-Schlüssel.
+
+Beim Einlesen oder Anlegen bleibt eine Warteansicht sichtbar. Die Berührung allein bedeutet noch keinen erfolgreichen Import. Warte auf die Auswahl des Handles oder die nächste Abfrage. OpenSSH kann nach der FIDO2-PIN zusätzlich eine Passphrase für die lokale Datei verlangen. Nach 120 Sekunden endet der Versuch. Prüfe vor einem erneuten Anlegen, ob der Schlüssel bereits erstellt wurde. Ein Zeitlimit macht Änderungen am Gerät nicht rückgängig.
+
 Bei **device not found** oder **Provider internal -4** nur einen YubiKey anschließen, USB erneut prüfen und die FIDO2-Unterstützung des Schlüssels und der OpenSSH-Installation prüfen. Ein Import setzt einen bereits vorhandenen residenten SSH-Schlüssel voraus. Leere Importordner blockieren keinen weiteren Versuch. Bei einem vorhandenen lokalen Handle die private Datei mit Rechten 0600 auswählen. Nur bei Bedarf **Neuen SSH-Schlüssel anlegen** bestätigen. Das erzeugt einen zusätzlichen residenten Ed25519-SK-Schlüssel auf einem kompatiblen Gerät. Keine PIN erraten.
 
 Der Installationsbalken zeigt abgeschlossene Phasen für Ubuntu, Images, Datenbanken, Dienste und Prüfung. Die Laufzeit hängt von Paketen, Builds und Netzwerk ab. Ein Abbruch der Anzeige beendet keinen laufenden Serverauftrag.
