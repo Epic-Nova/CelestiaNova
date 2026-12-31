@@ -256,10 +256,17 @@ def collect(root,plan):
         if signer.intersection(files) and not signer<=files.keys():
             raise ValueError('Provide the public keyring and signer fingerprint together')
     needed=['auth-api/'+name for name in required]+list(mesh)+['network-portal/session-key']
-    for k in [*sources,'gateway']:
-        t='edge/'+k
-        if k not in ('auth-api',):
-            needed.extend((t+'.crt',t+'.key'))
+    internal={}
+    def edge_pair(label,domain):
+        pair={'edge/'+label+suffix for suffix in ('.crt','.key')}
+        if shared and not pair.intersection(files):
+            if not owner_receiver.edge_hostname(domain):
+                raise ValueError('Invalid TLS hostname')
+            internal[label]=domain
+        else:
+            needed.extend(pair)
+    for name,src in sources.items():
+        edge_pair('gateway' if name=='auth-api' else name,src['domain'])
     missing=set(needed)-files.keys()
     if missing:
         raise ValueError("Missing credentials under secrets/: "+", ".join(sorted(missing)))
@@ -315,7 +322,10 @@ def collect(root,plan):
                 if (not zone or zones[zone]['network']=='internal' or
                         (zone!=host and zones[zone].get('subdomains') is not True)
                         or host in {src['domain'] for src in sources.values()}
-                        or any('edge/site-'+host+suffix not in files for suffix in ('.crt','.key'))):
+                        or not owner_receiver.edge_hostname(host)):
+                    raise ValueError('Check dashboard_hosts, zone permissions and site certificates')
+                edge_pair('site-'+host,host)
+                if set(needed)-files.keys():
                     raise ValueError('Check dashboard_hosts, zone permissions and site certificates')
             result['dashboard_hosts']=hosts
             try:
@@ -324,6 +334,8 @@ def collect(root,plan):
                 raise ValueError('Invalid dashboard_hosts in owner.json') from None
         result['owner_email_hash']=(hashlib.sha256(plan['owner_email'].lower().encode()).hexdigest()
                                     if plan.get('owner_email') else None)
+    if internal:
+        result['internal_tls']=internal
     return identity,pin,result
 
 

@@ -1,5 +1,9 @@
 """Optional smoke test against an installed Linux Celestia runtime."""
+import base64
+import json
 import http.client
+import shutil
+import owner_launcher
 import os
 import ssl
 import secrets
@@ -36,7 +40,26 @@ class NativeFleet(unittest.TestCase):
                            CELESTIA_LOG_DIRECTORY=str(base/'logs'),
                            LD_LIBRARY_PATH=f'{install}/Binaries:{install}/lib'):
             addresses = dict.fromkeys([runtime.FLEET,runtime.PACKAGES],'127.0.0.1')
-            runtime.initialize(addresses, roles, providers=True)
+            domains={name:name+'.example.test' for name in
+                     ['gateway','network-portal','novaverse','document-center','portfolio-web','portfolio-api','everything-gorgeous-api']}
+            req=dict(sources={'auth-api' if k=='gateway' else k:dict(domain=v) for k,v in domains.items()},
+                     native_roles=True,files={},internal_tls=domains)
+            argv=['-c',json.dumps(addresses),json.dumps(receiver.edge_plan(req)),*roles]
+            with patch('runpy.run_path',return_value=vars(runtime)), patch.object(sys,'argv',argv), \
+                    patch.dict(os.environ,OWNER_PROVIDER_TLS='1'), patch.object(receiver,'ROOT',base):
+                exec(receiver.EDGE_JOB,{})
+                receiver.public_ca(root)
+                shutil.copytree(root/'edge',base/'secrets/edge')
+                receiver.verify_edge(req)
+                ca=base/'trust/keyforge.crt'
+                der=ssl.PEM_cert_to_DER_cert(ca.read_text())
+                result=owner_launcher.save_root(base,base64.b64encode(der))
+                self.assertEqual(result.read_bytes(),ca.read_bytes())
+                bundle=base/'trust/bundle.pem'
+                self.assertNotIn(b'PRIVATE KEY',bundle.read_bytes())
+                for name,domain in domains.items():
+                    subprocess.run(['openssl','verify','-verify_hostname',domain,'-CAfile',bundle,
+                                    root/'edge'/(name+'.crt')],check=True)
             pins = [root/'host/ca.pem', root/'auth/auth-jwk.json', root/'host/view', root/'keyforge/root-key']
             first = [path.read_bytes() for path in pins]
             runtime.initialize(addresses, roles, providers=True)

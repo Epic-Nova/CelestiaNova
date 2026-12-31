@@ -4,7 +4,7 @@ Das Portal benötigt die Auth-API, das Rust-Gateway, den Celestia-Primary und de
 
 ## Server-Build
 
-Bei [Build all images on the Ubuntu server](../OWNER-FLEET.md#build-on-the-target-server) erzeugt der Assistent die Provider-Pakete aus dem festgelegten Git-Stand. Der Host baut das Image selbst. KeyForge erstellt die internen Zertifikate, wenn kein eigenes Set vorliegt. Die Auth-Domain benötigt weiterhin ihre TLS-Kette. Die manuelle Anleitung gilt für den Betrieb mit veröffentlichten Images.
+Bei [Build all images on the Ubuntu server](../OWNER-FLEET.md#build-on-the-target-server) erzeugt der Assistent die Provider-Pakete aus dem festgelegten Git-Stand. Der Host baut das Image selbst. KeyForge erstellt die internen Zertifikate, wenn kein eigenes Set vorliegt. Für die Auth-Domain kann KeyForge [HTTPS auf dem Server einrichten](../OWNER-FLEET.md#server-issued-https). Für öffentliche Browser eine öffentlich vertrauenswürdige Kette bereitstellen. Die manuelle Anleitung gilt für den Betrieb mit veröffentlichten Images.
 
 ## Vor dem Setup
 

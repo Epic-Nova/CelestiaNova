@@ -155,6 +155,68 @@ def tls_hosts(req):
         yield 'static-origin',domain,'site-'+domain
 
 
+def edge_hostname(domain):
+    return (isinstance(domain,str) and len(domain)<=253 and not domain.endswith('.internal')
+            and re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}',domain) is not None)
+
+
+def edge_plan(req):
+    wanted=req.get('internal_tls',{})
+    if not wanted:
+        return {}
+    allowed={label:domain for _,domain,label in tls_hosts(req)}
+    require(req.get('native_roles') and isinstance(wanted,dict) and
+            len(set(wanted.values()))==len(wanted) and all(
+                re.fullmatch('[a-z0-9][a-z0-9.-]{0,245}',label) and edge_hostname(domain)
+                and allowed.get(label)==domain
+                and all('edge/'+label+suffix not in req['files'] for suffix in ('.key','.crt'))
+                for label,domain in wanted.items()),'Invalid KeyForge TLS assignment')
+    return wanted
+
+
+# Executed only in the isolated server job. Use the existing runtime API even
+# for a checkout pinned by an older wizard, without changing its Git revision.
+EDGE_JOB = """
+import json, os, runpy, sys
+kf=runpy.run_path('/opt/infrastructureboot/owner_runtime.py')
+kf['initialize'](json.loads(sys.argv[1]),sys.argv[3:],os.environ['OWNER_PROVIDER_TLS']=='1')
+folder=kf['ROOT']/'edge'
+folder.mkdir(mode=0o700,exist_ok=True)
+for label,domain in json.loads(sys.argv[2]).items():
+    cert=kf['issue'](domain)
+    for suffix,name in [('.crt','fullchain.pem'),('.key','privkey.pem')]:
+        kf['store'](folder/(label+suffix),(cert/name).read_bytes())
+"""
+
+
+def public_ca(folder):
+    # Re-encode just the public X.509 certificate. Never mount a PKI directory.
+    path=folder/'auth/ca.pem'
+    require(path.resolve()==path and path.is_file(),'Missing owner CA')
+    cert=run('openssl','x509','-in',path,'-outform','PEM')+'\n'
+    require(cert.startswith('-----BEGIN CERTIFICATE-----') and cert.count('-----BEGIN ')==1,'Invalid owner CA')
+    directory=ROOT/'trust'
+    put(directory/'keyforge.crt',cert)
+    system=Path('/etc/ssl/certs/ca-certificates.crt').read_bytes()
+    require(b'PRIVATE KEY' not in system and b'BEGIN CERTIFICATE' in system,'Missing system root certificates')
+    put(directory/'bundle.pem',system.rstrip()+b'\n'+cert.encode())
+    for name in ('keyforge.crt','bundle.pem'):
+        (directory/name).chmod(0o644)
+
+
+def trust_args(req):
+    if not req.get('native_roles'):
+        return []
+    ca='/usr/local/share/ca-certificates/celestia-keyforge.crt'
+    bundle='/etc/ssl/certs/ca-certificates.crt'
+    args=[]
+    for src,dst in [('keyforge.crt',ca),('bundle.pem',bundle)]:
+        args.extend(('--mount',f'type=bind,src={ROOT}/trust/{src},dst={dst},readonly'))
+    for key in ('SSL_CERT_FILE','CURL_CA_BUNDLE','REQUESTS_CA_BUNDLE'):
+        args.extend(('-e',key+'='+bundle))
+    return args+['-e','NODE_EXTRA_CA_CERTS='+ca]
+
+
 def settings(req):
     for sub in ('env','secrets','keyforge'):
         (ROOT/sub).mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -176,9 +238,14 @@ def settings(req):
         require(group in {*ORDER,*inputs,'edge','database'} and re.fullmatch('[a-zA-Z0-9_-][a-zA-Z0-9_.-]*',leaf),'Invalid mount')
         folder=ROOT/'keyforge' if group=='database' else ROOT/'secrets'/group
         put(folder/leaf,base64.b64decode(encoded,validate=True))
+
+def verify_edge(req):
     for name,domain,cert in tls_hosts(req):
         base=ROOT/'secrets/edge'
         leaf=base/(cert+'.crt')
+        if cert in req.get('internal_tls',{}):
+            run('openssl','verify','-purpose','sslserver','-verify_hostname',domain,
+                '-CAfile',ROOT/'trust/keyforge.crt',leaf)
         run('openssl','x509','-noout','-checkend','3600','-in',leaf)
         require('does match' in run('openssl','x509','-noout','-in',leaf,'-checkhost',domain),
                 'Certificate does not match '+domain)
@@ -304,7 +371,7 @@ def launch_origin(image, req):
         '--network','cn-sites','--ip','172.30.246.10','--restart','unless-stopped','--no-healthcheck',
         '--mount',f'type=bind,src={sites},dst={target},readonly',
         '-e','CELESTIA_DASHBOARD_FILE='+target+'/origin.json','-e','CELESTIA_ORIGIN_ADDRESS=172.30.246.10',
-        '--entrypoint','python3',image,'-B','/opt/infrastructureboot/dashboard_origin.py')
+        *trust_args(req),'--entrypoint','python3',image,'-B','/opt/infrastructureboot/dashboard_origin.py')
     for _ in range(30):
         try:
             with socket.create_connection(('172.30.246.10',9081),timeout=1):
@@ -342,16 +409,24 @@ def provision_native(req):
             for path in (destination.parent,destination):
                 os.chown(path,10001,10001)
     endpoints={k:networks(k)[-1][1] for k in ('fleet-registry','package-service')}
+    edge=edge_plan(req)
+    job=['-IB','/opt/infrastructureboot/owner_runtime.py',json.dumps(endpoints)]
+    if edge:
+        job=['-IB','-c',EDGE_JOB,json.dumps(endpoints),json.dumps(edge)]
     automatic='server_build' in req and 'celestia/primary.key' not in req['files']
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL',
         '--security-opt','no-new-privileges','--user','10001:10001','--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777',
         '-e','CELESTIA_RUNTIME_ROOT=/tmp/runtime','-e','CELESTIA_LOG_DIRECTORY=/tmp/logs',
         '--mount','type=bind,src='+str(folder)+',dst=/bootstrap','--entrypoint','python3',
         '-e','OWNER_PROVIDER_TLS='+str(int(automatic)),
-        image,'-IB','/opt/infrastructureboot/owner_runtime.py',json.dumps(endpoints),*sorted(req['env']))
+        image,*job,*sorted(req['env']),timeout=max(600,60*(len(edge)+12)))
+    public_ca(folder)
     def copy(role, name, source):
         require(source.resolve()==source and source.is_file() and source.stat().st_size<=65536,'Invalid bootstrap output')
         put(mounts/role/name,source.read_bytes())
+    for label in edge:
+        for ext in ('.crt','.key'):
+            copy('edge',label+ext,folder/'edge'/(label+ext))
     if automatic:
         for role,stem in [('celestia','primary'),('provider-host','host')]:
             for ext in ('.crt','.key'):
@@ -485,7 +560,7 @@ def bootstrap_mail(req,images):
     cache='cn-owner-coordinator'
     run('docker','run','-d','--name',cache,'--network','cn-app','--network-alias','coordinator',
         '--label','celestia.bootstrap='+req['attempt'],'--restart','unless-stopped',
-        '-v',str(ROOT/'secrets/coordinator')+':/run/secrets:ro','-v','cn-owner-coordinator:/data',images['redis'])
+        '-v',str(ROOT/'secrets/coordinator')+':/run/secrets:ro','-v','cn-owner-coordinator:/data',*trust_args(req),images['redis'])
     wait_service(cache,'coordinator',req)
     if (folder/'ready').exists():
         return
@@ -505,7 +580,7 @@ def bootstrap_mail(req,images):
                 '--tmpfs','/tmp:mode=1777,noexec,nosuid,nodev','--tmpfs','/etc/stalwart:mode=0777',
                 '-v',str(folder)+':/run/keyforge:ro','-v',str(output)+':/output',
                 '-e','STALWART_RECOVERY_MODE_BIND=127.0.0.1','-e','STALWART_HOSTNAME=mlsrv1.epicnova.net',
-                '--entrypoint','/bin/sh',images['stalwart'],'/run/bootstrap',mode)
+                *trust_args(req),'--entrypoint','/bin/sh',images['stalwart'],'/run/bootstrap',mode)
             run('docker','network','connect','cn-app',job)
             run('docker','start',job)
             require(run('docker','wait',job,timeout=240)=='0','Mail setup failed during '+mode)
@@ -528,6 +603,7 @@ def launch(name,image,public,req,migrate=False):
     args=['docker','create','--name',container,'--label','celestia.bootstrap='+req['attempt'],'--security-opt','no-new-privileges',
           '--network','cn-'+links[0][0],'--ip',links[0][1],'--network-alias',name,
           '--env-file',str(ROOT/'env'/(name+'.env'))]
+    args.extend(trust_args(req))
     if name in DATA:
         suffix='-migration.env' if migrate else '.env'
         args.extend(('--env-file',str(ROOT/'db'/(name+suffix)),'-v',str(ROOT/'db/db-ca.crt')+':/run/celestia/db-ca.crt:ro'))
@@ -692,7 +768,7 @@ def proxy_config(req,public):
             lines.extend(['location ^~ /providers/ { return 404; }',
                           'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
                           'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
-                          'proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;',
+                          'proxy_ssl_trusted_certificate '+(str(ROOT/'trust/keyforge.crt') if 'gateway' in req.get('internal_tls',{}) else '/etc/ssl/certs/ca-certificates.crt')+';',
                           'location / { proxy_pass https://'+networks('gateway')[0][1]+':443; }'])
         else:
             lines.append('location / { proxy_pass http://'+networks(name)[0][1]+':'+req['sources'][name]['port']+'; }')
@@ -763,13 +839,18 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
         req=receive(sys.stdin.buffer,Path(tmp))
+        edge_plan(req)
         settings(req)
+        if not req.get("internal_tls"):
+            verify_edge(req)
         print('Ubuntu packages and private bridges',flush=True)
         install()
         images=build(req,Path(tmp))
         if req.get('native_roles'):
             print('Initializing KeyForge and private Fleet roles',flush=True)
             provision_native(req)
+            if req.get("internal_tls"):
+                verify_edge(req)
         if 'server_build' in req:
             generated_services(req)
         binding=dashboard(req,public)

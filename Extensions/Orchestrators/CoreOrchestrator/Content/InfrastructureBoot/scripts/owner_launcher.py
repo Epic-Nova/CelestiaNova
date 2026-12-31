@@ -1,5 +1,7 @@
 """Interactive Terminal launcher for macOS. Password prompts belong to OpenSSH."""
 import argparse
+import ssl
+import base64
 import contextlib
 import secrets
 import owner_canvas
@@ -468,6 +470,11 @@ if marker.exists():
     images={k:v for k,v in saved['images'].items() if k not in sources}
     status = 'deferred' if saved.get('initial_account') and saved.get('owner_email_hash') is None else 'installed'
     print(status,hashlib.sha256(json.dumps([sources,saved.get('server_build',images)],sort_keys=True).encode()).hexdigest())
+    ca=marker.parent/'trust/keyforge.crt'
+    if ca.exists():
+        import base64
+        der=subprocess.check_output(['openssl','x509','-in',ca,'-outform','DER'])
+        print('keyforge-ca',base64.b64encode(der).decode('ascii'))
 else:
     print('locked')
 """
@@ -477,7 +484,28 @@ STATUS = ('if sudo -n -l /usr/bin/python3 >/dev/null 2>&1; then '
           'then echo prepared; else exit 1; fi')
 
 
-def probe(handle, host_key):
+def save_root(workspace, encoded):
+    der=base64.b64decode(encoded,validate=True)
+    require(0<len(der)<=16384,'Invalid certificate size')
+    parsed=subprocess.run(['openssl','x509','-inform','DER','-outform','DER'],input=der,capture_output=True,timeout=10)
+    require(parsed.returncode==0 and parsed.stdout==der,'Invalid public certificate')
+    pem=ssl.DER_cert_to_PEM_cert(der)
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.load_verify_locations(cadata=pem)
+    require(der in ctx.get_ca_certs(binary_form=True),'Expected a public CA certificate')
+    fingerprint=hashlib.sha256(der).hexdigest()
+    path=workspace/('keyforge-root-'+fingerprint[:16]+'.crt')
+    if not os.path.lexists(path):
+        with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),'w') as stream:
+            stream.write(pem)
+    require(owner.private(workspace,path.name)==pem.encode(),'Local root certificate differs')
+    note(tr('Public KeyForge root · verify before trusting in Keychain Access',
+            'Öffentliche KeyForge-CA · vor dem Vertrauen in der Schlüsselbundverwaltung prüfen'),
+         str(path),'SHA-256',fingerprint)
+    return path
+
+
+def probe(handle, host_key, workspace=None):
     while True:
         try:
             with owner.bootstrap.owner_connection(handle, host_key) as ssh:
@@ -486,12 +514,16 @@ def probe(handle, host_key):
             note(tr('No verified response. Check the VPN, YubiKey and server console. No reinstall will run.', 'Keine bestätigte Rückmeldung. Prüfe VPN, YubiKey und Serverkonsole. Es wird nichts neu installiert.'))
             confirm(tr('Retry connection check?', 'Verbindung erneut prüfen?'))
             continue
+        exported=re.fullmatch(rb'((?:deferred|installed) [0-9a-f]{64}\n)keyforge-ca ([A-Za-z0-9+/=]{1,22000})\n',reply)
+        if exported and workspace:
+            save_root(workspace,exported[2])
+            reply=exported[1]
         require(re.fullmatch(rb'(?:prepared|locked|(?:deferred|installed) [0-9a-f]{64})\n', reply),
                 tr('Unexpected server response. Check the provider console.', 'Unerwartete Antwort des Servers. Prüfe die Provider-Konsole.'))
         return reply.decode().strip()
 
 
-def preflight(workspace, plan, handle, host_key):
+def preflight(workspace, plan, handle, host_key, review_tls=False):
     # Reuse the deployment validator and discard the private payload immediately.
     try:
         identity_path, pin_path, settings = owner.collect(workspace, plan)
@@ -521,6 +553,10 @@ def preflight(workspace, plan, handle, host_key):
             raise SetupError(tr('Match the local .env domains and ports to the plan.', 'Gleiche Domains und Ports in den lokalen .env-Dateien mit dem Plan ab.')) from None
         raise SetupError(tr('Check owner.json, env/ and secrets/ against MAC-SETUP.md. Private files require mode 0600.', 'Prüfe owner.json, env/ und secrets/ laut MAC-SETUP.md. Private Dateien benötigen Modus 0600.')) from None
     require(identity_path == handle and pin_path == host_key, tr('The SSH selection in owner.json changed.', 'Die SSH-Auswahl in owner.json hat sich geändert.'))
+    if review_tls and settings.get('internal_tls'):
+        confirm(tr('Generate missing HTTPS certificates on the server with KeyForge? All containers will trust this CA. Visitors need its public root. Supply public certificates for public websites.',
+                   'Fehlende HTTPS-Zertifikate auf dem Server mit KeyForge ausstellen? Alle Container vertrauen dieser CA. Besucher benötigen ihr öffentliches Stammzertifikat. Für öffentliche Websites öffentliche Zertifikate hinterlegen.')
+                +'\n\n'+'\n'.join(sorted(settings['internal_tls'].values())))
     return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).digest()
 
 
@@ -671,7 +707,7 @@ def setup(workspace, path):
     if ui: ui.step(5, tr('VPN · Connection test', 'VPN · Verbindungstest'))
     confirm(tr('Is the VPN active and the YubiKey ready for verification?', 'VPN aktiv und YubiKey bereit für die Serverprüfung?'))
     verify()
-    state = probe(handle, host_key)
+    state = probe(handle, host_key, workspace)
     if vpn_only:
         note(tr('VPN verified. No applications installed or SSH policy changed in this step. Resume setup with a server build or approved images.',
                 'VPN geprüft. In diesem Schritt keine Installation oder SSH-Änderung. Mit Server-Build oder freigegebenen Images fortsetzen.'))
@@ -691,7 +727,7 @@ def setup(workspace, path):
         return
     if ui and resumed:
         reserve_account()
-    reviewed = preflight(workspace, plan, handle, host_key)
+    reviewed = preflight(workspace, plan, handle, host_key, review_tls=True)
     if ui: ui.step(6, tr('Secure SSH', 'SSH absichern'))
     if state == 'prepared':
         note(tr('Confirm the second connection with your YubiKey within 120 seconds. If confirmation fails, the server restores previous SSH access.', 'Bestätige die zweite Verbindung mit dem YubiKey innerhalb von 120 Sekunden. '
@@ -703,7 +739,7 @@ def setup(workspace, path):
             verify()
         run(BOOT, 'commit', *opts)
         verify()
-        state = probe(handle, host_key)
+        state = probe(handle, host_key, workspace)
     require(state == 'locked', tr('SSH hardening is unconfirmed. Verify the server before continuing.', 'Keine bestätigte SSH-Absicherung. Prüfe den Server, bevor du fortfährst.'))
     if ui: ui.step(7, tr('Install server', 'Server installieren'))
     note(tr('SSH over WireGuard verified. The server will build the pinned Git commits.', 'SSH über WireGuard bestätigt. Die Installation baut die im Plan festgelegten Git-Commits auf dem Server.'))
@@ -719,7 +755,9 @@ def setup(workspace, path):
         owner_canvas.installation(ui, deploy.stdout)
         require(deploy.wait() == 0, tr('Installation failed. Check server state and logs before retrying.', 'Installation fehlgeschlagen. Prüfe Serverzustand und Protokoll vor einem neuen Versuch.'))
     verify()
-    if not plan.get('owner_email') and probe(handle, host_key).startswith('deferred '):
+    installed=probe(handle, host_key, workspace)
+    require(installed.startswith(('installed ','deferred ')),tr('Verify installation on the server.', 'Installation auf dem Server prüfen.'))
+    if not plan.get('owner_email') and installed.startswith('deferred '):
         reserve_account()
         verify()
     owner_onboarding.registration(ui, owner.bootstrap, handle, host_key, plan)

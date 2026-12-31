@@ -80,6 +80,32 @@ class BuildOnHost(unittest.TestCase):
         plan=json.loads((self.root/'owner.infraboot').read_bytes())
         owner_build.prepare(self.root,plan,owner.private)
         self.assertEqual(len(owner.owner_providers.release(self.root,owner.private)[3]),2)
+        config=json.loads((self.root/'owner.json').read_bytes())
+        config.update(identity='/tmp/test-sk',server_build=spec)
+        (self.root/'owner.json').write_text(json.dumps(config))
+        for node in plan['nodes']:
+            if node['id']=='studio-web':
+                node['source']['enabled']=False
+            if node['id'] in ('everything-gorgeous-api','portfolio-api','portfolio-web'):
+                node['source']['domain']=node['id']+'.example.test'
+        _,_,req=owner.collect(self.root,plan)
+        labels={'gateway','network-portal','novaverse','document-center',
+                'everything-gorgeous-api','portfolio-api','portfolio-web'}
+        self.assertEqual(set(receiver.edge_plan(req)),labels)
+        mounts=' '.join(receiver.trust_args(req))
+        self.assertEqual(mounts.count('readonly'),2)
+        self.assertIn('NODE_EXTRA_CA_CERTS=',mounts)
+        self.assertIn('SSL_CERT_FILE=',mounts)
+        self.assertNotIn('.key',mounts)
+        with self.assertRaisesRegex(Exception,'Invalid KeyForge TLS assignment'):
+            receiver.edge_plan(dict(req,internal_tls={'gateway':'other.example.test'}))
+        edge=self.root/'secrets/edge'
+        edge.mkdir(exist_ok=True)
+        (edge/'gateway.crt').write_text('supplied')
+        with self.assertRaisesRegex(ValueError,'edge/gateway.key'):
+            owner.collect(self.root,plan)
+        (edge/'gateway.key').write_text('supplied')
+        self.assertEqual(set(receiver.edge_plan(owner.collect(self.root,plan)[2])),labels-{'gateway'})
         builds=owner_build.contexts(spec,self.root,owner_sources.Snapshots(self.root))
         for role in builds:
             with tarfile.open(self.root/('build-'+role)) as archive:
