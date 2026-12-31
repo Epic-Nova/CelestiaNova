@@ -13,8 +13,8 @@ def dns_steps(sources, address):
     portal = sources['network-portal']['domain']
     public = [src['domain'] for name, src in sources.items() if name not in ('auth-api', 'network-portal')]
     return [
-        tr('Keep your current DNS provider. Add or update this record for Nova Login.',
-           'Beim bisherigen DNS-Anbieter diesen Eintrag für Nova Login anlegen oder ändern.'),
+        tr('Keep your current DNS provider. In Cloudflare use DNS only (gray cloud). Add or update this record for Nova Login.',
+           'Bei Cloudflare „Nur DNS“ wählen. Beim bisherigen DNS-Anbieter diesen Eintrag für Nova Login anlegen oder ändern.'),
         f'{auth}   A   {address}   TTL 300',
         tr('Private dashboard · use VPN DNS or /etc/hosts on your Mac only.',
            'Privates Dashboard · nur VPN-DNS oder /etc/hosts auf dem Mac verwenden.'),

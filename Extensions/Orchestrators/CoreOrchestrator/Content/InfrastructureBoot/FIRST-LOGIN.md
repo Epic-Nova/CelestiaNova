@@ -1,6 +1,8 @@
 # First administrator and DNS cutover
 
-This flow targets a fresh Ubuntu 22.04 owner install. Start with the [Mac setup guide](MAC-SETUP.md). The [example](examples/ubuntu22-owner.infraboot) pins the [Auth API](https://github.com/Epic-Nova/Auth-API/commit/d5b8e5fb82f8ca427a2e9d49c1567a889eb4f624) and [network portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/07296854e95a8feb4eaa32654a4dae79725ce54c). An existing server needs a reviewed release upgrade and database migration. The installer will refuse to overwrite it.
+[Keep Cloudflare authoritative during setup](CLOUDFLARE.md) for a staged migration.
+
+This flow targets a fresh Ubuntu 22.04 owner install. Start with the [Mac setup guide](MAC-SETUP.md). The [example](examples/ubuntu22-owner.infraboot) pins the [Auth API](https://github.com/Epic-Nova/Auth-API/commit/d5b8e5fb82f8ca427a2e9d49c1567a889eb4f624) and [network portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/d41af2e142d0b299cf4b7b6dac2ddc8d88449543). An existing server needs a reviewed release upgrade and database migration. The installer will refuse to overwrite it.
 
 ## Before installing
 

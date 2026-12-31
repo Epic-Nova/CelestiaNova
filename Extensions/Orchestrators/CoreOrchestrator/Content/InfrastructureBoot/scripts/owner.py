@@ -183,13 +183,19 @@ def validate_zones(zones):
         for zone, policy in zones.items():
             if (not domain.fullmatch(zone) or len(zone)>144 or not isinstance(policy,dict)
                     or policy.get('network') not in ('internal','first','second','third')
-                    or set(policy)-{'network','addresses','nameservers','subdomains'}
+                    or set(policy)-{'network','addresses','nameservers','subdomains','cloudflare_nameservers'}
                     or type(policy.get('subdomains',False)) is not bool):
                 raise ValueError
             for key in ('nameservers','addresses'):
                 values=policy[key]
                 if (not isinstance(values,list) or not 1<=len(values)<=16 or
                         not all(isinstance(v,str) for v in values) or len(set(values))!=len(values)):
+                    raise ValueError
+            if 'cloudflare_nameservers' in policy:
+                pair=policy['cloudflare_nameservers']
+                if (policy['network']=='internal' or not isinstance(pair,list) or len(pair)!=2
+                        or len(set(pair))!=2 or not all(isinstance(n,str) and domain.fullmatch(n)
+                        and n.endswith('.ns.cloudflare.com') and n.count('.')==3 for n in pair)):
                     raise ValueError
             for name in policy['nameservers']:
                 if len(name)>253 or not domain.fullmatch(name):

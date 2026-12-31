@@ -115,7 +115,8 @@ def website_additions(profile, spec, zone):
     txt = "_celestia" + ("" if owner == "@" else "." + owner)
     names = {zone.get("primaryNameServer", "ns." + name).lower().rstrip(".")}
     names.update(r["value"].lower().rstrip(".") for r in zone["records"] if r["type"] == "NS" and r["name"] == "@")
-    require(names == set(registered["nameservers"]))
+    # Local drafts must match the future CoreDNS delegation during Cloudflare hosting.
+    require(names == {n.lower().removesuffix(".") for n in delegations(cfg)[name]["nameservers"]})
     for z in spec["zones"]:
         child = z["name"].lower().rstrip(".")
         if child != name and child.endswith("." + name):

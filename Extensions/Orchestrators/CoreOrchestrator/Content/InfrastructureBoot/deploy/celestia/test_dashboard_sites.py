@@ -39,6 +39,20 @@ class SiteTests(unittest.TestCase):
         fake.start()
         self.addCleanup(fake.stop)
 
+    def test_temporary_cloudflare(self):
+        pair = ["alice.ns.cloudflare.com", "bob.ns.cloudflare.com"]
+        policy = self.cfg["zones"][ZONE]
+        policy["cloudflare_nameservers"] = pair
+        spec = sites.authorized(self.cfg, NETWORKS, DOMAIN)
+        self.answers[ZONE, "NS"] = set(pair)
+        sites.verify(DOMAIN, self.doc(), spec)
+        for key in self.answers:
+            with patch.dict(self.answers, {key: {"unexpected"}}), self.assertRaises(sites.Conflict):
+                sites.verify(DOMAIN, self.doc(), spec)
+        del policy["cloudflare_nameservers"]
+        with self.assertRaises(sites.Conflict):
+            sites.verify(DOMAIN, self.doc(), sites.authorized(self.cfg, NETWORKS, DOMAIN))
+
     def doc(self):
         return private_json(self.path / "site.json")
 

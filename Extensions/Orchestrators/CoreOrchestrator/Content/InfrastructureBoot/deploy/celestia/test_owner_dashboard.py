@@ -100,6 +100,8 @@ class OwnerDashboardTests(unittest.TestCase):
                 owner_dns.publish(target.spec, 7, {"example.test.zone":text})
 
     def test_offer_registered_site_records_and_recheck_scope(self):
+        self.spec["zones"]["example.test"]["cloudflare_nameservers"] = ["alice.ns.cloudflare.com", "bob.ns.cloudflare.com"]
+        write_json(self.file, self.spec)
         os.environ["DNS_PGHOST"] = "172.30.240.1"
         self.state.mkdir(mode=0o700)
         _, profiles = owner.configure(self.file, self.state)

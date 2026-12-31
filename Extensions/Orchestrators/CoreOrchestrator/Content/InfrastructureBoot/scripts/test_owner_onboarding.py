@@ -122,3 +122,26 @@ class OwnerActivation(unittest.TestCase):
                        dict(addresses=['0.0.0.0']), dict(network='external')]:
             with self.assertRaises(ValueError):
                 owner.validate_zones({'example.org':{**spec,**change}})
+
+
+class CloudflareTests(unittest.TestCase):
+    def test_records(self):
+        import cloudflare_plan
+        domains = {'network-portal':'private.example.org','portfolio-api':'api.example.org'}
+        rows = cloudflare_plan.records('1.2.3.4',domains)
+        self.assertEqual(len(rows),1)
+        self.assertIn('api.example.org',rows[0])
+        self.assertIn('DNS only',rows[0])
+        with self.assertRaises(ValueError):
+            cloudflare_plan.records('10.77.240.1',domains)
+        with self.assertRaises(ValueError):
+            cloudflare_plan.records('1.2.3.4',dict(domains,alias='PRIVATE.example.org.'))
+
+    def test_pair(self):
+        import owner
+        pair = ['alice.ns.cloudflare.com','bob.ns.cloudflare.com']
+        spec = dict(network='first', nameservers=['ns.example.org'],addresses=['203.0.113.1'])
+        owner.validate_zones({'example.org':dict(spec,cloudflare_nameservers=pair)})
+        for bad in [pair[:1],pair[:1]*2,[pair[0],'bad.example.org']]:
+            with self.assertRaises(ValueError):
+                owner.validate_zones({'example.org':dict(spec,cloudflare_nameservers=bad)})

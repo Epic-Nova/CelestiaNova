@@ -93,6 +93,13 @@ def _authorized(zones, networks, domain):
           all(isinstance(n, str) and n.isascii() for n in names))
     names = sorted({n.lower().removesuffix(".") for n in names})
     check(all(len(n) <= 253 and DOMAIN.fullmatch(n) for n in names))
+    # Keep the staged CoreDNS SOA independent of the current public delegation.
+    if "cloudflare_nameservers" in policy:
+        pair = policy["cloudflare_nameservers"]
+        check(policy["network"] != "internal" and isinstance(pair, list) and len(pair) == 2
+              and all(isinstance(n, str) and DOMAIN.fullmatch(n) and n.endswith(".ns.cloudflare.com")
+                      and n.count(".") == 3 for n in pair) and pair[0] != pair[1])
+        names = sorted(pair)
     # Match the DNS worker's address limit. Scoped addresses aren't DNS data.
     check(isinstance(ips, list) and 1 <= len(ips) <= 16 and
           all(isinstance(i, str) and "%" not in i for i in ips))
