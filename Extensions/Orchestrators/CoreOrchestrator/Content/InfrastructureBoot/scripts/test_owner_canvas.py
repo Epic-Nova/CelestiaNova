@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 import owner_canvas as canvas
+from owner_diagnostics import Diagnostics, classify
 import owner_launcher as launcher
 
 
@@ -42,7 +43,7 @@ class WizardTests(unittest.TestCase):
         pin = Mock()
         pin.wait.return_value = 0
         def read(cmd, *, cwd, timeout, env, stdin, stdout, stderr):
-            self.assertEqual(cmd[1:], ['-K'])
+            self.assertEqual(cmd[1:], ['-vv', '-K'])
             self.assertEqual(timeout, 120)
             self.assertIs(stdin, pin.stdout)
             self.assertEqual(env['CELESTIA_RESIDENT_IMPORT'], '1')
@@ -66,3 +67,41 @@ class WizardTests(unittest.TestCase):
         canvas.installation(wizard, io.BytesIO(b'other output\nUbuntu packages and private bridges\n'
             b'Building auth-api\nStarting bad\x1b[0m\nChecking provider placement\n'))
         self.assertEqual([x.kwargs['percent'] for x in wizard.busy.call_args_list], [0, 20, 80])
+
+
+class DiagnosticTests(unittest.TestCase):
+    def test_external_output_is_never_copied(self):
+        raw = b'PIN_INVALID secret=555888 /Users/private/path\nProvider "internal" returned failure -4\n'
+        tags = classify(raw)
+        self.assertIn('pin-invalid', tags)
+        self.assertIn('provider-code=-4', tags)
+        self.assertNotIn('555888', tags)
+        self.assertNotIn('/Users', tags)
+        self.assertEqual(classify(b'secret'), 'unclassified')
+        self.assertEqual(classify(None), 'no-output')
+
+    def test_log_refuses_links_and_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root/'other'
+            target.write_text('private')
+            target.chmod(0o600)
+            log = root/'yubikey.log'
+            log.symlink_to(target)
+            self.assertFalse(Diagnostics(root).available)
+            log.unlink()
+            log.hardlink_to(target)
+            self.assertFalse(Diagnostics(root).available)
+            log.unlink()
+            target.rename(log)
+            self.assertFalse(Diagnostics(root).available)
+            self.assertEqual(log.read_text(), 'private')
+
+    def test_size_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            diag = Diagnostics(Path(tmp))
+            for _ in range(1000):
+                diag.record('ssh-keygen-finished', exit=1, signals='device-not-found')
+            self.assertTrue(diag.available)
+            self.assertLessEqual(diag.path.stat().st_size, 65536)
+            self.assertIn('device-not-found', diag.path.read_text())

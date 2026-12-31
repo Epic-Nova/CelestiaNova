@@ -21,10 +21,10 @@ def check(prefix):
 touch_marker=./called
 : > "$touch_marker"
 echo "hidden diagnostic" >&2
-"$SSH_ASKPASS" "Password:" && exit 1
+extra=$("$SSH_ASKPASS" "Password:") && exit 1
 answer=$("$SSH_ASKPASS" "Enter PIN for authenticator: ") || exit 1
 [ "$answer" = 563928 ] || exit 1
-"$SSH_ASKPASS" "Enter PIN for authenticator: " && exit 1
+extra=$("$SSH_ASKPASS" "Enter PIN for authenticator: ") && exit 1
 echo 'Provider "internal" returned failure -4' >&2
 exit 1
 """)
@@ -72,6 +72,14 @@ sys.exit(1)
             os.write(master, b'563928\r')
             wait_for('Waiting for OpenSSH', 'device', '−4')
             assert len(list(root.rglob('called'))) == 1
+            report = root / 'yubikey.log'
+            assert report.stat().st_mode & 0o777 == 0o600
+            log = report.read_text()
+            for item in ('pin-dialog exit=2 result=cancelled', 'pin-dialog exit=0 result=submitted',
+                         'ssh-keygen-finished exit=1', 'provider-code=-4', 'askpass-delivered', 'askpass-no-answer'):
+                assert item in log, item
+            for forbidden in ('563928', 'hidden diagnostic', str(root), 'session-'):
+                assert forbidden not in log
             assert b'563928' not in output and b'hidden diagnostic' not in output
             os.write(master, b'\x1b')
             assert proc.wait(timeout=10) == 0

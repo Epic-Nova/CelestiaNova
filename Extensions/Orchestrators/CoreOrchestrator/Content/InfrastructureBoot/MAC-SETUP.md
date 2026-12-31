@@ -129,6 +129,18 @@ Bei **device not found** oder **Provider internal -4** nur einen YubiKey anschli
 
 Der Installationsbalken zeigt abgeschlossene Phasen für Ubuntu, Images, Datenbanken, Dienste und Prüfung. Die Laufzeit hängt von Paketen, Builds und Netzwerk ab. Ein Abbruch der Anzeige beendet keinen laufenden Serverauftrag.
 
+### YubiKey-Diagnose für den Support
+
+Ab dem Öffnen der YubiKey-Auswahl schreibt der native Assistent `yubikey.log` direkt im privaten Arbeitsordner. Die Standarddatei auf dem Mac lässt sich im Finder markieren.
+
+```sh
+open -R "${INFRA_CELESTIA_WORKSPACE:-$HOME/.celestia-owner}/yubikey.log"
+```
+
+Der Bericht enthält Zeitpunkte, Betriebssystem und Architektur, USB-Status, Anzahl lokaler Handles, Herkunft von OpenSSH, Rückgabecodes und erkannte Fehlerkategorien. `pin-dialog exit=0 result=submitted` bedeutet nur, dass die Eingabe bestätigt wurde. `askpass-delivered` bestätigt die Übergabe an OpenSSH. Beides sagt nichts über die Gültigkeit der PIN aus. Fehlende Marker können auf eine unterdrückte Diagnose hindeuten. Bei `pin-invalid` oder `pin-blocked` keine weiteren Versuche unternehmen.
+
+Der Client schreibt ausschließlich vordefinierte Meldungen und technische Metadaten in diesen Bericht. Rohdaten von OpenSSH, PIN, Passphrase, Seriennummer, Benutzernamen und Dateipfade bleiben draußen. Die lokale Datei hat Modus 0600 und beginnt bei 64 KiB neu. Bei unsicheren Rechten oder Verknüpfungen bleibt die Protokollierung aus. Nur die geprüfte `yubikey.log` weitergeben. Der übrige Arbeitsordner enthält Geheimnisse. Ältere Builds haben diese Diagnose nicht aufgezeichnet.
+
 ## 4. Betrieb und Abnahme
 
 | Dienst | Erreichbarkeit und Voraussetzungen |

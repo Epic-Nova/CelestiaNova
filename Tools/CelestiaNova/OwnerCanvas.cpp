@@ -12,11 +12,16 @@
 using Json = nlohmann::json;
 
 int main(int argc, char** argv) try {
+    // Fixed markers only. The wizard captures stderr and filters it again.
+    const bool resident = std::getenv("CELESTIA_RESIDENT_IMPORT") != nullptr;
+    auto mark = [resident](const char* event) {
+        if (resident) std::cerr << "nova-askpass:" << event << '\n';
+    };
     // Answers only go to the private pipe created by OpenSSH or the launcher.
     struct stat info{};
-    if (argc != 2 || fstat(STDOUT_FILENO, &info) || !S_ISFIFO(info.st_mode)) return 1;
+    if (argc != 2 || fstat(STDOUT_FILENO, &info) || !S_ISFIFO(info.st_mode)) { mark("invalid-output"); return 10; }
     const rlimit limit{0, 0};
-    if (setrlimit(RLIMIT_CORE, &limit)) return 1;
+    if (setrlimit(RLIMIT_CORE, &limit)) { mark("core-limit"); return 11; }
     const std::string prompt(argv[1]);
     const auto german = [] {
         const auto* lang = std::getenv("CELESTIA_UI_LANGUAGE");
@@ -34,16 +39,19 @@ int main(int argc, char** argv) try {
         const bool pin = importPin || prompt.find("Enter PIN for ") == 0;
         // Only a resident-key import may consume the single pre-authorized answer.
         // Never reuse it for a passphrase or for a second PIN attempt.
-        if (!importPin && pin && std::getenv("CELESTIA_RESIDENT_IMPORT")) {
-            if (prompt.rfind("Enter PIN for authenticator", 0) != 0 ||
-                fstat(STDIN_FILENO, &info) || !S_ISFIFO(info.st_mode)) return 1;
+        if (!importPin && pin && resident) {
+            if (prompt.rfind("Enter PIN for authenticator", 0) != 0) { mark("unsupported-pin-prompt"); return 1; }
+            if (fstat(STDIN_FILENO, &info) || !S_ISFIFO(info.st_mode)) { mark("missing-input-pipe"); return 1; }
             std::string answer;
-            if (!std::getline(std::cin, answer) || answer.empty() || answer.size() > 63) return 1;
+            if (!std::getline(std::cin, answer) || answer.empty() || answer.size() > 63) { mark("no-answer"); return 1; }
             answer += '\n';
-            return write(STDOUT_FILENO, answer.data(), answer.size()) == static_cast<ssize_t>(answer.size()) ? 0 : 1;
+            const bool sent = write(STDOUT_FILENO, answer.data(), answer.size()) == static_cast<ssize_t>(answer.size());
+            mark(sent ? "delivered" : "write-failed");
+            return sent ? 0 : 1;
         }
         const bool repeat = prompt.find("Enter same passphrase again") == 0;
-        if (!pin && !repeat && prompt.find("Enter passphrase") != 0) return 1;
+        if (!pin && !repeat && prompt.find("Enter passphrase") != 0) { mark("unknown-prompt"); return 1; }
+        if (!pin) mark("passphrase-requested");
         model = {{"kind","form"}, {"title",pin ? (german ? "YubiKey · FIDO2-PIN" : "YubiKey · FIDO2 PIN") : "OpenSSH · Passphrase"},
             {"subtitle", german ? "OpenSSH  /  SSH-Sicherheitsschlüssel" : "OpenSSH  /  SSH security key"},
             {"notice",!german ? (pin ? "Enter the FIDO2 PIN for your YubiKey. PIV (Smartcard) and OpenPGP use different PINs. Touch the key when it flashes. If unsure, cancel."
@@ -58,7 +66,7 @@ int main(int argc, char** argv) try {
     const int done = busy ? dup(STDIN_FILENO) : -1;
     const char* device = (form || importPin) ? ttyname(STDERR_FILENO) : "/dev/tty";
     const int tty = device ? open(device, O_RDWR | O_NOCTTY) : -1;
-    if (output < 0 || !isatty(tty) || dup2(tty, STDIN_FILENO) < 0 || dup2(tty, STDOUT_FILENO) < 0) return 1;
+    if (output < 0 || !isatty(tty) || dup2(tty, STDIN_FILENO) < 0 || dup2(tty, STDOUT_FILENO) < 0) return 12;
     if (busy) {
         if (done < 0) return 1;
         // The launcher closes its pipe when the operation finishes. No logs
@@ -84,13 +92,13 @@ int main(int argc, char** argv) try {
     std::string line;
     if (form) line = reply.dump();
     else {
-        if (reply["id"] != "answer" && reply["id"] != "send") return 1;
+        if (reply["id"] != "answer" && reply["id"] != "send") return importPin ? 2 : 1;
         line = reply.at("values").at("answer").get<std::string>();
-        if (importPin && (line.empty() || line.size() > 63)) return 1;
-        if (line.find_first_of("\r\n") != std::string::npos) return 1;
+        if (importPin && (line.empty() || line.size() > 63)) return 13;
+        if (line.find_first_of("\r\n") != std::string::npos) return 13;
     }
     line += '\n';
-    return write(output, line.data(), line.size()) == static_cast<ssize_t>(line.size()) ? 0 : 1;
+    return write(output, line.data(), line.size()) == static_cast<ssize_t>(line.size()) ? 0 : 14;
 } catch (...) {
-    return 1;
+    return 15;
 }

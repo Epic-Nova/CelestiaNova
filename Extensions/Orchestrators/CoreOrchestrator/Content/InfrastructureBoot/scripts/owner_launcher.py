@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import secrets
 import owner_canvas
+from owner_diagnostics import Diagnostics, PIN_RESULT, classify
 import base64
 import hashlib
 import json
@@ -185,8 +186,13 @@ def enabled(plan):
 
 def choose_identity(workspace, settings):
     ui.step(2, tr('YubiKey · SSH access', 'YubiKey · SSH-Zugang'))
+    diag = Diagnostics(workspace)
     folder = workspace/'keys'
-    owner.bootstrap.secure_directory(folder)
+    try:
+        owner.bootstrap.secure_directory(folder)
+    except (OSError, owner.bootstrap.Invalid) as exc:
+        diag.record('key-directory-failed', errno=getattr(exc, 'errno', None))
+        raise
     status = ''
     recent = None
     while True:
@@ -217,7 +223,12 @@ def choose_identity(workspace, settings):
                         ('new',tr('Create a new SSH key', 'Neuen SSH-Schlüssel anlegen')), ('refresh',tr('Refresh USB status', 'USB erneut prüfen'))])
         with busy(tr('Checking USB devices …', 'USB-Geräte prüfen …')) if sys.platform == 'darwin' else contextlib.nullcontext():
             device = owner_canvas.device_status()
-        key = ui.choose(device + '\n' + (status or tr('Connect one key. USB detection does not check for SSH credentials. Use the FIDO2 PIN for SSH. PIV and OpenPGP have separate PINs.', 'USB-Erkennung prüft keine SSH-Schlüssel. Nur einen Key anschließen. '
+        usb = ('connected' if device.startswith('YubiKey ') else 'multiple' if device[:1].isdigit()
+               else 'absent' if device.startswith(('No USB', 'Kein YubiKey')) else 'unavailable')
+        diag.record('selection', usb=usb, local_handles=len(files))
+        hint = (tr('Log in workspace · yubikey.log', 'Log im Arbeitsordner · yubikey.log') if diag.available
+                else tr('Cannot write private yubikey.log', 'Privates yubikey.log nicht beschreibbar'))
+        key = ui.choose(device + '\n' + hint + '\n\n' + (status or tr('Connect one key. USB detection does not check for SSH credentials. Use the FIDO2 PIN for SSH. PIV and OpenPGP have separate PINs.', 'USB-Erkennung prüft keine SSH-Schlüssel. Nur einen Key anschließen. '
             'Für SSH brauchst du die FIDO2-PIN, keine PIV- oder OpenPGP-PIN.')), choices)
         if key == 'refresh':
             status = ''
@@ -235,48 +246,71 @@ def choose_identity(workspace, settings):
             continue
         if key.isdecimal():
             return owner.bootstrap.check_identity(files[int(key)-1])
+        step = 'prepare'
+        diag.record('import' if key == 'read' else 'create')
         target = folder/('session-' + secrets.token_hex(8))
         try:
             if key == 'new':
                 ui.confirm(tr('Create a new resident SSH key on the YubiKey? This needs a free slot and Ed25519-SK support. Existing keys will be preserved.', 'Neuen residenten SSH-Schlüssel auf dem YubiKey erzeugen? '
                            'Benötigt einen freien Speicherplatz und Ed25519-SK. Vorhandene Zugänge bleiben erhalten.'))
             with contextlib.ExitStack() as stack:
+                step = 'resolve-tools'
                 env = owner.bootstrap.fido_env()
+                keygen = owner.bootstrap.tool('ssh-keygen')
+                origin = ('system' if keygen == '/usr/bin/ssh-keygen' else 'homebrew'
+                          if keygen.startswith(('/opt/homebrew/', '/usr/local/opt/openssh/')) else 'other')
+                diag.record(step, keygen=origin, askpass=int(env.get('SSH_ASKPASS_REQUIRE') == 'force'))
                 source = subprocess.DEVNULL
                 if key == 'read':
                     # The launcher never reads the answer. Wait for the UI before
                     # starting the device timeout. Cancellation must not query FIDO.
+                    step = 'pin-dialog'
+                    diag.record('pin-dialog-opening')
                     pin = stack.enter_context(subprocess.Popen(
                         [ui.binary, '--import-pin'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE))
-                    if pin.wait() != 0:
+                    rc = pin.wait()
+                    diag.record(step, exit=rc, result=PIN_RESULT.get(rc, 'helper-failed'))
+                    if rc not in (0, 2, 13):
+                        status = tr('PIN dialog failed. See yubikey.log.', 'PIN-Dialog fehlgeschlagen. Siehe yubikey.log.') + f' ({rc})'
+                        continue
+                    if rc != 0:
                         status = tr('PIN entry cancelled or invalid. Import did not start.',
                                     'PIN-Eingabe abgebrochen oder ungültig. Import nicht gestartet.')
                         continue
                     source = pin.stdout
                     env['CELESTIA_RESIDENT_IMPORT'] = '1'
+                step = 'session-directory'
                 owner.bootstrap.secure_directory(target, new=True)
                 args = ['-K'] if key == 'read' else [
                     '-t', 'ed25519-sk', '-O', 'resident', '-O', 'verify-required',
                     '-O', 'application=ssh:celestia-'+secrets.token_hex(8), '-f', str(target/'id_ed25519_sk')]
+                step = 'ssh-keygen'
+                diag.record('ssh-keygen-start', timeout_seconds=120)
                 with owner_canvas.touch_panel(tr('Import resident SSH keys', 'Residenten SSH-Schlüssel einlesen')
                                               if key == 'read' else tr('Create a new SSH key', 'Neuen SSH-Schlüssel anlegen')):
-                    result = subprocess.run([owner.bootstrap.tool('ssh-keygen'), *args],
+                    result = subprocess.run([keygen, '-vv', *args],
                                             cwd=target, env=env, timeout=120, stdin=source,
                                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            diag.record('ssh-keygen-finished', exit=result.returncode, signals=classify(result.stderr))
             if result.returncode:
-                status = owner_canvas.key_error(result.stderr)
+                status = owner_canvas.key_error(result.stderr) + f' (ssh-keygen {result.returncode})'
                 continue
             recent = target
-            if any(f.is_file() and f.suffix != '.pub' for f in target.iterdir()):
+            step = 'check-handles'
+            count = sum(f.is_file() and f.suffix != '.pub' for f in target.iterdir())
+            diag.record(step, saved=count)
+            if count:
                 status = tr('Done. New handles appear first. Select the correct SSH handle.', 'Vorgang abgeschlossen. Neue Handles stehen oben. Wähle den passenden SSH-Handle.')
             else:
                 status = tr('No SSH handle saved. Choose an existing handle or create a new SSH key.', 'Kein SSH-Handle gespeichert. Vorhandenen Handle wählen oder neuen SSH-Schlüssel anlegen.')
         except Cancelled:
             continue
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            diag.record('timeout', step=step, signals=classify(exc.stderr))
             status = (tr('OpenSSH timed out after 120 seconds. Check existing keys before creating another one. Touch the key when it flashes.', 'OpenSSH nach 120 Sekunden beendet. Prüfe vorhandene Schlüssel, bevor du einen neuen anlegst. '
                       'Bei blinkendem Key die Kontaktfläche berühren.'))
-        except (OSError, owner.bootstrap.Invalid):
+        except (OSError, owner.bootstrap.Invalid) as exc:
+            diag.record('failed', step=step, errno=getattr(exc, 'errno', None))
             status = tr('Cannot start OpenSSH. Check ssh-keygen, NovaOwnerCanvas and key directory permissions.', 'OpenSSH konnte nicht starten. Prüfe ssh-keygen, NovaOwnerCanvas und die Rechte im Schlüsselordner.')
 
 
