@@ -91,7 +91,7 @@
       "target": "10.77.240.1",
       "source": {
         "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
-        "ref": "9989389ff2d8d6c5c59921b2cafe0db1173aab63",
+        "ref": "4af151b62a17795683ae9f9707ba02cc50c77e1e",
         "context": ".",
         "dockerfile": "@celestia/portal",
         "env_file": "env/network-portal.env",

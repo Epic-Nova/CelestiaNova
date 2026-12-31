@@ -34,8 +34,8 @@ def sample(root):
                   "account_url": "https://portal.example.test/network/?account-settings=open"},
                   zones={"customer.test": dict(network="client", subdomains=True,
                          addresses=["192.0.2.10"], nameservers=["ns1.example.test", "ns2.example.test"])}),
-        packages={"novaverse":"sha256:" + 64*"a"},
-        catalog=dict(version=1, packages={"novaverse": dict(domain="app.customer.test", digest="sha256:" + 64*"a",
+        packages={"stalwart":"sha256:"+64*"d", "novaverse":"sha256:" + 64*"a"},
+        catalog=dict(version=1, mail_admin=True, packages={"stalwart":dict(digest="sha256:"+64*"d"), "novaverse": dict(domain="app.customer.test", digest="sha256:" + 64*"a",
                     repository="https://github.com/Test/Website.git", ref=40*"b", context=".")}),
         delegation=str(root/"delegation.json"),
         operations={"profiles": {}})

@@ -18,7 +18,8 @@ import time
 NAME = 'cn-owner-celestia'
 BASE = Path('/opt/infrastructureboot')
 ORIGINAL = {
-    'dashboard.py': ['3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
+    'dashboard.py': ['1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
+                         '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb'],
     'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
                            'c0bd7013f614b164c429a8093c32d029b85543edfdc92852722ff11367727363'],
@@ -26,7 +27,8 @@ ORIGINAL = {
                                 '362df852063254a0b45982413ba79dd024f2b3e7d10f2709f332e1686300c6fe'],
     # cb3f8da shipped with server builds. The inventory-only repair updated
     # dashboard.py independently, leaving this module at its original revision.
-    'owner_dashboard.py': ['f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
+    'owner_dashboard.py': ['ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
+                         'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0'],
     'dashboard-menus.json': ['45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
 }

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,66 @@ def run(*args,timeout=30):
     return subprocess.check_output(args,timeout=timeout).decode().strip()
 
 
+def configure_mac():
+    if sys.platform!='darwin':
+        sys.exit('Run --configure-mac on your Mac.')
+    entries=set()
+    for line in Path('/etc/hosts').read_text().splitlines():
+        fields=line.partition('#')[0].lower().split()
+        if HOST in [item.rstrip('.') for item in fields[1:]]:
+            entries.add(fields[0])
+    if entries and entries!={VPN}:
+        sys.exit('Conflicting /etc/hosts entry for '+HOST+'. Review it manually. No changes made.')
+    if not entries:
+        print('This routes all traffic for '+HOST+' on this Mac to '+VPN+
+              ', including IMAP and SMTP. Remove the Celestia Mail line in /etc/hosts to undo.')
+        if input('Append this private mapping to /etc/hosts? [y/N] ').strip().lower()!='y':
+            return False
+        subprocess.run(['/usr/bin/sudo','/usr/bin/tee','-a','/etc/hosts'],
+                       input=('\n'+VPN+' '+HOST+' # Celestia Mail\n').encode(),
+                       stdout=subprocess.DEVNULL,check=True)
+    subprocess.run(['/usr/bin/sudo','/usr/bin/dscacheutil','-flushcache'],check=True)
+    return check_client()
+
+
+def check_client(configure=False):
+    """Check only the private address, even when public DNS points elsewhere."""
+    try:
+        addresses={item[4][0] for item in socket.getaddrinfo(HOST,443,type=socket.SOCK_STREAM)}
+    except socket.gaierror:
+        addresses=set()
+    mapped=addresses=={VPN}
+    print('Mac DNS:', 'private address OK' if mapped else 'missing or conflicting private mapping')
+    if not mapped:
+        print('Set one private DNS or /etc/hosts entry on this Mac:',VPN,HOST)
+    try:
+        result=run('/usr/bin/curl','-q','--noproxy','*','--connect-timeout','4','--max-time','20',
+                   '--resolve',HOST+':443:'+VPN,'-sS','-o','/dev/null','-w','%{http_code} %{content_type}',
+                   'https://'+HOST+'/admin/')
+    except subprocess.CalledProcessError as error:
+        print('Private HTTPS:',{
+            7:'Connection refused. Check the VPN and nginx listener.',
+            28:'Timeout. Check the WireGuard route to '+VPN+' and server reachability.',
+            35:'TLS handshake failed. Check the nginx listener.',
+            60:'Certificate rejected. Check KeyForge root trust and mail listener setup.'
+        }.get(error.returncode,'curl error '+str(error.returncode)))
+        return False
+    status=result.split()[0]
+    print('Private HTTPS: HTTP',status)
+    if result.lower().startswith('200 text/html'):
+        if not mapped and configure:
+            return configure_mac()
+        print('Stalwart web UI responded over the VPN.' if mapped else
+              'The web UI works by private address. Fix local DNS before opening the browser.')
+        return mapped
+    print({'403':'Check that the WireGuard peer uses 10.77.240.2.',
+           '421':'The mail virtual host is missing or the hostname does not match.',
+           '502':'Check cn-owner-stalwart and its HTTP listener on port 8080.',
+           '504':'Stalwart timed out. Check the server and its web UI bundle download.'
+           }.get(status,'Check the Stalwart admin bundle. Expected HTTP 200 and HTML.'))
+    return False
+
+
 def enable():
     path=ROOT/'nginx.conf'
     if path.resolve(strict=True)!=path or path.stat().st_uid!=0 or EDGE.resolve(strict=True)!=EDGE:
@@ -76,7 +137,9 @@ def enable():
         or run('docker','inspect','--format','{{.Image}}','cn-owner-celestia')!=image or
         run('docker','inspect','--format','{{(index .NetworkSettings.Networks "cn-data").IPAddress}}','cn-owner-stalwart')!='172.30.240.14'):
         raise ValueError('Expected stock Epic Nova owner containers')
+    print('Checking Stalwart health on the private Docker bridge.',flush=True)
     run('curl','--noproxy','*','--max-time','6','-fsS','-o','/dev/null','http://172.30.240.14:8080/healthz/live')
+    print('Checking /admin/ and the Stalwart web UI bundle.',flush=True)
     admin=run('curl','--noproxy','*','--max-time','45','-fsS','-H','Host: '+HOST,
               '-H','X-Forwarded-Proto: https','-o','/dev/null','-w','%{http_code} %{content_type}',
               'http://172.30.240.14:8080/admin/',timeout=50)
@@ -88,6 +151,7 @@ def enable():
     if old!=candidate:
         if cert.exists() or key.exists():
             raise ValueError('Existing mail certificate requires review')
+        print('Issuing the mail certificate using KeyForge.',flush=True)
         run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL',
             '--security-opt','no-new-privileges','--user','10001:10001','--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777',
             '-e','CELESTIA_RUNTIME_ROOT=/tmp/runtime','-e','CELESTIA_LOG_DIRECTORY=/tmp/logs',
@@ -138,7 +202,13 @@ elif __name__=='__main__':
     import owner
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
-    workspace=parser.parse_args().workspace.expanduser().resolve()
+    actions=parser.add_mutually_exclusive_group()
+    actions.add_argument('--configure-mac',action='store_true',help='Check VPN HTTPS and offer to append the private Mac hosts mapping')
+    actions.add_argument('--check',action='store_true',help='Test DNS, VPN and HTTPS from the Mac without SSH or changes')
+    args=parser.parse_args()
+    if args.check or args.configure_mac:
+        sys.exit(0 if check_client(args.configure_mac) else 1)
+    workspace=args.workspace.expanduser().resolve()
     cfg=json.loads(owner.private(workspace,'owner.json'))
     pin=workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
     identity=Path(cfg['identity']).expanduser()

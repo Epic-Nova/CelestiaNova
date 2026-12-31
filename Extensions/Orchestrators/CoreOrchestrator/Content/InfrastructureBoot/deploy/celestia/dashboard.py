@@ -109,7 +109,16 @@ def deployment_rows(cfg, access, networks, site_networks):
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
                        attributes=attrs,
                        actions=[])
-        if "stalwart" in sources and "stalwart" in cfg.get("packages", {}):
+        # Owner inventory is useful even before the mesh sends a heartbeat.
+        # These entries carry no commands or inferred health.
+        for role, section, label in (("gateway", "gateways", "Rust gateway"),
+                                     ("fleet-registry", "fleet", "Fleet Registry")):
+            if role in cfg.get("packages", {}) and section in access.get("menus", []):
+                yield dict(id="service:" + role, network="internal", section=section,
+                           kind="Installed service", name=label, status="unknown",
+                           detail="Installed by Plan · live observations reported separately",
+                           attributes=package_attributes(cfg["packages"][role]), actions=[])
+        if "stalwart" in cfg.get("packages", {}) and ("stalwart" in sources or "mail" in access.get("menus", [])):
             available = catalog.get("mail_admin") is True
             yield dict(id="service:stalwart", network="internal", section="mail", kind="Mail server",
                        name="Stalwart", status="unknown", detail="Private administration · VPN required",
@@ -150,7 +159,7 @@ def menu_sections(resources, requested, unavailable):
         if key not in grouped and key not in requested:
             continue
         rows = [r for r in grouped.get(key, ()) if not r["id"].startswith("onboarding:")]
-        if key in unavailable or (rows and all(r["id"] != "service:stalwart" and r["status"] in ("unknown", "offline") and
+        if key in unavailable or (rows and all(not r["id"].startswith("service:") and r["status"] in ("unknown", "offline") and
                                                 not r["actions"] for r in rows)):
             state = "unavailable"
         else:

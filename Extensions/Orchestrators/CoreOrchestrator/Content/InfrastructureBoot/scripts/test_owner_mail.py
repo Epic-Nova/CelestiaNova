@@ -30,3 +30,34 @@ class OwnerMail(unittest.TestCase):
         catalog['mail_admin']=True
         self.assertEqual(rows()[-1]['attributes'][0]['value'],'VPN only')
         self.assertIn('mail',[s['id'] for s in dashboard.menu_sections(rows(),[],[])])
+
+    def test_client_checks_only_the_vpn_and_requires_private_dns_and_html(self):
+        from unittest.mock import patch
+        with patch.object(mail.socket,'getaddrinfo',return_value=[(0,0,0,'',(mail.VPN,443))]) as dns, \
+                patch.object(mail,'run',return_value='200 text/html; charset=utf-8') as curl:
+            self.assertTrue(mail.check_client())
+            self.assertIn(mail.HOST+':443:'+mail.VPN,curl.call_args.args)
+            self.assertNotIn('-k',curl.call_args.args)
+            curl.return_value='403 text/html'
+            self.assertFalse(mail.check_client())
+            curl.return_value='200 text/html'
+            dns.side_effect=mail.socket.gaierror()
+            self.assertFalse(mail.check_client())
+
+    def test_mac_mapping_requires_verified_html_and_does_not_replace_hosts(self):
+        from unittest.mock import patch
+        with patch.object(mail.sys,'platform','darwin'), patch.object(mail.Path,'read_text') as hosts, \
+                patch.object(mail.socket,'getaddrinfo',side_effect=mail.socket.gaierror()), \
+                patch.object(mail,'run',return_value='403 text/html') as curl, \
+                patch.object(mail.subprocess,'run') as command, patch('builtins.input',return_value='y'):
+            self.assertFalse(mail.check_client(True))
+            command.assert_not_called()
+            curl.return_value='200 text/html'
+            hosts.return_value='192.0.2.1 example.org MLSRV1.EPICNOVA.NET # existing'
+            with self.assertRaises(SystemExit):
+                mail.check_client(True)
+            command.assert_not_called()
+            hosts.return_value='127.0.0.1 localhost'
+            with patch.object(mail,'check_client',return_value=True):
+                self.assertTrue(mail.configure_mac())
+            self.assertEqual(command.call_args_list[0].kwargs['input'],b'\n10.77.240.1 mlsrv1.epicnova.net # Celestia Mail\n')

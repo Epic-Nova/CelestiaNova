@@ -91,7 +91,8 @@ def configure(file, root):
                                  nameserver=rule["nameservers"][0].lower().rstrip("."),
                                  commands=["dns.zone", "dns.add", "dns.edit", "dns.remove", "dns.website"])
     access = dict(networks=list(networks), sites=sorted({rule["network"] for rule in rules.values()}),
-                  menus=["vpn", "certificates", "sites", "dns", "fleet"], packages=True,
+                  menus=["instances", "gateways", "sites", "dns", "mail", "vpn", "certificates",
+                         "fleet", "backups"], packages=True,
                   keys="keys" in workers, profiles={k: p["commands"] for k, p in profiles.items()})
     write_json(root / "dashboard.json", dict(schema_version=1, networks=networks, operators={account: access},
                sites=sites, operations=dict(profiles=profiles), keys=workers.get("keys"), packages=packages, catalog=cfg.get("catalog", {}),

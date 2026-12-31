@@ -60,6 +60,24 @@ class OwnerDashboardTests(unittest.TestCase):
         cfg['packages']['novaverse'] = 'sha256:' + 64 * 'c'
         self.assertEqual(len(rows({'internal'})['package:novaverse']['attributes']),2)
 
+    def test_owner_sidebar_without_optional_workers(self):
+        self.spec["packages"].update({"stalwart": "sha256:" + "c"*64, "fleet-registry": "sha256:" + "d"*64})
+        write_json(self.file, self.spec)
+        self.state.mkdir(mode=0o700)
+        owner.configure(self.file, self.state)
+        cfg = private_json(self.state / "dashboard.json")
+        access = cfg["operators"][self.account]
+        rows = list(dashboard.deployment_rows(cfg, access, {"internal"}, set()))
+        sections = {s["id"]: s for s in dashboard.menu_sections(rows, access["menus"], set())}
+        self.assertEqual(set(sections), {"instances","gateways","sites","dns","mail","vpn",
+                                         "certificates","fleet","backups"})
+        self.assertEqual(sections["backups"]["state"], "empty")
+        services = {r["id"]: r for r in rows if r["id"].startswith("service:")}
+        self.assertEqual(set(services), {"service:gateway","service:stalwart","service:fleet-registry"})
+        self.assertTrue(all(not r["actions"] and r["status"] == "unknown" for r in services.values()))
+        self.assertEqual(services["service:stalwart"]["attributes"][0]["value"], "Setup required")
+        self.assertFalse(list(dashboard.deployment_rows(cfg, dict(access, packages=False), {"internal"}, set())))
+
     def test_owner_control_and_delegation(self):
         with patch.object(owner, "lookup", return_value={"NS.EXAMPLE.TEST"}), owner.enabled(self.state):
             origin = private_json(self.state / "sites" / "origin.json")

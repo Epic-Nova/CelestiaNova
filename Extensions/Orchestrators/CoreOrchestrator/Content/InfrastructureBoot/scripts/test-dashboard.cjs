@@ -50,7 +50,11 @@ async function run(){
      controlUrl='https://127.0.0.1:'+gateway+'/gateway/v1/mesh/control';
    }
    let limitedOnce=false, revoked=0;
-   auth=http.createServer(async(req,res)=>{
+   const cert=join(dir,'auth.pem'), key=join(dir,'auth.key');
+   require('node:child_process').execFileSync('openssl',['req','-x509','-newkey','rsa:2048',
+     '-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1',
+     '-keyout',key,'-out',cert],{stdio:'ignore'});
+   auth=https.createServer({key:fs.readFileSync(key),cert:fs.readFileSync(cert)},async(req,res)=>{
      let data='';for await(const part of req)data+=part;
      const body=JSON.parse(data||'{}');
      const reply=(status,out)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(out))};
@@ -64,14 +68,14 @@ async function run(){
      if(req.url==='/api/v1/authentication/exchange'&&body.code===code&&req.headers.authorization==='Basic '+Buffer.from(client+':'+secret).toString('base64'))
        return reply(200,{response_mode:'identity_only',identity:{authenticatable_id:account,email:'member@example.test',
          email_verified:true,display_name:'Nova Operator'},portal_access:{access_token:bearer,expires_in:300}});
-     if(req.url==='/api/auth/v1/native-login/device-authorization'&&body.client_id==='celestia-native'){
+     if(req.url==='/api/v1/native-login/device-authorization'&&body.client_id==='celestia-native'){
        pkce=body.code_challenge; approved=false;
        return reply(200,{user_code:'ABCDE-FGHJK',device_code:device,expires_in:300,interval:5,verification_uri:origin+'/network/device/'});
      }
      if(req.url==='/api/v1/native-login/decision'&&req.headers.authorization==='Bearer '+bearer&&body.user_code==='ABCDE-FGHJK'&&body.decision==='approve'){
        approved=true;return reply(200,{status:'approved'});
      }
-     if(req.url==='/api/auth/v1/native-login/device-token'&&approved&&body.device_code===device&&
+     if(req.url==='/api/v1/native-login/device-token'&&approved&&body.device_code===device&&
        createHash('sha256').update(body.code_verifier).digest('base64url')===pkce){
        approved=false;return reply(200,{access_token:token,token_type:'Bearer',expires_in:300});
      }
@@ -92,9 +96,9 @@ async function run(){
      reply(403,{error:'denied'});
    }).listen(0,host);
    await once(auth,'listening');
-   const address='http://'+host+':'+auth.address().port;
+   const address='https://'+host+':'+auth.address().port;
    const server=child(process.execPath,[join(web,'dist/server/entry.mjs')],{cwd:web,env:{
-     HOST:host,PORT:String(port),PATH:process.env.PATH,HOME:dir,EPIC_NOVA_NOVA_ID_AUTH_ORIGIN:address,
+     NODE_EXTRA_CA_CERTS:cert,EPIC_NOVA_NOVA_ID_REDIRECT_URI:origin+'/network/login/',HOST:host,PORT:String(port),PATH:process.env.PATH,HOME:dir,EPIC_NOVA_NOVA_ID_AUTH_ORIGIN:address,
      EPIC_NOVA_NOVA_ID_CLIENT_ID:client,EPIC_NOVA_NOVA_ID_CLIENT_SECRET_FILE:write('oauth',secret),
      EPIC_NOVA_NOVA_ID_SESSION_KEY_FILE:write('key',nonce()),EPIC_NOVA_CONTROL_ORIGIN:address}});
    for(let i=0;i<80;i++){
@@ -139,6 +143,21 @@ async function run(){
      assert.ok(!(await page.content()).includes(token));
      assert.deepEqual(await page.locator('#nc-tabs button').evaluateAll(tabs=>tabs.map(t=>t.dataset.section)),
        ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups', 'packages']);
+     for (const id of ['mail','vpn','certificates','sites','instances','dns','fleet','gateways','backups']) {
+       await page.locator('a[href="/network/control/'+id+'/"]').first().click();
+       await page.locator('[data-control][data-section="'+id+'"] #nc-workspace').waitFor({timeout:6000});
+       assert.equal(await page.locator('.nc-orbits').isVisible(),false);
+       assert.equal(await page.locator('#nc-tabs').isVisible(),false);
+       if(id!=='dns')assert.equal(await page.locator('#nc-guide').isVisible(),false);
+       if(id==='mail'){
+         await page.locator('#nc-mail a[href="/network/control/vpn/"]').waitFor({timeout:3000});
+         await page.locator('#nc-mail a[href="https://mlsrv1.epicnova.net/admin/"]').waitFor({timeout:3000});
+         await page.setViewportSize({width:390,height:844});
+         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+         await page.setViewportSize({width:1460,height:1000});
+       }
+     }
+     await page.goto(origin+'/network/control/');
      await click('Services');
      await screenshot('control');
      await click('VPN profiles');
