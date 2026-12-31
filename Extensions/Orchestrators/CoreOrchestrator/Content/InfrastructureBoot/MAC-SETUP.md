@@ -212,3 +212,11 @@ already works, backs up the old module and restarts the portal if needed. Reload
 the login page and start again with the reserved email. The browser challenge
 lasts 15 minutes. A valid 30-minute Plan code can still be used. Keep the
 original installed plan unchanged when requesting a replacement code.
+
+For **Connect to Celestia** failures, append `--check-control` to the repair
+command. The repair aligns device authorization and token redemption with the
+private Nova ID approval route. Mesh commands still require the authenticated
+gateway. The check requests one temporary challenge, discards the verifier and
+prints only HTTP status and validation results. It cannot approve a session.
+Wait before repeating a rate-limited check. After a successful check, reload
+`/network/control/?setup=dns` and approve your own connection.

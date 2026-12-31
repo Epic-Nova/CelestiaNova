@@ -1,4 +1,5 @@
 """Repair the installed portal through the existing pinned owner VPN connection."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -7,20 +8,27 @@ import sys
 import owner
 
 
-def main(workspace):
+def main(workspace, check_control=False):
     config = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(config['identity']).expanduser()
     if not identity.is_absolute():
         raise ValueError('Missing absolute owner identity path')
     host_key = workspace / Path(config.get('host_key') or 'host.pub').expanduser()
     script = Path(__file__).with_name('repair-portal.sh').read_bytes()
+    if check_control:
+        # Run only if repair completed successfully. The remote shell reads its script on stdin.
+        script = b'set -e\n(\n' + script + b'\n)\n' + Path(__file__).with_name('check-operator.sh').read_bytes()
     with owner.bootstrap.owner_connection(identity, host_key) as ssh:
         return subprocess.run([*ssh, 'sudo -n /bin/bash -s'], input=script,
                               env=owner.bootstrap.fido_env()).returncode
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('workspace', nargs='?', type=Path, default=Path.home()/'.celestia-owner')
+    parser.add_argument('--check-control', action='store_true', help='Request one disposable, unapproved device challenge after repair')
+    args = parser.parse_args()
     try:
-        sys.exit(main((Path(sys.argv[1]) if len(sys.argv)>1 else Path.home()/'.celestia-owner').expanduser().resolve()))
+        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control))
     except (OSError, ValueError, KeyError, owner.bootstrap.Invalid) as exc:
         sys.exit('Check owner.json, the VPN and SSH identity. '+type(exc).__name__)
