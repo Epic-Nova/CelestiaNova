@@ -3,6 +3,11 @@ WORKDIR /srv/foundation
 COPY . .
 RUN npm ci --ignore-scripts --no-audit --no-fund && npm run build
 WORKDIR /srv/foundation/apps/network-portal
+# Astro ignores the TLS proxy's protocol without an explicit allowlist.
+ARG PORTAL_HOST
+RUN test -n "$PORTAL_HOST" && mv astro.config.mjs astro.base.mjs && printf '%s\n' \
+    'import base from "./astro.base.mjs";' \
+    'export default {...base, security:{...base.security, allowedDomains:[{hostname:process.env.PORTAL_HOST, protocol:"https"}]}};' > astro.config.mjs
 RUN npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
 WORKDIR /srv/foundation/apps/network-portal

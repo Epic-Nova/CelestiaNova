@@ -85,12 +85,25 @@ class TestOwner(unittest.TestCase):
         self.assertNotIn(b'--from=auth_runtime',auth['Dockerfile'])
         self.assertIn(b'COPY .celestia/entrypoint.sh',auth['Dockerfile'])
 
+    def test_portal_https_build(self):
+        req=dict(images={},archives={'network-portal':{'recipe':'.celestia/Dockerfile'}},
+                 sources={'network-portal':{'domain':'dashboard.example.org'}})
+        with patch.object(receiver,'build_image') as image:
+            receiver.build(req,self.root)
+            self.assertEqual(image.call_args.args[-1],['--build-arg','PORTAL_HOST=dashboard.example.org'])
+            req['sources']['network-portal']['domain']='*.example.org'
+            with self.assertRaises(RuntimeError):
+                receiver.build(req,self.root)
+            image.assert_called_once()
+
     def test_bindings_and_private_dashboard(self):
         docs={n['id']:n['source'] for n in plan()['nodes'] if 'source' in n}
         for name,value in docs.items():
             value['domain']=value['domain'] or name+'.example.test'
             value['port']=value['port'] or '8080'
         cfg=receiver.proxy_config({'sources':docs},'192.0.2.34')
+        for header in ('Host','Port'):
+            self.assertIn('proxy_set_header X-Forwarded-'+header+' "";',cfg)
         for block in cfg.split('server {'):
             if 'network-portal.' in block or docs['network-portal']['domain'] in block:
                 self.assertIn('listen 10.77.240.1:443',block)

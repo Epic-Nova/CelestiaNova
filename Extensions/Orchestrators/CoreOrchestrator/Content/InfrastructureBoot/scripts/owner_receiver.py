@@ -440,7 +440,12 @@ def build(req, work):
         if name in ('gateway','celestia') and 'CelestiaNova' in str(config.get('Entrypoint')):
             require(config.get('Cmd'),'Provide role arguments in your Celestia image: '+name)
     for name,archive in req['archives'].items():
-        images[name]=build_image(work,name,name,archive,archive['recipe'])
+        extra=[]
+        if name=='network-portal':
+            domain=req['sources'][name]['domain']
+            require(re.fullmatch('[a-z0-9.-]+',domain) and '.' in domain,'Invalid portal host')
+            extra=['--build-arg','PORTAL_HOST='+domain]
+        images[name]=build_image(work,name,name,archive,archive['recipe'],extra)
     return images
 
 
@@ -928,6 +933,7 @@ def proxy_config(req,public):
            'events { worker_connections 2048; }','http {','access_log off;', 'server_tokens off;',
            'client_max_body_size 32m;', 'proxy_http_version 1.1;',
            'proxy_set_header Host $host;','proxy_set_header X-Forwarded-Proto https;',
+           'proxy_set_header X-Forwarded-Host "";','proxy_set_header X-Forwarded-Port "";',
            'proxy_set_header X-Forwarded-For $remote_addr;', 'proxy_set_header X-Real-IP $remote_addr;',
            f'server {{ listen {public}:80 default_server; server_name _; return 404; }}']
     for ip,cert in ((public,'gateway'),(ADMIN,'network-portal')):

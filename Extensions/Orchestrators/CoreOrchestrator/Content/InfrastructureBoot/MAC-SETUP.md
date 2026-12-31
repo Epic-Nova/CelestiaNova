@@ -187,3 +187,21 @@ Die Git-Prüfung, die Servervorbereitung nach der SSH-Anmeldung und die Installa
 Beim Start der Installation schreibt der Assistent im privaten Arbeitsordner `install.log` (0600, maximal 64 KiB). **Show install.log in Finder** markiert die Datei nach einem Fehler. Alternativ auf dem Mac `open -R ~/.celestia-owner/install.log` verwenden. Der letzte Abschnitt ab `wizard-open` enthält Phasen, Rückgabecodes und erkannte Fehlerkategorien. Die Zeile bei `receiver-stop` gehört zur übertragenen Fassung von `owner_receiver.py`. Ein Exitcode des lokalen Aufrufs kann vom Exitcode des Serverbefehls abweichen.
 
 Der Assistent speichert keine rohen Docker-Ausgaben oder Zugangsdaten. Frühere Versuche lassen sich daraus nicht rekonstruieren. Vor einem erneuten Versuch auf dem Server mit `sudo test -f /etc/celestia-owner/installed.json && echo installed` prüfen, ob der Abschluss bereits vermerkt ist. In diesem Fall keine Erstinstallation wiederholen. Keine Volumes oder Installationsmarkierungen löschen.
+
+### Nova ID login behind the HTTPS proxy
+
+If the portal reports “Sign-in is not configured correctly” before asking for
+an email, connect WireGuard and insert the owner key. From the updated CelestiaNova
+checkout on the Mac run the following command. Append the owner workspace path
+if you use a directory other than ~/.celestia-owner.
+
+```sh
+python3 Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/repair_portal.py
+```
+
+This checks the HTTPS origin using the pinned SSH connection. For an older Astro
+build rejecting that origin, it backs up the compiled manifest in the portal
+container, allows the configured HTTPS host and restarts only that container.
+Two HTTP 200 results confirm the session check and Nova ID configuration.
+The repair survives restarts but is lost on container replacement. Use the updated
+portal build recipe for any replacements. The check never claims the owner account.
