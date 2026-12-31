@@ -147,6 +147,8 @@ Ab dem Öffnen der YubiKey-Auswahl schreibt der native Assistent `yubikey.log` d
 open -R "${INFRA_CELESTIA_WORKSPACE:-$HOME/.celestia-owner}/yubikey.log"
 ```
 
+Bei PIV zeigt der erste Dialog den SHA-256-Fingerabdruck in vier Zeilen. Bis einschließlich der SSH-Kompatibilitätsprüfung wird keine PIN benötigt. Erst die zweite Bestätigung startet die Anmeldung. Bei einem Fehler bleibt die Meldung sichtbar. Im Log nennt `piv9a-failed step=…` die Phase. Bei `read` bedeutet `reason=reader` ein Problem mit der Smartcard-Verbindung und `reason=slot` einen Fehler beim Lesen des Zertifikats. Bei `provider` die Homebrew-Installation von YKCS11 prüfen. Bei `login` keine PIN raten. `piv9a-cancelled` dokumentiert einen Abbruch. Der Fingerabdruck bleibt aus dem Log heraus.
+
 Der Bericht enthält Zeitpunkte, Betriebssystem und Architektur, USB-Status, Anzahl lokaler Handles, Herkunft von OpenSSH, Rückgabecodes und erkannte Fehlerkategorien. `pin-dialog exit=0 result=submitted` bedeutet nur, dass die Eingabe bestätigt wurde. `askpass-delivered` bestätigt die Übergabe an OpenSSH. Beides sagt nichts über die Gültigkeit der PIN aus. Fehlende Marker können auf eine unterdrückte Diagnose hindeuten. Bei `pin-invalid` oder `pin-blocked` keine weiteren Versuche unternehmen.
 
 Der Client schreibt ausschließlich vordefinierte Meldungen und technische Metadaten in diesen Bericht. Rohdaten von OpenSSH, PIN, Passphrase, Seriennummer, Benutzernamen und Dateipfade bleiben draußen. Die lokale Datei hat Modus 0600 und beginnt bei 64 KiB neu. Bei unsicheren Rechten oder Verknüpfungen bleibt die Protokollierung aus. Nur die geprüfte `yubikey.log` weitergeben. Der übrige Arbeitsordner enthält Geheimnisse. Ältere Builds haben diese Diagnose nicht aufgezeichnet.

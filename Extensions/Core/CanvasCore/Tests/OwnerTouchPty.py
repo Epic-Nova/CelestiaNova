@@ -36,6 +36,11 @@ fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 sys.path.insert(0,sys.argv[1])
 import owner_launcher as app
 app.owner_canvas.device_status = lambda: 'YubiKey connected'
+app.owner.bootstrap.read_slot_9a = lambda: (b'cert', ':'.join(f'{i:02X}' for i in range(32)))
+def reject(slot, *, trace):
+    trace('usage')
+    raise app.owner.bootstrap.Invalid('Cannot sign with this certificate.')
+app.owner.bootstrap.piv_certificate = reject
 app.ui = app.owner_canvas.Wizard(app.owner.bootstrap.canvas_tool(), app.Cancelled)
 try:
     app.choose_identity(Path(sys.argv[2]), {})
@@ -59,6 +64,14 @@ sys.exit(1)
                     output.extend(os.read(master, 16384))
 
         try:
+            wait_for('Import', 'YubiKey')
+            os.write(master, b'\r')
+            wait_for('SHA-256', '00:01:02:03:04:05:06:07', '18:19:1A:1B:1C:1D:1E:1F')
+            os.write(master, b'\x1b[B\r')
+            wait_for('Cannot sign', 'Back to YubiKey')
+            assert b'PIV smart card PIN' not in output.split(b'SHA-256')[-1]
+            output.clear()
+            os.write(master, b'\r')
             wait_for('Import', 'YubiKey')
             os.write(master, b'\x1b[B\r')
             wait_for('Smartcard', 'FIDO2 PIN')

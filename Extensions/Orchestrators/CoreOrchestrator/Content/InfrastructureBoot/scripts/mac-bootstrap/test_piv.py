@@ -9,6 +9,15 @@ import bootstrap as b
 
 
 class PivTests(unittest.TestCase):
+    def test_card_errors_do_not_expose_raw_output(self):
+        for marker, reason in [(b'Failed to connect to yubikey', 'reader'),
+                               (b'Failed fetching certificate', 'slot')]:
+            result = subprocess.CompletedProcess([], 1, stderr=marker+b' confidential')
+            with patch.object(subprocess, 'run', return_value=result), self.assertRaises(b.PivReadError) as caught:
+                b.piv_read(['test'], 'read failed')
+            self.assertEqual(caught.exception.reason, reason)
+            self.assertNotIn('confidential', str(caught.exception))
+
     def test_certificate(self):
         tool, read = b.tool, b.piv_read
         for usage in ('digitalSignature', 'keyEncipherment'):
@@ -27,7 +36,8 @@ class PivTests(unittest.TestCase):
                 if usage == 'digitalSignature':
                     key, fingerprint, _ = b.piv_certificate()
                     self.assertTrue(key.startswith('ecdsa-sha2-nistp256 '))
-                    self.assertEqual(len(fingerprint.split(':')), 32)
+                    output = subprocess.check_output(['openssl', 'x509', '-noout', '-sha256', '-fingerprint'], input=cert)
+                    self.assertEqual(fingerprint, output.decode().strip().split('=')[1])
                 else:
                     with self.assertRaisesRegex(b.Invalid, 'digital signatures'):
                         b.piv_certificate()
@@ -53,6 +63,9 @@ class PivTests(unittest.TestCase):
                     patch.object(b, 'piv_certificate', return_value=(key, '', '')), \
                     patch.object(b, 'pin', return_value='ssh-ed25519 lab'), \
                     patch.object(subprocess, 'run', add):
+                with self.assertRaisesRegex(b.Invalid, 'changed after review'):
+                    with b.piv_agent(identity, approved='different'):
+                        self.fail('accepted changed certificate')
                 self.assertEqual(b.admin_key(identity), key)
                 with b.owner_connection(identity, None) as args:
                     socket = Path(next(a.split('=', 1)[1] for a in args if a.startswith('IdentityAgent=')))

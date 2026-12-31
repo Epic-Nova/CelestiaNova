@@ -232,29 +232,49 @@ def choose_identity(workspace, settings):
         key = ui.choose(device + '\n' + hint + '\n\n' + (status or tr('Connect one key. For slot 9a use the PIV smart card PIN. Resident SSH keys use the separate FIDO2 PIN.', 'Nur einen Key anschließen. Für 9a die PIV-Smartcard-PIN verwenden. '
             'Residente SSH-Schlüssel verwenden die separate FIDO2-PIN.')), choices)
         if key == 'piv9a':
-            diag.record('piv9a-read')
+            def trace(stage):
+                nonlocal step
+                step = stage
+                diag.record('piv9a-step', step=stage)
+
+            trace('read')
             try:
-                owner.bootstrap.piv_provider()
                 with busy(tr('Reading PIV slot 9a …', 'PIV-Slot 9a lesen …')):
-                    pub, fingerprint, expiry = owner.bootstrap.piv_certificate()
-                ui.confirm(tr('Use the existing PIV authentication certificate in slot 9a?',
-                              'Vorhandenes PIV-Zertifikat in Slot 9a verwenden?') +
-                           f'\n\n{pub.split()[0]}  ·  UTC {expiry}\nSHA256\n{fingerprint}\n\n' +
-                           tr('Verify this fingerprint. Only the public key is saved. PIN and touch are enforced by the card policy. SSH cannot enforce FIDO2 verification or certificate expiry for PIV.',
-                              'Fingerabdruck prüfen. Nur der öffentliche Schlüssel wird gespeichert. Die Karte regelt PIN und Berührung. SSH prüft bei PIV weder FIDO2-Bestätigung noch Zertifikatsablauf.'))
+                    slot = owner.bootstrap.read_slot_9a()
+                trace('preview')
+                fingerprint = slot[1]
+                rows = '\n'.join(fingerprint[i:i+23] for i in range(0, 96, 24))
+                ui.confirm('PIV 9a · SHA-256\n' + rows + '\n\n' +
+                           tr('Compare with your certificate. Continue to check SSH compatibility without a PIN.',
+                              'Mit deinem Zertifikat vergleichen. Weiter zur SSH-Prüfung ohne PIN.'))
+                pub, _, expiry = owner.bootstrap.piv_certificate(slot, trace=trace)
+                trace('provider')
+                owner.bootstrap.piv_provider()
+                trace('consent')
+                ui.confirm(tr('Use this PIV 9a key for SSH?', 'Diesen PIV-9a-Schlüssel für SSH verwenden?') +
+                           f'\n{pub.split()[0]}  ·  UTC {expiry}\n\n' +
+                           tr('Next: PIV smart card PIN. Touch if requested. Only the public key is saved. The card controls PIN and touch. SSH does not check certificate expiry.',
+                              'Weiter zur PIV-Smartcard-PIN. Bei Bedarf berühren. Nur der öffentliche Schlüssel wird gespeichert. Die Karte regelt PIN und Berührung. SSH prüft keinen Zertifikatsablauf.'))
+                trace('save-public')
                 selected = owner.bootstrap.remember_piv(folder, pub)
-                owner.bootstrap.admin_key(selected)
+                with owner.bootstrap.piv_agent(selected, test=True, approved=fingerprint, trace=trace):
+                    pass
                 diag.record('piv9a-signature-verified')
                 return selected
             except Cancelled:
+                diag.record('piv9a-cancelled', step=step)
                 continue
-            except owner.bootstrap.Invalid as exc:
-                diag.record('piv9a-failed')
-                status = str(exc)
-            except (ValueError, OSError, subprocess.SubprocessError):
-                diag.record('piv9a-unavailable')
-                status = tr('PIV 9a unavailable. Check your card, OpenSSL 3 and yubico-piv-tool.',
-                            'PIV 9a nicht verfügbar. Karte, OpenSSL 3 und yubico-piv-tool prüfen.')
+            except (owner.bootstrap.Invalid, ValueError, OSError, subprocess.SubprocessError) as exc:
+                fields = dict(step=step, error=type(exc).__name__, errno=getattr(exc, 'errno', None))
+                if isinstance(exc, owner.bootstrap.PivReadError):
+                    fields.update(reason=exc.reason, exit=exc.exit_code)
+                diag.record('piv9a-failed', **fields)
+                message = str(exc) if isinstance(exc, owner.bootstrap.Invalid) else tr(
+                    'Check the card and Homebrew tools. See yubikey.log.',
+                    'Karte und Homebrew-Tools prüfen. Details in yubikey.log.')
+                status = f'PIV 9a · {step}\n{message}'
+                ui.show(status, [dict(id='back', label=tr('Back to YubiKey', 'Zurück zum YubiKey'))],
+                        severity=3, title=f'PIV 9a · {step}')
             continue
         if key == 'refresh':
             status = ''

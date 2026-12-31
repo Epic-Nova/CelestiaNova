@@ -61,6 +61,31 @@ class WizardTests(unittest.TestCase):
             self.assertEqual(picked, attempts[1]/'handle')
             self.assertIn('OpenSSH', wizard.choose.call_args_list[1].args[0])
 
+    def test_piv_preview_before_provider_and_explicit_failure(self):
+        wizard = Mock()
+        wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()
+        wizard.choose.side_effect = ['piv9a', launcher.Cancelled]
+        fingerprint = ':'.join(f'{i:02X}' for i in range(32))
+        b = launcher.owner.bootstrap
+        with tempfile.TemporaryDirectory() as tmp, patch.object(launcher, 'ui', wizard), \
+                patch.object(canvas, 'device_status', return_value='YubiKey connected'), \
+                patch.object(b, 'read_slot_9a', return_value=(b'cert', fingerprint)), \
+                patch.object(b, 'piv_certificate', return_value=('ssh-rsa lab', fingerprint, '2030')), \
+                patch.object(b, 'piv_provider', side_effect=b.Invalid('Provider missing')), \
+                patch.object(b, 'piv_agent') as agent:
+            with self.assertRaises(launcher.Cancelled):
+                launcher.choose_identity(Path(tmp).resolve(), {})
+            wizard.confirm.assert_called_once()
+            preview = wizard.confirm.call_args.args[0]
+            self.assertIn(fingerprint, ':'.join(preview.splitlines()[1:5]))
+            self.assertIn('Provider missing', wizard.show.call_args.args[0])
+            self.assertEqual(wizard.show.call_args.kwargs['severity'], 3)
+            log = (Path(tmp)/'yubikey.log').read_text()
+            self.assertIn('piv9a-failed step=provider', log)
+            self.assertNotIn('Provider missing', log)
+            self.assertNotIn(fingerprint, log)
+            agent.assert_not_called()
+
     def test_only_known_status_lines(self):
         wizard = Mock()
         wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()

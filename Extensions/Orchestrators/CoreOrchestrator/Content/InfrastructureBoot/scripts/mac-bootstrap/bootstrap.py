@@ -15,6 +15,7 @@ import secrets
 import shlex
 import shutil
 import stat
+import ssl
 import subprocess
 import sys
 
@@ -151,38 +152,72 @@ def is_piv(identity):
     return bool(re.fullmatch(r'piv-9a-[0-9a-f]{64}\.pub', Path(identity).name))
 
 
+class PivReadError(Invalid):
+    def __init__(self, message, reason, exit_code):
+        super().__init__(message)
+        self.reason = reason
+        self.exit_code = exit_code
+
+
 def piv_read(cmd, failure, data=b''):
     result = subprocess.run(cmd, input=data, capture_output=True, timeout=20, env=ssh_env())
-    require(result.returncode == 0, failure)
+    if result.returncode:
+        # Never pass free-form tool output to the terminal or diagnostics.
+        for marker, reason, message in (
+            (b'failed to connect to yubikey', 'reader', 'Cannot connect to PIV. Check USB CCID and close other smart card apps.'),
+            (b'failed fetching certificate', 'slot', 'Cannot read the certificate in 9a. Check the Authentication slot in Yubico Authenticator.'),
+            (b'failed parsing x509', 'x509', 'Slot 9a does not contain a readable X.509 certificate.'),
+            (b'library not loaded', 'library', 'Missing dynamic library. Check your Homebrew installation.'),
+        ):
+            if marker in result.stderr.lower():
+                raise PivReadError(message, reason, result.returncode)
+        raise PivReadError(failure, 'tool', result.returncode)
     return result.stdout
 
 
-def piv_certificate():
+def read_slot_9a():
     """Export the public certificate from exactly 9a. No token write operations."""
     cert = piv_read([tool('yubico-piv-tool'), '-a', 'read-certificate', '-s', '9a'],
                     'Cannot read PIV 9a. Connect one YubiKey with an authentication certificate.')
     require(cert.count(b'-----BEGIN CERTIFICATE-----') == 1, 'Expected one certificate in PIV 9a.')
+    try:
+        der = ssl.PEM_cert_to_DER_cert(cert.decode('ascii').strip())
+    except ValueError:
+        raise Invalid('Invalid PEM certificate in PIV 9a.') from None
+    return cert, hashlib.sha256(der).digest().hex(':').upper()
+
+
+def piv_certificate(slot=None, *, trace=lambda step: None):
+    cert, fingerprint = slot if slot is not None else read_slot_9a()
+    trace('certificate')
     x509 = [tool('openssl'), 'x509', '-noout']
-    details = piv_read([*x509, '-dates', '-dateopt', 'iso_8601', '-fingerprint', '-sha256', '-ext', 'keyUsage'],
+    details = piv_read([*x509, '-dates', '-dateopt', 'iso_8601', '-ext', 'keyUsage'],
                        'Cannot inspect PIV certificate. Use OpenSSL 3.', cert).decode('ascii')
     attrs = dict(line.split('=', 1) for line in details.splitlines() if '=' in line)
     now = time.strftime('%Y-%m-%d %H:%M:%SZ', time.gmtime())
     dates = [attrs.get(k, '') for k in ('notBefore', 'notAfter')]
+    trace('dates')
     require(all(re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ', d) for d in dates)
             and dates[0] <= now < dates[1], 'PIV 9a certificate expired or not yet valid.')
+    trace('usage')
     require('X509v3 Key Usage:' not in details or 'Digital Signature' in details,
             'PIV 9a certificate does not permit digital signatures.')
-    fingerprint = re.search(r'(?i)fingerprint=((?:[a-f0-9]{2}:){31}[a-f0-9]{2})', details)
-    require(fingerprint, 'Missing certificate fingerprint.')
+    trace('public-key')
     pem = piv_read([*x509, '-pubkey'], 'Cannot read PIV public key.', cert)
     keygen = tool('ssh-keygen')
-    raw = piv_read([keygen, '-i', '-m', 'PKCS8', '-f', '/dev/stdin'],
-                   'Unsupported PIV key. Use P-256, P-384 or RSA 2048+.', pem)
+    trace('ssh-convert')
+    # A regular public file also works on systems where /dev/stdin cannot be reopened.
+    with tempfile.TemporaryDirectory(prefix='nova-9a-') as tmp:
+        source = Path(tmp)/'public.pem'
+        write_new(source, pem)
+        raw = piv_read([keygen, '-i', '-m', 'PKCS8', '-f', str(source)],
+                       'Unsupported PIV key. Use P-256, P-384 or RSA 2048+.')
+    trace('ssh-key')
     key = public_key(raw, PIV_TYPES)
     record = piv_read([keygen, '-lf', '-'], 'Invalid SSH public key.', raw).split()
     require(record and record[0].isdigit() and (not key.startswith('ssh-rsa ') or int(record[0]) >= 2048),
             'SSH requires RSA 2048 or stronger.')
-    return key, fingerprint[1], dates[1]
+    return key, fingerprint, dates[1]
 
 
 def piv_path(folder, key):
@@ -212,12 +247,16 @@ def piv_provider():
 
 
 @contextlib.contextmanager
-def piv_agent(identity, *, test=False):
-    key, _, _ = piv_certificate()
+def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
+    trace('reread')
+    key, fingerprint, _ = piv_certificate()
+    require(approved is None or approved == fingerprint, 'PIV 9a certificate changed after review.')
     require(piv_path(identity.parent, key) == identity and
             read_file(identity, private=True) == (key+'\n').encode(),
             'Slot 9a does not match the selected SSH key. Check your YubiKey.')
+    trace('provider')
     provider = piv_provider()
+    trace('agent')
     # Short socket name on macOS. Never add keys to the desktop agent.
     with tempfile.TemporaryDirectory(prefix='nova-piv-', dir='/tmp') as tmp:
         sock = Path(tmp)/'agent'
@@ -233,6 +272,7 @@ def piv_agent(identity, *, test=False):
                         break
                     time.sleep(.02)
                 require(sock.is_socket() and agent.poll() is None, 'Cannot start private PIV agent.')
+                trace('login')
                 login = fido_env()
                 login.update(SSH_AUTH_SOCK=str(sock), CELESTIA_PIV_LOGIN='1')
                 add = tool('ssh-add')
@@ -240,6 +280,7 @@ def piv_agent(identity, *, test=False):
                                         capture_output=True, timeout=90)
                 require(result.returncode == 0, 'PIV login failed or cancelled. Do not guess the smart card PIN.')
                 if test:
+                    trace('signature')
                     result = subprocess.run([add, '-T', str(pub)], env=login, stdin=subprocess.DEVNULL,
                                             capture_output=True, timeout=60)
                     require(result.returncode == 0, 'Could not verify a signature with the PIV 9a public key.')
