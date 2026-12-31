@@ -76,6 +76,39 @@ def declared(row, action):
     return True
 
 
+def deployment_rows(cfg, access, networks, site_networks):
+    # Approved release inventory, independent of the live package worker's
+    # connectivity. Never project image credentials or the deployment inputs.
+    if "internal" in networks and access.get("packages") is True:
+        for role, image in sorted(cfg.get("packages", {}).items()):
+            require(re.fullmatch(r"[a-zA-Z0-9._:/-]{1,255}@sha256:[0-9a-f]{64}", image))
+            repository, digest = image.split("@")
+            yield dict(id="package:" + role, network="internal", section="fleet", kind="Pinned package",
+                       name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
+                       attributes=[dict(label="Image", value=repository), dict(label="Digest", value=digest)],
+                       actions=[])
+    if not site_networks or not cfg.get("delegation"):
+        return
+    try:
+        observation = private_json(cfg["delegation"])
+        observed = observation["nameservers"] if 0 <= time.time() - observation["timestamp"] <= 120 else {}
+    except (OSError, ValueError, KeyError):
+        observed = {}
+    for zone, rule in sorted(sites.delegations(cfg["sites"]).items()):
+        if rule["network"] not in site_networks or rule["network"] == "internal":
+            continue
+        spec = sites.authorized(cfg["sites"], site_networks, zone)
+        ns = observed.get(zone, [])
+        matched = ns == spec["nameservers"]
+        attrs = [("Zone", zone), ("Nameservers", ", ".join(spec["nameservers"])),
+                 ("Addresses", ", ".join(spec["addresses"])), ("Observed NS", ", ".join(ns) or "Unknown"),
+                 ("Delegation", "matched" if matched else "pending")]
+        yield dict(id="delegation:" + zone, network=rule["network"], section="dns", kind="Nameservers",
+                   name=zone, status="healthy" if matched else "degraded",
+                   detail="Resolver sees expected NS" if matched else "Awaiting delegation or propagation",
+                   attributes=[dict(label=k, value=v) for k, v in attrs], actions=[])
+
+
 def menu_sections(resources, requested, unavailable):
     # Compute once over the entire authorized result so pagination cannot
     # change the navigation order or leak counts for other accounts.
@@ -279,7 +312,9 @@ class Dashboard:
             return dict(message=message)
 
         warnings = []
-        resources = []
+        resources = list(deployment_rows(cfg, access, networks, site_networks)) if op == "view" else []
+        if "vpn" in requested and access.get("keys") is False:
+            unavailable.update(("vpn", "certificates"))
         rid = msg.get("id", "")
         if not rid or rid.startswith("mesh:"):
             with control.registry.lock:

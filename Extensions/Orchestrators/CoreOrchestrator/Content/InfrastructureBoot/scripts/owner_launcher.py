@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import secrets
 import owner_canvas
+import owner_onboarding
 from owner_diagnostics import Diagnostics, PIN_RESULT, classify
 import hashlib
 import json
@@ -460,7 +461,8 @@ if marker.exists():
     saved=json.loads(marker.read_bytes())
     sources=saved['sources']
     images={k:v for k,v in saved['images'].items() if k not in sources}
-    print('installed',hashlib.sha256(json.dumps([sources,images],sort_keys=True).encode()).hexdigest())
+    status = 'deferred' if saved.get('initial_account') and saved.get('owner_email_hash') is None else 'installed'
+    print(status,hashlib.sha256(json.dumps([sources,images],sort_keys=True).encode()).hexdigest())
 else:
     print('locked')
 """
@@ -479,7 +481,7 @@ def probe(handle, host_key):
             note(tr('No verified response. Check the VPN, YubiKey and server console. No reinstall will run.', 'Keine bestätigte Rückmeldung. Prüfe VPN, YubiKey und Serverkonsole. Es wird nichts neu installiert.'))
             confirm(tr('Retry connection check?', 'Verbindung erneut prüfen?'))
             continue
-        require(re.fullmatch(rb'(?:prepared|locked|installed [0-9a-f]{64})\n', reply),
+        require(re.fullmatch(rb'(?:prepared|locked|(?:deferred|installed) [0-9a-f]{64})\n', reply),
                 tr('Unexpected server response. Check the provider console.', 'Unerwartete Antwort des Servers. Prüfe die Provider-Konsole.'))
         return reply.decode().strip()
 
@@ -604,6 +606,16 @@ def setup(workspace, path):
 
     if ui: ui.step(4, tr('WireGuard · Server access', 'WireGuard · Serverzugang'))
     profile = workspace/'owner.conf'
+    def reserve_account():
+        nonlocal raw, plan
+        import owner_menu
+        try:
+            raw, plan = owner_onboarding.email_draft(ui, workspace, path, raw, plan)
+        except owner_menu.Invalid as exc:
+            raise SetupError(str(exc)) from None
+    resumed = os.path.lexists(profile)
+    if ui and not resumed:
+        reserve_account()
     opts = ['--identity', handle, '--host-key', host_key]
     prepared_here = False
     if not os.path.lexists(profile):
@@ -612,11 +624,18 @@ def setup(workspace, path):
         if mode not in ('n', 'v'):
             raise Cancelled
         if mode == 'n':
-            preflight(workspace, plan, handle, host_key)
+            if not ui:
+                preflight(workspace, plan, handle, host_key)
             ip = address or field(tr('Public server IPv4', 'Öffentliche Server-IPv4'))
             user = field(tr('Initial SSH account [root]', 'Erstes SSH-Konto [root]'), 'root')
             require(re.fullmatch(r'[0-9.]{7,15}', ip) and re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', user),
                     tr('Enter an IPv4 address and a valid SSH username.', 'Erwartet werden eine IPv4 und ein gültiger SSH-Benutzername.'))
+            if ui:
+                owner.bootstrap.endpoint(ip, None, 51820)
+                ui.confirm(tr('Review DNS before installing. Keep the current nameservers.',
+                              'DNS vor Installation prüfen. Bisherige Nameserver beibehalten.') +
+                           '\n\n' + '\n\n'.join(owner_onboarding.dns_steps(enabled(plan), ip)))
+                preflight(workspace, plan, handle, host_key)
             note(tr('Use a fresh Ubuntu 22.04 VM. Keep the provider console open.', 'Nur auf einer leeren Ubuntu-22.04-VM starten. Provider-Konsole offen halten.'))
             note('SSH', user+'@'+ip)
             note(tr('Enter the initial password only in the Server password dialog.' if ui else 'Enter the password only at the OpenSSH prompt.',
@@ -639,13 +658,20 @@ def setup(workspace, path):
     confirm(tr('Is the VPN active and the YubiKey ready for verification?', 'VPN aktiv und YubiKey bereit für die Serverprüfung?'))
     verify()
     state = probe(handle, host_key)
-    if state.startswith('installed '):
+    if state.startswith(('installed ', 'deferred ')):
         images = json.loads(owner.private(workspace, 'owner.json'))['images']
         expected = hashlib.sha256(json.dumps([enabled(plan), images], sort_keys=True).encode()).hexdigest()
-        require(state == 'installed '+expected, tr('The server has different sources or images. Use the update workflow. Reinstallation is blocked.', 'Der Server ist mit anderen Quellen oder Images installiert. '
+        require(state.split()[1] == expected, tr('The server has different sources or images. Use the update workflow. Reinstallation is blocked.', 'Der Server ist mit anderen Quellen oder Images installiert. '
                 'Nutze den Update-Weg. Eine Neuinstallation ist gesperrt.'))
+        if ui:
+            if resumed and state.startswith('deferred ') and not plan.get('owner_email'):
+                reserve_account()
+            verify()
+            owner_onboarding.registration(ui, owner.bootstrap, handle, host_key, plan, installed=True)
         note(tr('Sources and role images are already installed. No reinstall was performed.', 'Quellen und Rollenimages sind bereits installiert. Keine Neuinstallation ausgeführt.'))
         return
+    if ui and resumed:
+        reserve_account()
     reviewed = preflight(workspace, plan, handle, host_key)
     if ui: ui.step(6, tr('Secure SSH', 'SSH absichern'))
     if state == 'prepared':
@@ -673,6 +699,11 @@ def setup(workspace, path):
     with subprocess.Popen(command, stdout=subprocess.PIPE) as deploy:
         owner_canvas.installation(ui, deploy.stdout)
         require(deploy.wait() == 0, tr('Installation failed. Check server state and logs before retrying.', 'Installation fehlgeschlagen. Prüfe Serverzustand und Protokoll vor einem neuen Versuch.'))
+    verify()
+    if not plan.get('owner_email') and probe(handle, host_key).startswith('deferred '):
+        reserve_account()
+        verify()
+    owner_onboarding.registration(ui, owner.bootstrap, handle, host_key, plan)
     note(tr('Installation complete. Verify your services over the VPN.', 'Serverinstallation abgeschlossen. Prüfe jetzt die Dienste über das VPN.'))
 
 

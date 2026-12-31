@@ -327,6 +327,7 @@ def serve_control(registry):
     with ControlServer((str(address), number(listener.get("port", 19444), 0, 65535)), ControlHandler, tls) as server:
         server.control = control
         worker = threading.Thread(target=server.serve_forever, daemon=True)
+        server.worker = worker
         worker.start()
         try:
             yield server

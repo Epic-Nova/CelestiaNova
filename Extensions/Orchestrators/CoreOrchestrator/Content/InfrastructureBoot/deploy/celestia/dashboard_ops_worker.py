@@ -140,11 +140,20 @@ def website_additions(profile, spec, zone):
 
 class DNS(Target):
     def call(self, cmd, *args, data=None):
+        if self.p["backend"] == "owner-postgresql":
+            import owner_dns
+            if cmd == "show" and args == ("active",):
+                return owner_dns.read()
+            require(cmd == "validate")
+            # No DB secret needs to reach the renderer.
+            self.environment = {k: v for k, v in self.environment.items()
+                                if not k.startswith(("DNS_PG", "PG"))}
+            return self.cli("corednsorchestrator", "--coredns-plan", data=data)
         self.environment["CELESTIA_COREDNS_RUNTIME_ROOT"] = self.p["runtime"]
         return self.cli("corednsorchestrator", "--coredns-" + cmd, *args, data=data)
 
     def observe(self):
-        require(self.p["backend"] in {"local", "postgresql"})
+        require(self.p["backend"] in {"local", "postgresql", "owner-postgresql"})
         current = self.call("show", "active")
         self.spec = current["specification"]
         self.revision = current["revision"]
@@ -162,7 +171,7 @@ class DNS(Target):
         self.zone = next((z for z in self.spec["zones"] if z["name"].lower().rstrip(".") == name), None)
         zone = self.zone or {}
         self.actions.append(action("dns.zone", "Edit SOA" if zone else "Create approved zone",
-                                   field("primaryNameServer", "Primary NS", zone.get("primaryNameServer", "ns." + name)),
+                                   field("primaryNameServer", "Primary NS", zone.get("primaryNameServer", self.p.get("nameserver", "ns." + name))),
                                    field("responsibleMailbox", "SOA mailbox", zone.get("responsibleMailbox", "hostmaster." + name)),
                                    *(field(k, k.capitalize(), zone.get(k, v),
                                            bounds=(int(k in ("refresh", "retry", "expire")), 2147483647)) for k, v in SOA.items())))
@@ -171,7 +180,7 @@ class DNS(Target):
             self.fields.append(("Zone", "Not yet created"))
             return self.revision
         ttl = zone.get("ttl", SOA["ttl"])
-        self.fields.extend([("Primary NS", zone.get("primaryNameServer", "ns." + name)),
+        self.fields.extend([("Primary NS", zone.get("primaryNameServer", self.p.get("nameserver", "ns." + name))),
                             ("Default TTL", ttl), ("Records", len(zone["records"]))])
         record = [field("name", "Owner", "@"), field("type", "Type", "A", options=RECORDS),
                   field("value", "Record value", length=768), field("ttl", "TTL (seconds)", ttl, bounds=(0, 2147483647))]
@@ -196,14 +205,35 @@ class DNS(Target):
             self.actions.extend([action("dns.edit", "Replace record", selector, *record),
                                  action("dns.remove", "Delete record", selector, danger=True)])
         self.additions, self.site_scope = [], None
-        if self.p.get("website") and "dns.website" in self.p["commands"]:
-            try:
-                self.additions, self.site_scope = website_additions(self.p, self.spec, zone)
-            except (ValueError, KeyError, OSError):
-                pass  # An unregistered or conflicting site must never block normal DNS maintenance.
-            if self.additions:
-                self.actions.append(action("dns.website", "Connect " + self.p["website"]))
+        if "dns.website" in self.p["commands"]:
+            for domain in self.site_candidates(name):
+                try:
+                    candidate = dict(self.p, website=domain)
+                    self.additions, self.site_scope = website_additions(candidate, self.spec, zone)
+                except (ValueError, KeyError, OSError):
+                    continue  # sites in another network, absent or conflicting
+                if self.additions:
+                    self.site_profile = candidate
+                    self.actions.append(action("dns.website", "Connect " + domain))
+                    break
+                self.site_scope = None
         return [self.revision, zone, self.additions, self.site_scope]
+
+    def site_candidates(self, zone):
+        if self.p.get("website"):
+            yield self.p["website"]
+        elif self.p["backend"] == "owner-postgresql":
+            # Offer one pending site at a time. website_additions rechecks
+            # the exact delegated zone, network, challenge and conflicts.
+            from dashboard_sites import directory, DOMAIN
+            try:
+                cfg = private_json(os.environ["CELESTIA_DASHBOARD_FILE"])["sites"]
+                for path in sorted(directory(cfg).iterdir()):
+                    name = path.name
+                    if DOMAIN.fullmatch(name) and (name == zone or name.endswith("." + zone)):
+                        yield name
+            except (ValueError, KeyError, OSError):
+                return
 
     def apply(self, command, inputs):
         if command == "dns.refresh":
@@ -217,7 +247,7 @@ class DNS(Target):
                 self.spec["zones"].append(self.zone)
             self.zone.update({k: int(v) if k in SOA else v for k, v in data.items()})
         elif command == "dns.website":
-            require(self.additions and website_additions(self.p, self.spec, self.zone) ==
+            require(self.additions and website_additions(self.site_profile, self.spec, self.zone) ==
                     (self.additions, self.site_scope))
             self.zone["records"].extend(self.additions)
         elif command == "dns.restore":
@@ -242,7 +272,10 @@ class DNS(Target):
             else:
                 require(command == "dns.add")
                 self.zone["records"].append(data)
-        self.call("validate", data=self.spec)
+        validated = self.call("validate", data=self.spec)
+        if self.p["backend"] == "owner-postgresql":
+            import owner_dns
+            return owner_dns.publish(self.spec, self.revision, validated["zones"])
         op = "publish" if self.p["backend"] == "postgresql" else "apply"
         return self.call(op, "--coredns-expect", str(self.revision), data=self.spec)
 
@@ -503,6 +536,8 @@ def process(runtime, key, profile, root, job):
     try:
         target.apply(job["command"], job["inputs"])
         return "completed"
+    except Conflict:
+        return "conflict"
     except Exception:
         # Timeouts and even some CLI errors can follow a committed change.
         return "uncertain"

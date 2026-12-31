@@ -128,7 +128,7 @@ class Plan:
         self.review()
         changed = tr('File changed outside the editor. Reopen the plan.', "Die Datei wurde außerhalb des Menüs geändert. Öffne den Plan erneut.")
         require(read_private(self.path) == self.original, changed)
-        if self.apps == self.saved:
+        if self.data == json.loads(self.original):
             validate(self.workspace, self.path)
             return
         data = (json.dumps(self.data, indent=2, ensure_ascii=False)+"\n").encode()

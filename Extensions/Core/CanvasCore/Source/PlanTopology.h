@@ -171,12 +171,13 @@ inline void CheckLocal(const Placements& nodes, const Links& links) {
 
 inline ::Utils::Topology::Model Build(const std::string& bytes, bool preview) {
     const auto plan = Parse(bytes);
-    Check(plan.is_object() && plan.size() == 4 && plan.at("version").is_number_integer() && plan.at("version") == 2);
+    Check(plan.is_object() && plan.size() == (plan.contains("owner_email") ? 5u : 4u) && plan.at("version").is_number_integer() && plan.at("version") == 2);
     const auto& catalog = plan.at("catalog");
     const auto pin = catalog.at("fingerprint").get<std::string>();
     Check(catalog.is_object() && catalog.size() == 2 && pin.size() == 64 &&
           pin.find_first_not_of("0123456789abcdef") == pin.npos);
     const bool owner = catalog.at("base_url") == "https://owner.invalid";
+    Check(owner || !plan.contains("owner_email"));
     Check(owner || (!preview && catalog.at("base_url") == "https://localhost:8443"));
 
     Placements nodes;

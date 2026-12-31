@@ -20,8 +20,8 @@ const git = (repo, ref, dockerfile, domain, port, name, context='.') => ({
     ref, context, dockerfile, env_file:'env/'+name+'.env', domain, port, enabled:true,
 });
 const sources = {
-    'auth-api':git('Auth-API','fd61a081b018145959e2846ea034351b97ea23fe','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
-    'network-portal':git('Nova-Web-Foundation','b9afa34a659d7a5d8cd1080a0fc5ad2674799733','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
+    'auth-api':git('Auth-API','d5b8e5fb82f8ca427a2e9d49c1567a889eb4f624','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
+    'network-portal':git('Nova-Web-Foundation','8bf3516725bd953e32cd49a9294e7ef82e911ebc','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
     novaverse:git('Novaverse-Website','e673a6b8ce471f2f2c9e786529a02b0dbccc963d','@celestia/laravel','epicnova.net','8080','novaverse'),
     'document-center':git('Nova-Document-Center','69ac612fc234012694524b67f111f8c32a332341','docker/Dockerfile','docs.epicnova.net','3001','document-center'),
     'everything-gorgeous-api':git('Everything-Gorgeous','170e7985f0180094b5bc45246ad18db71f68a157','@celestia/laravel','','8080','everything-gorgeous-api'),
@@ -50,6 +50,12 @@ const treeLink = /^https:\/\/github\.com\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-
 export class OwnerIssue extends Error {}
 
 export function validateOwner(plan, ready=false) {
+    if (Object.hasOwn(plan, 'owner_email')) {
+        const email = plan.owner_email;
+        if (typeof email !== 'string' || email.length > 254 || !/^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@[a-zA-Z0-9.-]+$/.test(email)
+            || email.split('@')[0].length > 64 || !domain.test(email.split('@')[1].toLowerCase()))
+            throw new OwnerIssue('Enter a valid first administrator email address.');
+    }
     const domains = new Map();
     const enabled = new Set();
     const envFiles = new Map();

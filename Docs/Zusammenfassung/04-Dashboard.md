@@ -1,5 +1,7 @@
 # Developer-Dashboard · Celestia über Schemas und Commands steuern
 
+🔐 [Erstanmeldung, Admin-Rolle und DNS-Umzug](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/FIRST-LOGIN.md) · Plan zeigt den Einmalcode nach der Installation. VPN-Downloads benötigen den separaten KeyForge-Dienst.
+
 [Gesamtüberblick](README.md) · [Ausführliche Aufgabenliste](../DASHBOARD-BACKLOG.md) · [Weitere Portalideen](../Ideen/DASHBOARD-IDEEN.md)
 
 [**Heute nutzbar**](../CONTROL-CENTER.md) · [Weboberfläche](../Abbildungen/network-control.png) · [Upload mit Nova-Ergänzungen](../Abbildungen/network-onboarding.png) · [Aktueller Steuerweg](../CONTROL-CENTER.md#steuerweg)

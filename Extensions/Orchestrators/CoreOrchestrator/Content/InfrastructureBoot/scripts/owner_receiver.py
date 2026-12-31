@@ -15,13 +15,14 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 ROOT=Path('/etc/celestia-owner')
 ADMIN='10.77.240.1'
 STATE=Path('/var/lib/celestia-bootstrap/state.json')
 DATA={'auth-api':10, 'novaverse':11, 'everything-gorgeous-api':12,'portfolio-api':13,
       'stalwart':14, 'coredns':15, 'celestia':16, 'gateway':17}
-BRIDGES={'app':241,'data':240,'portal':242,'docs':243,'web':244,'studio':245}
+BRIDGES={'app':241,'data':240,'portal':242,'docs':243,'web':244,'studio':245,'sites':246}
 EXTERNAL={'document-center':'docs','portfolio-web':'web','studio-web':'studio','network-portal':'portal'}
 ORDER=('keyforge','redis','rabbitmq','celestia','provider-host','auth-api','package-service',
        'fleet-registry','coredns','stalwart','gateway','network-portal','novaverse','document-center',
@@ -105,10 +106,10 @@ def install():
         subnet=f'172.30.{prefix}.0/24'
         network='cn-'+name
         if network not in names:
-            run('docker','network','create','--driver','bridge','--subnet',subnet,
+            run('docker','network','create',*(['--internal'] if name=='sites' else []),'--driver','bridge','--subnet',subnet,
                 '--opt','com.docker.network.bridge.name=br-'+network,network)
         spec=json.loads(run('docker','network','inspect',network))[0]
-        require(spec['Options']['com.docker.network.bridge.name']=='br-'+network and
+        require((name!='sites' or spec['Internal']) and spec['Options']['com.docker.network.bridge.name']=='br-'+network and
                 spec['IPAM']['Config'][0]['Subnet']==subnet and not spec['Containers'],'Unexpected Docker network')
 
 
@@ -140,6 +141,10 @@ def tls_hosts(req):
     # Auth is always served through the Rust Gateway. The portal has a different socket.
     for name,src in req['sources'].items():
         yield name,src['domain'],('gateway' if name=='auth-api' else name)
+    for domain in req.get('dashboard_hosts', []):
+        require(re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}',domain) and
+                domain not in {src['domain'] for src in req['sources'].values()},'Invalid website domain')
+        yield 'static-origin',domain,'site-'+domain
 
 
 def settings(req):
@@ -209,6 +214,69 @@ def networks(name):
     return result
 
 
+def download_mount(keys, primary_uid):
+    """Only share the KeyForge IPC socket directory with the Primary."""
+    endpoint = Path('/run/keyforge-download/worker.sock')
+    require(primary_uid == 10001 and keys == dict(socket=str(endpoint), uid=10002),
+            'Check dashboard download worker identities')
+    folder = endpoint.parent
+    info = folder.lstat()
+    require(folder.resolve() == folder and info.st_uid == 10002 and info.st_gid == primary_uid
+            and info.st_mode & 0o7777 == 0o750 and endpoint.is_socket() and not endpoint.is_symlink()
+            and endpoint.stat().st_uid == 10002 and endpoint.stat().st_gid == primary_uid
+            and endpoint.stat().st_mode & 0o7777 == 0o660,
+            'Check KeyForge download socket permissions')
+    return ('--mount', f'type=bind,src={folder},dst={folder},readonly')
+
+
+def dashboard(req, public):
+    """Use one server-generated account UUID for the Auth claim and Mesh ACL."""
+    digest = req.get('owner_email_hash')
+    if 'owner_email_hash' not in req:
+        return {}
+    require(digest is None or re.fullmatch('[a-f0-9]{64}', digest), 'Invalid administrator binding')
+    account = str(uuid.uuid4())
+    services = req['sources']
+    folder = ROOT/'secrets/celestia'
+    gateway = ROOT/'secrets/gateway'
+    # Share only the gateway public certificate and its issuer with the control plane.
+    run('openssl','verify','-purpose','sslclient','-CAfile',gateway/'ca.pem',gateway/'client.pem')
+    put(folder/'gateway-client.pem', (gateway/'client.pem').read_bytes())
+    put(folder/'gateway-ca.pem', (gateway/'ca.pem').read_bytes())
+    zones = req.get('dashboard_zones', {})
+    if not zones and services['auth-api']['domain'] == 'auth.api.epicnova.net':
+        zones = {'epicnova.net':dict(network='first', nameservers=['mirai.epicnova.net'],
+                                     addresses=[public], subdomains=True)}
+    cfg = dict(account=account, address=networks('celestia')[-1][1],
+               auth_origin='https://'+services['auth-api']['domain'], public_ip=public,
+               zones=zones, packages=req['images'])
+    put(folder/'dashboard-owner.json', json.dumps(cfg))
+    return dict(initial_account=account, owner_email_hash=digest)
+
+
+def launch_origin(image, req):
+    # Jammy Docker may not support volume-subpath. Resolve only the sites subtree.
+    volume = Path(run('docker','volume','inspect','--format','{{.Mountpoint}}','cn-owner-celestia'))
+    sites = volume/'dashboard/sites'
+    require(volume.is_absolute() and sites.resolve(strict=True)==sites and sites.is_dir()
+            and sites.stat().st_uid==10001 and sites.stat().st_mode & 0o7777==0o700
+            and (sites/'origin.json').is_file(), 'Invalid website release directory')
+    target='/state/dashboard/sites'
+    run('docker','run','-d','--name','cn-owner-static-origin','--label','celestia.bootstrap='+req['attempt'],
+        '--security-opt','no-new-privileges','--cap-drop','ALL','--user','10001:10001','--read-only',
+        '--network','cn-sites','--ip','172.30.246.10','--restart','unless-stopped','--no-healthcheck',
+        '--mount',f'type=bind,src={sites},dst={target},readonly',
+        '-e','CELESTIA_DASHBOARD_FILE='+target+'/origin.json','-e','CELESTIA_ORIGIN_ADDRESS=172.30.246.10',
+        '--entrypoint','python3',image,'-B','/opt/infrastructureboot/dashboard_origin.py')
+    for _ in range(30):
+        try:
+            with socket.create_connection(('172.30.246.10',9081),timeout=1):
+                return
+        except OSError:
+            time.sleep(0.5)
+    raise RuntimeError('Private website origin unavailable')
+
+
 def launch(name,image,public,req,migrate=False):
     container='cn-owner-'+name+('-migration' if migrate else '')
     links=networks(name)
@@ -234,6 +302,15 @@ def launch(name,image,public,req,migrate=False):
         args.extend(('-v',str(folder)+':/run/secrets:ro'))
     if name in VOLUMES:
         args.extend(('-v','cn-owner-'+name+':'+VOLUMES[name]))
+    if 'owner_email_hash' in req:
+        if name=='celestia':
+            args.extend(('-e','CELESTIA_OWNER_DASHBOARD=/run/secrets/dashboard-owner.json'))
+            workers = folder/'dashboard-workers.json'
+            if workers.exists() and 'keys' in (config := json.loads(workers.read_bytes())):
+                args.extend(download_mount(config['keys'], numeric))
+        elif name=='gateway':
+            args.extend(('--add-host','celestia:'+networks('celestia')[-1][1],
+                         '-e','GATEWAY_MESH_CA_FILE=/run/secrets/provider-ca.pem'))
     if name=='gateway':
         for ext,setting in [('crt','CERT'),('key','KEY')]:
             # The proxy retains its own root-only TLS material.
@@ -350,7 +427,12 @@ def proxy_config(req,public):
                       'if ($host != '+domain+') { return 421; }'])
         if private:
             lines.extend(['allow 10.77.240.2;', 'deny all;', 'location = / { return 302 /network/control/; }'])
-        if name=='auth-api':
+        if name=='static-origin':
+            lines.extend(['if ($ssl_server_name != '+domain+') { return 421; }',
+                          'location / { limit_except GET { deny all; } proxy_pass_request_headers off;',
+                          'proxy_pass_request_body off; proxy_set_header Content-Length ""; proxy_set_header Host '+domain+';',
+                          'proxy_pass http://172.30.246.10:9081; }'])
+        elif name=='auth-api':
             lines.extend(['location ^~ /providers/ { return 404; }',
                           'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
                           'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
@@ -426,6 +508,7 @@ def main():
         require(not (ROOT/'installed.json').exists(),'This is an initial install. Use the normal release workflow for upgrades.')
         req=receive(sys.stdin.buffer,Path(tmp))
         settings(req)
+        binding=dashboard(req,public)
         print('Ubuntu packages and private bridges',flush=True)
         install()
         images=build(req,Path(tmp))
@@ -440,10 +523,12 @@ def main():
                 if req['sources'].get(name,{}).get('dockerfile') in ('@celestia/laravel','@celestia/auth'):
                     launch(name,images[name],public,req,True)
                 launch(name,images[name],public,req)
+            if binding:
+                launch_origin(images['celestia'],req)
             publish(req,public)
             print('Checking provider placement',flush=True)
             await_providers()
-            put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources']},indent=2))
+            put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)
             owned=run('docker','ps','-aq','--filter','label=celestia.bootstrap='+req['attempt'])

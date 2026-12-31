@@ -91,6 +91,7 @@ void owner(Workspace& workspace) {
     require(find(preview, "portfolio-web").detail == "Missing Commit, Domain");
     require(find(preview, "portfolio-web").links == std::vector<std::string>{"portfolio-api"});
     auto plan = Json::parse(bytes);
+    plan["owner_email"] = "never-display@example.org";
     for (auto& node : plan["nodes"]) {
         if (node.at("id") == "studio-web") node["source"]["enabled"] = false;
         if (node.at("id") == "auth-api") {

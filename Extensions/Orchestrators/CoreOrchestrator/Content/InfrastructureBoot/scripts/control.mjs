@@ -237,6 +237,7 @@ export function validatePlan(plan, describe = describeParameters, catalog) {
         || plan.nodes.length > 128 || plan.edges.length > 1024) throw new Error('Expected a bounded InfrastructureBoot plan.');
     const legacy = plan.version === 1;
     const keys = ['version', legacy ? 'primary_count' : 'catalog', 'nodes', 'edges'];
+    if (!legacy && catalog?.base_url === 'https://owner.invalid') keys.push('owner_email');
     if (Object.keys(plan).some((key) => !keys.includes(key))) throw new Error('Unsupported plan field.');
     if (legacy && (!Number.isSafeInteger(plan.primary_count) || plan.primary_count < 1)) {
         throw new Error('Expected a positive Celestia instance count.');

@@ -66,3 +66,13 @@ test('reject unsafe Git, paths, alternate targets, shared dotenv and port overri
     const plan=ownerPlan();plan.nodes[0].target='local';
     assert.throws(()=>validatePlan(plan,undefined,ownerCatalog()));
 });
+
+test('private first owner address is optional and activation secrets are outside the plan',()=>{
+    const plan=ownerPlan();
+    plan.owner_email='operator+first@example.org';
+    validateOwner(plan);
+    for(const email of ['','bad','a@b.c\n','a b@c.org',null,7]){
+        assert.throws(()=>validateOwner({...plan,owner_email:email}));
+    }
+    assert.throws(()=>validatePlan({...plan,owner_code:'0123456789'},undefined,ownerCatalog()));
+});

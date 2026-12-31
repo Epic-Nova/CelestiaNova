@@ -2,6 +2,7 @@
 """Mac operator. Only committed Git trees cross into Docker's build contexts."""
 import base64
 import hashlib
+import ipaddress
 import secrets
 import json
 import os
@@ -165,6 +166,33 @@ def environment(raw, service, recipe=None):
     return text
 
 
+def validate_zones(zones):
+    domain = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+    try:
+        if not isinstance(zones,dict) or not 1 <= len(zones) <= 32:
+            raise ValueError
+        for zone, policy in zones.items():
+            if (not domain.fullmatch(zone) or len(zone)>144 or not isinstance(policy,dict)
+                    or policy.get('network') not in ('internal','first','second','third')
+                    or set(policy)-{'network','addresses','nameservers','subdomains'}
+                    or type(policy.get('subdomains',False)) is not bool):
+                raise ValueError
+            for key in ('nameservers','addresses'):
+                values=policy[key]
+                if (not isinstance(values,list) or not 1<=len(values)<=16 or
+                        not all(isinstance(v,str) for v in values) or len(set(values))!=len(values)):
+                    raise ValueError
+            for name in policy['nameservers']:
+                if len(name)>253 or not domain.fullmatch(name):
+                    raise ValueError
+            for value in policy['addresses']:
+                ip=ipaddress.ip_address(value)
+                if '%' in value or ip.is_unspecified or ip.is_multicast:
+                    raise ValueError
+    except (ValueError,TypeError,KeyError):
+        raise ValueError('Invalid dashboard_zones in owner.json') from None
+
+
 def collect(root,plan):
     if root.stat().st_mode&0o077 or root.stat().st_uid!=os.getuid():
         raise ValueError("Expected a private owner workspace (0700)")
@@ -230,7 +258,38 @@ def collect(root,plan):
         if any((key+'='+value) not in env[service].splitlines() for key,value in values.items()):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
     owner_providers.configure(root,private,env,files,expected,client)
-    return identity,pin,dict(images=images,sources=sources,env=env,files=files)
+    result=dict(images=images,sources=sources,env=env,files=files)
+    # A blank address on the current paired release defers enrollment until after install.
+    defaults=json.loads((HERE/'../examples/ubuntu22-owner.infraboot').read_bytes())
+    paired=all(all(sources.get(n['id'],{}).get(k)==n['source'][k] for k in ('repository','ref','context','dockerfile'))
+               for n in defaults['nodes'] if n['id'] in ('auth-api','network-portal'))
+    if plan.get('owner_email') or paired:
+        if 'INFRA_BOOT_AUTH_SHARD_ID=infra.auth-api' not in env['auth-api'].splitlines():
+            raise ValueError('Match hostnames and ports to the plan in auth-api.env')
+        if 'dashboard_zones' in settings:
+            zones=settings['dashboard_zones']
+            validate_zones(zones)
+            result['dashboard_zones']=zones
+        if 'dashboard_hosts' in settings:
+            hosts=settings['dashboard_hosts']
+            zones=result.get('dashboard_zones',{})
+            if not isinstance(hosts,list) or len(hosts)>64 or not all(isinstance(h,str) for h in hosts) or len(set(hosts))!=len(hosts):
+                raise ValueError('Invalid dashboard_hosts in owner.json')
+            for host in hosts:
+                zone=max((z for z in zones if host==z or host.endswith('.'+z)),key=len,default=None)
+                if (not zone or zones[zone]['network']=='internal' or
+                        (zone!=host and zones[zone].get('subdomains') is not True)
+                        or host in {src['domain'] for src in sources.values()}
+                        or any('edge/site-'+host+suffix not in files for suffix in ('.crt','.key'))):
+                    raise ValueError('Check dashboard_hosts, zone permissions and site certificates')
+            result['dashboard_hosts']=hosts
+            try:
+                list(owner_receiver.tls_hosts(result))
+            except RuntimeError:
+                raise ValueError('Invalid dashboard_hosts in owner.json') from None
+        result['owner_email_hash']=(hashlib.sha256(plan['owner_email'].lower().encode()).hexdigest()
+                                    if plan.get('owner_email') else None)
+    return identity,pin,result
 
 
 def validate(root, plan, ready):

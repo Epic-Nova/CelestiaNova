@@ -140,8 +140,13 @@ private:
             if (event == Json::parse_event_t::object_end) keys.pop_back();
             return true;
         });
-        Check(document.is_object() && document.size() == 4 &&
+        Check(document.is_object() && document.size() == (document.contains("owner_email") ? 5u : 4u) &&
               document.at("version").is_number_integer() && document.at("version") == 2);
+        if (document.contains("owner_email")) {
+            const auto email = document.at("owner_email").get<std::string>();
+            Check(email.size() <= 254 && std::count(email.begin(), email.end(), '@') == 1 &&
+                  email.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-@") == email.npos);
+        }
         const auto& catalog = document.at("catalog");
         Check(catalog.is_object() && catalog.size() == 2 && catalog.at("base_url") == "https://owner.invalid");
         const auto pin = catalog.at("fingerprint").get<std::string>();

@@ -1,0 +1,127 @@
+"""Owner Plan projection, real local TLS listener and PostgreSQL boundary tests."""
+from pathlib import Path
+import os
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import dashboard
+import dashboard_ops
+import dashboard_ops_worker as worker
+import owner_dashboard as owner
+import owner_dns
+from mesh_control import serve_control
+from server_registry import private_json, write_json
+from test_mesh_control import identity_files
+from topology import Topology
+
+
+class OwnerDashboardTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.state = self.root / "dashboard"
+        self.file = self.root / "dashboard-owner.json"
+        identity_files(self.root, "issuer")
+        identity_files(self.root, "primary")
+        identity_files(self.root, "gateway")
+        (self.root / "gateway.crt").rename(self.root / "gateway-client.pem")
+        (self.root / "issuer.crt").rename(self.root / "gateway-ca.pem")
+        self.account = "01234567-1234-4567-9876-123456789012"
+        self.spec = dict(account=self.account, auth_origin="https://auth.example.test", address="127.0.0.1",
+                         packages={"gateway": "registry.example.test/gtw@sha256:" + "a" * 64},
+                         zones={"example.test": dict(network="first", nameservers=["ns.example.test"],
+                                                     addresses=["192.0.2.1"], subdomains=True)})
+        write_json(self.file, self.spec)
+        env = patch.dict(os.environ, {"CELESTIA_OWNER_DASHBOARD": str(self.file)}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_owner_control_and_delegation(self):
+        with patch.object(owner, "lookup", return_value={"NS.EXAMPLE.TEST"}), owner.enabled(self.state):
+            origin = private_json(self.state / "sites" / "origin.json")
+            self.assertEqual(origin, {"sites":{"root":str(self.state / "sites"), "zones":self.spec["zones"]}})
+            topology = Topology(lambda: None, "production", "release")
+            self.assertEqual(topology.registry.snapshot(primary=True)["primary"], "celestia")
+            with serve_control(topology.registry) as server:
+                self.assertTrue(server.worker.is_alive())
+                owner.observed(self.spec["zones"], self.state / "delegation.json", threading.Event())
+                def view(account):
+                    return server.control.dashboard.execute(server.control, {}, account, "jti", time.time()+30,
+                                                            {"action":"dashboard", "op":"view"})
+                rows = {r["id"]: r for r in view(self.account)["resources"]}
+                self.assertEqual(rows["delegation:example.test"]["status"], "healthy")
+                self.assertEqual(rows["package:gateway"]["actions"], [])
+                self.assertEqual(rows["onboarding:first"]["actions"][0]["id"], "site.create")
+                write_json(self.state / "delegation.json", dict(timestamp=1, nameservers={"example.test":["ns.example.test"]}))
+                self.assertEqual(view(self.account)["resources"][1]["status"], "degraded")
+                with self.assertRaises(PermissionError):
+                    view("unknown")
+        self.assertFalse((self.state / "lease.json").exists())
+        self.assertNotIn("CELESTIA_DASHBOARD_FILE", os.environ)
+
+    def test_config_cannot_shadow_ha_or_accept_unpinned_package(self):
+        with patch.dict(os.environ, CELESTIA_MESH_SYNC_CONFIG="/test"):
+            with self.assertRaises(ValueError), owner.enabled(self.state):
+                pass
+        self.spec["packages"]["gateway"] = "untagged"
+        write_json(self.file, self.spec)
+        with self.assertRaises(ValueError), owner.enabled(self.state):
+            pass
+
+    def test_dns_uses_native_render_and_cas(self):
+        os.environ["DNS_PGHOST"] = "172.30.240.1"
+        self.state.mkdir(mode=0o700)
+        _, profiles = owner.configure(self.file, self.state)
+        profile, = profiles.values()
+        target = worker.DNS(self.root, profile)
+        text = "$ORIGIN example.test.\n$TTL 3600\n@ IN SOA ns.example.test. hostmaster.example.test. 1 4 5 6 7\n"
+        with patch.object(owner_dns, "query", side_effect=[b'{"revision":7,"zones":[]}',b'8']) as query, \
+             patch.object(target, "cli", return_value={"zones":{"example.test.zone":text}}) as cli:
+            snapshot = target.snapshot("dns")
+            self.assertEqual([a["id"] for a in snapshot["actions"]], ["dns.zone"])
+            fields = {f["id"]:f["value"] for f in snapshot["actions"][0]["fields"]}
+            self.assertEqual(fields["primaryNameServer"], "ns.example.test")
+            target.apply("dns.zone", fields)
+            self.assertEqual(cli.call_args.args, ("corednsorchestrator", "--coredns-plan"))
+            sql = query.call_args.args[0]
+            self.assertIn("WHERE singleton AND revision=7", sql)
+            self.assertIn(owner_dns.jsonb({"example.test":text.replace(" 1 4 ", " 8 4 ")}), sql)
+        with patch.object(owner_dns, "query", return_value=b""):
+            with self.assertRaises(dashboard_ops.Conflict):
+                owner_dns.publish(target.spec, 7, {"example.test.zone":text})
+
+    def test_offer_registered_site_records_and_recheck_scope(self):
+        os.environ["DNS_PGHOST"] = "172.30.240.1"
+        self.state.mkdir(mode=0o700)
+        _, profiles = owner.configure(self.file, self.state)
+        profile, = profiles.values()
+        os.environ["CELESTIA_DASHBOARD_FILE"] = str(self.state / "dashboard.json")
+        folder = self.state / "sites" / "docs.example.test"
+        folder.mkdir(mode=0o700)
+        write_json(folder / "site.json", dict(network="first", challenge="nova-" + 32*"a"))
+        target = worker.DNS(self.root, profile)
+        current = dict(revision=1, specification=dict(zones=[
+            dict(name="example.test", primaryNameServer="ns.example.test", records=[])]))
+        with patch.object(owner_dns, "read", return_value=current):
+            snapshot = target.snapshot("dns")
+            self.assertEqual(snapshot["actions"][-1]["label"], "Connect docs.example.test")
+            self.assertEqual([x["type"] for x in snapshot["additions"]], ["TXT", "A"])
+            write_json(folder / "site.json", dict(network="first", challenge="nova-" + 32*"b"))
+            with self.assertRaises(ValueError):
+                target.apply("dns.website", {})
+
+    def test_no_access_to_other_networks_or_opaque_download_keys(self):
+        self.state.mkdir(mode=0o700)
+        write_json(self.root / "dashboard-workers.json", {"keys": {"socket":"/fake", "uid":10002}})
+        owner.configure(self.file, self.state)
+        cfg = private_json(self.state / "dashboard.json")
+        grant = cfg["operators"][self.account]
+        self.assertTrue(grant["keys"])
+        self.assertEqual(list(dashboard.deployment_rows(cfg, grant, {"third"}, {"third"})), [])
+        write_json(self.root / "dashboard-workers.json", {"keys": {"private_key":"reject"}})
+        with self.assertRaises(ValueError):
+            owner.configure(self.file, self.state)

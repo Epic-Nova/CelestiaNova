@@ -56,6 +56,8 @@ def observe_native():
     if isinstance(extensions, dict):
         extensions = extensions["extensions"]
     required = {"novaapiservice"}
+    if os.environ.get("CELESTIA_PRIMARY_AUTH_DISCOVERY_ENABLED") == "1":
+        required.add("novaauthenticationproviderservice")
     if os.environ.get("CELESTIA_MESH_SYNC_CONFIG"):
         required.add("meshcore")
     loaded = {extension["id"] for extension in extensions if extension["loaded"] is True}
@@ -99,6 +101,8 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
                     status["role"] = "unavailable"
                     snapshot = topology.registry.snapshot()
                     status["role"] = "primary" if snapshot["primary"] == topology.registry.node else "replica"
+                if os.environ.get("CELESTIA_OWNER_DASHBOARD") and not self.server.control.worker.is_alive():
+                    raise ValueError("Owner control thread unavailable")
                 status["observed_at"] = observe_native()
                 status["status"] = "ready"
                 code = 200
@@ -242,6 +246,12 @@ def native_command():
 
 
 def run_daemon():
+    from owner_dashboard import enabled
+    with enabled():
+        return _run_daemon()
+
+
+def _run_daemon():
     pathlib.Path(STATUS_FILE).parent.mkdir(parents=True, exist_ok=True)
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
@@ -257,9 +267,10 @@ def run_daemon():
 
     # The independent voter uses the host VPN. Keep the unprivileged bridge local there.
     bridge = "127.0.0.1" if os.environ.get("CELESTIA_PRIMARY_BRIDGE_LOCAL_ONLY") == "1" else "0.0.0.0"
-    with serve_registry(topology.registry), serve_control(topology.registry), StatusServer(
+    with serve_registry(topology.registry), serve_control(topology.registry) as control, StatusServer(
             (bridge, BRIDGE_PORT), StatusHandler, bridge_tls_context()) as server:
         worker = subprocess.Popen(native_command())
+        server.control = control
         server.worker = worker
         server.topology = topology
         server.selection = (environment, deployment)
