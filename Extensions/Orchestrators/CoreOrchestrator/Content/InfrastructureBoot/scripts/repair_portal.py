@@ -8,13 +8,16 @@ import sys
 import owner
 
 
-def main(workspace, check_control=False):
+def main(workspace, check_control=False, inventory=False):
     config = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(config['identity']).expanduser()
     if not identity.is_absolute():
         raise ValueError('Missing absolute owner identity path')
     host_key = workspace / Path(config.get('host_key') or 'host.pub').expanduser()
     script = Path(__file__).with_name('repair-portal.sh').read_bytes()
+    if inventory:
+        import repair_inventory
+        script = repair_inventory.script()
     if check_control:
         # Run only if repair completed successfully. The remote shell reads its script on stdin.
         script = b'set -e\n(\n' + script + b'\n)\n' + Path(__file__).with_name('check-operator.sh').read_bytes()
@@ -26,9 +29,11 @@ def main(workspace, check_control=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace', nargs='?', type=Path, default=Path.home()/'.celestia-owner')
-    parser.add_argument('--check-control', action='store_true', help='Request one disposable, unapproved device challenge after repair')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--repair-inventory', action='store_true', help='Repair local image inventory and briefly restart the Primary')
+    modes.add_argument('--check-control', action='store_true', help='Request one disposable, unapproved device challenge after repair')
     args = parser.parse_args()
     try:
-        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control))
+        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control, args.repair_inventory))
     except (OSError, ValueError, KeyError, owner.bootstrap.Invalid) as exc:
         sys.exit('Check owner.json, the VPN and SSH identity. '+type(exc).__name__)

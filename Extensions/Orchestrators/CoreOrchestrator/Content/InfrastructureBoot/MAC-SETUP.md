@@ -220,3 +220,19 @@ gateway. The check requests one temporary challenge, discards the verifier and
 prints only HTTP status and validation results. It cannot approve a session.
 Wait before repeating a rate-limited check. After a successful check, reload
 `/network/control/?setup=dns` and approve your own connection.
+
+### Inventory fails after operator approval
+
+For a server built on Ubuntu with local Docker image IDs, connect the owner
+VPN and YubiKey. Run from the updated CelestiaNova checkout on the Mac.
+
+```sh
+python3 Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/repair_portal.py --repair-inventory
+```
+
+This checks the Primary health and installed module checksum, backs up the
+affected module inside cn-owner-celestia, checks the package inventory and
+briefly restarts that container. Unknown revisions are refused. Reconnect in
+Network control after the health check. Container replacement requires a
+Celestia image built from this fixed revision or later. No changes to the DNS
+zone or the reserved administrator account are required.

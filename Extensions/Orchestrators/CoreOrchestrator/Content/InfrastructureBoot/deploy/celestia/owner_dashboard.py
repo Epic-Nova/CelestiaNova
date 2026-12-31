@@ -5,14 +5,13 @@ import hashlib
 import ipaddress
 import os
 from pathlib import Path
-import re
 import ssl
 import subprocess
 import sys
 import threading
 import time
 
-from dashboard import PARTIES
+from dashboard import PARTIES, package_attributes
 from dashboard_ops import private_directory
 from dashboard_sites import authorized, delegations, DOMAIN, lookup, Conflict
 from server_registry import LABEL, private_json, require, write_json
@@ -65,7 +64,8 @@ def configure(file, root):
     packages = cfg["packages"]
     require(len(packages) <= 256)
     for role, image in packages.items():
-        require(LABEL.fullmatch(role) and re.fullmatch(r"(?:[a-zA-Z0-9._:/-]{1,255}@)?sha256:[0-9a-f]{64}", image))
+        require(LABEL.fullmatch(role))
+        package_attributes(image)
     advanced = secrets / "dashboard-workers.json"
     workers = private_json(advanced) if advanced.exists() else {}
     profiles = workers.get("profiles", {})

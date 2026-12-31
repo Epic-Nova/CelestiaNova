@@ -32,7 +32,8 @@ class OwnerDashboardTests(unittest.TestCase):
         (self.root / "issuer.crt").rename(self.root / "gateway-ca.pem")
         self.account = "01234567-1234-4567-9876-123456789012"
         self.spec = dict(account=self.account, auth_origin="https://auth.example.test", address="127.0.0.1",
-                         packages={"gateway": "registry.example.test/gtw@sha256:" + "a" * 64},
+                         packages={"gateway": "registry.example.test/gtw@sha256:" + "a" * 64,
+                                   "celestia": "sha256:" + "b" * 64},
                          zones={"example.test": dict(network="first", nameservers=["ns.example.test"],
                                                      addresses=["192.0.2.1"], subdomains=True)})
         write_json(self.file, self.spec)
@@ -55,9 +56,13 @@ class OwnerDashboardTests(unittest.TestCase):
                 rows = {r["id"]: r for r in view(self.account)["resources"]}
                 self.assertEqual(rows["delegation:example.test"]["status"], "healthy")
                 self.assertEqual(rows["package:gateway"]["actions"], [])
+                self.assertEqual(rows["package:gateway"]["attributes"][0]["value"], "registry.example.test/gtw")
+                self.assertEqual(rows["package:celestia"]["attributes"], [
+                    {"label":"Source","value":"Built on server"},
+                    {"label":"Image ID","value":"sha256:" + "b"*64}])
                 self.assertEqual(rows["onboarding:first"]["actions"][0]["id"], "site.create")
                 write_json(self.state / "delegation.json", dict(timestamp=1, nameservers={"example.test":["ns.example.test"]}))
-                self.assertEqual(view(self.account)["resources"][1]["status"], "degraded")
+                self.assertEqual(next(row for row in view(self.account)["resources"] if row["id"]=="delegation:example.test")["status"], "degraded")
                 with self.assertRaises(PermissionError):
                     view("unknown")
         self.assertFalse((self.state / "lease.json").exists())

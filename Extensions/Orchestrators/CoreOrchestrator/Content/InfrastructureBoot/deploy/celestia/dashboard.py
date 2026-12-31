@@ -76,16 +76,24 @@ def declared(row, action):
     return True
 
 
+def package_attributes(image):
+    # Docker --iidfile returns a local image ID. Registry pins use manifest digests.
+    match = isinstance(image, str) and re.fullmatch(r"(?:([a-zA-Z0-9._:/-]{1,255})@)?(sha256:[0-9a-f]{64})", image)
+    require(match)
+    repository, digest = match.groups()
+    if repository is None:
+        return [dict(label="Source", value="Built on server"), dict(label="Image ID", value=digest)]
+    return [dict(label="Image", value=repository), dict(label="Digest", value=digest)]
+
+
 def deployment_rows(cfg, access, networks, site_networks):
     # Approved release inventory, independent of the live package worker's
     # connectivity. Never project image credentials or the deployment inputs.
     if "internal" in networks and access.get("packages") is True:
         for role, image in sorted(cfg.get("packages", {}).items()):
-            require(re.fullmatch(r"[a-zA-Z0-9._:/-]{1,255}@sha256:[0-9a-f]{64}", image))
-            repository, digest = image.split("@")
             yield dict(id="package:" + role, network="internal", section="fleet", kind="Pinned package",
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
-                       attributes=[dict(label="Image", value=repository), dict(label="Digest", value=digest)],
+                       attributes=package_attributes(image),
                        actions=[])
     if not site_networks or not cfg.get("delegation"):
         return
