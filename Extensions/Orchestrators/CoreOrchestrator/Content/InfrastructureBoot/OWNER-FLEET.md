@@ -2,7 +2,19 @@
 
 In Plan, open **Server setup → Deployment images**. Choose **Prepare WireGuard only** to provision the host tunnel and test access before any registry exists. This installs the VPN and firewall on a fresh host, keeps public SSH available and stops before application deployment. Keep the provider console open. Import the private `~/.celestia-owner/owner.conf` into WireGuard on your Mac. Resume with the same plan and workspace.
 
-## One release for five roles
+## Build on the target server
+
+Start `Celestia.command` in the Git checkout on the Mac. In **Plan → Server setup → Deployment images** select **Build all images on the Ubuntu server** in a workspace without approved image pins. The wizard asks you to review the two Git revisions and saves the selection in your private owner.json. No approved-images.json, local Docker engine or publishing account is needed. The alternative release import below remains available for prebuilt deployments.
+
+1. The Mac uses the committed Celestia source, the pinned Nova-Authentication-Providers revision and the enabled Git sources from Plan. Local edits outside those commits stay on the Mac. The wizard prepares the two provider packages using Node and fills blank Laravel and Redis secrets. Existing values are preserved. Git access to the repositories, a verified server host key, reviewed public DNS, edge certificates and the usual login and VPN checks still apply.
+2. After you verify the tunnel, secure SSH and confirm INSTALL, the host receives the build archives over SSH. Each archive is checked against its SHA-256 before building. Ubuntu 22.04 installs Docker, configures the bridges and builds six infrastructure images plus the enabled applications. Internet access to upstream images, dependency repositories and Ubuntu packages is required. Native compilation can take considerable time and disk space.
+3. The server runs the five native roles from one image. Redis, RabbitMQ, provider-host, CoreDNS and Stalwart have dedicated recipes. The private mail coordinator reuses the Redis image. Docker image IDs are local to the server. They and the input revisions are recorded in /etc/celestia-owner/installed.json. They cannot be used as registry publication digests.
+4. KeyForge creates private provider certificates when no operator certificate set exists. Keep the host backup secure, including the initial Stalwart account under /etc/celestia-owner/mail-setup/admin.json. The mail bootstrap uses mlsrv1.epicnova.net for this owner deployment. The broker starts privately. Automatic broker update enrollment is separate.
+5. The single-host Corefile handles configured public zones via the PostgreSQL reader and Redis. Internal zones stay out of public DNS. Check authoritative answers before delegation. This plan has one Gateway and does not enable regional ingress or XDP. See [regional routing](../../../../../Docs/REGIONALES-ROUTING.md) for the separate multi-host configuration.
+
+The source path has been checked with Git snapshot and archive tests, simulated Docker commands and isolated native service tests. A full fresh Ubuntu host run remains a staging check.
+
+## Optional published release for five roles
 
 On a Linux release builder with the target architecture, use an empty absolute working directory outside the repository. Set WORK to that directory and RELEASE to your authenticated registry tag. The last command publishes the image to that registry.
 
@@ -26,7 +38,7 @@ The server must be able to pull every approved image. The wizard never publishes
 
 ## Trust and role assignment
 
-1. The installer pulls each distinct image once. A network-isolated Celestia job initializes KeyForge and the private CA. Back up `/etc/celestia-owner/native` securely together with the service volumes. Only the bootstrap job gets the CA directory. Auth receives the public CA and its signing material. The wizard fills missing local client and authority credentials.
+1. For prebuilt deployments the installer pulls each distinct image once. A network-isolated Celestia job initializes KeyForge and the private CA. Back up `/etc/celestia-owner/native` securely together with the service volumes. Only the bootstrap job gets the CA directory. Auth receives the public CA and its signing material. The wizard fills missing local client and authority credentials.
 2. The host starts KeyForge and Fleet first. The reviewed plan seeds the allowed and initial roles for `owner-host`. The host reads Fleet over TLS 1.3 with a client certificate and a view token. Missing or extra assignments halt installation. The check covers role membership. The plan pins the actual images.
 3. The host starts the remaining services separately. Fleet and Package keep independent persistent state. Package uploads return HTTP 503 unless the operator supplied both `secrets/package-service/release.gpg` and `secrets/package-service/fingerprint` for signed releases.
 4. This is the initial one-host assignment check. Continuous reconciliation by a managing daemon, Primary-authorized updates and broker enrollment require separate rollout configuration. The bootstrap VPN is independent of dashboard profile issuance.

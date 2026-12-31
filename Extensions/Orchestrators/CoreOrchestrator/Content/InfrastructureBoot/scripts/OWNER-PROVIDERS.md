@@ -2,6 +2,10 @@
 
 Das Portal benötigt die Auth-API, das Rust-Gateway, den Celestia-Primary und den privaten Provider-Host. Der Owner-Plan verbindet diese Dienste beim ersten Installieren. Alle folgenden Pfade liegen im privaten Arbeitsordner auf dem Mac.
 
+## Server-Build
+
+Bei [Build all images on the Ubuntu server](../OWNER-FLEET.md#build-on-the-target-server) erzeugt der Assistent die Provider-Pakete aus dem festgelegten Git-Stand. Der Host baut das Image selbst. KeyForge erstellt die internen Zertifikate, wenn kein eigenes Set vorliegt. Die Auth-Domain benötigt weiterhin ihre TLS-Kette. Die manuelle Anleitung gilt für den Betrieb mit veröffentlichten Images.
+
 ## Vor dem Setup
 
 1. Starte die Initialisierung aus [MAC-SETUP.md](../MAC-SETUP.md). Halte Verzeichnisse auf Modus 0700 und Dateien auf 0600. Hinterlege in `owner.json` den Digest eines freigegebenen Provider-Images aus [Host/Dockerfile](https://github.com/Epic-Nova/Nova-Authentication-Providers/blob/HEAD/Host/Dockerfile) mit PHP 8.4 und numerischer UID 65532. Das Primary-Image muss KeyForge und NovaAuthenticationProviderService enthalten.

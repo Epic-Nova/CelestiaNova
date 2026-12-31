@@ -47,8 +47,8 @@ def review(ui, workspace, save):
         if not isinstance(images,dict) or set(images)-set(owner.CORE):
             raise ValueError('Invalid role map')
         path = workspace/'approved-images.json'
-        message = message or tr('Use approved registry digests from your release build. No passwords. Existing valid pins are preserved.',
-                     'Freigegebene Registry-Digests aus dem Release-Build verwenden. Keine Passwörter. Gültige Einträge bleiben erhalten.')
+        message = message or tr('Build from Git on the server or import approved releases. Existing image pins are preserved.',
+                     'Auf dem Server aus Git bauen oder freigegebene Releases importieren. Gültige Einträge bleiben erhalten.')
         pending = missing(images)
         if not pending:
             return True
@@ -58,7 +58,7 @@ def review(ui, workspace, save):
                     ('edit',tr('Enter an individual image','Einzelnes Image eintragen')),
                     ('reload',tr('Reload owner.json','owner.json neu laden')),
                     ('vpn',tr('Prepare WireGuard only · no deployment','Nur WireGuard vorbereiten · keine Installation'))]
-        if len(pending)==len(owner.CORE) and not any(images.values()):
+        if len(pending)==len(owner.CORE):
             controls.insert(0,('build',tr('Build all images on the Ubuntu server','Alle Images auf dem Ubuntu-Server bauen')))
         action = ui.choose(message+'\n\n'+str(len(owner.CORE)-len(pending))+' / '+str(len(owner.CORE))+
                            '\n'+', '.join(pending)+'\n\n'+str(path),controls)
@@ -69,6 +69,7 @@ def review(ui, workspace, save):
                           'Sechs Images für zehn Rollen auf Ubuntu bauen? Der Server lädt Basisimages und Abhängigkeiten. Fehlende App- und Redis-Schlüssel werden lokal erzeugt.')
                        +'\n\nCelestiaNova   '+pinned['celestia']+'\nNova-Authentication-Providers   '+pinned['providers'])
             config['server_build']=pinned
+            config['images']=dict.fromkeys(owner.CORE,'')
             save(workspace,config,original)
             return True
         if action=='vpn':

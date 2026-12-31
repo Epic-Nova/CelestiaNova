@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import io
-import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -125,7 +124,7 @@ def contexts(spec,folder,snapshots):
                     if str(path.parent)==INFRA+'/deploy/celestia' and path.suffix in ('.py','.json'):
                         entry(out,path.name,src.extractfile(m).read())
                 runtime=data('celestia/Dockerfile').replace(b'ARG CELESTIA_RUNTIME_IMAGE=ubuntu:24.04\n',b'').replace(
-                    b'FROM ${CELESTIA_RUNTIME_IMAGE}',b'FROM ubuntu:24.04').replace(b'--from=celestia_release / ',b'--from=celestia_release /release/ ')
+                    b'FROM ${CELESTIA_RUNTIME_IMAGE}',b'FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09').replace(b'--from=celestia_release / ',b'--from=celestia_release /release/ ')
                 entry(out,'Dockerfile',data('owner/owner.Dockerfile')+b'\n'+runtime)
             for role in ('redis','rabbitmq','stalwart','coredns'):
                 with tarfile.open(folder/('build-'+role),'w') as out:

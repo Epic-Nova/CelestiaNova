@@ -1,0 +1,91 @@
+"""Server build path tests. Set OWNER_GIT_TEST=1 to fetch the pinned provider source."""
+import io
+import json
+import hashlib
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+import tarfile
+
+import owner
+import owner_build
+import owner_images
+import owner_launcher
+import owner_receiver as receiver
+import owner_sources
+
+
+class BuildOnHost(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.umask,os.umask(0o077))
+        self.root=Path(tmp.name).resolve()
+        owner.init(self.root)
+        self.spec=dict(celestia='b'*40,providers=owner_build.PROVIDER_REV)
+
+    def test_select_build_without_digest_input(self):
+        ui=Mock()
+        ui.choose.return_value='build'
+        with patch.object(owner_build,'revision',return_value=self.spec['celestia']), patch.object(owner_build,'check'):
+            self.assertTrue(owner_images.review(ui,self.root,owner_launcher.save_settings))
+        ui.field.assert_not_called()
+        config=json.loads((self.root/'owner.json').read_bytes())
+        self.assertEqual(config['server_build'],self.spec)
+        self.assertFalse(any(config['images'].values()))
+
+    def test_transport(self):
+        images=dict.fromkeys(owner.CORE,'')
+        streams={role:role.encode() for role in owner_build.ROLES}
+        builds={k:dict(length=len(v),digest=hashlib.sha256(v).hexdigest()) for k,v in streams.items()}
+        request=dict(images=images,sources={},env=images,native_roles=True,server_build=self.spec,archives={},builds=builds)
+        data=json.dumps(request).encode()+b'\n'+b''.join(streams.values())
+        with self.assertRaisesRegex(RuntimeError,'changed'):
+            receiver.receive(io.BytesIO(data[:-1]+b'!'),self.root)
+        other=self.root/'inputs'
+        other.mkdir()
+        receiver.receive(io.BytesIO(data),other)
+        def run(*cmd,**kwargs):
+            if cmd[:2]==('docker','build'):
+                b=kwargs['stdin'].read()
+                Path(cmd[cmd.index('--iidfile')+1]).write_text('sha256:'+hashlib.sha256(b).hexdigest())
+                return ''
+            self.assertEqual(cmd[:3],('docker','image','inspect'))
+            return json.dumps(dict(Entrypoint=['/start'],Healthcheck=dict(Test=['CMD','/probe'])))
+        with patch.object(receiver,'run',side_effect=run):
+            actual=receiver.build(request,other)
+        self.assertEqual(set(actual),set(owner.CORE))
+        self.assertEqual(len(set(actual.values())),6)
+        self.assertEqual(len({actual[k] for k in owner.NATIVE}),1)
+
+    def test_private_zones_and_credentials(self):
+        (self.root/'native/vault').mkdir(parents=True)
+        req=dict(env={'auth-api':'REDIS_PASSWORD='+'a'*43},sources={'auth-api':{'domain':'auth.api.epicnova.net'}},
+                 dashboard_zones={'internal.example.net':{'network':'internal'},'example.net':{'network':'first'}})
+        with patch.object(receiver,'ROOT',self.root),patch.object(os,'chown'):
+            receiver.generated_services(req)
+            before=(self.root/'secrets/coredns/redis-password').read_bytes()
+            receiver.generated_services(req)
+            self.assertTrue(before==(self.root/'secrets/coredns/redis-password').read_bytes())
+        conf=(self.root/'secrets/coredns/Corefile').read_text()
+        self.assertNotIn('internal.example.net',conf)
+        self.assertIn('nova_postgres example.net',conf)
+        self.assertNotIn(before.decode(),conf)
+
+    @unittest.skipUnless(os.getenv('OWNER_GIT_TEST')=='1','requires provider Git checkout access')
+    def test_actual_committed_inputs(self):
+        spec=dict(celestia=owner_build.revision(),providers=owner_build.PROVIDER_REV)
+        plan=json.loads((self.root/'owner.infraboot').read_bytes())
+        owner_build.prepare(self.root,plan,owner.private)
+        self.assertEqual(len(owner.owner_providers.release(self.root,owner.private)[3]),2)
+        builds=owner_build.contexts(spec,self.root,owner_sources.Snapshots(self.root))
+        for role in builds:
+            with tarfile.open(self.root/('build-'+role)) as archive:
+                name='Host/Dockerfile' if role=='provider-host' else 'Dockerfile'
+                self.assertIn(b'FROM ',archive.extractfile(name).read())
+                self.assertFalse(any(Path(m.name).name.startswith('.env') or m.name.endswith('.key') for m in archive))
+                if role=='owner':
+                    self.assertIn('owner_runtime.py',archive.getnames())
+                    self.assertIn('Extensions/Core/KeyForge/Source/CertificateStore.cpp',archive.getnames())

@@ -99,6 +99,8 @@ def install():
         put(ROOT/'provisioning','owner-v1\n')
     run('systemctl','mask','nginx.service')
     run(*apt,'nginx-core','docker.io','mariadb-server','postgresql-15',timeout=1200)
+    if subprocess.run(['apt-cache','show','docker-buildx'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:
+        run(*apt,'docker-buildx',timeout=600)
     run('systemctl','enable','--now','docker.service')
     require(not run('docker','ps','-aq','--filter','name=^/cn-owner-'),'Previous installation detected. Inspect the host first.')
     names=run('docker','network','ls','--format','{{.Name}}').splitlines()
@@ -192,7 +194,10 @@ def local_images(req,work):
         dockerfile='Host/Dockerfile' if role=='provider-host' else 'Dockerfile'
         iid=work/('iid-'+role)
         with (work/('build-'+role)).open('rb') as src:
-            run('docker','build','--pull','--file',dockerfile,'--iidfile',str(iid),
+            extra=[]
+            if role=='provider-host':
+                extra=['--build-arg','PROVIDER_HOST_BASE=php:8.4-cli-bookworm@sha256:eec8e51a94704052a2f2bee0eac0338b2b7c232428c0a6cc5f7d3374165de4bf']
+            run('docker','build','--pull',*extra,'--file',dockerfile,'--iidfile',str(iid),
                 '-t','cn-owner/'+role+':'+meta['digest'][:24],'-',stdin=src,timeout=7200)
         ref=iid.read_text().strip()
         require(re.fullmatch('sha256:[0-9a-f]{64}',ref),'Invalid local build result for '+role)
@@ -435,7 +440,7 @@ def generated_services(req):
         folder=secrets_dir/role
         config='bind 0.0.0.0\nappendonly yes\nrequirepass '+secret+'\n'
         if role=='redis':
-            config+='user dns on >'+dns+' ~nova-owner-* +get +set +setex +psetex +ping +select +hello +client|setinfo\n'
+            config+='user dns on >'+dns+' ~nova-owner-* +get +ttl +set +setex +psetex +ping +select +hello +client|setinfo\n'
         put(folder/'password',secret)
         put(folder/'redis.conf',config)
         for path in (folder,folder/'password',folder/'redis.conf'):

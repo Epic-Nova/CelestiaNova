@@ -673,8 +673,8 @@ def setup(workspace, path):
     verify()
     state = probe(handle, host_key)
     if vpn_only:
-        note(tr('VPN verified. No applications installed or SSH policy changed in this step. Resume setup with approved images.',
-                'VPN geprüft. In diesem Schritt keine Installation oder SSH-Änderung. Mit freigegebenen Images fortsetzen.'))
+        note(tr('VPN verified. No applications installed or SSH policy changed in this step. Resume setup with a server build or approved images.',
+                'VPN geprüft. In diesem Schritt keine Installation oder SSH-Änderung. Mit Server-Build oder freigegebenen Images fortsetzen.'))
         return
     if state.startswith(('installed ', 'deferred ')):
         local = json.loads(owner.private(workspace,'owner.json'))
