@@ -143,6 +143,7 @@ if [ "$test_client" = 1 ]; then
   exit 0
 fi
 if [ "$build_only" = 1 ]; then exit 0; fi
+export CELESTIA_SOURCE_DIRECTORY="$root"
 export INFRA_CELESTIA_WORKSPACE="${INFRA_CELESTIA_WORKSPACE:-$HOME/.celestia-owner}"
 case "$INFRA_CELESTIA_WORKSPACE" in /*) ;; *) die 'Use an absolute INFRA_CELESTIA_WORKSPACE path.' ;; esac
 if [ ! -e "$INFRA_CELESTIA_WORKSPACE" ]; then mkdir -m 700 "$INFRA_CELESTIA_WORKSPACE"; fi

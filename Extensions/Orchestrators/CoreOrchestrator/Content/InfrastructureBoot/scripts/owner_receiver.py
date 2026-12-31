@@ -121,7 +121,13 @@ def receive(stream,work):
             not (req['sources'].keys() & req['images'].keys()) and
             set(req['env'])==set(req['images'])|set(req['sources']) and
             set(req['env'])<=set(ORDER),'Unexpected service selection')
-    for name,meta in req['archives'].items():
+    streams=dict(req['archives'])
+    if 'server_build' in req:
+        require(req.get('native_roles') and set(req['images'])==set(ORDER[:5]+ORDER[6:11])
+                and not any(req['images'].values()) and set(req['builds'])=={'owner','provider-host','redis','rabbitmq','coredns','stalwart'},
+                'Incomplete infrastructure build')
+        streams.update(('build-'+name,meta) for name,meta in req['builds'].items())
+    for name,meta in streams.items():
         size=meta['length']
         require(0<size<=520*1024*1024,'Invalid build size')
         digest=hashlib.sha256()
@@ -178,15 +184,37 @@ def settings(req):
                 run('openssl','pkey','-in',base/(cert+'.key'),'-passin','pass:','-pubout'),'TLS key mismatch')
 
 
+def local_images(req,work):
+    # Image IDs are local Docker content identifiers, never registry digests.
+    result={}
+    for role,meta in req['builds'].items():
+        print('Building',role,flush=True)
+        dockerfile='Host/Dockerfile' if role=='provider-host' else 'Dockerfile'
+        iid=work/('iid-'+role)
+        with (work/('build-'+role)).open('rb') as src:
+            run('docker','build','--pull','--file',dockerfile,'--iidfile',str(iid),
+                '-t','cn-owner/'+role+':'+meta['digest'][:24],'-',stdin=src,timeout=7200)
+        ref=iid.read_text().strip()
+        require(re.fullmatch('sha256:[0-9a-f]{64}',ref),'Invalid local build result for '+role)
+        result[role]=ref
+    native=result.pop('owner')
+    result.update(dict.fromkeys([*ROLES,'celestia'],native))
+    require(result.keys()==req['images'].keys(),'Unexpected built role set')
+    return result
+
+
 def build(req, work):
+    if 'server_build' in req:
+        req['images']=local_images(req,work)
     images=dict(req['images'])
     pulled=set()
     for name,ref in images.items():
         if ref in pulled:
             continue
         pulled.add(ref)
-        print('Pulling',name,flush=True)
-        run('docker','pull',ref,timeout=1200)
+        if 'server_build' not in req:
+            print('Pulling',name,flush=True)
+            run('docker','pull',ref,timeout=1200)
         config=json.loads(run('docker','image','inspect','--format','{{json .Config}}',ref))
         health=(config.get('Healthcheck') or {}).get('Test',[])
         # The provider image has no built-in probe. Supply its TLS probe in launch().
@@ -309,14 +337,22 @@ def provision_native(req):
             for path in (destination.parent,destination):
                 os.chown(path,10001,10001)
     endpoints={k:networks(k)[-1][1] for k in ('fleet-registry','package-service')}
+    automatic='server_build' in req and 'celestia/primary.key' not in req['files']
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL',
         '--security-opt','no-new-privileges','--user','10001:10001','--tmpfs','/tmp:rw,noexec,nosuid,nodev,mode=1777',
         '-e','CELESTIA_RUNTIME_ROOT=/tmp/runtime','-e','CELESTIA_LOG_DIRECTORY=/tmp/logs',
         '--mount','type=bind,src='+str(folder)+',dst=/bootstrap','--entrypoint','python3',
+        '-e','OWNER_PROVIDER_TLS='+str(int(automatic)),
         image,'-IB','/opt/infrastructureboot/owner_runtime.py',json.dumps(endpoints),*sorted(req['env']))
     def copy(role, name, source):
         require(source.resolve()==source and source.is_file() and source.stat().st_size<=65536,'Invalid bootstrap output')
         put(mounts/role/name,source.read_bytes())
+    if automatic:
+        for role,stem in [('celestia','primary'),('provider-host','host')]:
+            for ext in ('.crt','.key'):
+                copy(role,stem+ext,folder/'providers'/(stem+ext))
+        for role in ('celestia','gateway','provider-host'):
+            copy(role,'provider-ca.pem',folder/'auth/ca.pem')
     copy('auth-api','infra_auth_jwk',folder/'auth/auth-jwk.json')
     if 'auth-api/infra_auth_profile' not in req['files']:
         copy('auth-api','infra_auth_profile',folder/'auth/profile.pem')
@@ -380,6 +416,107 @@ def role_args(name, args, req):
     return ['--service-mode','--load-extension',extension,'--status-file','/tmp/runtime/status.json',*flags]
 
 
+def generated_services(req):
+    # Credentials are added only after Docker finished building all contexts.
+    secrets_dir=ROOT/'secrets'
+    auth=dict(x.split('=',1) for x in req['env']['auth-api'].splitlines() if '=' in x)
+    password=auth['REDIS_PASSWORD']
+    require(re.fullmatch(r'[A-Za-z0-9_-]{16,128}',password),'Use a URL-safe Redis password (16 to 128 characters)')
+    def token(name):
+        path=ROOT/'native/vault'/name
+        if not path.exists():
+            put(path,secrets.token_hex(32))
+            os.chown(path,10001,10001)
+        value=path.read_text()
+        require(re.fullmatch('[a-f0-9]{64}',value),'Invalid service credential')
+        return value
+    dns=token('dns-cache')
+    for role,secret in [('redis',password),('coordinator',token('mail-cache'))]:
+        folder=secrets_dir/role
+        config='bind 0.0.0.0\nappendonly yes\nrequirepass '+secret+'\n'
+        if role=='redis':
+            config+='user dns on >'+dns+' ~nova-owner-* +get +set +setex +psetex +ping +select +hello +client|setinfo\n'
+        put(folder/'password',secret)
+        put(folder/'redis.conf',config)
+        for path in (folder,folder/'password',folder/'redis.conf'):
+            os.chown(path,999,999)
+    put(secrets_dir/'coredns/redis-password',dns)
+    zones=req.get('dashboard_zones')
+    if zones is None:
+        zones={'epicnova.net':{}} if req['sources']['auth-api']['domain']=='auth.api.epicnova.net' else {}
+    config='.:53 {\n    health 127.0.0.1:8080\n    template ANY ANY {\n        rcode REFUSED\n    }\n}\n'
+    for zone,policy in zones.items():
+        require(re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}',zone),'Invalid authoritative DNS name')
+        if policy.get('network')=='internal':
+            continue
+        config+=zone+''':53 {
+    errors
+    redis_cache {
+        endpoint redis:6379
+        username dns
+        password {$CELESTIA_DNS_REDIS_PASSWORD}
+        key_prefix nova-owner-'''+zone+'''-
+        success 60s
+        denial 15s
+    }
+    nova_postgres '''+zone+'\n}\n'
+    put(secrets_dir/'coredns/Corefile',config)
+    put(ROOT/'env/rabbitmq-owner.env','RABBITMQ_DEFAULT_USER=celestia\nRABBITMQ_DEFAULT_PASS='+token('rabbit-admin')+'\n')
+
+
+def bootstrap_mail(req,images):
+    folder=ROOT/'mail-setup'
+    folder.mkdir(mode=0o700,exist_ok=True)
+    env=dict(x.split('=',1) for x in (ROOT/'db/stalwart.env').read_text().splitlines())
+    registry={'@type':'PostgreSql','database':env['PGDATABASE'],'host':env['PGHOST'],'port':5432,
+              'authUsername':env['PGUSER'],'authSecret':{'@type':'Value','secret':env['PGPASSWORD']},
+              'useTls':True,'allowInvalidCerts':False,'tlsSettings':{'@type':'Custom','verifyHostname':True,
+              'caCertificates':{'@type':'Text','value':(ROOT/'db/db-ca.crt').read_text()}}}
+    raw=json.dumps(registry,separators=(',',':'))
+    put(folder/'registry','REGISTRY='+raw+'\n')
+    put(folder/'coordinator',(ROOT/'secrets/coordinator/password').read_text()+'\n')
+    put(ROOT/'secrets/stalwart/config.json',raw)
+    os.chown(ROOT/'secrets/stalwart/config.json',2000,2000)
+    cache='cn-owner-coordinator'
+    run('docker','run','-d','--name',cache,'--network','cn-app','--network-alias','coordinator',
+        '--label','celestia.bootstrap='+req['attempt'],'--restart','unless-stopped',
+        '-v',str(ROOT/'secrets/coordinator')+':/run/secrets:ro','-v','cn-owner-coordinator:/data',images['redis'])
+    wait_service(cache,'coordinator',req)
+    if (folder/'ready').exists():
+        return
+    for mode,method in [('bootstrap','x:Bootstrap/set'),('coordinate','x:Coordinator/set')]:
+        if mode=='coordinate':
+            admin=json.loads((folder/'admin.json').read_bytes())
+            require(re.fullmatch('[a-zA-Z0-9]+',admin['secret']) and admin['username']=='admin@epicnova.net','Unexpected mail login')
+            put(folder/'auth','user = "admin@epicnova.net:'+admin['secret']+'"\n')
+        elif (folder/'admin.json').exists():
+            continue
+        output=folder/mode
+        output.mkdir(mode=0o700,exist_ok=True)
+        if not (output/'response').exists():
+            job='cn-owner-mail-'+mode
+            run('docker','create','--name',job,'--label','celestia.bootstrap='+req['attempt'],'--log-driver','none',
+                '--network','cn-data','--ip',networks('stalwart')[0][1],'--user','0:0','--read-only',
+                '--tmpfs','/tmp:mode=1777,noexec,nosuid,nodev','--tmpfs','/etc/stalwart:mode=0777',
+                '-v',str(folder)+':/run/keyforge:ro','-v',str(output)+':/output',
+                '-e','STALWART_RECOVERY_MODE_BIND=127.0.0.1','-e','STALWART_HOSTNAME=mlsrv1.epicnova.net',
+                '--entrypoint','/bin/sh',images['stalwart'],'/run/bootstrap',mode)
+            run('docker','network','connect','cn-app',job)
+            run('docker','start',job)
+            require(run('docker','wait',job,timeout=240)=='0','Mail setup failed during '+mode)
+            run('docker','rm','-v',job)
+        response=json.loads((output/'response').read_bytes())['methodResponses'][0]
+        if response[0]!=method or 'singleton' not in response[1].get('updated',{}):
+            (output/'response').unlink()
+            raise RuntimeError('Mail registry rejected '+mode)
+        if mode=='bootstrap':
+            put(folder/'admin.json',json.dumps(response[1]['updated']['singleton']))
+        else:
+            put(folder/'ready','ok')
+            (folder/'auth').unlink()
+        (output/'response').unlink()
+
+
 def launch(name,image,public,req,migrate=False):
     container='cn-owner-'+name+('-migration' if migrate else '')
     links=networks(name)
@@ -403,6 +540,13 @@ def launch(name,image,public,req,migrate=False):
             for path in [folder,*folder.iterdir()]:
                 os.chown(path,numeric,-1)
         args.extend(('-v',str(folder)+':/run/secrets:ro'))
+    if 'server_build' in req:
+        if name=='rabbitmq':
+            args.extend(('--hostname','rabbitmq','--env-file',str(ROOT/'env/rabbitmq-owner.env')))
+        if name=='coredns':
+            args.extend(('-e','CELESTIA_OWNER_DB=1'))
+        if name=='stalwart':
+            args.extend(('-e','STALWART_HOSTNAME=mlsrv1.epicnova.net','-v','cn-owner-mail-data:/var/lib/stalwart'))
     if name in VOLUMES:
         args.extend(('-v','cn-owner-'+name+':'+VOLUMES[name]))
     if 'owner_email_hash' in req:
@@ -621,6 +765,8 @@ def main():
         if req.get('native_roles'):
             print('Initializing KeyForge and private Fleet roles',flush=True)
             provision_native(req)
+        if 'server_build' in req:
+            generated_services(req)
         binding=dashboard(req,public)
         print('Provisioning databases',flush=True)
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
@@ -638,6 +784,8 @@ def main():
                 if name not in images:
                     continue
                 print('Starting',name,flush=True)
+                if name=='stalwart' and 'server_build' in req:
+                    bootstrap_mail(req,images)
                 if req['sources'].get(name,{}).get('dockerfile') in ('@celestia/laravel','@celestia/auth'):
                     launch(name,images[name],public,req,True)
                 launch(name,images[name],public,req)
@@ -646,6 +794,8 @@ def main():
             publish(req,public)
             print('Checking provider placement',flush=True)
             await_providers()
+            if 'server_build' in req:
+                binding.update(server_build=req['server_build'],builds=req['builds'])
             put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)

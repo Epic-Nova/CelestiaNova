@@ -467,7 +467,7 @@ if marker.exists():
     sources=saved['sources']
     images={k:v for k,v in saved['images'].items() if k not in sources}
     status = 'deferred' if saved.get('initial_account') and saved.get('owner_email_hash') is None else 'installed'
-    print(status,hashlib.sha256(json.dumps([sources,images],sort_keys=True).encode()).hexdigest())
+    print(status,hashlib.sha256(json.dumps([sources,saved.get('server_build',images)],sort_keys=True).encode()).hexdigest())
 else:
     print('locked')
 """
@@ -604,6 +604,9 @@ def setup(workspace, path):
     require(read_plan(path) == raw, tr('File changed. Review the plan again.', 'Die Datei wurde geändert. Prüfe den Plan erneut.'))
     prepare_files(workspace, plan)
     vpn_only = ui and not owner_images.review(ui, workspace, save_settings)
+    if not vpn_only and 'server_build' in json.loads(owner.private(workspace,'owner.json')):
+        with busy(tr('Preparing provider packages and credentials …','Provider-Pakete und Zugangsdaten vorbereiten …')):
+            owner.owner_build.prepare(workspace,plan,owner.private)
     handle, host_key, pinned, address = credentials(workspace)
 
     def verify():
@@ -674,7 +677,8 @@ def setup(workspace, path):
                 'VPN geprüft. In diesem Schritt keine Installation oder SSH-Änderung. Mit freigegebenen Images fortsetzen.'))
         return
     if state.startswith(('installed ', 'deferred ')):
-        images = json.loads(owner.private(workspace, 'owner.json'))['images']
+        local = json.loads(owner.private(workspace,'owner.json'))
+        images = local.get('server_build',local['images'])
         expected = hashlib.sha256(json.dumps([enabled(plan), images], sort_keys=True).encode()).hexdigest()
         require(state.split()[1] == expected, tr('The server has different sources or images. Use the update workflow. Reinstallation is blocked.', 'Der Server ist mit anderen Quellen oder Images installiert. '
                 'Nutze den Update-Weg. Eine Neuinstallation ist gesperrt.'))

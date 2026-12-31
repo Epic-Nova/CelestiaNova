@@ -65,7 +65,7 @@ def configure(file, root):
     packages = cfg["packages"]
     require(len(packages) <= 256)
     for role, image in packages.items():
-        require(LABEL.fullmatch(role) and re.fullmatch(r"[a-zA-Z0-9._:/-]{1,255}@sha256:[0-9a-f]{64}", image))
+        require(LABEL.fullmatch(role) and re.fullmatch(r"(?:[a-zA-Z0-9._:/-]{1,255}@)?sha256:[0-9a-f]{64}", image))
     advanced = secrets / "dashboard-workers.json"
     workers = private_json(advanced) if advanced.exists() else {}
     profiles = workers.get("profiles", {})

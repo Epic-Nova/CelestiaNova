@@ -58,7 +58,7 @@ def issue(name, client=False):
     return path
 
 
-def initialize(addresses, roles):
+def initialize(addresses, roles, providers=False):
     os.umask(0o077)
     for name in ['pki','vault','auth','keyforge',FLEET,PACKAGES,'host']:
         (ROOT/name).mkdir(exist_ok=True,mode=0o700)
@@ -90,6 +90,13 @@ def initialize(addresses, roles):
             prefix = 'client' if client else 'tls'
             store(folder/(prefix+'.pem'),(cert/'fullchain.pem').read_bytes())
             store(folder/(prefix+'.key'),(cert/'privkey.pem').read_bytes())
+    if providers:
+        folder=ROOT/'providers'
+        folder.mkdir(exist_ok=True,mode=0o700)
+        for hostname, stem in [('celestia','primary'),('provider-host','host')]:
+            cert=issue(hostname)
+            store(folder/(stem+'.crt'),(cert/'fullchain.pem').read_bytes())
+            store(folder/(stem+'.key'),(cert/'privkey.pem').read_bytes())
     if not roles or any(not re.fullmatch('[a-z][a-z0-9-]{0,47}',r) for r in roles):
         raise ValueError('Invalid initial assignment')
     catalog = {r:dict(package='net.epicnova.role.'+r,channel='stable',update_window='1h') for r in roles}
@@ -124,4 +131,4 @@ def initialize(addresses, roles):
 
 
 if __name__=='__main__':
-    initialize(json.loads(sys.argv[1]),sys.argv[2:])
+    initialize(json.loads(sys.argv[1]),sys.argv[2:],os.getenv('OWNER_PROVIDER_TLS')=='1')

@@ -43,7 +43,7 @@ void Check(bool ok) {
 
 void Validate(const std::string& scope, const std::string& host) {
     if ((scope != "internal" && scope != "client" && scope != "public") || host.empty() || host.size() > 253 ||
-        host.find('.') == std::string::npos || host.back() == '.' ||
+        (host.find('.') == std::string::npos && !(scope == "internal" && (host == "celestia" || host == "provider-host"))) || host.back() == '.' ||
         host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") != std::string::npos ||
         host.find_first_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos)
         throw std::invalid_argument("Expected internal, client or public and a canonical lowercase DNS hostname.");

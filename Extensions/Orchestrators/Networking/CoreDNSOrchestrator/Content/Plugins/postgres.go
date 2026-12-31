@@ -39,6 +39,21 @@ type pgEndpoint struct {
 // Fix the TCP destination independently of the name checked by TLS. This also
 // avoids resolving the DNS database through the server that's starting up.
 func postgres(access string) (*sql.DB, error) {
+	if access == "reader" && os.Getenv("CELESTIA_OWNER_DB") == "1" {
+		for name, value := range map[string]string{
+			"PGHOST": "172.30.240.1", "PGPORT": "5432", "PGDATABASE": "nova_dns",
+			"PGUSER": "nova_dns_reader", "PGSSLMODE": "verify-full",
+			"PGSSLROOTCERT": "/run/celestia/db-ca.crt",
+		} {
+			if os.Getenv(name) != value {
+				return nil, pgError
+			}
+		}
+		if len(os.Getenv("PGPASSWORD")) < 32 {
+			return nil, pgError
+		}
+		return openPool("host=172.30.240.1 port=5432 dbname=nova_dns user=nova_dns_reader sslmode=verify-full sslrootcert=/run/celestia/db-ca.crt connect_timeout=2")
+	}
 	var cfg pgEndpoint
 	raw, err := os.ReadFile(pgDir + "postgres.json")
 	if err != nil || json.Unmarshal(raw, &cfg) != nil || !clusterName.MatchString(cfg.Namespace) || cfg.Port == 0 ||
@@ -63,7 +78,11 @@ func postgres(access string) (*sql.DB, error) {
 	q.Set("connect_timeout", "2")
 	q.Set("application_name", "celestia-dns-"+access)
 	u.RawQuery = q.Encode()
-	connector, err := pq.NewConnector(u.String())
+	return openPool(u.String())
+}
+
+func openPool(dsn string) (*sql.DB, error) {
+	connector, err := pq.NewConnector(dsn)
 	if err != nil {
 		return nil, pgError
 	}

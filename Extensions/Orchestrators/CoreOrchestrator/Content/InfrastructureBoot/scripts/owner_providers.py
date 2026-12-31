@@ -130,7 +130,7 @@ def release(root, private):
         raise ValueError('Invalid provider release, package digest or login contract') from None
 
 
-def configure(root, private, env, files, domain, client_id):
+def configure(root, private, env, files, domain, client_id, *, auto_tls=False):
     """Prepare role-specific read-only mounts. Never write credential values into env."""
     def read(name):
         return private(root, 'secrets/providers/'+name, 65536)
@@ -172,16 +172,17 @@ def configure(root, private, env, files, domain, client_id):
     put('provider-input', 'provider-contracts.json', contracts)
     for name, body in artifacts.items():
         put('provider-packages', name, body)
-    ca = read('ca.pem')
-    for role, stem in (('celestia', 'primary'), ('provider-host', 'host')):
-        cert, key = read(stem+'.crt'), read(stem+'.key')
-        validate_tls(ca, cert, key, role)
-        put(role, stem+'.crt', cert)
-        put(role, stem+'.key', key)
-    if files['celestia/primary.key'] == files['provider-host/host.key']:
-        raise ValueError('Use distinct TLS keys for placement and provider host')
-    for role in ('provider-host', 'gateway', 'celestia'):
-        put(role, 'provider-ca.pem', ca)
+    if not auto_tls or any((root/'secrets/providers'/n).exists() for n in ('ca.pem','host.key','host.crt','primary.key','primary.crt')):
+        ca = read('ca.pem')
+        for role, stem in (('celestia', 'primary'), ('provider-host', 'host')):
+            cert, key = read(stem+'.crt'), read(stem+'.key')
+            validate_tls(ca, cert, key, role)
+            put(role, stem+'.crt', cert)
+            put(role, stem+'.key', key)
+        if files['celestia/primary.key'] == files['provider-host/host.key']:
+            raise ValueError('Use distinct TLS keys for placement and provider host')
+        for role in ('provider-host', 'gateway', 'celestia'):
+            put(role, 'provider-ca.pem', ca)
     for role, names in (
         ('provider-input', AUTH_INPUT),
         ('gateway', ('auth-gateway.token', 'gateway-primary.token', 'gateway-host.token')),

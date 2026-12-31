@@ -5,6 +5,7 @@ from pathlib import Path
 import stat
 
 import owner
+import owner_build
 from owner_language import tr
 
 
@@ -57,8 +58,19 @@ def review(ui, workspace, save):
                     ('edit',tr('Enter an individual image','Einzelnes Image eintragen')),
                     ('reload',tr('Reload owner.json','owner.json neu laden')),
                     ('vpn',tr('Prepare WireGuard only · no deployment','Nur WireGuard vorbereiten · keine Installation'))]
+        if len(pending)==len(owner.CORE) and not any(images.values()):
+            controls.insert(0,('build',tr('Build all images on the Ubuntu server','Alle Images auf dem Ubuntu-Server bauen')))
         action = ui.choose(message+'\n\n'+str(len(owner.CORE)-len(pending))+' / '+str(len(owner.CORE))+
                            '\n'+', '.join(pending)+'\n\n'+str(path),controls)
+        if action=='build':
+            pinned=config.get('server_build') or dict(celestia=owner_build.revision(),providers=owner_build.PROVIDER_REV)
+            owner_build.check(pinned)
+            ui.confirm(tr('Build six images for ten roles on Ubuntu? The server downloads upstream bases and dependencies. Missing app and Redis secrets are generated locally.',
+                          'Sechs Images für zehn Rollen auf Ubuntu bauen? Der Server lädt Basisimages und Abhängigkeiten. Fehlende App- und Redis-Schlüssel werden lokal erzeugt.')
+                       +'\n\nCelestiaNova   '+pinned['celestia']+'\nNova-Authentication-Providers   '+pinned['providers'])
+            config['server_build']=pinned
+            save(workspace,config,original)
+            return True
         if action=='vpn':
             return False
         if action=='reload':
@@ -94,6 +106,7 @@ def review(ui, workspace, save):
         ui.confirm(tr('Approve these pinned images? Verify them against the release publisher.',
                       'Diese Images freigeben? Mit der Veröffentlichung abgleichen.')+
                    '\n\n'+'\n'.join(k+'   '+v for k,v in updates.items()))
+        config.pop('server_build',None)
         images.update(updates)
         config['images']=images
         save(workspace,config,original)

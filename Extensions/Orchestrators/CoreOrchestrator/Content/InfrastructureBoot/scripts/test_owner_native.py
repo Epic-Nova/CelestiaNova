@@ -36,10 +36,10 @@ class NativeFleet(unittest.TestCase):
                            CELESTIA_LOG_DIRECTORY=str(base/'logs'),
                            LD_LIBRARY_PATH=f'{install}/Binaries:{install}/lib'):
             addresses = dict.fromkeys([runtime.FLEET,runtime.PACKAGES],'127.0.0.1')
-            runtime.initialize(addresses, roles)
+            runtime.initialize(addresses, roles, providers=True)
             pins = [root/'host/ca.pem', root/'auth/auth-jwk.json', root/'host/view', root/'keyforge/root-key']
             first = [path.read_bytes() for path in pins]
-            runtime.initialize(addresses, roles)
+            runtime.initialize(addresses, roles, providers=True)
             self.assertTrue(first == [path.read_bytes() for path in pins])
             for name in ('authority-token', 'workload-verifier-token'):
                 (root/'keyforge'/name).write_text(secrets.token_urlsafe(32))

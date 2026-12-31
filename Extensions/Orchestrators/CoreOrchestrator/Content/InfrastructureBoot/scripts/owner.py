@@ -14,6 +14,7 @@ import sys
 import tempfile
 import uuid
 
+import owner_build
 import owner_sources
 import owner_receiver
 import owner_databases
@@ -205,7 +206,12 @@ def collect(root,plan):
         raise ValueError("Expected a private owner workspace (0700)")
     settings=json.loads(private(root,'owner.json'))
     images=settings['images']
-    if set(images)!=set(CORE) or any(not DIGEST.fullmatch(it) for it in images.values()):
+    if 'server_build' in settings:
+        owner_build.check(settings['server_build'])
+        if any(images.values()):
+            raise ValueError('Choose server builds or registry images')
+        images=dict.fromkeys(CORE,'')
+    elif set(images)!=set(CORE) or any(not DIGEST.fullmatch(it) for it in images.values()):
         raise ValueError("Provide the ten trusted registry image digests in owner.json")
     identity=Path(settings['identity']).expanduser()
     if not identity.is_absolute():
@@ -279,8 +285,10 @@ def collect(root,plan):
     for service,values in bindings.items():
         if any((key+'='+value) not in env[service].splitlines() for key,value in values.items()):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
-    owner_providers.configure(root,private,env,files,expected,client)
+    owner_providers.configure(root,private,env,files,expected,client,auto_tls='server_build' in settings)
     result=dict(images=images,sources=sources,env=env,files=files)
+    if 'server_build' in settings:
+        result['server_build']=settings['server_build']
     if shared:
         authority=base64.b64decode(files['auth-api/infra_keyforge_authority']).strip()
         if not re.fullmatch(rb'[a-zA-Z0-9_-]{43}',authority) or authority==base64.b64decode(files['gateway/authority']).strip():
@@ -362,11 +370,18 @@ def execute(root, action, plan):
                     checksum.update(block)
             archives[name]=dict(recipe=recipe,length=path.stat().st_size,digest=checksum.hexdigest())
             print('Git snapshot ready:',name,src['ref'][:12],src['context'],flush=True)
+        spec=json.loads(private(root,'owner.json')).get('server_build') if action=='fetch' else request.get('server_build')
+        builds={}
+        if spec:
+            print('Preparing reviewed infrastructure sources',flush=True)
+            builds=owner_build.contexts(spec,Path(tmp),snapshots)
         if action=='fetch':
             print('Validated configured Git snapshots. No server changes.')
             return
         if set(archives)!=set(request['sources']):
             raise ValueError('A source is missing')
+        if builds:
+            request['builds']=builds
         request['archives']=archives
         payload=json.dumps(request,separators=(',',':')).encode()+b'\n'
         if len(payload)>8*1024*1024:
@@ -379,7 +394,7 @@ def execute(root, action, plan):
             with process.stdin as target:
                 target.write(code)
                 target.write(payload)
-                for name in archives:
+                for name in [*archives,*('build-'+k for k in builds)]:
                     with (Path(tmp)/name).open('rb') as stream:
                         for block in iter(lambda:stream.read(1024*1024),b''):
                             target.write(block)
