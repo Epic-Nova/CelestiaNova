@@ -128,7 +128,9 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
     if installed:
         del env["LD_LIBRARY_PATH"]
     binary = "./bin/CelestiaNova" if installed else "./Binaries/CelestiaNova"
-    proc = subprocess.Popen([binary, *args], env=env, cwd=root,
+    # Crossterm queries /dev/tty before stdout. Without setsid the client
+    # measures the developer's terminal, not the fixed-size PTY above.
+    proc = subprocess.Popen([binary, *args], env=env, cwd=root, start_new_session=True,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
 
