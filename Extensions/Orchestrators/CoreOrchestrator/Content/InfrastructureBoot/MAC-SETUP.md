@@ -117,9 +117,11 @@ Einen frischen Ubuntu-Server 22.04 mit direkt zugewiesener öffentlicher IPv4 un
 
 - **FIDO2-PIN** für den SSH-Sicherheitsschlüssel. Die Smartcard-PIN (PIV) und die OpenPGP-PIN gehören zu anderen Anwendungen. Berühre den YubiKey, wenn er blinkt.
 - **SSH-Passphrase** für die lokale Handle-Datei, falls OpenSSH danach fragt. Bei der Ersteinrichtung fragt OpenSSH das Serverpasswort separat im Terminal ab.
-- Die native Oberfläche nutzt für FIDO2 und Passphrase den mitgelieferten OpenSSH-AskPass-Dialog. Er maskiert die Eingabe und antwortet über eine Pipe. Der Plan enthält keine PIN.
+- Im lokalen Hauptmenü schaltet **Options → Language** zwischen Englisch und Deutsch um. Die Einstellung wird auf diesem Gerät gespeichert.
+- **Import resident SSH keys** (Residenten Schlüssel einlesen) öffnet zuerst die maskierte **FIDO2 PIN**. Erst nach Bestätigung startet OpenSSH. Esc bricht den Import vor der Geräteabfrage ab. Der Assistent reicht die Antwort über eine anonyme Pipe an den lokalen AskPass-Helfer weiter. Der Plan, die Befehlszeile und die Umgebungsvariablen enthalten keine PIN. Eine SSH-Passphrase wird separat abgefragt.
 
-**USB erneut prüfen** liest unter macOS die USB-Geräte über `ioreg` aus. Bei unbrauchbarer Ausgabe versucht Celestia die Textdarstellung und anschließend `system_profiler`. Fehlt auch dort eine verwertbare Antwort, bleibt die manuelle SSH-Auswahl möglich. Eine erkannte USB-Verbindung bestätigt weder die FIDO2-Funktion noch einen gespeicherten SSH-Schlüssel.
+
+**Refresh USB status** (USB erneut prüfen) liest unter macOS die USB-Geräte über `ioreg` aus. Bei unbrauchbarer Ausgabe versucht Celestia die Textdarstellung und anschließend `system_profiler`. Fehlt auch dort eine verwertbare Antwort, bleibt die manuelle SSH-Auswahl möglich. Eine erkannte USB-Verbindung bestätigt weder die FIDO2-Funktion noch einen gespeicherten SSH-Schlüssel.
 
 Beim Einlesen oder Anlegen bleibt eine Warteansicht sichtbar. Die Berührung allein bedeutet noch keinen erfolgreichen Import. Warte auf die Auswahl des Handles oder die nächste Abfrage. OpenSSH kann nach der FIDO2-PIN zusätzlich eine Passphrase für die lokale Datei verlangen. Nach 120 Sekunden endet der Versuch. Prüfe vor einem erneuten Anlegen, ob der Schlüssel bereits erstellt wurde. Ein Zeitlimit macht Änderungen am Gerät nicht rückgängig.
 

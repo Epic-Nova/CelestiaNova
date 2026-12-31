@@ -37,7 +37,7 @@ assert pin.returncode == 0 and pin.stdout == b'563928\\n'
 
     try:
         until(b'OpenPGP')
-        assert b'FIDO2-PIN' in display and b'PIV' in display
+        assert b'FIDO2 PIN' in display and b'PIV' in display
         os.write(master, b'563928')
         until('•'.encode())
         os.write(master, b'\r')

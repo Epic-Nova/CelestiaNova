@@ -154,6 +154,14 @@
               "description": "Ask before loading an inactive extension in the local explorer.",
               "defaultValue": "true",
               "valueStorage": "RuntimeOnly"
+            },
+            {
+              "id": "language",
+              "label": "Language",
+              "type": "String",
+              "description": "Switch between English and German on this device.",
+              "defaultValue": "en",
+              "valueStorage": "RuntimeOnly"
             }
           ]
         }

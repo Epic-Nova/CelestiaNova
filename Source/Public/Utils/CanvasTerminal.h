@@ -7,6 +7,10 @@
 #include <functional>
 
 namespace Core {
+// Shared by the UI and setup provider on the calling thread.
+NOVA_CORE_API void SetCanvasGerman(bool enabled);
+NOVA_CORE_API bool CanvasGerman();
+
 using CanvasTick = std::function<nlohmann::json(const nlohmann::json&)>;
 
 // A call owns the terminal until one action is selected. Callbacks run on the

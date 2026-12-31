@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <future>
+#include <map>
 #include <iostream>
 #include <optional>
 
@@ -78,6 +79,33 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
     for (const auto& item : items) {
         model["items"].push_back({{"id", item.id}, {"label", item.label}, {"description", item.detail}});
     }
+    if (Core::CanvasGerman()) {
+        model["language"] = "de";
+        if (mode == "Local") model["subtitle"] = "Lokal";
+        if (mode == "Device") model["subtitle"] = "Gerät";
+        if (home) model["title"] = "Lokaler Arbeitsbereich";
+        if (title == "Options") model["title"] = "Optionen";
+        if (title == "Connect to network") model["title"] = "Netzwerk verbinden";
+        if (title == "Extensions") model["title"] = "Erweiterungen";
+        const std::map<std::string, std::pair<std::string, std::string>> labels{
+            {"connect", {"Netzwerk verbinden", "Gateway auswählen und mit Nova ID anmelden."}},
+            {"extensions", {"Erweiterungen", "Lokale Erweiterungen und ihre Funktionen ansehen."}},
+            {"plan", {"Plan", "Infrastruktur importieren, Dienste bearbeiten und Ubuntu einrichten."}},
+            {"options", {"Optionen", "Sprache, Anmeldung und Bedienung einstellen."}},
+            {"quit", {"Beenden", "Celestia Nova schließen."}},
+            {"rememberLogin", {"Anmeldung merken", "KeyForge speichert die Sitzung auf diesem Gerät."}},
+            {"mouse", {"Maussteuerung", "Details bei Mausbewegung anzeigen und per Klick auswählen."}},
+            {"confirmLaunch", {"Start bestätigen", "Vor dem Laden einer Erweiterung nachfragen."}},
+            {"back", {"Zurück", "Zum vorherigen Menü."}}
+        };
+        if (home || title == "Options" || title == "Connect to network") for (auto& row : model["items"]) {
+            auto it = labels.find(row.at("id").get<std::string>());
+            if (it == labels.end()) continue;
+            const auto label = row.at("label").get<std::string>();
+            row["label"] = (label.rfind("[", 0) == 0 ? label.substr(0,4) : "") + it->second.first;
+            row["description"] = it->second.second;
+        }
+    }
     const auto result = Core::RunCanvas(model);
     const auto index = result.value("index", cursor);
     if (index < 0 || static_cast<std::size_t>(index) >= items.size()) return {};
@@ -90,6 +118,7 @@ std::string Pick(const std::string& title, const std::string& mode, const std::v
 struct Preferences {
     bool mouse = true;
     bool confirmLaunch = true;
+    std::string language = "en";
     static fs::path Path() { return "Configs/client-options.json"; }
 
     void Read() {
@@ -103,6 +132,9 @@ struct Preferences {
         const auto options = nlohmann::json::parse(input);
         const auto nextMouse = options.value("mouse", true);
         const auto nextConfirm = options.value("confirmLaunch", true);
+        const auto lang = options.value("language", "en");
+        if (lang != "en" && lang != "de") throw std::invalid_argument("Invalid language");
+        language = lang;
         mouse = nextMouse;
         confirmLaunch = nextConfirm;
     }
@@ -115,7 +147,7 @@ struct Preferences {
             const auto status = fs::symlink_status(Path());
             if (fs::exists(status) && (!fs::is_regular_file(status) || fs::hard_link_count(Path()) != 1))
                 return false;
-            const auto data = nlohmann::json{{"mouse", mouse}, {"confirmLaunch", confirmLaunch}}.dump(2) + "\n";
+            const auto data = nlohmann::json{{"mouse", mouse}, {"confirmLaunch", confirmLaunch}, {"language", language}}.dump(2) + "\n";
 #ifndef _WIN32
             Core::PrivateDirectory::Lock lock(directory);
             Core::PrivateDirectory::Write(Path(), data);
@@ -144,6 +176,11 @@ void Options(const Definition& schema, Preferences& prefs, Core::INetworkClientS
     while (true) {
         std::vector<Item> settings;
         for (const auto& section : schema.Sections) for (const auto& field : section.Fields) {
+            if (field.Id == "language") {
+                settings.push_back({"language", prefs.language == "de" ? "Sprache   ‹ Deutsch ›" : "Language   ‹ English ›",
+                    prefs.language == "de" ? "Auf diesem Gerät zu Englisch wechseln." : field.Description});
+                continue;
+            }
             const bool enabled = field.Id == "rememberLogin" ? session && session->RememberLoginEnabled()
                                  : field.Id == "mouse" ? prefs.mouse : prefs.confirmLaunch;
             settings.push_back({field.Id, (enabled ? "[x] " : "[ ] ") + field.Label, field.Description});
@@ -159,7 +196,11 @@ void Options(const Definition& schema, Preferences& prefs, Core::INetworkClientS
             auto next = prefs;
             if (choice == "mouse") next.mouse = !prefs.mouse;
             if (choice == "confirmLaunch") next.confirmLaunch = !prefs.confirmLaunch;
-            if (next.Save()) prefs = next;
+            if (choice == "language") next.language = prefs.language == "de" ? "en" : "de";
+            if (next.Save()) {
+                prefs = next;
+                Core::SetCanvasGerman(prefs.language == "de");
+            }
             else notice = "Could not save your device settings.";
         }
     }
@@ -252,7 +293,26 @@ private:
     int index_ = 0;
     bool showMap_ = true;
 
-    Json Ask(const Json& model, const Core::CanvasTick& onTick = {}) const {
+    Json Ask(Json model, const Core::CanvasTick& onTick = {}) const {
+        if (Core::CanvasGerman()) {
+            model["language"] = "de";
+            const std::map<std::string, std::string> labels{
+                {"Workspace","Arbeitsordner"},{"Plan file","Plandatei"},{"Trusted catalog","Vertrauenswürdiger Katalog"},
+                {"Offerings for a new plan","Angebote für neuen Plan"},{"Create new plan","Plan erstellen"},
+                {"Validate plan","Plan prüfen"},{"Edit services","Dienste bearbeiten"},{"Import .infraboot",".infraboot importieren"},
+                {"Prepare files","Dateien vorbereiten"},{"Set up server","Server einrichten"},{"Back","Zurück"},
+                {"Save draft","Entwurf speichern"},{"Discard","Verwerfen"},{"Enabled","Aktiv"},{"Service","Dienst"},
+                {"Environment file","Umgebungsdatei"},{"Build context","Build-Kontext"},{"Container port","Container-Port"}
+            };
+            auto translate = [&](Json& text) {
+                if (text.is_string()) {
+                    auto found = labels.find(text.get<std::string>());
+                    if (found != labels.end()) text = found->second;
+                }
+            };
+            translate(model["title"]);
+            if (model.contains("items")) for (auto& row : model["items"]) translate(row["label"]);
+        }
         return Core::RunCanvas(model, [&](const Json& event) -> Json {
             if (!local_()) return {{"exit", "esc"}};
             return onTick ? onTick(event) : Json::object();
@@ -550,6 +610,7 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
     Preferences prefs;
     std::string notice;
     try { prefs.Read(); } catch (...) { notice = "Check Configs/client-options.json. Using device defaults."; }
+    Core::SetCanvasGerman(prefs.language == "de");
     std::vector<Core::NetworkEndpoint> networks;
     try { networks = Core::LoadNetworkCatalog(); }
     catch (...) { notice = "Check networks.json and network-directory.json. Network access disabled."; }
@@ -685,8 +746,10 @@ bool CanvasCoreModule::RunCanvasMenuLoop(const std::string& startMenuId, std::st
             openExtension(id, false);
             continue;
         }
-        const auto stats = std::to_string(registry.ListExtensionDescriptors().size()) + " extensions   ·   " +
-            std::to_string(networks.size()) + (networks.size() == 1 ? " network" : " networks");
+        const auto stats = std::to_string(registry.ListExtensionDescriptors().size()) +
+            (Core::CanvasGerman() ? " Erweiterungen   ·   " : " extensions   ·   ") +
+            std::to_string(networks.size()) + (Core::CanvasGerman() ? (networks.size() == 1 ? " Netzwerk" : " Netzwerke") :
+            (networks.size() == 1 ? " network" : " networks"));
         const auto choice = Pick(home.Title, "Local", actions, prefs.mouse, cursor, notice, stats);
         if (choice.empty() || choice == "quit") return true;
         if (!local()) continue;

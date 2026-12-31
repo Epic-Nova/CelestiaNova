@@ -192,7 +192,7 @@ void checkSchemas() {
             }
         }
         assert((main == std::vector<std::string>{"connect", "extensions", "plan", "options", "quit"}));
-        assert((options == std::vector<std::string>{"rememberLogin","mouse","confirmLaunch"}));
+        assert((options == std::vector<std::string>{"rememberLogin","mouse","confirmLaunch","language"}));
     }
 }
 } // namespace

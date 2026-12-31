@@ -237,7 +237,23 @@ impl Paint<'_> {
         let y = self.h - 1;
         self.band(y, SURFACE);
         let mut x = 1;
+        let de = model["language"] == "de";
         let mut add = |hint: &str, key: Key, ink: Color| {
+            let hint = if de {
+                match hint {
+                    "Esc Back" => "Esc Zurück",
+                    "Esc Close" => "Esc Schließen",
+                    "Enter Toggle" => "Enter Umschalten",
+                    "Enter Select" => "Enter Auswählen",
+                    "Tab Move" => "Tab Weiter",
+                    "←→ Choose" => "←→ Wahl",
+                    "Ctrl+J New line" => "Ctrl+J Neue Zeile",
+                    "F2 Service map" => "F2 Dienstkarte",
+                    _ => hint,
+                }
+            } else {
+                hint
+            };
             let width = hint.width();
             if x + width < self.w {
                 self.at(x, y, hint, Style::from(ink).bold());
@@ -313,6 +329,18 @@ impl Paint<'_> {
             _ if confirmation => ("Review changes", NOTICE),
             _ if !string(model, "notice").is_empty() => ("Status", FOCUS),
             _ => ("Details", ACCENT),
+        };
+        let heading = if model["language"] == "de" {
+            match heading {
+                "Error" => "Fehler",
+                "Success" => "Erfolg",
+                "Critical" => "Kritisch",
+                "Warning" => "Warnung",
+                "Review changes" => "Änderungen prüfen",
+                _ => heading,
+            }
+        } else {
+            heading
         };
         let title = string(model, "title");
         let stats = string(model, "stats");

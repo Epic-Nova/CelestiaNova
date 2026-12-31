@@ -185,7 +185,7 @@ def run(root):
         see("› [ ] Mouse navigation", b"\r")
         see("Local workspace", b"\x1b")
         see("ShutdownModule", b"\x1b")
-    assert json.loads((root / "Configs/client-options.json").read_text()) == {"mouse": False, "confirmLaunch": True}
+    assert json.loads((root / "Configs/client-options.json").read_text()) == {"mouse": False, "confirmLaunch": True, "language": "en"}
 
     with client(root) as see:
         see("Connect to network")
@@ -396,11 +396,29 @@ def installed_preferences(root):
             for label in ("Mouse navigation", "Confirm extension launch"):
                 see(f"› [{before}] {label}", DOWN)
                 see(f"› [{after}] {label}", ENTER)
+            see("› Language", DOWN)
             see("› Back", DOWN)
             see("› Options", ENTER)
             see("› Quit", DOWN)
             see("ShutdownModule", ENTER)
-        assert json.loads(prefs.read_text()) == {"mouse": after == "x", "confirmLaunch": after == "x"}
+        assert json.loads(prefs.read_text()) == {"mouse": after == "x", "confirmLaunch": after == "x", "language": "en"}
+
+
+def installed_language(root):
+    with client(root, installed=True, width=136) as see:
+        see("Connect to network")
+        see("Remember login", UP * 2 + ENTER)
+        see("› Language", DOWN * 3)
+        see("› Sprache", ENTER)
+        see("Lokaler Arbeitsbereich", BACK)
+        see("ShutdownModule", BACK)
+    with client(root, installed=True, width=136) as see:
+        see("Netzwerk verbinden")
+        see("Anmeldung merken", UP * 2 + ENTER)
+        see("› Sprache", DOWN * 3)
+        see("› Language", ENTER)
+        see("Local workspace", BACK)
+        see("ShutdownModule", BACK)
 
 
 def installed_network_gate(root):
@@ -588,12 +606,12 @@ def custom_owner_sources(root, folder):
         see("Existing owner draft", F2)
         see("6/11", TAB * 5)
         see("novaverse / Repository", ENTER)
-        see("Zurück zum Plan", TAB * 4 + ENTER, also="novaverse / Repository")
+        see("Back to Plan", TAB * 4 + ENTER, also="novaverse / Repository")
         see("Service map", ENTER)
         see("Build in the selected folder", REVERSE_TAB * 3 + ENTER)
         see("Review normalized Git", REVERSE_TAB * 2 + ENTER)
         see("Plan validated.", REVERSE_TAB + ENTER)
-        see("Fehlende lokale Vorlagen", TAB * 4 + ENTER)
+        see("Create missing local", TAB * 4 + ENTER)
         see("Setup cancelled.", BACK)
         see("Local workspace", BACK)
         see("ShutdownModule", BACK)
@@ -632,20 +650,20 @@ def import_and_cancel(root, folder, *, installed=False):
                 # Discard returns to Edit services. Otherwise focus remains on Import.
                 see("Setup paused.", TAB * (3 if installed else 2) + ENTER)
                 assert list(private.iterdir()) == [copy]
-                see("Zurück zum Plan", b"\x1b[Z\r")
+                see("Back to Plan", b"\x1b[Z\r")
                 assert (private / "owner.json").stat().st_mode & 0o777 == 0o600
                 assert (private / "env/auth-api.env").is_file()
                 assert (private / "secrets/network-portal/session-key").is_file()
                 see("Workspace ready.", b"\r")
             else:
-                see("Fehlende lokale Vorlagen", b"\t\t\r")
+                see("Create missing local", b"\t\t\r")
                 see("Setup cancelled.", BACK)
                 assert list(private.iterdir()) == [copy]
-                see("Fehlende lokale Vorlagen", ENTER)
-                see("Residenten Schlüssel einlesen", TAB + ENTER)
-                see("Handle auf dem Mac", DOWN)
-                see("Absoluter Pfad", ENTER)
-                see("USB erneut prüfen", BACK)
+                see("Create missing local", ENTER)
+                see("Import resident SSH keys", TAB + ENTER)
+                see("Choose a local handle", DOWN)
+                see("Absolute path", ENTER)
+                see("Refresh USB status", BACK)
                 see("Setup cancelled.", BACK)
             see("Local workspace", b"\x1b")
             see("ShutdownModule", b"\x1b")
@@ -655,7 +673,8 @@ def import_and_cancel(root, folder, *, installed=False):
             see("Ubuntu owner plan", DOWN * 2 + ENTER)
             see("Existing owner draft", F2)
             if installed and incomplete:
-                see("Plan validated.", TAB * 5 + ENTER)
+                see("6/11", TAB * 5)
+                see("Plan validated.", ENTER)
             see("Local workspace", b"\x1b")
             see("ShutdownModule", b"\x1b")
 
@@ -742,6 +761,7 @@ if __name__ == "__main__":
             installed_shortcuts(runtime)
             installed_topology(runtime, folder)
             installed_preferences(runtime)
+            installed_language(runtime)
             installed_network_gate(runtime)
             installed_extensions(runtime)
             installed_responsibilities(runtime)

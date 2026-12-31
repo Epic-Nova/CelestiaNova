@@ -1,5 +1,6 @@
 #include "Utils/CanvasTerminal.h"
 #include <fcntl.h>
+#include <cstdlib>
 #include <poll.h>
 #include <chrono>
 #include <sys/resource.h>
@@ -17,6 +18,11 @@ int main(int argc, char** argv) try {
     const rlimit limit{0, 0};
     if (setrlimit(RLIMIT_CORE, &limit)) return 1;
     const std::string prompt(argv[1]);
+    const auto german = [] {
+        const auto* lang = std::getenv("CELESTIA_UI_LANGUAGE");
+        return lang && std::string(lang) == "de";
+    }();
+    const bool importPin = prompt == "--import-pin";
     const bool busy = prompt == "--busy";
     const bool form = prompt == "--form" || busy;
     Json model;
@@ -25,20 +31,32 @@ int main(int argc, char** argv) try {
         if (!std::getline(std::cin, request)) return 1;
         model = Json::parse(request);
     } else {
-        const bool pin = prompt.find("Enter PIN for ") == 0;
+        const bool pin = importPin || prompt.find("Enter PIN for ") == 0;
+        // Only a resident-key import may consume the single pre-authorized answer.
+        // Never reuse it for a passphrase or for a second PIN attempt.
+        if (!importPin && pin && std::getenv("CELESTIA_RESIDENT_IMPORT")) {
+            if (prompt.rfind("Enter PIN for authenticator", 0) != 0 ||
+                fstat(STDIN_FILENO, &info) || !S_ISFIFO(info.st_mode)) return 1;
+            std::string answer;
+            if (!std::getline(std::cin, answer) || answer.empty() || answer.size() > 63) return 1;
+            answer += '\n';
+            return write(STDOUT_FILENO, answer.data(), answer.size()) == static_cast<ssize_t>(answer.size()) ? 0 : 1;
+        }
         const bool repeat = prompt.find("Enter same passphrase again") == 0;
         if (!pin && !repeat && prompt.find("Enter passphrase") != 0) return 1;
-        model = {{"kind","form"}, {"title",pin ? "YubiKey · FIDO2-PIN" : "OpenSSH · Passphrase"},
-            {"subtitle","OpenSSH  /  SSH-Sicherheitsschlüssel"},
-            {"notice",pin ? "Gib die FIDO2-PIN des YubiKeys ein. PIV (Smartcard) und OpenPGP haben eigene PINs. Berühre den Key, wenn er blinkt. Bei Unsicherheit abbrechen."
+        model = {{"kind","form"}, {"title",pin ? (german ? "YubiKey · FIDO2-PIN" : "YubiKey · FIDO2 PIN") : "OpenSSH · Passphrase"},
+            {"subtitle", german ? "OpenSSH  /  SSH-Sicherheitsschlüssel" : "OpenSSH  /  SSH security key"},
+            {"notice",!german ? (pin ? "Enter the FIDO2 PIN for your YubiKey. PIV (Smartcard) and OpenPGP use different PINs. Touch the key when it flashes. If unsure, cancel."
+                           : "Enter the passphrase for the local SSH key file. The FIDO2 PIN has its own prompt.") : pin ? "Gib die FIDO2-PIN des YubiKeys ein. PIV (Smartcard) und OpenPGP haben eigene PINs. Berühre den Key, wenn er blinkt. Bei Unsicherheit abbrechen."
                           : "Passphrase der lokalen SSH-Schlüsseldatei. Die FIDO2-PIN gehört in eine separate Abfrage."},
             {"items",Json::array({{{"id","answer"},{"type","input"},{"secret",true},{"submit",true},
-                {"label",pin ? "FIDO2-PIN" : repeat ? "Passphrase wiederholen" : "SSH-Passphrase"}},
-                {{"id","send"},{"label","An OpenSSH senden"}},{{"id","cancel"},{"label","Abbrechen"}}})}};
+                {"label",!german ? (pin ? "FIDO2 PIN" : repeat ? "Repeat passphrase" : "SSH passphrase") : pin ? "FIDO2-PIN" : repeat ? "Passphrase wiederholen" : "SSH-Passphrase"}},
+                {{"id","send"},{"label",german ? "An OpenSSH senden" : "Send to OpenSSH"}},{{"id","cancel"},{"label",german ? "Abbrechen" : "Cancel"}}})}};
     }
+    if (german) model["language"] = "de";
     const int output = dup(STDOUT_FILENO);
     const int done = busy ? dup(STDIN_FILENO) : -1;
-    const char* device = form ? ttyname(STDERR_FILENO) : "/dev/tty";
+    const char* device = (form || importPin) ? ttyname(STDERR_FILENO) : "/dev/tty";
     const int tty = device ? open(device, O_RDWR | O_NOCTTY) : -1;
     if (output < 0 || !isatty(tty) || dup2(tty, STDIN_FILENO) < 0 || dup2(tty, STDOUT_FILENO) < 0) return 1;
     if (busy) {
@@ -53,7 +71,7 @@ int main(int argc, char** argv) try {
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start).count();
             return {{"notice", label + "\n\n" + std::string(1, "|/-\\"[(ms/150)%4]) +
-                    "  Aktiv · " + std::to_string(ms/1000) + " s"}};
+                    (german ? "  Aktiv · " : "  Active · ") + std::to_string(ms/1000) + " s"}};
         });
         return 0;
     }
@@ -68,6 +86,7 @@ int main(int argc, char** argv) try {
     else {
         if (reply["id"] != "answer" && reply["id"] != "send") return 1;
         line = reply.at("values").at("answer").get<std::string>();
+        if (importPin && (line.empty() || line.size() > 63)) return 1;
         if (line.find_first_of("\r\n") != std::string::npos) return 1;
     }
     line += '\n';

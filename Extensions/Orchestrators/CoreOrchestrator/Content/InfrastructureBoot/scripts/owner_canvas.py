@@ -1,6 +1,7 @@
 """Non-secret dialog models for the native Plan installer."""
 import contextlib
 import os
+from owner_language import tr
 import json
 from pathlib import Path
 import plistlib
@@ -56,13 +57,13 @@ def device_status():
         else:
             usb = Path('/sys/bus/usb/devices')
             if not usb.is_dir():
-                return 'USB-Status unbekannt'
+                return tr('USB status unavailable', 'USB-Status unbekannt')
             count = sum(path.read_text().strip().lower() == '1050' for path in usb.glob('*/idVendor'))
         if count == 1:
-            return 'YubiKey verbunden · USB'
-        return f'{count} YubiKeys · nur einen einstecken' if count else 'Kein YubiKey über USB erkannt'
+            return tr('YubiKey connected · USB', 'YubiKey verbunden · USB')
+        return tr(f'{count} YubiKeys · connect only one', f'{count} YubiKeys · nur einen einstecken') if count else tr('No USB YubiKey detected', 'Kein YubiKey über USB erkannt')
     except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError):
-        return 'USB-Abfrage fehlgeschlagen · SSH-Auswahl weiterhin möglich'
+        return tr('USB check unavailable · You can still select an SSH handle', 'USB-Abfrage fehlgeschlagen · SSH-Auswahl weiterhin möglich')
 
 
 @contextlib.contextmanager
@@ -82,10 +83,14 @@ def touch_panel(operation):
         print('\n' * rows + '\033[H\033[1;96m  ✦  CELESTIA NOVA   /   YubiKey\033[0m\n'
               '\033[35m  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\033[0m\n'
               f'  {operation}\n\n'
+              + tr('  Touch the YubiKey when it flashes.\n'
+                   '  Enter the FIDO2 PIN only in the masked dialog.\n'
+                   '  A separate SSH passphrase protects the local file.\n\n'
+                   '  Waiting for OpenSSH · up to 120 seconds',
               '  Berühre den YubiKey, wenn er blinkt.\n'
               '  Die FIDO2-PIN nur im maskierten Dialog eingeben.\n'
               '  Eine SSH-Passphrase schützt die lokale Datei.\n\n'
-              '  Warte auf OpenSSH · maximal 120 Sekunden',
+              '  Warte auf OpenSSH · maximal 120 Sekunden'),
               file=sys.stderr, flush=True)
         yield
     finally:
@@ -97,18 +102,18 @@ def key_error(stderr):
     # Never echo external text (user names, paths, terminal escapes).
     error = stderr.lower()
     if b'pin blocked' in error or b'pin_blocked' in error:
-        return 'FIDO2-PIN gesperrt. Keine weiteren Versuche. Status im Yubico Authenticator prüfen.'
+        return tr('FIDO2 PIN blocked. Stop and check Yubico Authenticator.', 'FIDO2-PIN gesperrt. Keine weiteren Versuche. Status im Yubico Authenticator prüfen.')
     if b'incorrect pin' in error or b'invalid pin' in error or b'pin_invalid' in error:
-        return 'FIDO2-PIN abgelehnt. PIN nicht raten. PIV und OpenPGP haben eigene PINs.'
+        return tr('FIDO2 PIN rejected. Do not guess. PIV and OpenPGP use separate PINs.', 'FIDO2-PIN abgelehnt. PIN nicht raten. PIV und OpenPGP haben eigene PINs.')
     if b'no resident' in error or b'no credentials' in error:
-        return 'Kein residenter SSH-Schlüssel gefunden. Vorhandenen lokalen Handle wählen oder neuen SSH-Schlüssel anlegen.'
+        return tr('No resident SSH key found. Choose an existing local handle or create a new SSH key.', 'Kein residenter SSH-Schlüssel gefunden. Vorhandenen lokalen Handle wählen oder neuen SSH-Schlüssel anlegen.')
     if b'device not found' in error or b'failure -4' in error:
-        return ('OpenSSH meldet „device not found“ (−4). USB und FIDO2 sind getrennte Prüfungen. '
+        return (tr('OpenSSH reported device not found (−4). USB and FIDO2 are separate checks. Connect one key directly and check FIDO2 in Yubico Authenticator. Import requires an existing resident SSH key.', 'OpenSSH meldet „device not found“ (−4). USB und FIDO2 sind getrennte Prüfungen. '
                 'Nur einen Key direkt anschließen und FIDO2 im Yubico Authenticator prüfen. '
-                'Für den Import muss schon ein residenter SSH-Schlüssel existieren.')
+                'Für den Import muss schon ein residenter SSH-Schlüssel existieren.'))
     if b'not supported' in error or b'unknown key type' in error or b'provider not found' in error:
-        return 'OpenSSH oder Gerät unterstützt diese FIDO2-Funktion nicht. OpenSSH mit FIDO-Unterstützung prüfen.'
-    return 'OpenSSH abgebrochen oder fehlgeschlagen. Prüfe FIDO2 und Berührung. Vor erneutem Anlegen vorhandene Schlüssel prüfen.'
+        return tr('OpenSSH or the device lacks this feature. Check FIDO2 support.', 'OpenSSH oder Gerät unterstützt diese FIDO2-Funktion nicht. OpenSSH mit FIDO-Unterstützung prüfen.')
+    return tr('OpenSSH cancelled or failed. Check FIDO2 and touch the key when it flashes. Check existing keys before creating another one.', 'OpenSSH abgebrochen oder fehlgeschlagen. Prüfe FIDO2 und Berührung. Vor erneutem Anlegen vorhandene Schlüssel prüfen.')
 
 
 class Wizard:
@@ -117,7 +122,7 @@ class Wizard:
         self.cancelled = cancelled
         self.stage = 1
         self.total = 7
-        self.title = 'Plan prüfen'
+        self.title = tr('Check plan', 'Plan prüfen')
         self.notes = []
 
     def step(self, stage, title, total=7):
@@ -126,9 +131,9 @@ class Wizard:
     def model(self, text):
         stages = ['Plan', 'YubiKey', 'Host', 'Server', 'VPN', 'SSH', 'Install'] if self.total == 7 else []
         return dict(kind='form', title=self.title, stages=stages, stage=self.stage,
-                    subtitle=f'Celestia Nova   /   Schritt {self.stage} von {self.total}',
+                    subtitle=tr(f'Celestia Nova   /   Step {self.stage} of {self.total}', f'Celestia Nova   /   Schritt {self.stage} von {self.total}'),
                     percent=100 * (self.stage - 1) // self.total, notice=text,
-                    stats='Strg + ↑↓  Details lesen     Esc  Zurück')
+                    stats=tr('Ctrl + ↑↓  Scroll details     Esc  Back', 'Strg + ↑↓  Details lesen     Esc  Zurück'))
 
     def show(self, text, items, **extra):
         model = self.model(text)
@@ -139,14 +144,14 @@ class Wizard:
 
     def choose(self, text, choices):
         items = [dict(id=key, label=label) for key, label in choices]
-        reply = self.show(text, items + [dict(id='cancel', label='Abbrechen')])
+        reply = self.show(text, items + [dict(id='cancel', label=tr('Cancel', 'Abbrechen'))])
         if reply['id'] not in dict(choices):
             raise self.cancelled
         return reply['id']
 
     def field(self, label, value='', text=''):
         reply = self.show(text, [dict(id='value', label=label, type='input', value=value, submit=True),
-                                 dict(id='next', label='Weiter'), dict(id='cancel', label='Zurück')])
+                                 dict(id='next', label=tr('Next', 'Weiter')), dict(id='cancel', label=tr('Back', 'Zurück'))])
         if reply['id'] not in ('next', 'value'):
             raise self.cancelled
         return reply['values']['value'].strip()
@@ -154,18 +159,18 @@ class Wizard:
     def confirm(self, question):
         text = '\n'.join([question, '', *self.notes])
         self.notes.clear()
-        reply = self.show(text, [dict(id='cancel', label='Abbrechen'), dict(id='confirm', label='Bestätigen')])
+        reply = self.show(text, [dict(id='cancel', label=tr('Cancel', 'Abbrechen')), dict(id='confirm', label=tr('Confirm', 'Bestätigen'))])
         if reply['id'] != 'confirm':
             raise self.cancelled
 
     def finish(self, text, error=False):
-        self.show(text, [dict(id='back', label='Zurück zum Plan')], severity=3 if error else 1,
+        self.show(text, [dict(id='back', label=tr('Back to Plan', 'Zurück zum Plan'))], severity=3 if error else 1,
                   percent=100 * (self.stage-1) // self.total if error else 100)
 
     @contextlib.contextmanager
     def busy(self, text, **progress):
         model = self.model(text)
-        model.update(kind="message", **progress, stats='Der Vorgang läuft auch bei geschlossener Anzeige weiter.')
+        model.update(kind="message", **progress, stats=tr('Closing the status panel does not stop the operation.', 'Der Vorgang läuft auch bei geschlossener Anzeige weiter.'))
         with subprocess.Popen([self.binary, '--busy'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as view:
             try:
                 view.stdin.write(json.dumps(model).encode() + b'\n')
@@ -178,11 +183,11 @@ class Wizard:
 
 def installation(wizard, stream):
     """Only take over the terminal after SSH has authenticated and received the plan."""
-    phases = ['Ubuntu', 'Images', 'Datenbanken', 'Dienste', 'Prüfung']
-    fixed = {b'Ubuntu packages and private bridges': (1, 'Ubuntu-Pakete und private Netze'),
-             b'Provisioning databases': (3, 'Datenbanken einrichten'),
-             b'Checking provider placement': (5, 'Provider und Dienste prüfen')}
-    actions = {b'Pulling': (2, 'Image laden'), b'Building': (2, 'Image bauen'), b'Starting': (4, 'Dienst starten')}
+    phases = ['Ubuntu', 'Images', tr('Databases', 'Datenbanken'), tr('Services', 'Dienste'), tr('Verify', 'Prüfung')]
+    fixed = {b'Ubuntu packages and private bridges': (1, tr('Ubuntu packages and private networks', 'Ubuntu-Pakete und private Netze')),
+             b'Provisioning databases': (3, tr('Provision databases', 'Datenbanken einrichten')),
+             b'Checking provider placement': (5, tr('Check providers and services', 'Provider und Dienste prüfen'))}
+    actions = {b'Pulling': (2, tr('Pull image', 'Image laden')), b'Building': (2, tr('Build image', 'Image bauen')), b'Starting': (4, tr('Start service', 'Dienst starten'))}
     with contextlib.ExitStack() as active:
         for raw in stream:
             line = raw.rstrip(b'\r\n')
@@ -198,7 +203,7 @@ def installation(wizard, stream):
                 active.close()
                 active.enter_context(wizard.busy(label, stages=phases, stage=stage,
                                                  percent=(stage-1)*100//len(phases),
-                                                 subtitle='Installation   /   Phase ' + str(stage) + ' von 5'))
+                                                 subtitle='Installation   /   Phase ' + str(stage) + tr(' of 5', ' von 5')))
             except (OSError, subprocess.SubprocessError):
                 # An unavailable display must not interrupt a remote installation.
                 print(label, file=sys.stderr)

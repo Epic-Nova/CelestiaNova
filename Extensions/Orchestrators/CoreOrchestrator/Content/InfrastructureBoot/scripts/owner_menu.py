@@ -5,6 +5,7 @@ import copy
 import fcntl
 import json
 import os
+from owner_language import tr
 from pathlib import Path
 import queue
 import re
@@ -60,7 +61,7 @@ def read_private(path):
         info = os.fstat(stream.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid()
                 and not info.st_mode & 0o077 and 0 < info.st_size <= LIMIT,
-                "Der Plan muss eine private, reguläre Datei mit Modus 0600 sein.")
+                tr('Select a private regular plan file with mode 0600.', "Der Plan muss eine private, reguläre Datei mit Modus 0600 sein."))
         return stream.read(LIMIT+1)
 
 
@@ -68,22 +69,22 @@ def field_error(name, value):
     if not value:
         return None  # Drafts are supported. Deployment has a stricter readiness check.
     if not isinstance(value, str) or not value.isascii() or not value.isprintable() or len(value) > 256:
-        return "Nur druckbare ASCII-Zeichen, höchstens 256."
+        return tr('Use at most 256 printable ASCII characters.', "Nur druckbare ASCII-Zeichen, höchstens 256.")
     if name == "repository" and not (owner_sources.REPO.fullmatch(value) or owner_sources.TREE.fullmatch(value)):
-        return "GitHub-URL ohne Anmeldedaten mit .git oder /tree/Branch/Ordner verwenden."
+        return tr('Use a GitHub URL without credentials ending in .git or /tree/branch/folder.', "GitHub-URL ohne Anmeldedaten mit .git oder /tree/Branch/Ordner verwenden.")
     if name == "ref" and not COMMIT.fullmatch(value):
-        return "40 Hexadezimalzeichen in Kleinschreibung eintragen oder Use HEAD wählen."
+        return tr('Enter 40 lowercase hexadecimal digits or select Use HEAD.', "40 Hexadezimalzeichen in Kleinschreibung eintragen oder Use HEAD wählen.")
     if name == "domain" and (len(value) > 253 or not DOMAIN.fullmatch(value)):
-        return "Domain in Kleinbuchstaben ohne https:// oder Pfad eintragen."
+        return tr('Enter the lowercase domain without https:// or a path.', "Domain in Kleinbuchstaben ohne https:// oder Pfad eintragen.")
     if name == "port" and (not re.fullmatch("[1-9][0-9]{0,4}", value) or int(value) > 65535):
-        return "Eine Portnummer von 1 bis 65535 eintragen."
+        return tr('Enter a port between 1 and 65535.', "Eine Portnummer von 1 bis 65535 eintragen.")
     if name == "context" and value != "." and not PATH.fullmatch(value):
-        return "Einen relativen Ordner oder . für das Repository angeben."
+        return tr('Enter a relative folder or . for the repository root.', "Einen relativen Ordner oder . für das Repository angeben.")
     if name == "dockerfile" and not (PATH.fullmatch(value) or value in
                                       ("@celestia/auth", "@celestia/portal", "@celestia/laravel", "@celestia/astro")):
-        return "Relativen Dockerfile-Pfad oder eine Celestia-Vorlage eintragen."
+        return tr('Enter a relative Dockerfile path or a Celestia preset.', "Relativen Dockerfile-Pfad oder eine Celestia-Vorlage eintragen.")
     if name == "env_file" and not (PATH.fullmatch(value) and value.startswith("env/") and value.endswith(".env")):
-        return "Nur den Pfad im Format env/name.env eintragen."
+        return tr('Use a path like env/name.env.', "Nur den Pfad im Format env/name.env eintragen.")
 
 
 def sources(plan):
@@ -93,10 +94,10 @@ def sources(plan):
 class Plan:
     def __init__(self, workspace, path):
         require(workspace.is_absolute() and path == workspace/"owner.infraboot" and not workspace.is_symlink(),
-                "Wähle den absoluten Arbeitsordner und dessen owner.infraboot.")
+                tr('Select the absolute workspace path and its owner.infraboot.', "Wähle den absoluten Arbeitsordner und dessen owner.infraboot."))
         info = workspace.stat()
         require(stat.S_ISDIR(info.st_mode) and not info.st_mode & 0o077 and info.st_uid == os.getuid(),
-                "Der Arbeitsordner muss privat sein (chmod 700).")
+                tr('Use a private workspace (chmod 700).', "Der Arbeitsordner muss privat sein (chmod 700)."))
         self.workspace = workspace.resolve()
         self.path = self.workspace/path.name
         self.original = read_private(self.path)
@@ -116,16 +117,16 @@ class Plan:
                 require(not problem, f"{app} · {label}. {problem}")
             if src["enabled"] and src["domain"]:
                 other = domains.setdefault(src["domain"], app)
-                require(other == app, f"{app} und {other} brauchen unterschiedliche Domains.")
+                require(other == app, tr(f"{app} and {other} require separate domains.", f"{app} und {other} brauchen unterschiedliche Domains."))
         for node in self.data["nodes"]:
             if node.get("source", {}).get("enabled", True):
                 for dep in self.dependencies(node["id"]):
                     if dep in self.apps and not self.apps[dep]["enabled"]:
-                        raise Invalid(f"{node['id']} benötigt {dep}. Prüfe die Auswahl der Anwendungen.")
+                        raise Invalid(tr(f"{node['id']} requires {dep}. Check selected applications.", f"{node['id']} benötigt {dep}. Prüfe die Auswahl der Anwendungen."))
 
     def check(self, save=False):
         self.review()
-        changed = "Die Datei wurde außerhalb des Menüs geändert. Öffne den Plan erneut."
+        changed = tr('File changed outside the editor. Reopen the plan.', "Die Datei wurde außerhalb des Menüs geändert. Öffne den Plan erneut.")
         require(read_private(self.path) == self.original, changed)
         if self.apps == self.saved:
             validate(self.workspace, self.path)

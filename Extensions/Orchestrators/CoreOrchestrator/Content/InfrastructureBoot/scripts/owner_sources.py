@@ -1,6 +1,7 @@
 """Resolve a reviewed commit on the Mac. No Git credential or dotenv enters a build context."""
 import io
 import os
+from owner_language import tr
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -28,16 +29,16 @@ def check_draft(workspace, path):
         proc = subprocess.run(["node", HERE/"control.mjs", workspace, "owner-check", path, "owner"],
                               cwd=HERE, capture_output=True, stdin=subprocess.DEVNULL, timeout=30)
     except FileNotFoundError:
-        raise BuildInputError("Node.js fehlt. Installiere Node.js 22+ und öffne das Menü erneut.") from None
+        raise BuildInputError(tr('Install Node.js 22+ and reopen the menu.', "Node.js fehlt. Installiere Node.js 22+ und öffne das Menü erneut.")) from None
     except subprocess.TimeoutExpired:
-        raise BuildInputError("Die lokale Planprüfung hat zu lange gedauert.") from None
+        raise BuildInputError(tr('Local plan validation timed out.', "Die lokale Planprüfung hat zu lange gedauert.")) from None
     line = proc.stdout.removesuffix(b"\n")
     if len(line) < 1024 and all(32 <= ch <= 126 for ch in line):
         if proc.returncode == 0 and line.startswith(b"Plan validated. "):
             return
         if proc.returncode == 1 and line.startswith(b"Plan rejected. "):
             raise BuildInputError(line.decode("ascii"))
-    raise BuildInputError("Planprüfung nicht verfügbar. Prüfe Node.js 22+ und baue Celestia neu.")
+    raise BuildInputError(tr('Plan validation unavailable. Check Node.js 22+ and rebuild Celestia.', "Planprüfung nicht verfügbar. Prüfe Node.js 22+ und baue Celestia neu."))
 
 
 def git(*args, directory=None):

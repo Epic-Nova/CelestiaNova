@@ -29,6 +29,10 @@ const char* tick(void* data, const char* event) noexcept {
 }
 
 namespace Core {
+static thread_local bool german = false;
+void SetCanvasGerman(bool enabled) { german = enabled; }
+bool CanvasGerman() { return german; }
+
 Json RunCanvas(const Json& model, CanvasTick onTick) {
     Context context{onTick, {}, {}};
     const auto request = model.dump(-1, ' ', false, Json::error_handler_t::replace);

@@ -46,7 +46,7 @@ def canvas_tool():
         candidate = root/folder/'NovaOwnerCanvas'
         if candidate.is_file() and not candidate.is_symlink() and os.access(candidate, os.X_OK):
             return candidate
-    raise Invalid('NovaOwnerCanvas fehlt. Bitte Celestia neu bauen.')
+    raise Invalid('NovaOwnerCanvas is missing. Rebuild Celestia.')
 
 
 def ssh_env():
@@ -59,7 +59,8 @@ def ssh_env():
 def fido_env():
     env = ssh_env()
     if os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
-        env.update(SSH_ASKPASS=str(canvas_tool()), SSH_ASKPASS_REQUIRE='force', DISPLAY='celestia:0')
+        env.update(CELESTIA_UI_LANGUAGE=os.environ.get('CELESTIA_UI_LANGUAGE', 'en'),
+                   SSH_ASKPASS=str(canvas_tool()), SSH_ASKPASS_REQUIRE='force', DISPLAY='celestia:0')
     return env
 
 

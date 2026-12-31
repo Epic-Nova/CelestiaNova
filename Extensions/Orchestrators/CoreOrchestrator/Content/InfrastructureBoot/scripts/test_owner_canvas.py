@@ -39,10 +39,14 @@ class WizardTests(unittest.TestCase):
         wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()
         wizard.choose.side_effect = ['read', 'read', '1']
         attempts = []
+        pin = Mock()
+        pin.wait.return_value = 0
         def read(cmd, *, cwd, timeout, env, stdin, stdout, stderr):
             self.assertEqual(cmd[1:], ['-K'])
             self.assertEqual(timeout, 120)
-            self.assertEqual((stdin, stdout, stderr), (subprocess.DEVNULL, subprocess.DEVNULL, subprocess.PIPE))
+            self.assertIs(stdin, pin.stdout)
+            self.assertEqual(env['CELESTIA_RESIDENT_IMPORT'], '1')
+            self.assertEqual((stdout, stderr), (subprocess.DEVNULL, subprocess.PIPE))
             attempts.append(cwd)
             if len(attempts) == 1:
                 return subprocess.CompletedProcess(cmd, 1, stderr=b'Provider "internal" returned failure -4')
@@ -50,6 +54,7 @@ class WizardTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0)
         with tempfile.TemporaryDirectory() as tmp, patch.object(launcher, 'ui', wizard), \
                 patch.object(canvas, 'device_status', return_value='YubiKey verbunden'), \
+                patch.object(subprocess, 'Popen', return_value=contextlib.nullcontext(pin)), \
                 patch.object(subprocess, 'run', read):
             picked = launcher.choose_identity(Path(tmp).resolve(), {})
             self.assertEqual(picked, attempts[1]/'handle')

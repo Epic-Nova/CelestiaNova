@@ -580,6 +580,7 @@ impl Paint<'_> {
 impl Paint<'_> {
     fn picker(&mut self, model: &Value, f: &Form, scroll: usize) {
         let home = model["kind"] == "home";
+        let de = model["language"] == "de";
         let (w, h) = (self.w, self.h);
         let split = w >= 65;
         let big = home && h >= 22;
@@ -600,9 +601,18 @@ impl Paint<'_> {
             self.at(pad, 1, "✦", FOCUS);
             self.at(pad + 3, 1, "C E L E S T I A", Style::from(ICE).bold());
             self.logo(pad, 3);
-            self.at(pad, 8, "Local workspace", Style::from(MUTED).bold());
+            self.at(
+                pad,
+                8,
+                if de {
+                    "Lokaler Arbeitsbereich"
+                } else {
+                    "Local workspace"
+                },
+                Style::from(MUTED).bold(),
+            );
             if split {
-                self.right(1, "◌  LOCAL", GOOD)
+                self.right(1, if de { "◌  LOKAL" } else { "◌  LOCAL" }, GOOD)
             }
         } else {
             self.header(string(model, "title"), string(model, "subtitle"));
@@ -685,6 +695,9 @@ impl Paint<'_> {
             y = height + 2;
         } else if split {
             let caption = match string(model, "title") {
+                "Erweiterungen" => "ERWEITERUNGEN",
+                "Optionen" => "GERÄTEEINSTELLUNGEN",
+                "Netzwerk verbinden" => "NETZWERKVERZEICHNIS",
                 "Extensions" => "EXTENSION LIBRARY",
                 "Options" => "DEVICE SETTINGS",
                 "Connect to network" => "NETWORK DIRECTORY",
@@ -757,12 +770,26 @@ impl Paint<'_> {
         }
         let footer = format!(
             "Esc {}    {}/{}",
-            if home { "Quit" } else { "Back" },
+            match (de, home) {
+                (true, true) => "Beenden",
+                (true, false) => "Zurück",
+                (false, true) => "Quit",
+                _ => "Back",
+            },
             (f.index + 1).min(n),
             n
         );
         self.band(h - 1, RAISED);
-        self.at(1, h - 1, "↑↓ Move   Enter Open", ICE);
+        self.at(
+            1,
+            h - 1,
+            if de {
+                "↑↓ Wahl   Enter Öffnen"
+            } else {
+                "↑↓ Move   Enter Open"
+            },
+            ICE,
+        );
         if w >= 72 {
             self.at(
                 25,
@@ -770,7 +797,13 @@ impl Paint<'_> {
                 &format!(
                     "C {}   M {}   ? Info",
                     self.mode.label(),
-                    if self.motion { "Pause" } else { "Animate" }
+                    if self.motion {
+                        "Pause"
+                    } else if de {
+                        "Start"
+                    } else {
+                        "Animate"
+                    }
                 ),
                 FOCUS,
             );
