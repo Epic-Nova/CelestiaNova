@@ -8,7 +8,7 @@ import sys
 import owner
 
 
-def main(workspace, check_control=False, inventory=False, gateway=False, cloudflare=None, restore=None, website=False, services=False):
+def main(workspace, check_control=False, inventory=False, gateway=False, cloudflare=None, restore=None, website=False, services=False, catalog=False):
     config = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(config['identity']).expanduser()
     if not identity.is_absolute():
@@ -21,6 +21,9 @@ def main(workspace, check_control=False, inventory=False, gateway=False, cloudfl
         mode = 'restore' if restore else 'apply'
         command = 'set -eu\n/usr/bin/python3 -IB - '+mode+' '+' '.join(pair)+" <<'PYTHON'\n"
         script = command.encode() + Path(__file__).with_name('repair_cloudflare.py').read_bytes() + b"\nPYTHON\n"
+    if catalog:
+        import repair_catalog
+        script = repair_catalog.script()
     if services:
         script = Path(__file__).with_name('check_services.sh').read_bytes()
     if website:
@@ -51,8 +54,9 @@ if __name__ == '__main__':
     modes.add_argument('--restore-mirai', nargs=2, metavar=('NS1','NS2'), help='Undo the temporary Epic Nova policy for the supplied pair')
     modes.add_argument('--website', action='store_true', help='Install NovaVerse outage page and check the owner origin')
     modes.add_argument('--check-services', action='store_true', help='Read-only portal, gateway and Auth discovery diagnostics')
+    modes.add_argument('--repair-catalog', action='store_true', help='Connect the stock gateway to the Primary catalog')
     args = parser.parse_args()
     try:
-        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control, args.repair_inventory, args.repair_gateway, args.cloudflare, args.restore_mirai, args.website, args.check_services))
+        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control, args.repair_inventory, args.repair_gateway, args.cloudflare, args.restore_mirai, args.website, args.check_services, args.repair_catalog))
     except (OSError, ValueError, KeyError, owner.bootstrap.Invalid) as exc:
         sys.exit('Check owner.json, the VPN and SSH identity. '+type(exc).__name__)

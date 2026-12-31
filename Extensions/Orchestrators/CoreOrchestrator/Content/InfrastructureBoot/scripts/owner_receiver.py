@@ -868,6 +868,8 @@ def launch(name,image,public,req,migrate=False):
             args.extend(('--add-host','celestia:'+networks('celestia')[-1][1],
                          '-e','GATEWAY_MESH_CA_FILE=/run/secrets/provider-ca.pem'))
     if name=='gateway':
+        args.extend(('--add-host','celestia-primary:'+networks('celestia')[0][1],
+                     '-e','GATEWAY_PRIMARY_CATALOG_URL=http://celestia-primary:19080/catalog'))
         for ext,setting in [('crt','CERT'),('key','KEY')]:
             # The proxy retains its own root-only TLS material.
             path=ROOT/('gateway.'+ext)

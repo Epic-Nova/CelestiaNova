@@ -56,3 +56,11 @@ With WireGuard and the owner YubiKey connected run `python3 cloudflare_tls.py` f
 The Ubuntu host installs Certbot and its Cloudflare plugin. It checks DNS-01 in staging before production, imports the certificate into KeyForge and verifies both origin hostnames after nginx reload. A failed origin check restores the previous nginx configuration. Keep the apex A record pointing at the server and www as a CNAME to the apex. The command creates temporary challenge records only. Use Cloudflare Full (strict) after verifying all proxied origins in that zone. Private endpoints retain internal TLS.
 
 The root-only /etc/celestia-owner/public-tls directory contains the separate encrypted token, local wrapping key and ACME state. Protect its backups as secrets. Server root can decrypt the token. The systemd timer celestia-public-tls.timer checks twice daily. Inspect sudo journalctl -u celestia-public-tls.service for failures. Use this timer rather than manually renewing this isolated lineage. Replace DNS validation before moving authoritative DNS away from Cloudflare.
+
+For a healthy gateway that returns catalog_unavailable at /, run
+`python3 repair_portal.py --repair-catalog` from the Mac scripts directory.
+The stock owner repair checks the private Primary bridge, briefly replaces the gateway
+using its installed image and verifies the catalog and status from the portal.
+The prior container is retained for rollback. Port 19080 stays internal.
+Run `python3 repair_portal.py --check-services` afterwards. Auth discovery
+with an operator session can differ from these unsigned probes.
