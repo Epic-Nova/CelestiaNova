@@ -109,6 +109,14 @@ def deployment_rows(cfg, access, networks, site_networks):
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
                        attributes=attrs,
                        actions=[])
+        if "stalwart" in sources and "stalwart" in cfg.get("packages", {}):
+            available = catalog.get("mail_admin") is True
+            yield dict(id="service:stalwart", network="internal", section="mail", kind="Mail server",
+                       name="Stalwart", status="unknown", detail="Private administration · VPN required",
+                       attributes=[dict(label="Admin access", value="VPN only" if available else "Setup required"),
+                                   dict(label="Mail host", value="mlsrv1.epicnova.net"),
+                                   dict(label="SMTP submission", value="465 / 587"),
+                                   dict(label="IMAP over TLS", value="993")], actions=[])
     if not site_networks or not cfg.get("delegation"):
         return
     try:
@@ -142,7 +150,7 @@ def menu_sections(resources, requested, unavailable):
         if key not in grouped and key not in requested:
             continue
         rows = [r for r in grouped.get(key, ()) if not r["id"].startswith("onboarding:")]
-        if key in unavailable or (rows and all(r["status"] in ("unknown", "offline") and
+        if key in unavailable or (rows and all(r["id"] != "service:stalwart" and r["status"] in ("unknown", "offline") and
                                                 not r["actions"] for r in rows)):
             state = "unavailable"
         else:

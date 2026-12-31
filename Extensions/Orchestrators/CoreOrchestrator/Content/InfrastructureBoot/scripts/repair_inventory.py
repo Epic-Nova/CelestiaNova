@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 OLD = '37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5'
-NEW = '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7'
+NEW = '1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76'
 
 SCRIPT = r"""set -eu
 name=cn-owner-celestia
@@ -18,6 +18,7 @@ sys.path.insert(0,'/opt/infrastructureboot')
 import dashboard
 cfg=json.loads(pathlib.Path('/state/dashboard/dashboard.json').read_bytes())
 rows=list(dashboard.deployment_rows(cfg,{'packages':True},{'internal'},set()))
+rows=[r for r in rows if r['id'].startswith('package:')]
 if not rows or len(rows)!=len(cfg['packages']):
     sys.exit('Incomplete package inventory')
 print('Inventory readable. Packages:',len(rows))

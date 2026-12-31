@@ -18,7 +18,7 @@ import time
 NAME = 'cn-owner-celestia'
 BASE = Path('/opt/infrastructureboot')
 ORIGINAL = {
-    'dashboard.py': ['37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
+    'dashboard.py': ['3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb'],
     'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
                            'c0bd7013f614b164c429a8093c32d029b85543edfdc92852722ff11367727363'],
@@ -42,13 +42,15 @@ def replace(path, data, info):
 def patch_modules(payload, restore=False, uid=0):
     changes=[]
     for name, known in ORIGINAL.items():
+        if restore and restore is not True and name not in restore:
+            continue
         path=BASE/name
         info=path.lstat()
         if path.resolve(strict=True)!=path or info.st_uid!=uid or not stat.S_ISREG(info.st_mode):
             raise RuntimeError('Unexpected module location')
         old=path.read_bytes()
         new=base64.b64decode(payload[name], validate=True)
-        backup=path.with_suffix(path.suffix+'.pre-sources')
+        backup=path.with_suffix(path.suffix+'.pre-'+hashlib.sha256(new).hexdigest()[:12])
         if restore:
             if old!=new or not backup.exists():
                 continue
@@ -108,6 +110,9 @@ def upgrade(root, payload, program):
         docker('inspect','--format','{{.State.Health.Status}}',NAME)!='healthy'):
         raise RuntimeError('Check installation identity and Primary health')
     cfg['catalog']=public_catalog(marker)
+    nginx=root/'nginx.conf'
+    if nginx.exists() and 'ssl_certificate /etc/celestia-owner/secrets/edge/mail-admin.crt;' in nginx.read_text():
+        cfg['catalog']['mail_admin']=True
     cfg['packages']=marker['images']
     if set(cfg['catalog']['packages'])!=set(cfg['packages']):
         raise RuntimeError('Invalid package metadata')
@@ -140,7 +145,7 @@ def upgrade(root, payload, program):
         if path.read_bytes()==json.dumps(cfg).encode():
             replace(path,raw,info)
         if changes:
-            update(True)
+            update(changes)
         restart()
         raise
 

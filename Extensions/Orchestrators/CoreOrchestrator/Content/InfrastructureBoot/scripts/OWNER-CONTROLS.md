@@ -20,3 +20,25 @@ Each upgrade has separate recovery. If only the Primary update fails, the portal
 3. Choose **Packages** or **Git sources**. The choices represent the server's installed images and the exact Git revisions used to build them. A new hostname needs a registered zone and a matching Plan route. Registration issues a DNS challenge. For existing projects use **Websites → Assign source**. Verify the digest or commit and approve. A changed pin or DNS mismatch blocks the assignment.
 4. The link persists in the website record. Linking an already routed application preserves the running container. A different repository, new commit, or route change requires a deployment. Static websites keep the separate ZIP and HTML release workflow.
 5. [Auth API](https://dashboard.network.epicnova.net/network/auth/) reads the signed-in account's published schema. Network administrators get their permitted server profiles. Platform administration still requires platform grants. Other service workspaces require an advertised contract and a reachable service. VPN and certificate downloads require configured KeyForge workers.
+
+## Services and private Mail dashboard
+
+**Services** includes the installed Plan inventory. Unreported means that no live probe is attached to that inventory row. Use the package details for pinned versions, the domain links for configured sites and the service links for available controls. An operator grant and a configured worker are still required for actions.
+
+For the standard Epic Nova owner deployment, enable Stalwart from the same scripts directory with WireGuard active and your hardware key inserted. This is optional and can run after both upgrades.
+
+```sh
+python3 enable_mail.py && python3 upgrade_controls.py
+```
+
+This checks Stalwart's private HTTP health and web admin bundle, issues a server certificate via the installed KeyForge CA and reloads the owner nginx service. It accepts HTTPS only on 10.77.240.1 from the owner peer 10.77.240.2. Retain the internal CA trust on your Mac. If the bundle check fails, check Stalwart's outbound access to GitHub. Schedule certificate renewal before expiry. This helper does not automate renewal.
+
+On the owner Mac use private DNS or edit `/etc/hosts` with `sudo nano /etc/hosts`. Keep one mapping for this name.
+
+```text
+10.77.240.1 mlsrv1.epicnova.net
+```
+
+Verify with `dscacheutil -q host -a name mlsrv1.epicnova.net`. This override also affects mail clients using this hostname on that Mac. Prefer VPN-scoped DNS if you use it for IMAP or SMTP. Leave public A, MX, PTR and Cloudflare delegation unchanged.
+
+Open [Mail](https://dashboard.network.epicnova.net/network/control/?section=mail), approve operator access and select **Stalwart → Open mail dashboard**. Check HTTPS before signing in. The [native dashboard](https://mlsrv1.epicnova.net/admin/) uses Stalwart credentials. For a fresh owner setup the account is `admin@epicnova.net`. Its initial password is stored on the server in the root-only `/etc/celestia-owner/mail-setup/admin.json`. Read it only in a private administrator session and rotate it. Never paste the file into a ticket or chat.
