@@ -60,3 +60,39 @@ class Controls(unittest.TestCase):
                 path.write_bytes(b'custom')
                 with self.assertRaises(RuntimeError):
                     apply(payload)
+
+    def test_server_build_with_inventory_only_repair(self):
+        import os
+        import subprocess
+        folder=Path(__file__).resolve().parents[1]/'deploy/celestia'
+        revision='cb3f8da'
+        if subprocess.run(['git','cat-file','-e',revision+'^{commit}'],cwd=folder,
+                          stderr=subprocess.DEVNULL).returncode:
+            self.skipTest('Historical owner build unavailable in shallow checkout')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            original={}
+            payload={}
+            for name in module.ORIGINAL:
+                ref='94e3267' if name=='dashboard.py' else revision
+                original[name]=subprocess.check_output(['git','show',ref+':./'+name],cwd=folder)
+                (root/name).write_bytes(original[name])
+                payload[name]=base64.b64encode((folder/name).read_bytes()).decode()
+            with patch.object(module,'BASE',root):
+                def apply(restore=False):
+                    module.patch_modules(payload,restore,os.geteuid())
+                path=root/'owner_dashboard.py'
+                backup=path.with_suffix('.py.pre-'+hashlib.sha256((folder/path.name).read_bytes()).hexdigest()[:12])
+                backup.write_bytes(b'preserve')
+                with self.assertRaisesRegex(RuntimeError,'Existing backup'):
+                    apply()
+                self.assertEqual(backup.read_bytes(),b'preserve')
+                self.assertEqual((root/'dashboard.py').read_bytes(),original['dashboard.py'])
+                backup.unlink()
+                apply()
+                apply()
+                for name in original:
+                    self.assertEqual((root/name).read_bytes(),(folder/name).read_bytes())
+                apply(True)
+                for name,data in original.items():
+                    self.assertEqual((root/name).read_bytes(),data)

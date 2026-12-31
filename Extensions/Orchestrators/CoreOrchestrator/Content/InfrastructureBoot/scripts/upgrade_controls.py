@@ -24,7 +24,10 @@ ORIGINAL = {
                            'c0bd7013f614b164c429a8093c32d029b85543edfdc92852722ff11367727363'],
     'dashboard_ops_worker.py': ['b91ff50a39ee258888c35f496493e565107c5693770c319e6db9e27571bc6f1e',
                                 '362df852063254a0b45982413ba79dd024f2b3e7d10f2709f332e1686300c6fe'],
-    'owner_dashboard.py': ['3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0'],
+    # cb3f8da shipped with server builds. The inventory-only repair updated
+    # dashboard.py independently, leaving this module at its original revision.
+    'owner_dashboard.py': ['f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
+                           '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0'],
     'dashboard-menus.json': ['45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
 }
 
@@ -59,8 +62,10 @@ def patch_modules(payload, restore=False, uid=0):
                 raise RuntimeError('Unknown rollback file')
         elif old==new:
             continue
-        elif hashlib.sha256(old).hexdigest() not in known or backup.exists():
-            raise RuntimeError('Unexpected installed module or backup: '+name)
+        elif hashlib.sha256(old).hexdigest() not in known:
+            raise RuntimeError(f'Unrecognized installed module {name} sha256={hashlib.sha256(old).hexdigest()}. No modules changed.')
+        elif backup.exists() or backup.is_symlink():
+            raise RuntimeError(f'Existing backup {backup.name}. No modules changed. Preserve the backup for review.')
         if name.endswith('.py'):
             compile(new,name,'exec')
         else:
