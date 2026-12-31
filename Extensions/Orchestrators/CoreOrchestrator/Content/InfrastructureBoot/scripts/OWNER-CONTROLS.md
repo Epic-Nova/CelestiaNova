@@ -48,3 +48,11 @@ Run `python3 enable_mail.py --check` from the Mac for a read-only diagnosis. It 
 The sidebar links to dedicated pages at `/network/control/{section}/` for instances, sites, dns, mail, vpn, certificates, gateways, fleet and backups. These views share the Primary's permission checks. Installed roles can appear before runtime telemetry. Empty sections do not grant any commands.
 
 After the VPN listener is verified, use `python3 enable_mail.py --configure-mac` on your Mac to check private HTTPS and optionally append the missing hosts entry. The prompt from sudo is for the local Mac administrator password. The command refuses conflicting entries. Remove the line marked `# Celestia Mail` to undo the override. Skip this option if you use the public hostname for IMAP or SMTP.
+
+## Public HTTPS for NovaVerse
+
+With WireGuard and the owner YubiKey connected run `python3 cloudflare_tls.py` from this directory on the Mac. Use a Cloudflare API token scoped to epicnova.net with Zone DNS Edit and Zone Read. Enter the token at the hidden prompt only. The existing owner admin connection carries it over SSH. Re-run to replace the token.
+
+The Ubuntu host installs Certbot and its Cloudflare plugin. It checks DNS-01 in staging before production, imports the certificate into KeyForge and verifies both origin hostnames after nginx reload. A failed origin check restores the previous nginx configuration. Keep the apex A record pointing at the server and www as a CNAME to the apex. The command creates temporary challenge records only. Use Cloudflare Full (strict) after verifying all proxied origins in that zone. Private endpoints retain internal TLS.
+
+The root-only /etc/celestia-owner/public-tls directory contains the separate encrypted token, local wrapping key and ACME state. Protect its backups as secrets. Server root can decrypt the token. The systemd timer celestia-public-tls.timer checks twice daily. Inspect sudo journalctl -u celestia-public-tls.service for failures. Use this timer rather than manually renewing this isolated lineage. Replace DNS validation before moving authoritative DNS away from Cloudflare.
