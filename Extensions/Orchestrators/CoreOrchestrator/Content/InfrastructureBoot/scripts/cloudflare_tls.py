@@ -188,14 +188,17 @@ def client():
         sys.exit('Invalid email')
     if input('Accept https://letsencrypt.org/repository/ terms and issue for epicnova.net + www? [y/N] ').lower()!='y':
         return
-    import warnings
-    with warnings.catch_warnings():
-        warnings.simplefilter('error',getpass.GetPassWarning)
-        token=getpass.getpass('Cloudflare DNS edit API token (hidden): ').strip()
-    if not re.fullmatch('[A-Za-z0-9_-]{20,256}',token):
-        sys.exit('Invalid API token format')
-    code=Path(__file__).read_text()
+    print('Checking owner key, WireGuard and SSH before requesting the Cloudflare token.')
     with owner.bootstrap.owner_connection(identity,pin) as ssh:
+        run(*ssh,'sudo -n /usr/bin/test -f /etc/celestia-owner/nginx.conf',
+            stdin=subprocess.DEVNULL,env=owner.bootstrap.fido_env())
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('error',getpass.GetPassWarning)
+            token=getpass.getpass('Cloudflare DNS edit API token (hidden): ').strip()
+        if not re.fullmatch('[A-Za-z0-9_-]{20,256}',token):
+            sys.exit('Invalid API token format')
+        code=Path(__file__).read_text()
         command="""sudo -n /usr/bin/python3 -IB -c 'import json,sys; p=json.load(sys.stdin); exec(p["code"],{"__name__":"remote","payload":p})'"""
         run(*ssh,command,input=json.dumps(dict(email=email,token=token,code=code)).encode(),env=owner.bootstrap.fido_env())
 
@@ -206,4 +209,12 @@ elif __name__=='__main__':
     if sys.argv[1:]==['--renew'] and os.geteuid()==0:
         server()
     else:
-        client()
+        import owner
+        try:
+            client()
+        except owner.bootstrap.PivReadError as error:
+            sys.exit(str(error)+' No token sent. Close smart-card apps, reconnect the key and run ykman piv info.')
+        except owner.bootstrap.Invalid as error:
+            sys.exit(str(error))
+        except subprocess.CalledProcessError as error:
+            sys.exit(f'Owner connection or TLS setup failed (exit {error.returncode}). Check the last step above.')

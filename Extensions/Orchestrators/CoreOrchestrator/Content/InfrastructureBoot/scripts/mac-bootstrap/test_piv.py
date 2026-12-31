@@ -153,3 +153,16 @@ class PivTests(unittest.TestCase):
                 identity.write_text('changed')
                 with self.assertRaisesRegex(b.Invalid, 'does not match'):
                     b.admin_key(identity)
+
+class ReaderRecovery(unittest.TestCase):
+    def test_only_reader_errors_retry(self):
+        reader=b.PivReadError('busy','reader',1)
+        pem=b'-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n'
+        with patch.object(b,'tool',side_effect=lambda name:name),patch.object(b.shutil,'which',return_value='/bin/ykman'),patch.object(time,'sleep'),patch.object(b,'piv_read',side_effect=[reader,reader,reader,pem]) as read:
+            self.assertEqual(b.read_slot_9a()[0],pem)
+            self.assertEqual(read.call_args.args[0],['ykman','piv','certificates','export','9a','-'])
+            read.reset_mock()
+            read.side_effect=b.PivReadError('missing','slot',1)
+            with self.assertRaises(b.PivReadError):
+                b.read_slot_9a()
+            read.assert_called_once()

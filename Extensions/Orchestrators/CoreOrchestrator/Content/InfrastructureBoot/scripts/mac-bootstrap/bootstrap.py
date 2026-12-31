@@ -220,8 +220,22 @@ def piv_read(cmd, failure, data=b''):
 
 def read_slot_9a():
     """Export the public certificate from exactly 9a. No token write operations."""
-    cert = piv_read([tool('yubico-piv-tool'), '-a', 'read-certificate', '-s', '9a'],
-                    'Cannot read PIV 9a. Connect one YubiKey with an authentication certificate.')
+    command = [tool('yubico-piv-tool'), '-a', 'read-certificate', '-s', '9a']
+    failure = 'Cannot read PIV 9a. Connect one YubiKey with an authentication certificate.'
+    for delay in (0, 0.6, 1.4):
+        if delay:
+            time.sleep(delay)
+        try:
+            cert = piv_read(command, failure)
+            break
+        except PivReadError as error:
+            if error.reason != 'reader':
+                raise
+            if delay == 1.4:
+                if not shutil.which('ykman'):
+                    raise
+                cert = piv_read([tool('ykman'), 'piv', 'certificates', 'export', '9a', '-'],
+                                'Both PIV readers failed. Reconnect one YubiKey and check ykman piv info.')
     require(cert.count(b'-----BEGIN CERTIFICATE-----') == 1, 'Expected one certificate in PIV 9a.')
     try:
         der = ssl.PEM_cert_to_DER_cert(cert.decode('ascii').strip())
