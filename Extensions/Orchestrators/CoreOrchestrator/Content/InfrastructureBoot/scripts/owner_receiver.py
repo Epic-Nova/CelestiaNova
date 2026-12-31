@@ -753,6 +753,7 @@ MIGRATION_ERRORS = {
     'db-tls': (b'certificate verify failed',b'ssl connection',b'cannot connect to mysql using ssl'),
     'db-duplicate': (b'duplicate entry',b'already exists',b'duplicate column'),
     'db-connect': (b'[2002]',b'[2003]',b'server has gone away'),
+    'db-invalid-default': (b'1067 invalid default value',),
     'db-schema': (b'sqlstate[',),
     'php-runtime': (b'uncaught error',b'php fatal error',b'could not find driver'),
     'redis-connect': (b'predis',b'redisexception',b'wrongpass'),

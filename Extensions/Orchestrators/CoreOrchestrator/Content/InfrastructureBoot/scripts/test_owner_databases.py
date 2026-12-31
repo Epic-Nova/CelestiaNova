@@ -127,6 +127,7 @@ class OwnerDatabases(unittest.TestCase):
         self.assertIn("After=docker.service", (units / "celestia-owner-db-guard.service").read_text())
         config = (self.etc / "mysql/mariadb.conf.d/99-celestia-owner.cnf").read_text()
         self.assertIn("require-secure-transport=ON", config)
+        self.assertIn("explicit-defaults-for-timestamp=ON", config.splitlines())
         self.assertIn("bind-address=172.30.240.1\n", config)
 
     def test_missing_bridge_or_ambiguous_cluster_fails_before_start(self):
@@ -147,8 +148,14 @@ class OwnerDatabases(unittest.TestCase):
             self.apply()
         self.assertEqual(list(self.db.glob("*.env")), [])
 
+    def test_mariadb_rejects_legacy_timestamp_defaults(self):
+        with mock.patch.object(owner, "_maria", side_effect=["1", "0"]) as sql:
+            with self.assertRaisesRegex(RuntimeError, "explicit timestamp"):
+                owner._mariadb(self.base, {}, "fixture")
+            self.assertIn("@@explicit_defaults_for_timestamp", sql.call_args.args[0])
+
     def test_mariadb_prevents_unrelated_schema_adoption(self):
-        with mock.patch.object(owner, "_maria", side_effect=["1", "0"]):
+        with mock.patch.object(owner, "_maria", side_effect=["1", "1", "0"]):
             with self.assertRaisesRegex(RuntimeError, "existing MariaDB"):
                 self.apply()
         self.assertFalse((self.db / ".mariadb-scope").exists())

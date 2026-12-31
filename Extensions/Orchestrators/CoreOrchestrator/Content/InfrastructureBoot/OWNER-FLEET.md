@@ -28,6 +28,10 @@ During Install, the SSH panel shows the image, elapsed minutes and seconds, Buil
 
 While a build is running the receiver sends an update at least every ten seconds. A quiet interval measures time since Docker emitted output. Parallel jobs may buffer their output until completion. The private workspace file `install.log` records image completion, reported build errors and extended quiet periods. Raw commands and build output stay off the SSH progress channel.
 
+### Resume Auth after a timestamp default error
+
+On Ubuntu 22.04 the managed MariaDB configuration explicitly enables `explicit-defaults-for-timestamp=ON`. Legacy implicit timestamp defaults can cause error 1067 for `ExpiresAt` in migration `2026_11_29_110000`. Update the Mac checkout and continue the same server build. The installer restarts MariaDB when the configuration changes and verifies the setting before migrations. Strict SQL mode stays enabled. Keep the existing databases, credentials and Git revisions.
+
 ### Migration failure during service startup
 
 When a one-shot migration exits unsuccessfully, the receiver checks the last 160 Docker log lines before rollback. The wizard records a fixed error category and exit code. The private `install.log` also includes the inferred phase, a migration timestamp and SQLSTATE where recognized. A dash means the field could not be determined. The installer does not copy the underlying SQL, arguments or exception text into this log. Share only the last migration and failure records for diagnosis. Avoid resetting databases or regenerating the owner credentials.

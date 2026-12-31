@@ -354,6 +354,8 @@ bind-address={HOST}
 port=3306
 skip-name-resolve
 local-infile=0
+# Keep strict mode and prevent implicit zero dates on subsequent TIMESTAMPs.
+explicit-defaults-for-timestamp=ON
 ssl-cert=/etc/mysql/owner-db.crt
 ssl-key=/etc/mysql/owner-db.key
 require-secure-transport=ON
@@ -387,6 +389,8 @@ def _mariadb(base, passwords, digest):
     _require(_maria(f"""SELECT @@bind_address='{HOST}' AND @@port=3306 AND @@have_ssl='YES'
         AND @@require_secure_transport=1 AND @@skip_name_resolve=1;""") == "1",
         "MariaDB private binding or TLS is inactive")
+    _require(_maria("SELECT @@explicit_defaults_for_timestamp=1;") == "1",
+             "MariaDB explicit timestamp defaults are inactive")
     # Reserve the service names only on an empty dedicated deployment. A
     # partial DDL install can resume under the same root-only reservation.
     reservation = base / "db/.mariadb-scope"
