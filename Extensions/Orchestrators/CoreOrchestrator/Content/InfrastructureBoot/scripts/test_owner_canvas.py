@@ -112,6 +112,42 @@ class WizardTests(unittest.TestCase):
             self.assertNotIn(fingerprint, log)
             agent.assert_not_called()
 
+    def test_build_progress_stream(self):
+        import owner_receiver as receiver
+        import sys
+        raw=io.StringIO()
+        with contextlib.redirect_stdout(raw):
+            proc=receiver.stream_build([sys.executable,'-c',
+                "import sys; print('#11 37.62 [42/263] Building CXX object secret',file=sys.stderr); sys.exit(1)"],None,5)
+        self.assertEqual(proc.returncode,1)
+        self.assertIn(b'secret',proc.stderr)
+        self.assertNotIn('secret',raw.getvalue())
+        self.assertIn('NOVA_BUILD cpp 11 42 263',raw.getvalue())
+        self.assertNotIn('complete',raw.getvalue())
+        wizard=Mock()
+        update=Mock()
+        wizard.busy.return_value=contextlib.nullcontext(update)
+        log=Mock()
+        with patch.dict('os.environ',CELESTIA_UI_LANGUAGE='en'):
+            canvas.installation(wizard,io.BytesIO(b'Building owner\n'+raw.getvalue().encode()+
+                b'NOVA_BUILD rust 11 0 0 142 60\nNOVA_BUILD secret 1 1 2 3 0\n'
+                b'NOVA_BUILD cpp 1 8 3 1 0\nNOVA_BUILD complete 0 0 0 150 0\n'),log)
+        self.assertEqual(update.call_count,3)
+        self.assertIn('42/263',update.call_args_list[0].args[0])
+        self.assertIn('02:22',update.call_args_list[1].args[0])
+        self.assertIn('No output for 60s',update.call_args_list[1].args[0])
+        self.assertIn('Image built',update.call_args.args[0])
+        self.assertNotIn('secret',str(log.mock_calls))
+
+    def test_buildkit_steps_and_timeout(self):
+        import owner_receiver as receiver
+        import sys
+        self.assertEqual(receiver.build_step(b'#8 [celestia_release 4/6] RUN cargo fetch --locked'),('fetch',8,4,6))
+        self.assertEqual(receiver.build_step(b'#11 37.62    Compiling hyper'),('rust',11,0,0))
+        self.assertIsNone(receiver.build_step(b'NOVA_BUILD complete 0 0 0 1 0'))
+        with self.assertRaises(subprocess.TimeoutExpired):
+            receiver.stream_build([sys.executable,'-c','import time; time.sleep(20)'],None,0.1)
+
     def test_only_known_status_lines(self):
         wizard = Mock()
         update=Mock()

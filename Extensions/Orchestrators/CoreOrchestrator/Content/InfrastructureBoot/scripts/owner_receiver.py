@@ -81,11 +81,79 @@ def failure(cmd, code, reason):
     print('NOVA_FAIL',operation(cmd),code,reason,flush=True)
 
 
+def build_step(line):
+    """Only numeric counters and fixed activities may cross the SSH boundary."""
+    match=re.match(rb'#(\d{1,5}) (?:\d+(?:\.\d+)? +)?(.*)',line)
+    if not match:
+        return
+    vertex=int(match[1])
+    text=match[2].strip()
+    step=re.match(rb'\[(?:[\w.-]+ +)?(\d{1,6})/ *(\d{1,6})\] +(.*)',text)
+    current=total=0
+    if step:
+        current,total=int(step[1]),int(step[2])
+        text=step[3]
+    for prefix,kind in (
+        (b'RUN cargo fetch','fetch'),(b'RUN apt','packages'),(b'RUN mkdir /work','native'),
+        (b'RUN ','run'),(b'COPY ','copy'),(b'FROM ','base'),(b'WORKDIR ','workdir'),
+        (b'Compiling ','rust'),(b'Downloaded ','fetch'),(b'Updating crates.io','fetch'),
+        (b'Building CXX','cpp'),(b'Building C ','cpp'),(b'Linking ','link'),
+        (b'Generating nova-rust','rust'),(b'Building CanvasCore','rust'),
+        (b'-- Configuring','configure'),(b'[internal] load','context'),
+        (b'transferring context','context'),(b'exporting','export'),(b'CACHED','cached'),
+        (b'ERROR:','error'),(b'FAILED:','error'),(b'DONE','done')):
+        if text.startswith(prefix):
+            return kind,vertex,current,total
+
+
+def stream_build(cmd,stdin,timeout):
+    import selectors
+    start=last_output=last_report=time.monotonic()
+    state=('starting',0,0,0)
+    reported=None
+    tail=partial=b''
+    with selectors.DefaultSelector() as selector, subprocess.Popen(
+            cmd,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+        try:
+            selector.register(proc.stdout,selectors.EVENT_READ)
+            while True:
+                left=start+timeout-time.monotonic()
+                if left<=0:
+                    raise subprocess.TimeoutExpired(cmd,timeout)
+                ready=selector.select(min(1,left))
+                if ready:
+                    block=os.read(proc.stdout.fileno(),32768)
+                    if not block:
+                        break
+                    last_output=time.monotonic()
+                    tail=(tail+block)[-65536:]
+                    lines=(partial+block).split(b'\n')
+                    partial=lines.pop()[-4096:]
+                    for line in lines:
+                        state=build_step(line) or state
+                now=time.monotonic()
+                if (state!=reported and now-last_report>=1) or now-last_report>=10:
+                    print('NOVA_BUILD',*state,int(now-start),int(now-last_output),flush=True)
+                    reported,last_report=state,now
+            code=proc.wait(timeout=max(0,start+timeout-time.monotonic()))
+            if state!=reported:
+                print('NOVA_BUILD',*state,int(time.monotonic()-start),0,flush=True)
+            if not code:
+                print('NOVA_BUILD complete 0 0 0',int(time.monotonic()-start),0,flush=True)
+            return subprocess.CompletedProcess(cmd,code,b'',tail)
+        except BaseException:
+            proc.kill()
+            raise
+
+
 def run(*cmd, data=None, stdin=None, timeout=600):
     # Never relay raw command arguments, output or environment data.
     try:
-        proc=subprocess.run(cmd,input=data,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                            timeout=timeout,check=False)
+        if cmd[:3]==('docker','build','--progress=plain'):
+            proc=stream_build(cmd,stdin,timeout)
+        else:
+            proc=subprocess.run(cmd,input=data,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                                timeout=timeout,check=False)
     except subprocess.TimeoutExpired:
         failure(cmd,124,'timeout')
         raise
@@ -321,7 +389,7 @@ def local_images(req,work):
             extra=[]
             if role=='provider-host':
                 extra=['--build-arg','PROVIDER_HOST_BASE=php:8.4-cli-bookworm@sha256:eec8e51a94704052a2f2bee0eac0338b2b7c232428c0a6cc5f7d3374165de4bf']
-            run('docker','build','--pull',*extra,'--file',dockerfile,'--iidfile',str(iid),
+            run('docker','build','--progress=plain','--pull',*extra,'--file',dockerfile,'--iidfile',str(iid),
                 '-t','cn-owner/'+role+':'+meta['digest'][:24],'-',stdin=src,timeout=7200)
         ref=iid.read_text().strip()
         require(re.fullmatch('sha256:[0-9a-f]{64}',ref),'Invalid local build result for '+role)
@@ -357,7 +425,7 @@ def build(req, work):
         print('Building',name,flush=True)
         image='cn-owner/'+name+':'+archive['digest'][:24]
         with (work/name).open('rb') as src:
-            run('docker','build','--pull','--file',archive['recipe'],'-t',image,'-',stdin=src,timeout=2400)
+            run('docker','build','--progress=plain','--pull','--file',archive['recipe'],'-t',image,'-',stdin=src,timeout=2400)
         images[name]=image
     return images
 

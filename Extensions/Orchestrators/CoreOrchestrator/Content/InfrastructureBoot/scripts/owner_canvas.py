@@ -192,6 +192,49 @@ class Wizard:
                 view.wait()
 
 
+BUILD_LABELS = {
+    'starting': ('Starting BuildKit','BuildKit starten'),
+    'context': ('Loading build context','Build-Kontext laden'),
+    'base': ('Loading base image','Basisimage laden'),
+    'packages': ('Installing packages','Pakete installieren'),
+    'fetch': ('Fetching Rust dependencies','Rust-Abhängigkeiten laden'),
+    'native': ('Building Celestia','Celestia bauen'),
+    'configure': ('Configuring CMake','CMake konfigurieren'),
+    'cpp': ('Compiling C/C++','C/C++ kompilieren'),
+    'rust': ('Compiling Rust','Rust kompilieren'),
+    'link': ('Linking','Linken'),
+    'workdir': ('Setting working directory','Arbeitsordner festlegen'),
+    'run': ('Running build command','Build-Befehl ausführen'),
+    'copy': ('Copying files','Dateien kopieren'),
+    'cached': ('Using cached layer','Layer aus Cache'),
+    'export': ('Exporting image','Image exportieren'),
+    'done': ('Step finished','Schritt abgeschlossen'),
+    'complete': ('Image built','Image fertig'),
+    'error': ('Build error','Build-Fehler'),
+}
+
+
+def image_status(line, image, log):
+    match=re.fullmatch(rb'NOVA_BUILD ([a-z]{1,12}) (\d{1,5}) (\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,6})',line)
+    if not match or not image:
+        return
+    kind=match[1].decode('ascii')
+    vertex,current,total,elapsed,quiet=map(int,match.groups()[1:])
+    if kind not in BUILD_LABELS or current>total or quiet>elapsed:
+        return
+    if log and (kind in ('complete','error') or quiet>=60):
+        log.record('image',name=image,activity=kind,step=vertex,elapsed=elapsed,quiet=quiet)
+    parts=[image, f'{elapsed//60:02}:{elapsed%60:02}']
+    if vertex:
+        parts.append(f'#{vertex}')
+    parts.append(tr(*BUILD_LABELS[kind]))
+    if total:
+        parts.append(f'{current}/{total}')
+    if quiet>=10:
+        parts.append(tr(f'No output for {quiet}s',f'Seit {quiet}s keine Ausgabe'))
+    return '  ·  '.join(parts)
+
+
 def installation(wizard, stream, log=None):
     """Only take over the terminal after SSH has authenticated and received the plan."""
     import owner_receiver as receiver
@@ -208,13 +251,20 @@ def installation(wizard, stream, log=None):
     with contextlib.ExitStack() as active:
         update = None
         hidden = False
+        image = None
         for raw in stream:
             line = raw.rstrip(b'\r\n')
-            if line.startswith(b'NOVA_'):
+            if line.startswith(b'NOVA_BUILD '):
+                label = image_status(line, image, log)
+                if not label:
+                    continue
+                stage = 2
+            elif line.startswith(b'NOVA_'):
                 if log:
                     diagnostic(log,line,stages,receiver)
                 continue
-            if line in fixed:
+            elif line in fixed:
+                image = None
                 if log:
                     log.stage(line.decode('ascii').lower().replace(' ','-'))
                 stage, label = fixed[line]
@@ -224,6 +274,8 @@ def installation(wizard, stream, log=None):
                     continue
                 if log and match[2].decode('ascii') in (*receiver.ORDER,'owner'):
                     log.stage('-'.join(x.decode('ascii') for x in match.groups()))
+                name = match[2].decode('ascii')
+                image = name if match[1]==b'Building' and name in (*receiver.ORDER,'owner') else None
                 stage, action = actions[match[1]]
                 label = action + '   /   ' + match[2].decode('ascii')
             if hidden:

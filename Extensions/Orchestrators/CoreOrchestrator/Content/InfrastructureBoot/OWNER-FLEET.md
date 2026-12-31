@@ -14,6 +14,12 @@ Start `Celestia.command` in the Git checkout on the Mac. In **Plan → Server se
 
 The source path has been checked with Git snapshot and archive tests, simulated Docker commands and isolated native service tests. A full fresh Ubuntu host run remains a staging check.
 
+### Live image progress
+
+During Install, the SSH panel shows the image, elapsed minutes and seconds, BuildKit step number and latest recognized activity. For example, `owner · 02:22 · #11 · Compiling C/C++ · 42/263` means Ninja has reported 42 of 263 jobs in this build. Dockerfile counters apply to the current stage. The top bar tracks installation phases, not estimated time remaining.
+
+While a build is running the receiver sends an update at least every ten seconds. A quiet interval measures time since Docker emitted output. Parallel jobs may buffer their output until completion. The private workspace file `install.log` records image completion, reported build errors and extended quiet periods. Raw commands and build output stay off the SSH progress channel.
+
 ## Server-issued HTTPS
 
 With server builds or the shared native image, leave both edge files absent for each hostname you want KeyForge to issue. Review the names in the wizard. An isolated job on the target generates the CA if needed and issues separate server keys and certificates. Existing complete pairs take precedence. An incomplete pair stops setup. Separate role images require operator-supplied pairs.
