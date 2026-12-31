@@ -953,6 +953,16 @@ def wait_service(container,name,req):
     raise RuntimeError('Timed out waiting for '+name)
 
 
+NOVAVERSE_ERRORS = """proxy_intercept_errors on;
+error_page 500 502 503 504 = @nova_unavailable;
+location @nova_unavailable {
+default_type text/html;
+add_header Cache-Control "no-store" always;
+add_header Retry-After 60 always;
+return 503 '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Epic Nova | Temporarily unavailable</title><style>body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#252045,#0c0e1e 70%);color:#f4f3ff;font:18px system-ui}main{padding:8vw;max-width:36rem}strong,a{color:#beaaff}h1{font-size:clamp(2rem,6vw,4rem);line-height:1.04;letter-spacing:-.05em}p{color:#c6c7df;margin-bottom:2em}</style><main><strong>&#10022; Epic Nova &nbsp; / &nbsp; REF_GTW 503</strong><h1>Website temporarily unavailable</h1><p>NovaVerse could not complete your request. Please try again in a minute.</p><a href="/">Try again</a></main></html>';
+}"""
+
+
 def proxy_config(req,public):
     lines=['user www-data;', 'worker_processes auto;', 'pid /run/celestia-portal.pid;',
            'events { worker_connections 2048; }','http {','access_log off;', 'server_tokens off;',
@@ -1002,6 +1012,8 @@ def proxy_config(req,public):
                           'proxy_ssl_trusted_certificate '+(str(ROOT/'trust/keyforge.crt') if 'gateway' in req.get('internal_tls',{}) else '/etc/ssl/certs/ca-certificates.crt')+';',
                           'location / { proxy_pass https://'+networks('gateway')[0][1]+':443; }'])
         else:
+            if name=='novaverse':
+                lines.append(NOVAVERSE_ERRORS)
             lines.append('location / { proxy_pass http://'+networks(name)[0][1]+':'+req['sources'][name]['port']+'; }')
         lines.append('}')
     return '\n'.join(lines+['}'])+'\n'

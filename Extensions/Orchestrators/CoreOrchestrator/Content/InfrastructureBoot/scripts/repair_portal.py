@@ -8,7 +8,7 @@ import sys
 import owner
 
 
-def main(workspace, check_control=False, inventory=False, gateway=False, cloudflare=None, restore=None):
+def main(workspace, check_control=False, inventory=False, gateway=False, cloudflare=None, restore=None, website=False):
     config = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(config['identity']).expanduser()
     if not identity.is_absolute():
@@ -21,6 +21,10 @@ def main(workspace, check_control=False, inventory=False, gateway=False, cloudfl
         mode = 'restore' if restore else 'apply'
         command = 'set -eu\n/usr/bin/python3 -IB - '+mode+' '+' '.join(pair)+" <<'PYTHON'\n"
         script = command.encode() + Path(__file__).with_name('repair_cloudflare.py').read_bytes() + b"\nPYTHON\n"
+    if website:
+        import owner_receiver
+        code='ERRORS='+repr(owner_receiver.NOVAVERSE_ERRORS)+'\n'+Path(__file__).with_name('repair_website.py').read_text()
+        script=b"set -eu\npython3 -IB - <<'PYTHON'\n"+code.encode()+b"\nPYTHON\n"
     if gateway:
         script = b"set -eu\npython3 -IB - <<'PYTHON'\n" + Path(__file__).with_name('repair_gateway.py').read_bytes() + b"\nPYTHON\n"
     if inventory:
@@ -43,8 +47,9 @@ if __name__ == '__main__':
     modes.add_argument('--check-control', action='store_true', help='Request one disposable, unapproved device challenge after repair')
     modes.add_argument('--cloudflare', nargs=2, metavar=('NS1','NS2'), help='Verify Cloudflare NS for epicnova.net and restart the Primary with this policy')
     modes.add_argument('--restore-mirai', nargs=2, metavar=('NS1','NS2'), help='Undo the temporary Epic Nova policy for the supplied pair')
+    modes.add_argument('--website', action='store_true', help='Install NovaVerse outage page and check the owner origin')
     args = parser.parse_args()
     try:
-        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control, args.repair_inventory, args.repair_gateway, args.cloudflare, args.restore_mirai))
+        sys.exit(main(args.workspace.expanduser().resolve(), args.check_control, args.repair_inventory, args.repair_gateway, args.cloudflare, args.restore_mirai, args.website))
     except (OSError, ValueError, KeyError, owner.bootstrap.Invalid) as exc:
         sys.exit('Check owner.json, the VPN and SSH identity. '+type(exc).__name__)
