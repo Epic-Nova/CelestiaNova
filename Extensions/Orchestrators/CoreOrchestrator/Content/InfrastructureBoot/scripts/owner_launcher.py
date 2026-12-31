@@ -226,6 +226,12 @@ def choose_identity(workspace, settings):
             files.sort(key=lambda f: f.parent != recent)
         choices = [(str(i), 'SSH · ' + str(file.relative_to(folder) if file.is_relative_to(folder) else file))
                    for i, file in enumerate(files, 1)]
+        session = owner.bootstrap.active_session(folder)
+        if session:
+            choices.insert(0, ('resume9a', tr('Reuse authorized YubiKey · PIV 9a', 'Freigegebenen YubiKey verwenden · PIV 9a')))
+            choices.append(('lock9a', tr('Lock PIV session now', 'PIV-Sitzung jetzt sperren')))
+        else:
+            choices.append(('save9a', tr('Remember PIV 9a for 10 minutes', 'PIV 9a für 10 Minuten merken')))
         choices.append(('piv9a', tr('Use existing PIV 9a certificate', 'PIV-Zertifikat aus 9a verwenden')))
         choices.extend([('read',tr('Import resident SSH keys', 'Residenten Schlüssel einlesen')), ('path',tr('Choose a local handle', 'Handle auf dem Mac wählen')),
                         ('new',tr('Create a new SSH key', 'Neuen SSH-Schlüssel anlegen')), ('refresh',tr('Refresh USB status', 'USB erneut prüfen'))])
@@ -238,7 +244,12 @@ def choose_identity(workspace, settings):
                 else tr('Cannot write private yubikey.log', 'Privates yubikey.log nicht beschreibbar'))
         key = ui.choose(device + '\n' + hint + '\n\n' + (status or tr('Connect one key. For slot 9a use the PIV smart card PIN. Resident SSH keys use the separate FIDO2 PIN.', 'Nur einen Key anschließen. Für 9a die PIV-Smartcard-PIN verwenden. '
             'Residente SSH-Schlüssel verwenden die separate FIDO2-PIN.')), choices)
-        if key == 'piv9a':
+        os.environ.pop(owner.bootstrap.SESSION_ENV, None)
+        if key == 'lock9a':
+            owner.bootstrap.lock_session(session)
+            status = tr('PIV session locked.', 'PIV-Sitzung gesperrt.')
+            continue
+        if key in ('piv9a', 'resume9a', 'save9a'):
             def trace(stage):
                 nonlocal step
                 step = stage
@@ -250,6 +261,14 @@ def choose_identity(workspace, settings):
                     slot = owner.bootstrap.read_slot_9a()
                 trace('preview')
                 fingerprint = slot[1]
+                if key == 'resume9a':
+                    pub, _, _ = owner.bootstrap.piv_certificate(slot, trace=trace)
+                    selected = owner.bootstrap.check_identity(owner.bootstrap.piv_path(folder, pub))
+                    os.environ[owner.bootstrap.SESSION_ENV] = session.name
+                    with owner.bootstrap.piv_agent(selected, test=True, approved=fingerprint, trace=trace):
+                        pass
+                    diag.record('piv9a-signature-verified')
+                    return selected
                 rows = '\n'.join(fingerprint[i:i+23] for i in range(0, 96, 24))
                 ui.confirm('PIV 9a · SHA-256\n' + rows + '\n\n' +
                            tr('Compare with your certificate. Continue to check SSH compatibility without a PIN.',
@@ -262,9 +281,17 @@ def choose_identity(workspace, settings):
                            f'\n{pub.split()[0]}  ·  UTC {expiry}\n\n' +
                            tr('Next: PIV smart card PIN. Touch if requested. Only the public key is saved. The card controls PIN and touch. SSH does not check certificate expiry.',
                               'Weiter zur PIV-Smartcard-PIN. Bei Bedarf berühren. Nur der öffentliche Schlüssel wird gespeichert. Die Karte regelt PIN und Berührung. SSH prüft keinen Zertifikatsablauf.'))
+                if key == 'save9a':
+                    ui.confirm(tr('Keep a private SSH agent unlocked for 10 minutes, including after closing setup? '
+                                  'Processes under your Mac account may request card signatures during this time. '
+                                  'Your PIN is never saved. Lock early from the YubiKey menu.',
+                                  'Privaten SSH-Agent für 10 Minuten freigeben, auch nach dem Schließen des Setups? '
+                                  'Programme deines Mac-Kontos können in dieser Zeit Signaturen anfordern. '
+                                  'Die PIN wird nie gespeichert. Vorzeitig im YubiKey-Menü sperren.'))
                 trace('save-public')
                 selected = owner.bootstrap.remember_piv(folder, pub)
-                with owner.bootstrap.piv_agent(selected, test=True, approved=fingerprint, trace=trace):
+                with owner.bootstrap.piv_agent(selected, test=True, approved=fingerprint, trace=trace,
+                                               remember=key=='save9a'):
                     pass
                 diag.record('piv9a-signature-verified')
                 return selected

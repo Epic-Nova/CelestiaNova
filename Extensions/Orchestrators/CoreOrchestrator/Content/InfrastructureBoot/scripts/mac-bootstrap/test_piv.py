@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import socket
+import time
 import struct
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -74,6 +75,45 @@ class PivTests(unittest.TestCase):
                     with self.assertRaises(b.Invalid), patch.object(subprocess, 'run') as invoke:
                         b.piv_login(add, '/fake', path, steps.append)
                     invoke.assert_not_called()
+
+    def test_session_reuse_lock_and_expiry(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, CELESTIA_OWNER_CANVAS='1'):
+            folder = Path(root)
+            private = folder/'fixture'
+            subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-f',private],check=True)
+            key = ' '.join((folder/'fixture.pub').read_text().split()[:2])
+            identity = b.remember_piv(folder,key)
+
+            def login(add,provider,sock,trace):
+                subprocess.run([add,private],env={**b.ssh_env(),'SSH_AUTH_SOCK':str(sock)},
+                               capture_output=True,check=True)
+
+            with patch.object(b,'piv_provider',return_value='/fake/provider'), \
+                    patch.object(b,'piv_certificate',return_value=(key,'first','')) as card, \
+                    patch.object(b,'piv_login',side_effect=login) as unlock, \
+                    patch.object(b,'session_directory',return_value=folder/'session'):
+                with b.piv_agent(identity,remember=True) as (_,sock,_):
+                    self.assertTrue(sock.is_socket())
+                try:
+                    self.assertEqual(b.active_session(folder),sock)
+                    self.assertEqual(b.admin_key(identity),key)
+                    unlock.assert_called_once()
+                    card.return_value = (key,'replaced','')
+                    with self.assertRaisesRegex(b.Invalid,'YubiKey changed'):
+                        b.admin_key(identity)
+                finally:
+                    b.lock_session(sock)
+                self.assertIsNone(b.active_session(folder))
+                card.return_value = (key,'first','')
+                with patch.object(b,'PIV_TTL',2):
+                    with b.piv_agent(identity,remember=True) as (_,sock,_):
+                        self.assertTrue(sock.is_socket())
+                    for _ in range(60):
+                        if not sock.exists():
+                            break
+                        time.sleep(.1)
+                    self.assertFalse(sock.exists())
+                    self.assertIsNone(b.active_session(folder))
 
     def test_private_agent_and_binding(self):
         with tempfile.TemporaryDirectory() as root:

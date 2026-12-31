@@ -334,8 +334,102 @@ def piv_login(add, provider, sock, trace):
                                reason, result.returncode)
 
 
+PIV_TTL = 600
+SESSION_ENV = 'CELESTIA_PIV_SESSION'
+
+
+def session_directory(folder):
+    digest = hashlib.sha256(os.fsencode(folder.resolve())).hexdigest()[:24]
+    return Path('/tmp') / f'nova9a-{os.getuid()}-{digest}'
+
+
+def active_session(folder):
+    directory = session_directory(folder)
+    if not os.path.lexists(directory):
+        return None
+    secure_directory(directory)
+    for sock in directory.iterdir():
+        if not re.fullmatch(r'[a-f0-9]{32}', sock.name):
+            continue
+        try:
+            info = sock.lstat()
+        except FileNotFoundError:
+            continue
+        if (stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
+                and 0 <= time.time()-info.st_mtime < PIV_TTL):
+            return sock
+    return None
+
+
+def lock_session(sock):
+    # The agent's command also observes removal and exits. Never kill a saved PID.
+    sock.unlink(missing_ok=True)
+    os.environ.pop(SESSION_ENV, None)
+
+
+def session_binding(identity, fingerprint):
+    return hashlib.sha256(os.fsencode(identity) + b'\0' + fingerprint.encode()).hexdigest()[:16]
+
+
+# In command mode OpenSSH shuts the private agent down when this child exits.
+# An independent deadline also applies if the wizard disconnects or crashes.
+_SESSION_TIMER = """
+import os, sys, time
+path = sys.argv[1]
+ttl = int(sys.argv[2])
+end = time.monotonic() + ttl
+wall_end = os.stat(path).st_mtime + ttl
+while os.path.exists(path) and time.monotonic() < end and time.time() < wall_end:
+    time.sleep(0.2)
+# ssh-agent may notice command exit only at its next parent check.
+try:
+    os.unlink(path)
+except FileNotFoundError:
+    pass
+"""
+
+
+def start_session(identity, fingerprint, provider, trace):
+    directory = session_directory(identity.parent)
+    secure_directory(directory)
+    existing = active_session(identity.parent)
+    require(existing is None, 'Lock the current YubiKey session first.')
+    sock = directory / (session_binding(identity, fingerprint) + secrets.token_hex(8))
+    command = [tool('ssh-agent'), '-a', str(sock), '-P', provider, '-t', str(PIV_TTL),
+               sys.executable, '-I', '-c', _SESSION_TIMER, str(sock), str(PIV_TTL)]
+    timer = subprocess.Popen(command, env=ssh_env(), start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            if sock.is_socket() or timer.poll() is not None:
+                break
+            time.sleep(.02)
+        require(sock.is_socket() and timer.poll() is None, 'Cannot start private PIV session.')
+        piv_login(tool('ssh-add'), provider, sock, trace)
+        verify_piv(sock, identity, trace)
+    except BaseException:
+        lock_session(sock)
+        if timer.poll() is None:
+            timer.terminate()
+        timer.wait(timeout=3)
+        raise
+    # Keep the child handle while this launcher is alive. The timer survives retries.
+    import threading
+    threading.Thread(target=timer.wait, daemon=True).start()
+    os.environ[SESSION_ENV] = sock.name
+    return sock
+
+
+def verify_piv(sock, pub, trace):
+    trace('signature')
+    result = subprocess.run([tool('ssh-add'), '-T', str(pub)],
+                            env={**ssh_env(), 'SSH_AUTH_SOCK': str(sock)},
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    require(result.returncode == 0, 'Could not verify a signature with the PIV 9a public key.')
+
+
 @contextlib.contextmanager
-def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
+def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None, remember=False):
     trace('reread')
     key, fingerprint, _ = piv_certificate()
     require(approved is None or approved == fingerprint, 'PIV 9a certificate changed after review.')
@@ -345,6 +439,21 @@ def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
     trace('provider')
     provider = piv_provider()
     trace('agent')
+    if remember:
+        sock = start_session(identity, fingerprint, provider, trace)
+        yield key, sock, identity
+        return
+    session = os.environ.get(SESSION_ENV)
+    if session and os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
+        sock = active_session(identity.parent)
+        if sock is not None and sock.name == session:
+            require(session.startswith(session_binding(identity, fingerprint)),
+                    'YubiKey changed. Lock the saved session and select your card again.')
+            if test:
+                verify_piv(sock, identity, trace)
+            yield key, sock, identity
+            return
+        require(approved is None, 'Session expired. Select PIV 9a again.')
     # Short socket name on macOS. Never add keys to the desktop agent.
     with tempfile.TemporaryDirectory(prefix='nova-piv-', dir='/tmp') as tmp:
         sock = Path(tmp)/'agent'
@@ -363,10 +472,7 @@ def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
                 add = tool('ssh-add')
                 piv_login(add, provider, sock, trace)
                 if test:
-                    trace('signature')
-                    result = subprocess.run([add, '-T', str(pub)], env={**env, 'SSH_AUTH_SOCK': str(sock)}, stdin=subprocess.DEVNULL,
-                                            capture_output=True, timeout=60)
-                    require(result.returncode == 0, 'Could not verify a signature with the PIV 9a public key.')
+                    verify_piv(sock, pub, trace)
                 yield key, sock, pub
             finally:
                 agent.terminate()

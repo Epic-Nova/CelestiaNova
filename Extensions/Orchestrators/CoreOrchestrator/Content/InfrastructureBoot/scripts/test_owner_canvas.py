@@ -61,6 +61,32 @@ class WizardTests(unittest.TestCase):
             self.assertEqual(picked, attempts[1]/'handle')
             self.assertIn('OpenSSH', wizard.choose.call_args_list[1].args[0])
 
+    def test_piv_session_options(self):
+        wizard = Mock()
+        wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()
+        wizard.choose.side_effect = ['save9a', 'resume9a', 'lock9a', launcher.Cancelled]
+        b = launcher.owner.bootstrap
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            root = Path(tmp).resolve()
+            sock = root/'session'
+            stack.enter_context(patch.dict(launcher.os.environ))
+            stack.enter_context(patch.object(launcher,'ui',wizard))
+            stack.enter_context(patch.object(canvas,'device_status',return_value='YubiKey connected'))
+            stack.enter_context(patch.object(b,'active_session',side_effect=[None,sock,sock,None]))
+            stack.enter_context(patch.object(b,'read_slot_9a',return_value=(b'cert','fp')))
+            stack.enter_context(patch.object(b,'piv_certificate',return_value=('ssh-rsa lab','fp','2030')))
+            stack.enter_context(patch.object(b,'piv_provider',return_value='fixture'))
+            agent = stack.enter_context(patch.object(b,'piv_agent'))
+            first = launcher.choose_identity(root,{})
+            self.assertTrue(agent.call_args.kwargs['remember'])
+            self.assertEqual(launcher.choose_identity(root,{}),first)
+            self.assertEqual(launcher.os.environ[b.SESSION_ENV],sock.name)
+            self.assertTrue(agent.call_args.kwargs['test'])
+            with self.assertRaises(launcher.Cancelled):
+                launcher.choose_identity(root,{})
+            self.assertNotIn(b.SESSION_ENV,launcher.os.environ)
+            self.assertIn('lock9a',dict(wizard.choose.call_args_list[2].args[1]))
+
     def test_piv_preview_before_provider_and_explicit_failure(self):
         wizard = Mock()
         wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()

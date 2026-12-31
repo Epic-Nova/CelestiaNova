@@ -123,6 +123,10 @@ Einen frischen Ubuntu-Server 22.04 mit direkt zugewiesener öffentlicher IPv4 un
 
 Im Plan **Set up server → Use existing PIV 9a certificate** auswählen. Nur den gewünschten YubiKey einstecken. SHA-256-Fingerabdruck mit dem bekannten Zertifikat abgleichen. Im maskierten Dialog die **PIV-Smartcard-PIN** eingeben und bei Bedarf den Sensor berühren. Bei unbekannter PIN abbrechen. Die Anmeldung kann in mehreren Schritten erneut erforderlich sein.
 
+**Optional für Setup-Wiederholungen** · In Schritt 2 **Remember PIV 9a for 10 minutes** auswählen. Nach Prüfung des Fingerabdrucks und Bestätigung läuft ein separater OpenSSH-Agent bis zu zehn Minuten ab Start, auch beim Zurückkehren zum Plan oder Schließen des Assistenten. Mit **Reuse authorized YubiKey · PIV 9a** lässt sich die Sitzung im selben Arbeitsordner fortsetzen. Die Frist verlängert sich dabei nicht. **Lock PIV session now** beendet die Freigabe vorzeitig. Bereits verbundene SSH-Sitzungen bleiben bestehen.
+
+Celestia speichert keine PIN. Der YubiKey muss für neue Signaturen angeschlossen bleiben. Die Karte kann Berührung oder erneute PIN-Eingabe verlangen. Andere Prozesse desselben Mac-Kontos könnten während der Freigabe Signaturen über den Agent anfordern. Auf gemeinsam genutzten Konten die einmalige Variante **Use existing PIV 9a certificate** verwenden. Bei Kartenwechsel oder nach dem Abziehen zuerst sperren und neu anmelden. FIDO2 und die Prüfung des Server-Schlüssels bleiben unverändert.
+
 Celestia liest das öffentliche Zertifikat, prüft Gültigkeitszeitraum und Signaturverwendung und testet eine Signatur vor der Servereinrichtung. Kein Slot wird beschrieben. Gespeichert wird der öffentliche SSH-Schlüssel in `keys/piv-9a-….pub`. Unterstützt werden P-256, P-384 und RSA ab 2048 Bit. Für den Mac installiert `Celestia.command` auch `yubico-piv-tool`.
 
 Der Server vertraut dem einzelnen öffentlichen Schlüssel. Er prüft weder die Zertifikatskette noch Ablauf oder Widerruf des PIV-Zertifikats. Die Karte bestimmt die PIN- und Berührungsregeln. Bei Schlüsselverlust den Zugang über die unabhängige Provider-Konsole sperren. Die Auswahl ersetzt keinen schon eingerichteten Serverzugang.
