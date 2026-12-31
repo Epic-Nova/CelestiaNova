@@ -119,6 +119,29 @@ class Bootstrap(unittest.TestCase):
                 code, stdout = 1, b""
         return subprocess.CompletedProcess(cmd, code, stdout=stdout)
 
+    def test_scan_one_host_without_login(self):
+        ip = '8.8.8.8'
+        line = f'{ip} {HOST_KEY}\n'.encode()
+        with patch.object(b.subprocess, 'run') as scan:
+            for address in ('localhost', '-f', '127.0.0.1', '10.0.0.1'):
+                with self.assertRaises((b.Invalid, ValueError)):
+                    b.discover_host_key(address)
+            scan.assert_not_called()
+            for data in (b'', line+line, line.replace(b'8.8.8.8', b'1.1.1.1'), b'8.8.8.8 ssh-rsa AAAA'):
+                scan.return_value = subprocess.CompletedProcess([], 0, stdout=data)
+                with self.assertRaises(b.Invalid):
+                    b.discover_host_key(ip)
+            scan.return_value = subprocess.CompletedProcess([], 0, stdout=line)
+            self.assertEqual(b.discover_host_key(ip), HOST_KEY)
+            self.assertEqual(scan.call_args.args[0][-3:], ['-t', 'ed25519', ip])
+            self.assertEqual(scan.call_args.kwargs['stdin'], subprocess.DEVNULL)
+
+    def test_changed_pin_stops_before_prepare(self):
+        self.args.expected_fingerprint = b.fingerprint(key('ssh-ed25519', b'y'*32))
+        with self.fake(), self.assertRaisesRegex(b.Invalid, 'changed after confirmation'):
+            b.prepare(self.args)
+        self.assertFalse(self.calls)
+
     def test_prepare_root_and_existing_user(self):
         with self.fake() as out:
             b.prepare(self.args)

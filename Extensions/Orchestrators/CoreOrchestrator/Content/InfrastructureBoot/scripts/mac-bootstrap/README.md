@@ -2,6 +2,18 @@
 
 This helper performs the initial SSH and WireGuard handoff. Run it from a trusted checkout in the **InfrastructureBoot** directory. Keep an independent provider console open until you have tested the final SSH session. Use a fresh Ubuntu 22.04 host with Python 3, a directly assigned public IPv4 address, initial SSH password access on TCP 22, and UDP 51820 allowed in the provider firewall. Review the [server firewall and recovery policy](../server-bootstrap/README.md) first. Check for local routes conflicting with `10.77.240.1` or `10.77.240.2`.
 
+## Server identity in the Mac wizard
+
+After the YubiKey step, select **Fetch from server** and enter the server’s public IPv4. Celestia fetches a candidate Ed25519 key from TCP 22 without logging in. In the independent provider console run:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
+```
+
+Compare the complete SHA256 fingerprint. Cancel on any difference. Confirmation saves the public line to `~/.celestia-owner/host.pub` on your Mac with mode 0600. Existing pins are never replaced. **Choose public key file** remains available for manual enrollment.
+
+Choose **Prepare new server** and enter the initial SSH username. After preflight and host verification, OpenSSH opens the masked **Server password** dialog for that account. The password travels directly to OpenSSH through its private pipe. It stays out of the plan, process arguments, environment and logs. A different host key blocks login. The standalone CLI below retains its native OpenSSH password prompt.
+
 ## Local prerequisites
 
 Use the WireGuard app for macOS, Python 3.10 or later, WireGuard tools, and FIDO-enabled OpenSSH. Some Apple builds lack the built-in security key provider. With Homebrew:

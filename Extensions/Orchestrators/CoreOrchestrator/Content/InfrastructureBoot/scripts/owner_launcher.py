@@ -4,7 +4,6 @@ import contextlib
 import secrets
 import owner_canvas
 from owner_diagnostics import Diagnostics, PIN_RESULT, classify
-import base64
 import hashlib
 import json
 import os
@@ -405,23 +404,42 @@ def credentials(workspace):
     handle = identity(workspace, settings)
     if ui: ui.step(3, tr('Server identity', 'Serveridentität'))
     host_key = workspace/Path(settings.get('host_key') or 'host.pub').expanduser()
-    if not host_key.exists():
-        note(tr('Get /etc/ssh/ssh_host_ed25519_key.pub from the provider console.', 'Besorge /etc/ssh/ssh_host_ed25519_key.pub über die unabhängige Provider-Konsole.'))
-        note(tr('Save only the public key line in', 'Speichere nur die öffentliche Zeile in'), host_key)
-        answer = field(tr('Path to public host key', 'Pfad zum öffentlichen Hostschlüssel'), str(host_key)) if ui else input('Anderer absoluter Dateipfad oder [Enter] für diese Datei › ').strip()
-        if answer:
-            host_key = Path(answer).expanduser()
-            require(host_key.is_absolute(), tr('The pinned host key needs an absolute path.', 'Die Pin-Datei braucht einen absoluten Pfad.'))
-    try:
-        pinned = owner.bootstrap.pin(host_key)
-    except (OSError, owner.bootstrap.Invalid):
-        raise SetupError(tr('Missing or invalid public host key. Check host.pub against the provider console.', 'Öffentlicher Hostschlüssel fehlt oder ist ungültig. Prüfe host.pub und die Provider-Konsole.')) from None
-    digest = hashlib.sha256(base64.b64decode(pinned.split()[1])).digest()
-    note('Ed25519   SHA256:' + base64.b64encode(digest).decode().rstrip('='))
+    address = None
+    if ui and not os.path.lexists(host_key) and host_key == workspace/'host.pub':
+        choice = ui.choose(tr('Fetch the server’s public SSH key without logging in, or use a file on this Mac.',
+                              'Öffentlichen SSH-Schlüssel ohne Anmeldung abrufen oder eine Datei auf diesem Mac wählen.'), [
+            ('fetch', tr('Fetch from server', 'Vom Server abrufen')),
+            ('file', tr('Choose public key file', 'Öffentliche Schlüsseldatei wählen'))])
+        if choice == 'fetch':
+            address = field(tr('Public server IPv4', 'Öffentliche Server-IPv4'))
+            try:
+                with busy(tr('Reading the SSH host key …', 'SSH-Hostschlüssel abrufen …')):
+                    pinned = owner.bootstrap.discover_host_key(address)
+            except ValueError:
+                raise SetupError(tr('Enter a public IPv4 address.', 'Öffentliche IPv4-Adresse eingeben.')) from None
+    if address is None:
+        if not host_key.exists():
+            note(tr('Get /etc/ssh/ssh_host_ed25519_key.pub from the provider console.', 'Besorge /etc/ssh/ssh_host_ed25519_key.pub über die unabhängige Provider-Konsole.'))
+            note(tr('Save only the public key line in', 'Speichere nur die öffentliche Zeile in'), host_key)
+            answer = field(tr('Path to public host key', 'Pfad zum öffentlichen Hostschlüssel'), str(host_key)) if ui else input('Anderer absoluter Dateipfad oder [Enter] für diese Datei › ').strip()
+            if answer:
+                host_key = Path(answer).expanduser()
+                require(host_key.is_absolute(), tr('The pinned host key needs an absolute path.', 'Die Pin-Datei braucht einen absoluten Pfad.'))
+        try:
+            pinned = owner.bootstrap.pin(host_key)
+        except (OSError, owner.bootstrap.Invalid):
+            raise SetupError(tr('Missing or invalid public host key. Check host.pub against the provider console.', 'Öffentlicher Hostschlüssel fehlt oder ist ungültig. Prüfe host.pub und die Provider-Konsole.')) from None
+    note('Ed25519', address or str(host_key))
+    note(owner.bootstrap.fingerprint(pinned))
+    note(tr('Run in the independent provider console. Confirm only an exact match.',
+            'In der Provider-Konsole ausführen. Nur bei exakter Übereinstimmung bestätigen.'))
+    note('ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256')
     confirm(tr('Does the fingerprint match the provider console?', 'Stimmt der Fingerabdruck mit der Provider-Konsole überein?'))
+    if address:
+        owner.bootstrap.write_new(host_key, (pinned+'\n').encode())
     if settings.get('identity') != str(handle) or host_key != workspace/Path(settings.get('host_key') or '').expanduser():
         save_identity(workspace, handle, host_key, original=original)
-    return handle, host_key, pinned
+    return handle, host_key, pinned, address
 
 
 # Prepared accounts may only call the fixed commit/confirm helpers. Check that
@@ -578,7 +596,7 @@ def setup(workspace, path):
     confirm(tr('Create missing local templates and check access?', 'Fehlende lokale Vorlagen ergänzen und den Zugang prüfen?'))
     require(read_plan(path) == raw, tr('File changed. Review the plan again.', 'Die Datei wurde geändert. Prüfe den Plan erneut.'))
     prepare_files(workspace, plan)
-    handle, host_key, pinned = credentials(workspace)
+    handle, host_key, pinned, address = credentials(workspace)
 
     def verify():
         require(read_plan(path) == raw and owner.bootstrap.pin(host_key) == pinned,
@@ -595,17 +613,19 @@ def setup(workspace, path):
             raise Cancelled
         if mode == 'n':
             preflight(workspace, plan, handle, host_key)
-            ip = field(tr('Public server IPv4', 'Öffentliche Server-IPv4'))
+            ip = address or field(tr('Public server IPv4', 'Öffentliche Server-IPv4'))
             user = field(tr('Initial SSH account [root]', 'Erstes SSH-Konto [root]'), 'root')
             require(re.fullmatch(r'[0-9.]{7,15}', ip) and re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', user),
                     tr('Enter an IPv4 address and a valid SSH username.', 'Erwartet werden eine IPv4 und ein gültiger SSH-Benutzername.'))
             note(tr('Use a fresh Ubuntu 22.04 VM. Keep the provider console open.', 'Nur auf einer leeren Ubuntu-22.04-VM starten. Provider-Konsole offen halten.'))
-            note(tr('Enter the initial password only at the OpenSSH prompt.', 'Das erste Passwort fragt ausschließlich OpenSSH ab.'))
+            note('SSH', user+'@'+ip)
+            note(tr('Enter the initial password only in the Server password dialog.' if ui else 'Enter the password only at the OpenSSH prompt.',
+                    'Startpasswort nur im Dialog Serverpasswort eingeben.' if ui else 'Das erste Passwort fragt ausschließlich OpenSSH ab.'))
             confirm(tr('Prepare WireGuard and the server firewall?', 'WireGuard und Firewall auf dem Server vorbereiten?'))
             verify()
             check_sources(workspace, plan)
             verify()
-            run(BOOT, 'prepare', *opts, '--host', ip, '--bootstrap-user', user, '--output', profile)
+            run(BOOT, 'prepare', *opts, '--expected-fingerprint', owner.bootstrap.fingerprint(pinned), '--host', ip, '--bootstrap-user', user, '--output', profile)
             prepared_here = True
     if os.path.lexists(profile):
         info = profile.lstat()

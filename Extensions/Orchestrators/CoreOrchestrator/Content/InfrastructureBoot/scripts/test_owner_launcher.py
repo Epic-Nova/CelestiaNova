@@ -1,6 +1,6 @@
 """Plan handoff tests using the real local validator, synthetic files and no SSH."""
 import base64
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stdout, redirect_stderr, nullcontext
 import hashlib
 import io
 import json
@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import owner_launcher as app
 from test_owner_providers import provider_fixture
@@ -127,6 +127,30 @@ class SetupTests(unittest.TestCase):
         for private in ('private-key-fixture', 'fake-env-secret', 'private-tunnel-fixture'):
             self.assertNotIn(private, self.output.getvalue())
         return code
+
+    def test_discovered_key_requires_consent_and_never_replaces_pin(self):
+        self.workspace()
+        path = self.root/'host.pub'
+        path.unlink()
+        view = Mock(notes=[])
+        view.busy.side_effect = lambda *a: nullcontext()
+        view.choose.return_value = 'fetch'
+        view.field.return_value = '192.0.2.1'
+        key = host_key().strip()
+        with patch.object(app, 'ui', view), patch.object(app, 'identity', return_value=self.root/'id_sk'), \
+                patch.object(owner.bootstrap, 'discover_host_key', return_value=key) as fetch:
+            view.confirm.side_effect = app.Cancelled
+            with self.assertRaises(app.Cancelled):
+                app.credentials(self.root)
+            self.assertFalse(path.exists())
+            self.assertIn(owner.bootstrap.fingerprint(key), view.notes)
+            view.confirm.side_effect = None
+            self.assertEqual(app.credentials(self.root)[1:], (path, key, '192.0.2.1'))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_text(), host_key())
+            fetch.reset_mock()
+            self.assertEqual(app.credentials(self.root)[1:], (path, key, None))
+            fetch.assert_not_called()
 
     def test_local_files_follow_plan_and_preserve_edits(self):
         apps = app.enabled(self.plan)

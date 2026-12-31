@@ -137,9 +137,12 @@ def check_identity(path):
     return path
 
 
-def capture(argv, *, data=None, timeout=120, failure="Command failed."):
+def capture(argv, *, data=None, timeout=120, failure="Command failed.", account=None):
     fido = Path(argv[0]).name == 'ssh-keygen' or 'PubkeyAuthentication=yes' in argv or 'IdentitiesOnly=yes' in argv
     env = fido_env() if fido and 'PasswordAuthentication=yes' not in argv else ssh_env()
+    if account and os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
+        env = fido_env()
+        env['CELESTIA_BOOTSTRAP_ACCOUNT'] = account
     result = subprocess.run(argv, input=data, stdout=subprocess.PIPE, env=env, timeout=timeout)
     require(result.returncode == 0, failure)
     return result.stdout
@@ -433,6 +436,25 @@ def endpoint(host, public_ip, port):
     return str(ip)
 
 
+def fingerprint(key):
+    digest = hashlib.sha256(base64.b64decode(key.split()[1], validate=True)).digest()
+    return 'SHA256:' + base64.b64encode(digest).decode().rstrip('=')
+
+
+def discover_host_key(address):
+    """Unauthenticated candidate only. Caller must verify via the provider console."""
+    ip = endpoint(address, None, 51820)
+    try:
+        result = subprocess.run([tool('ssh-keyscan'), '-4', '-T', '8', '-t', 'ed25519', ip],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=12, env=ssh_env())
+    except subprocess.TimeoutExpired:
+        raise Invalid('SSH host key lookup timed out. Check TCP 22.') from None
+    lines = [line.split() for line in result.stdout.splitlines() if line.strip() and not line.startswith(b'#')]
+    require(result.returncode == 0 and len(lines) == 1 and len(lines[0]) == 3
+            and lines[0][0] == ip.encode(), 'Expected one Ed25519 host key. Check the IP and TCP 22.')
+    return public_key(b' '.join(lines[0][1:]), ('ssh-ed25519',))
+
+
 def pending_key(path, binding):
     # A connection loss after prepare must not generate a different peer on retry.
     if path.exists():
@@ -457,6 +479,9 @@ def prepare(args):
     pending = output.with_name("." + output.name + ".pending")
     script = read_file(REMOTE, limit=256 * 1024)
     host_key = pin(args.host_key)
+    expected = getattr(args, 'expected_fingerprint', None)
+    if expected is not None:
+        require(fingerprint(host_key) == expected, 'Server key changed after confirmation. Stopping.')
     fields = {"CELESTIA_ADMIN_KEY": admin_key(args.identity), "CELESTIA_PUBLIC_HOST": args.host,
               "CELESTIA_WG_PORT": str(args.wg_port), "CELESTIA_OWNER": ADMIN, "CELESTIA_PUBLIC_IP": ip}
     if is_piv(args.identity):
@@ -473,6 +498,7 @@ def prepare(args):
                "-o", "NumberOfPasswordPrompts=1", "-l", args.bootstrap_user, "--", args.host,
                elevate + "/bin/bash -s -- prepare"]
     data = capture(command, data=exports.encode() + script, timeout=900,
+                   account=args.bootstrap_user + "@" + args.host,
                    failure="Prepare failed. Check SSH and the server console. Retry with identical arguments.")
     write_new(output, profile(data, private, peer, f"{args.host}:{args.wg_port}"))
     pending.unlink()
@@ -520,13 +546,17 @@ def main(argv=None):
         if action == "prepare":
             cmd.add_argument("--host", required=True)
             cmd.add_argument("--public-ip")
+            cmd.add_argument("--expected-fingerprint")
             cmd.add_argument("--bootstrap-user", default="root", help="Existing SSH user. Non-root requires sudo -n.")
             cmd.add_argument("--wg-port", type=int, default=51820)
             cmd.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    # SSH must prompt directly on the terminal, never from script stdin.
-    with open("/dev/tty", "rb") as terminal:
-        require(terminal.isatty(), "Run in an interactive terminal.")
+    # The wizard inherits a real terminal on stderr even in a detached session.
+    if os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
+        require(os.isatty(2), 'Run Celestia in Terminal.')
+    else:
+        with open("/dev/tty", "rb") as terminal:
+            require(terminal.isatty(), "Run in an interactive terminal.")
     if args.action == "identity":
         import_resident(args.directory.expanduser())
     elif args.action == "prepare":

@@ -25,6 +25,11 @@ pin = ask("Enter PIN for authenticator: ")
 assert pin.returncode == 0 and pin.stdout == b'563928\\n'
 piv = ask("--piv-pin")
 assert piv.returncode == 0 and piv.stdout == b'786512\\n'
+os.environ['CELESTIA_BOOTSTRAP_ACCOUNT']='demo@192.0.2.1'
+assert ask("other@192.0.2.1's password: ").returncode
+assert ask("Enter PIN for authenticator: ").returncode
+password = ask("demo@celestia-bootstrap's password: ")
+assert password.returncode == 0 and password.stdout == b'Sample!42\\n'
 """
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 28, 110, 0, 0))
@@ -47,10 +52,13 @@ assert piv.returncode == 0 and piv.stdout == b'786512\\n'
         os.write(master, b'\r')
         until(b'PIV smart card PIN')
         os.write(master, b'786512\r')
+        until(b'Server password')
+        os.write(master, b'Sample!42\r')
+        assert b'demo@192.0.2.1' in display
         assert proc.wait(timeout=10) == 0
         while select.select([master], [], [], 0)[0]:
             display.extend(os.read(master, 16384))
-        assert b'563928' not in display and b'786512' not in display
+        assert b'Sample!42' not in display and b'563928' not in display and b'786512' not in display
     finally:
         if proc.poll() is None:
             proc.kill()

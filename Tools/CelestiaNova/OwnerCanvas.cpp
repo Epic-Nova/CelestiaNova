@@ -27,6 +27,17 @@ int main(int argc, char** argv) try {
         const auto* lang = std::getenv("CELESTIA_UI_LANGUAGE");
         return lang && std::string(lang) == "de";
     }();
+    // OpenSSH invokes this helper only after verifying the pinned host key.
+    const char* account = std::getenv("CELESTIA_BOOTSTRAP_ACCOUNT");
+    const bool serverLogin = account != nullptr;
+    if (serverLogin) {
+        const std::string target(account);
+        const auto at = target.find('@');
+        if (at == std::string::npos || std::getenv("SSH_ASKPASS_PROMPT")) return 1;
+        // OpenSSH versions use either HostKeyAlias or the destination.
+        if (prompt != target + "'s password: " &&
+            prompt != target.substr(0, at) + "@celestia-bootstrap's password: ") return 1;
+    }
     const bool pivPin = prompt == "--piv-pin";
     const bool importPin = prompt == "--import-pin";
     const bool busy = prompt == "--busy";
@@ -51,7 +62,7 @@ int main(int argc, char** argv) try {
             return sent ? 0 : 1;
         }
         const bool repeat = prompt.find("Enter same passphrase again") == 0;
-        if (!pivPin && !pin && !repeat && prompt.find("Enter passphrase") != 0) { mark("unknown-prompt"); return 1; }
+        if (!serverLogin && !pivPin && !pin && !repeat && prompt.find("Enter passphrase") != 0) { mark("unknown-prompt"); return 1; }
         if (!pin) mark("passphrase-requested");
         model = {{"kind","form"}, {"title",pin ? (german ? "YubiKey · FIDO2-PIN" : "YubiKey · FIDO2 PIN") : "OpenSSH · Passphrase"},
             {"subtitle", german ? "OpenSSH  /  SSH-Sicherheitsschlüssel" : "OpenSSH  /  SSH security key"},
@@ -61,6 +72,14 @@ int main(int argc, char** argv) try {
             {"items",Json::array({{{"id","answer"},{"type","input"},{"secret",true},{"submit",true},
                 {"label",!german ? (pin ? "FIDO2 PIN" : repeat ? "Repeat passphrase" : "SSH passphrase") : pin ? "FIDO2-PIN" : repeat ? "Passphrase wiederholen" : "SSH-Passphrase"}},
                 {{"id","send"},{"label",german ? "An OpenSSH senden" : "Send to OpenSSH"}},{{"id","cancel"},{"label",german ? "Abbrechen" : "Cancel"}}})}};
+    }
+    if (serverLogin) {
+        model["title"] = german ? "Server · Erste Anmeldung" : "Server · Initial sign-in";
+        model["subtitle"] = std::string("SSH  /  ") + account;
+        model["notice"] = german
+            ? "SSH-Hostschlüssel geprüft. Das Serverpasswort geht einmalig an OpenSSH und wird nicht gespeichert. Keine YubiKey-PIN eingeben."
+            : "SSH host key verified. This server password goes directly to OpenSSH and is never saved. Do not enter your YubiKey PIN.";
+        model["items"][0]["label"] = german ? "Serverpasswort" : "Server password";
     }
     if (pivPin) {
         model["title"] = "YubiKey · PIV 9a";
@@ -74,7 +93,7 @@ int main(int argc, char** argv) try {
     const int done = busy ? dup(STDIN_FILENO) : -1;
     // Wizard helpers inherit the terminal on stderr even without a controlling
     // terminal. Only OpenSSH askpass callbacks need to discover /dev/tty.
-    const char* device = (form || importPin || pivPin) ? ttyname(STDERR_FILENO) : "/dev/tty";
+    const char* device = (form || importPin || pivPin || serverLogin) ? ttyname(STDERR_FILENO) : "/dev/tty";
     const int tty = device ? open(device, O_RDWR | O_NOCTTY) : -1;
     if (output < 0 || !isatty(tty) || dup2(tty, STDIN_FILENO) < 0 || dup2(tty, STDOUT_FILENO) < 0) return 12;
     if (busy) {
@@ -104,6 +123,7 @@ int main(int argc, char** argv) try {
     else {
         if (reply["id"] != "answer" && reply["id"] != "send") return (pivPin || importPin) ? 2 : 1;
         line = reply.at("values").at("answer").get<std::string>();
+        if (serverLogin && (line.empty() || line.size() > 1023 || line.find('\0') != std::string::npos)) return 13;
         if (importPin && (line.empty() || line.size() > 63)) return 13;
         if (pivPin && (line.size() < 6 || line.size() > 8 || line.find('\0') != std::string::npos)) return 13;
         if (line.find_first_of("\r\n") != std::string::npos) return 13;
