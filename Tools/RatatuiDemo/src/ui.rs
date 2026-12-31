@@ -5,45 +5,7 @@ use ratatui::{
     widgets::{Paragraph, Widget, Wrap},
 };
 
-pub(super) const INK: Color = Color::Rgb(18, 12, 27);
-const SURFACE: Color = Color::Rgb(29, 20, 41);
-const RAISED: Color = Color::Rgb(40, 27, 54);
-pub(super) const RULE: Color = Color::Rgb(100, 73, 123);
-pub(super) const ICE: Color = Color::Rgb(250, 247, 255);
-const MUTED: Color = Color::Rgb(201, 193, 215);
-const ACCENT: Color = Color::Rgb(223, 186, 255);
-pub(super) const BRAND: Color = Color::Rgb(189, 118, 244);
-pub(super) const FOCUS: Color = Color::Rgb(245, 203, 255);
-pub(super) const NOTICE: Color = Color::Rgb(255, 202, 125);
-const GOOD: Color = Color::Rgb(126, 224, 194);
-pub(super) const LAYERS: [Color; 4] = [
-    Color::Rgb(128, 222, 243),
-    Color::Rgb(167, 146, 255),
-    Color::Rgb(227, 139, 252),
-    Color::Rgb(255, 140, 180),
-];
-
-fn indexed(c: Color) -> Color {
-    Color::Indexed(match c {
-        INK => 233,
-        SURFACE => 234,
-        RAISED => 236,
-        RULE => 97,
-        ICE => 255,
-        MUTED => 251,
-        ACCENT => 183,
-        BRAND => 141,
-        FOCUS => 225,
-        NOTICE => 222,
-        GOOD => 115,
-        v if v == LAYERS[0] => 117,
-        v if v == LAYERS[1] => 147,
-        v if v == LAYERS[2] => 177,
-        v if v == LAYERS[3] => 211,
-        Color::Rgb(..) => 132,
-        _ => return c,
-    })
-}
+pub(super) use crate::palette::*;
 pub(super) fn fit(s: &str, n: usize) -> String {
     if s.chars().count() <= n {
         s.into()
@@ -73,6 +35,9 @@ pub(super) struct Paint<'a> {
     pub hits: &'a mut Vec<(Rect, Target)>,
     w: usize,
     h: usize,
+    pub time: f64,
+    pub mode: Mode,
+    motion: bool,
 }
 impl Paint<'_> {
     pub fn hit(&mut self, x: usize, y: usize, len: usize, t: Target) {
@@ -97,143 +62,299 @@ impl Paint<'_> {
     fn rule(&mut self, y: usize) {
         self.at(0, y, &"─".repeat(self.w), RULE);
     }
-    fn header(&mut self, title: &str, mode: &str) {
+    fn fill(&mut self, x: usize, y: usize, w: usize, h: usize, bg: Color) {
+        let w = w.min(self.w.saturating_sub(x));
+        let h = h.min(self.h.saturating_sub(y));
+        if w > 0 && h > 0 {
+            self.buf.set_style(
+                Rect::new(x as u16, y as u16, w as u16, h as u16),
+                Style::new().bg(bg),
+            );
+        }
+    }
+
+    fn trace(&mut self, y: usize) {
+        let cols = self.w;
+        for x in 0..cols {
+            let t = x as f64 / cols as f64;
+            let col = if t < 0.5 {
+                mix(FOCUS, BRAND, t * 2.)
+            } else {
+                mix(BRAND, ROSE, t * 2. - 1.)
+            };
+            self.at(x, y, "▔", col);
+        }
+    }
+
+    fn header(&mut self, title: &str, _mode: &str) {
+        let w = self.w;
         self.band(0, SURFACE);
-        self.at(0, 0, "  ✦  ", BRAND);
-        let x = if self.w > 57 {
-            self.at(5, 0, "Celestia Nova", Style::from(ICE).bold());
-            self.at(18, 0, "   /   ", RULE);
-            25
+        self.at(2, 0, "✦", FOCUS);
+        let x = if w >= 65 {
+            self.at(5, 0, "CELESTIA", Style::from(ICE).bold());
+            self.at(14, 0, "NOVA", Style::from(ACCENT).bold());
+            self.at(20, 0, "╱", RULE);
+            23
         } else {
             5
         };
-        self.at(x, 0, title, Style::from(ACCENT).bold());
-        if self.w > 45 {
-            self.right(0, mode, MUTED);
+        self.at(
+            x,
+            0,
+            &fit(title, w.saturating_sub(x + 15)),
+            Style::from(ICE).bold(),
+        );
+        self.right(0, "◌  OFFLINE", GOOD);
+    }
+
+    fn keys(&mut self, keys: &[(&str, &str, Key)]) {
+        let y = self.h - 1;
+        self.band(y, SURFACE);
+        let mut x = 1;
+        for &(key, label, k) in keys {
+            let n = key.chars().count() + 2;
+            let len = n + 1 + label.chars().count();
+            if x + len > self.w - 1 {
+                continue;
+            }
+            self.at(
+                x,
+                y,
+                &format!(" {key} "),
+                Style::from(FOCUS).bold().bg(RAISED),
+            );
+            self.at(x + n + 1, y, label, ICE);
+            self.hit(x, y, len, Target::Key(k));
+            x += len + 2;
         }
     }
+
+    fn logo(&mut self, x: usize, y: usize) {
+        let rows = [
+            "██▄  ██ ▄████▄ ██   ██ ▄████▄",
+            "██▀█▄██ ██  ██ ▐█   █▌ ██  ██",
+            "██  ▀██ ██  ██  ▀█▄█▀  ██████",
+            "██   ██ ▀████▀   ▀█▀   ██  ██",
+        ];
+        for (dy, line) in rows.iter().enumerate() {
+            for (dx, ch) in line.chars().enumerate() {
+                let t = dx as f64 / 28. * 0.84 + dy as f64 * 0.05;
+                let ink = if t < 0.56 {
+                    mix(FOCUS, ACCENT, t / 0.56)
+                } else {
+                    mix(ACCENT, ROSE, (t - 0.56) / 0.44)
+                };
+                self.at(x + dx, y + dy, &ch.to_string(), ink);
+            }
+        }
+    }
+
     fn menu(&mut self, page: Page, sel: usize, prefs: &[bool; 3]) -> usize {
-        let (title, mode, items) = page.menu();
         let (w, h) = (self.w, self.h);
+        let (title, mode, items) = page.menu();
         let home = page == Page::Home;
-        let narrow = w < 74;
-        self.header(title, mode);
-        self.rule(1);
-        let room = h.saturating_sub(if narrow { 13 } else { 7 }).max(1);
-        let step = if items.len() <= 8 && room >= 2 * items.len() {
+        let split = w >= 65;
+        let roomy = h >= 22;
+        let left = if !split {
+            w
+        } else if home {
+            (w * 36 / 100).clamp(34, 46)
+        } else {
+            (w * 41 / 100).clamp(32, 49)
+        };
+        let right = w - left;
+        let big = home && ((split && h >= 22) || (!split && h >= 26));
+        let colors = [FOCUS, ACCENT, ROSE, GOOD, NOTICE];
+        let tint = if home { colors[sel] } else { FOCUS };
+        let footer = h - 1;
+        if split {
+            self.fill(0, 0, left, footer, SURFACE);
+            self.fill(left, 0, 1, footer, RAISED);
+        }
+        let inset = if left >= 39 { 4 } else { 2 };
+        if big {
+            self.at(inset, 1, "✦", FOCUS);
+            self.at(inset + 3, 1, "C E L E S T I A", Style::from(ICE).bold());
+            self.logo(inset, 3);
+            self.at(inset, 8, "Local workspace", Style::from(MUTED).bold());
+            if split {
+                self.right(1, "◌  OFFLINE DEMO", GOOD)
+            }
+        } else {
+            self.header(title, mode);
+            self.trace(1);
+        }
+        let start = if big { 10 } else { 3 };
+        let end = if split {
+            footer - usize::from(roomy && home) * 2 - 1
+        } else {
+            footer - 6
+        };
+        let height = end - start;
+        let step = if height >= 3 * items.len() && home && roomy {
+            3
+        } else if height >= 2 * items.len() {
             2
         } else {
             1
         };
-        let count = items.len().min(room);
-        let start = (sel + 1).saturating_sub(count);
-        let left = if narrow {
-            w
-        } else {
-            (if home { 38 } else { 46 }).min(w / 2)
-        };
-        if !narrow {
-            self.buf.set_style(
-                Rect::new(0, 3, left as u16, (h - 5) as u16),
-                Style::new().bg(SURFACE),
-            );
-        }
-        let label = |i: usize| {
-            let text = items[i].0;
-            if page == Page::Options && i < 3 {
-                format!("[{}] {text}", if prefs[i] { 'x' } else { ' ' })
-            } else {
-                text.into()
-            }
-        };
-        for i in start..start + count {
-            let y = 3 + (i - start) * step;
-            let focus = i == sel;
+        let count = (height / step).max(1).min(items.len());
+        let top = (sel + 1).saturating_sub(count);
+        let offset = if big { (height - step * count) / 2 } else { 0 };
+        for i in top..top + count {
+            let row = start + offset + step * (i - top);
+            let name = items[i].0;
+            let focus = sel == i;
+            let col = if home { colors[i] } else { tint };
+            let fill = if focus { col } else { SURFACE };
             let style = if focus {
-                Style::from(INK).bold().bg(FOCUS)
+                Style::from(INK).bold().bg(fill)
             } else {
-                ICE.into()
+                Style::from(ICE)
             };
+            let tall = step == 3;
             if focus {
-                self.buf
-                    .set_style(Rect::new(0, y as u16, left as u16, 1), style);
+                self.fill(1, row, left - 2, if tall { 2 } else { 1 }, fill);
             }
+            let key = if page == Page::Options && i < 3 {
+                if prefs[i] {
+                    "●".to_owned()
+                } else {
+                    "○".to_owned()
+                }
+            } else if page == Page::Extensions {
+                format!("{:02}", i + 1)
+            } else {
+                (i + 1).to_string()
+            };
             self.at(
-                2,
-                y,
-                &format!(
-                    "{} {}",
-                    if focus { "›" } else { " " },
-                    fit(&label(i), left - 7)
-                ),
-                style,
+                inset,
+                row,
+                &key,
+                if focus {
+                    style
+                } else {
+                    Style::from(col).bold()
+                },
             );
-            if home {
-                self.at(left - 3, y, &(i + 1).to_string(), style);
+            self.at(inset + 4, row, &fit(name, left - inset - 8), style);
+            if focus {
+                self.at(left - 4, row, "›", style);
             }
-            self.hit(0, y, left, Target::Row(i));
+            if tall {
+                self.at(
+                    inset + 4,
+                    row + 1,
+                    [
+                        "Mesh",
+                        "Local library",
+                        "Infrastructure Boot",
+                        "Device preferences",
+                        "Leave preview",
+                    ][i],
+                    if focus { INK } else { MUTED },
+                );
+            }
+            for y in row..row + step {
+                self.hit(1, y, left - 2, Target::Row(i));
+            }
         }
-        let (x, mut y) = if narrow {
-            let split = 4 + (count - 1) * step;
-            self.rule(split);
-            (2, split + 1)
+        if home && roomy && split {
+            self.at(inset, h - 3, "12 extensions   ·   2 networks", MUTED);
+        }
+        let (x, width) = if split {
+            (left + 3, right - 6)
         } else {
-            (left + 3, 3)
+            (2, w - 4)
         };
-        let right = (w - x - 3).min(73);
-        if home && !narrow && h >= 22 {
-            let columns = (w - left - 7).min(76);
-            let rows = 18.min(h - 14).min((w - left - 7) / 3);
-            orbit::galaxy(
-                self,
-                x + (w - left - 6 - columns) / 2,
-                y,
-                columns,
-                rows,
-                sel,
-            );
-            y += rows + 1;
+        let mut y = if split { 3 } else { h - 7 };
+        if split && home {
+            let under = if h >= 26 { 7 } else { 6 };
+            let top = 2;
+            let height = h - under - top;
+            scene::planet(self, left + 1, top, right - 1, height, sel, self.time);
+            y = top + height;
+        } else if split {
+            let group = match page {
+                Page::Extensions => "EXTENSION LIBRARY",
+                Page::Options => "DEVICE SETTINGS",
+                Page::Networks => "NETWORK DIRECTORY",
+                _ => "PLAN CONTROLS",
+            };
+            self.at(x, y, group, Style::from(BRAND).bold());
+            self.right(y, &format!("{:02} / {:02}", sel + 1, items.len()), MUTED);
+            y += 2;
+        } else {
+            self.rule(y);
+            y += 1;
         }
-        if home && !narrow && h >= 20 {
-            self.at(2, h - 4, "12 extensions   ·   2 networks", MUTED);
+        let (label, desc) = items[sel];
+        let (small, desc) = if page == Page::Extensions {
+            let (meta, desc) = desc.rsplit_once("  ·  ").unwrap_or(("", desc));
+            (meta, desc)
+        } else {
+            ("", desc)
+        };
+        self.at(x, y, "◆", tint);
+        self.at(x + 3, y, &fit(label, width - 3), Style::from(tint).bold());
+        y += 1;
+        if !small.is_empty() && split {
+            self.at(x, y, &fit(small, width), MUTED);
+            y += 1;
         }
-        self.at(x, y, &fit(&label(sel), right), Style::from(ACCENT).bold());
-        y += if !narrow && h >= 20 { 2 } else { 1 };
-        Paragraph::new(items[sel].1)
+        if !home && split && h >= 22 {
+            y += 1;
+        }
+        let desc = if home {
+            [
+                "Explore two sample networks and their hosts in Mesh mode.",
+                "Browse 12 extensions and inspect their capabilities.",
+                "Map 22 services and 40 connections in the Ubuntu plan.",
+                "Try login retention, pointer navigation and confirmations.",
+                "Return to the terminal. Changes stay in this session.",
+            ][sel]
+        } else {
+            desc
+        };
+        Paragraph::new(desc)
             .style(MUTED)
             .wrap(Wrap { trim: true })
             .render(
-                Rect::new(
-                    x as u16,
-                    y as u16,
-                    right as u16,
-                    h.saturating_sub(y + 2) as u16,
-                ),
+                Rect::new(x as u16, y as u16, width as u16, (footer - y - 1) as u16),
                 self.buf,
             );
-        self.rule(h - 2);
-        self.band(h - 1, SURFACE);
-        let keys = if w < 52 {
-            "↑↓ Move  Enter  Esc"
-        } else if home && w >= 75 {
-            "↑↓ or 1–5 Select    Enter Open    Esc"
-        } else if page == Page::Options {
-            "↑↓ Select    Enter Change    Esc"
-        } else {
-            "↑↓ Select    Enter Open    Esc"
-        };
-        let end = if home { "Quit" } else { "Back" };
-        self.at(
-            2,
-            h - 1,
-            &format!(
-                "{keys} {end}    {}/{}{}",
-                sel + 1,
-                items.len(),
-                if w >= 68 { "    F1 Info" } else { "" }
+        if split && !home && h >= 21 {
+            let action = match page {
+                Page::Options if sel < 3 => {
+                    if prefs[sel] {
+                        "●   Enabled"
+                    } else {
+                        "○   Disabled"
+                    }
+                }
+                Page::Extensions => "Enter   Inspect extension",
+                Page::Networks if sel < 2 => "Enter   Open example",
+                _ => "Enter   Select",
+            };
+            self.at(x, h - 4, &fit(action, width), Style::from(GOOD).bold());
+        }
+        let motion = if self.motion { "Pause" } else { "Animate" };
+        self.keys(&[
+            ("↑↓", "Move", Key::Down),
+            (
+                "Enter",
+                if page == Page::Options {
+                    "Change"
+                } else {
+                    "Open"
+                },
+                Key::Enter,
             ),
-            MUTED,
-        );
+            ("Esc", if home { "Quit" } else { "Back" }, Key::Esc),
+            ("C", self.mode.label(), Key::Char('c')),
+            ("M", motion, Key::Char('m')),
+            ("?", "Info", Key::F(1)),
+        ]);
         count
     }
     fn help(&mut self, page: Page, index: usize) {
@@ -282,11 +403,19 @@ impl Paint<'_> {
             &fit("Offline preview. Changes stay in memory.", self.w - 3),
             NOTICE,
         );
-        self.band(self.h - 1, SURFACE);
-        self.at(1, self.h - 1, "Esc Back", Style::from(FOCUS).bold());
-        self.hit(0, self.h - 1, self.w, Target::Key(Key::Esc));
+
+        self.keys(&[
+            ("Esc", "Back", Key::Esc),
+            ("C", self.mode.label(), Key::Char('c')),
+            (
+                "M",
+                if self.motion { "Pause" } else { "Animate" },
+                Key::Char('m'),
+            ),
+        ]);
     }
     fn table(&mut self, g: &Graph, id: usize, x: usize, y: usize, rows: usize) {
+        let selected_color = LAYERS[g.layer(id)];
         let w = self.w - x;
         self.buf.set_style(
             Rect::new(x as u16, y as u16, w as u16, rows as u16),
@@ -331,7 +460,7 @@ impl Paint<'_> {
             columns(
                 self,
                 y,
-                ["Name", "Layer", "Type", "Host", "State"],
+                ["NAME", "LAYER", "TYPE", "HOST", "STATE"],
                 [MUTED; 5],
                 false,
             );
@@ -339,8 +468,8 @@ impl Paint<'_> {
             self.at(
                 x + 2,
                 y,
-                g.nodes[id].layer,
-                Style::from(LAYERS[g.layer(id)]).bold(),
+                if g.mesh { "INVENTORY" } else { "SERVICES" },
+                Style::from(ICE).bold(),
             );
             self.right(y, &format!("{}/{}", g.cursor + 1, g.visible.len()), MUTED);
         }
@@ -352,7 +481,7 @@ impl Paint<'_> {
             if focus {
                 self.buf.set_style(
                     Rect::new(x as u16, row as u16, w as u16, 1),
-                    Style::from(INK).bold().bg(FOCUS),
+                    Style::from(INK).bold().bg(selected_color),
                 );
                 self.at(x + 1, row, "›", INK);
             }
@@ -362,7 +491,7 @@ impl Paint<'_> {
                 symbol(n),
                 if focus {
                     INK
-                } else if wide || n.state == "Missing" {
+                } else if n.state == "Missing" {
                     state(n)
                 } else {
                     layer
@@ -378,160 +507,242 @@ impl Paint<'_> {
             self.hit(x, row, w, Target::Node(i));
         }
     }
-    fn details(&mut self, g: &Graph, id: usize) {
+    fn details(&mut self, g: &Graph, id: usize) -> usize {
         let (w, h) = (self.w, self.h);
         let n = &g.nodes[id];
-        let c = LAYERS[g.layer(id)];
-        self.band(1, SURFACE);
-        self.at(3, 1, "Details    /    ", MUTED);
-        self.at(19, 1, n.layer, Style::from(c).bold());
-        self.at(3, 3, n.name, Style::from(FOCUS).bold());
-        self.at(3, 4, &format!("{}  {}", symbol(n), n.state), state(n));
-        let tall = h >= 22;
-        let mut row = if tall { 6 } else { 5 };
-        for (key, s) in [("Type", n.kind), ("Host", n.host), ("Identifier", n.id)] {
-            if s.is_empty() || (!tall && key == "Host") {
-                continue;
-            }
-            self.at(3, row, key, MUTED);
-            self.at(15, row, s, ICE);
-            row += 1;
-        }
-        row += usize::from(tall);
-        self.at(3, row, &fit(n.detail, w - 6), MUTED);
-        row += if tall { 2 } else { 1 };
+        let tint = LAYERS[g.layer(id)];
         let links = g.neighbors(id);
-        if !links.is_empty() {
-            self.at(
-                3,
-                row,
-                &format!("Related  {}/{}", g.related + 1, links.len()),
-                Style::from(c).bold(),
-            );
-            row += 1;
-            let room = (h - 4).saturating_sub(row);
-            let top = g
-                .related
-                .saturating_sub(room / 2)
-                .min(links.len().saturating_sub(room));
-            for (i, &j) in links.iter().enumerate().skip(top).take(room) {
-                let other = &g.nodes[j];
-                if i == g.related {
-                    self.buf.set_style(
-                        Rect::new(3, row as u16, (w - 6) as u16, 1),
-                        Style::new().bg(RAISED),
+        let split = w >= 78 && h >= 19;
+        let left = if split {
+            (w * 40 / 100).clamp(35, 52)
+        } else {
+            0
+        };
+        let area = if split { left } else { w };
+        let main = if split { 3 } else { 2 };
+        if split {
+            self.fill(0, 1, left, h - 2, SURFACE);
+            self.fill(left, 1, 1, h - 2, RAISED);
+        }
+        let title = if split { 3 } else { 2 };
+        self.at(
+            main,
+            title - 1,
+            &format!("{}  /  {}", if g.mesh { "Mesh" } else { "Plan" }, n.layer),
+            tint,
+        );
+        self.at(
+            main,
+            title,
+            &fit(n.name, area - 2 * main),
+            Style::from(ICE).bold(),
+        );
+        self.at(
+            main,
+            title + 1,
+            &format!("{}  {}", symbol(n), n.state),
+            state(n),
+        );
+        if split {
+            for (j, (field, value)) in [("Type", n.kind), ("Host", n.host), ("ID", n.id)]
+                .into_iter()
+                .enumerate()
+            {
+                self.at(main, 6 + j, field, MUTED);
+                self.at(main + 7, 6 + j, &fit(value, left - main - 9), ICE);
+            }
+            Paragraph::new(n.detail)
+                .style(ACCENT)
+                .wrap(Wrap { trim: true })
+                .render(
+                    Rect::new(main as u16, 10, (left - 2 * main) as u16, 3),
+                    self.buf,
+                );
+            let rows = if h >= 26 { h - 10 } else { h - 6 };
+            for (idx, count) in [n.links.len(), links.len().saturating_sub(n.links.len())]
+                .into_iter()
+                .enumerate()
+            {
+                let req = idx == 0;
+                let typ = if g.mesh {
+                    if req { "Parent" } else { "Contains" }
+                } else if req {
+                    "Requires"
+                } else {
+                    "Used by"
+                };
+                let color = if req { FOCUS } else { ROSE };
+                let row = rows + idx * if h >= 26 { 3 } else { 1 };
+                self.at(main, row, &format!("{count:02}"), Style::from(color).bold());
+                self.at(main + 4, row, typ, ICE);
+                let len = left - 2 * main - 14;
+                for i in 0..len {
+                    self.at(
+                        main + 14 + i,
+                        row,
+                        "━",
+                        if i * links.len().max(1) < count * len {
+                            color
+                        } else {
+                            RULE
+                        },
                     );
-                    self.at(4, row, "›", FOCUS);
                 }
-                let direct = n.links.contains(&other.id);
-                let relation = match (g.mesh, direct) {
+            }
+        } else {
+            self.at(
+                main,
+                4,
+                &fit(&format!("{}   {}   {}", n.kind, n.host, n.id), w - 4),
+                MUTED,
+            );
+            self.at(main, 5, &fit(n.detail, w - 4), ACCENT);
+        }
+        let x = left + 2;
+        let title_row = if split { 2 } else { 7 };
+        let top = title_row + 2;
+        let rows = h - top - 2;
+        if links.is_empty() {
+            self.at(x, title_row, "No direct connections", MUTED);
+        } else {
+            self.at(
+                x,
+                title_row,
+                &format!("Related  {}/{}", g.related + 1, links.len()),
+                Style::from(ICE).bold(),
+            );
+            self.right(title_row, "→  Follow", tint);
+            let step = if split && rows >= 2 * links.len() {
+                2
+            } else {
+                1
+            };
+            let count = rows / step;
+            let first = g
+                .related
+                .saturating_sub(count / 2)
+                .min(links.len().saturating_sub(count));
+            for (pos, &j) in links.iter().enumerate().skip(first).take(count) {
+                let other = &g.nodes[j];
+                let row = top + (pos - first) * step;
+                let active = g.related == pos;
+                let req = n.links.contains(&other.id);
+                let dir = if req { FOCUS } else { ROSE };
+                let layer = LAYERS[g.layer(j)];
+                let wide = w - x >= 50;
+                if active {
+                    self.fill(x, row, w - x - 1, 1, layer)
+                }
+                self.at(
+                    x + 1,
+                    row,
+                    if req { "→" } else { "←" },
+                    if active { INK } else { dir },
+                );
+                let kind = match (g.mesh, req) {
                     (true, true) => "Parent",
                     (true, false) => "Contains",
-                    (_, true) => "Requires",
-                    _ => "Used by",
+                    (false, true) => "Requires",
+                    (false, false) => "Used by",
                 };
-                self.at(6, row, relation, MUTED);
+                self.at(x + 3, row, kind, if active { INK } else { MUTED });
+                let room = w - x - 15 - if wide { 15 } else { 0 };
                 self.at(
-                    18,
+                    x + 13,
                     row,
-                    &fit(other.name, w - if w >= 59 { 35 } else { 21 }),
-                    if i == g.related { FOCUS } else { ICE },
+                    &fit(other.name, room),
+                    if active {
+                        Style::from(INK).bold()
+                    } else {
+                        ICE.into()
+                    },
                 );
-                if w >= 59 {
-                    self.at(
-                        w - 3 - other.layer.len(),
-                        row,
-                        other.layer,
-                        LAYERS[g.layer(j)],
-                    );
+                if wide {
+                    self.right(row, other.layer, if active { INK } else { layer });
                 }
-                self.hit(3, row, w - 6, Target::Link(i));
-                row += 1;
+                self.hit(x, row, w - x - 1, Target::Link(pos));
             }
         }
-        self.rule(h - 4);
-        self.band(h - 3, SURFACE);
-        let action = if g.mesh {
-            ""
-        } else if g.draft {
-            "  Enter  Controls  "
-        } else {
-            "  Enter  Import example  "
-        };
-        self.at(0, h - 3, action, Style::from(INK).bold().bg(FOCUS));
-        self.hit(0, h - 3, action.len(), Target::Key(Key::Enter));
-        if w >= 62 {
-            self.at(action.len() + 1, h - 3, "↑↓  → Follow", MUTED);
+        let mut keys = vec![
+            ("↑↓", "Select", Key::Down),
+            ("→", "Follow", Key::Right),
+            ("←", "Return", Key::Left),
+            ("Esc", "Back", Key::Esc),
+        ];
+        if !g.mesh {
+            keys.push((
+                "Enter",
+                if g.draft {
+                    "Controls"
+                } else {
+                    "Import example"
+                },
+                Key::Enter,
+            ));
         }
-        self.at(w - 9, h - 3, "Esc Back", FOCUS);
-        self.hit(w - 10, h - 3, 10, Target::Key(Key::Esc));
+        keys.push(("?", "Help", Key::F(1)));
+        self.keys(&keys);
+        rows
     }
+
     fn graph(&mut self, g: &mut Graph) -> usize {
         let (w, h) = (self.w, self.h);
         self.header(
-            if g.mesh { "Dashboard" } else { "Plan" },
-            if g.mesh {
-                "Mesh · Demo"
+            if g.details {
+                "Service details"
+            } else if g.mesh {
+                "Mesh"
             } else {
-                "Infrastructure Boot"
+                "Plan"
             },
-        );
-        self.rule(h - 1);
-        self.at(
-            2,
-            h - 2,
-            &fit(
-                if g.mesh {
-                    "Offline Mesh example    Esc Disconnect"
-                } else {
-                    "F2   Import .infraboot, create a plan or set up a server"
-                },
-                w - 4,
-            ),
-            MUTED,
-        );
-        self.hit(
-            0,
-            h - 2,
-            w,
-            Target::Key(if g.mesh { Key::Esc } else { Key::F(2) }),
+            "",
         );
         if let Some(id) = g.current().filter(|_| g.details) {
-            self.details(g, id);
-            return h - 14;
+            return self.details(g, id);
         }
-        self.band(1, SURFACE);
-        let (title, description) = if g.mesh {
-            ("Network topology", "development/testing   ·   demo")
+        let (title, context) = if g.mesh {
+            ("Network topology", "Development")
         } else if g.draft {
             ("Ubuntu owner plan", "In-memory demo")
         } else {
             ("Ubuntu owner example", "Preview only")
         };
-        self.at(2, 1, title, Style::from(ACCENT).bold());
-        if w >= 52 {
-            self.at(
-                6 + title.len(),
-                1,
-                &fit(description, w - 19 - title.len()),
-                MUTED,
-            );
+        self.at(2, 1, title, Style::from(ICE).bold());
+        if w >= 57 {
+            self.at(25, 1, context, MUTED);
         }
-        self.at(w - 12, 1, "F2", Style::from(FOCUS).bold());
-        self.at(w - 9, 1, "Controls", MUTED);
-        self.hit(w - 12, 1, 12, Target::Key(Key::F(2)));
+        if w >= 88 {
+            let count = g.nodes.iter().filter(|n| n.state == "Missing").count();
+            self.at(
+                45,
+                1,
+                &format!(
+                    "{} {}",
+                    g.nodes.len(),
+                    if g.mesh { "entries" } else { "services" }
+                ),
+                GOOD,
+            );
+            if count != 0 {
+                self.at(60, 1, &format!("! {count} missing"), NOTICE);
+                self.hit(60, 1, 11, Target::Key(Key::Char('!')));
+            }
+        }
+        self.at(w - 13, 1, " F2 ", Style::from(INK).bold().bg(ACCENT));
+        self.at(w - 8, 1, if g.mesh { "Help" } else { "Actions" }, ICE);
+        self.hit(w - 13, 1, 13, Target::Key(Key::F(2)));
         let extra = usize::from(g.filtered());
         if g.filtered() {
-            let origin = g
-                .origin
-                .map(|i| format!("Links · {}  ", g.nodes[i].name))
-                .unwrap_or_default();
             let filter = format!(
-                "/ {origin}{}{}{}",
+                "/ {}{}{}{}",
+                g.origin
+                    .map(|i| format!("Links · {}  ", g.nodes[i].name))
+                    .unwrap_or_default(),
                 if g.missing { "Missing  " } else { "" },
                 g.query,
                 if g.typing { "▏" } else { "" }
             );
+            self.band(2, RAISED);
             self.at(2, 2, &fit(&filter, w - 26), ICE);
             self.right(
                 2,
@@ -540,14 +751,14 @@ impl Paint<'_> {
                     g.visible.len(),
                     if g.visible.len() == 1 { "" } else { "s" }
                 ),
-                MUTED,
+                FOCUS,
             );
+            self.hit(w - 12, 2, 12, Target::Key(Key::Esc));
         }
-        let rows = h - 8 - extra;
-        let list = g.list || w < 63 || h < 16;
+        let rows = h - 7 - extra;
+        let list = g.list || w < 63;
         if let Some(id) = g.current() {
             let n = &g.nodes[id];
-            let mut x = 0;
             let groups = g.layers.map(|layer| {
                 g.visible
                     .iter()
@@ -557,33 +768,32 @@ impl Paint<'_> {
             });
             for (l, group) in groups.iter().enumerate() {
                 let active = g.layer(id) == l;
-                let caption = fit(
-                    &format!(
-                        " {} {} {}",
-                        if active { "›" } else { " " },
-                        g.layers[l],
-                        group.len()
-                    ),
-                    w / 4 - 1,
-                );
+                let x = w * l / 4;
+                let width = w * (l + 1) / 4 - x;
                 let color = if group.is_empty() { MUTED } else { LAYERS[l] };
-                self.at(
+                let title = fit(&format!("{} {}", g.layers[l], group.len()), width - 2);
+                self.fill(
                     x,
                     2 + extra,
-                    &caption,
+                    width - 1,
+                    1,
+                    if active { color } else { SURFACE },
+                );
+                self.at(
+                    x + (width - title.chars().count()) / 2,
+                    2 + extra,
+                    &title,
                     if active {
-                        Style::from(color).bold().bg(RAISED)
+                        Style::from(INK).bold()
                     } else {
                         color.into()
                     },
                 );
-                let len = caption.chars().count();
                 if let Some(&j) = group.first() {
-                    self.hit(x, 2 + extra, len, Target::Layer(j));
+                    self.hit(x, 2 + extra, width - 1, Target::Layer(j))
                 }
-                x += len;
             }
-            let map_width = if list {
+            let mw = if list {
                 0
             } else {
                 w - (w * 36 / 100).clamp(30, 52)
@@ -593,69 +803,62 @@ impl Paint<'_> {
                 .clamp((g.cursor + 2).saturating_sub(rows), g.cursor)
                 .min((g.visible.len() + 1).saturating_sub(rows));
             if !list {
-                orbit::map(self, g, id, &groups, map_width, 3 + extra, rows);
+                orbit::map(self, g, id, &groups, mw, 3 + extra, rows);
             }
-            self.table(g, id, map_width, 3 + extra, rows);
-            self.band(h - 5, RAISED);
+            self.table(g, id, mw, 3 + extra, rows);
+            self.band(h - 4, RAISED);
             let name = fit(n.name, w / 3);
-            self.at(2, h - 5, &name, Style::from(ICE).bold());
+            self.at(2, h - 4, &name, Style::from(ICE).bold());
             let start = 5 + name.chars().count();
             self.at(
                 start,
-                h - 5,
+                h - 4,
                 &fit(&format!("{}   {}", n.kind, n.host), w - start - 14),
                 MUTED,
             );
-            self.right(h - 5, n.state, state(n));
-            self.at(2, h - 4, &fit(n.detail, w - 4), MUTED);
+            self.right(h - 4, n.state, state(n));
+            self.at(2, h - 3, &fit(n.detail, w - 4), MUTED);
+            if w >= 90 {
+                self.right(
+                    h - 3,
+                    &format!("{} direct links", g.neighbors(id).len()),
+                    LAYERS[g.layer(id)],
+                );
+            }
         } else {
             self.at(2, h / 2, "Nothing matches this filter.", MUTED);
         }
-        self.band(h - 3, SURFACE);
-        let mut x = 0;
-        for (key, label, k, min) in [
-            ("Enter", "Info", Key::Enter, 0),
-            ("Tab", if list { "Map" } else { "List" }, Key::Tab, 63),
-            ("/", "Find", Key::Char('/'), 0),
-            ("R", "Reload", Key::Char('r'), 76),
+        self.keys(&[
+            ("Enter", "Info", Key::Enter),
+            ("Tab", if list { "Map" } else { "List" }, Key::Tab),
+            ("/", "Find", Key::Char('/')),
+            ("Esc", "Back", Key::Esc),
             (
                 "Space",
                 if g.origin.is_some() { "All" } else { "Links" },
                 Key::Char(' '),
-                100,
             ),
-        ] {
-            if w < min {
-                continue;
-            }
-            self.at(x + 1, h - 3, key, Style::from(FOCUS).bold());
-            self.at(x + 2 + key.len(), h - 3, label, MUTED);
-            let len = key.len() + label.len() + 3;
-            self.hit(x, h - 3, len, Target::Key(k));
-            x += len;
-        }
-        if w >= 81 {
-            self.at(x + 2, h - 3, "↑↓ Move   ←→ Layer", MUTED);
-        }
-        self.at(w - 17, h - 3, "?", Style::from(FOCUS).bold());
-        self.at(w - 15, h - 3, "Help", MUTED);
-        self.at(w - 9, h - 3, "Esc", Style::from(FOCUS).bold());
-        self.at(w - 5, h - 3, "Back", MUTED);
-        self.hit(w - 18, h - 3, 8, Target::Key(Key::Char('?')));
-        self.hit(w - 10, h - 3, 10, Target::Key(Key::Esc));
+            ("←→", "Layer", Key::Right),
+            ("!", "Missing", Key::Char('!')),
+            ("?", "Help", Key::F(1)),
+            ("C", self.mode.label(), Key::Char('c')),
+        ]);
         rows - 1
     }
 }
-
-pub(super) fn render(a: &mut App, buf: &mut Buffer, ansi: bool) {
+pub(super) fn render(a: &mut App, buf: &mut Buffer) {
     let (w, h) = (buf.area.width as usize, buf.area.height as usize);
     a.hits.clear();
     buf.set_style(buf.area, Style::from(ICE).bg(INK));
+    let time = a.animation_time().as_secs_f64();
     let mut p = Paint {
         buf,
         hits: &mut a.hits,
         w,
         h,
+        time,
+        mode: a.colors,
+        motion: a.running_since.is_some(),
     };
     if w < 40 || h < 16 {
         p.at(0, 0, "Resize to 40 × 16 or larger", NOTICE);
@@ -666,10 +869,5 @@ pub(super) fn render(a: &mut App, buf: &mut Buffer, ansi: bool) {
     } else {
         a.rows = p.menu(a.page, a.index, &a.options);
     }
-    if ansi {
-        for cell in &mut buf.content {
-            cell.fg = indexed(cell.fg);
-            cell.bg = indexed(cell.bg);
-        }
-    }
+    a.colors.apply(buf);
 }

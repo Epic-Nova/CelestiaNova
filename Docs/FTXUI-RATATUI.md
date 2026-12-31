@@ -4,6 +4,15 @@
 Wahl. Ein eigener Rust-Client mit Ratatui ist sinnvoll, sobald mehrere
 Oberflächen denselben stabilen Vertrag für Daten, Aktionen und Fehler nutzen.
 
+## Ratatui ausprobieren
+
+Die [eigenständige Offline-Demo](../Tools/RatatuiDemo/README.md) zeigt das
+neue Startmenü mit animiertem Planeten, die Plan-Karte mit gerichteten
+Abhängigkeiten und die Mesh-Ansicht. Sie verwendet Beispieldaten. Mit
+`C` lässt sich die Farbpalette wechseln und mit `M` die Animation
+pausieren. Apple Terminal erhält standardmäßig 256 Farben.
+Der Leistungsvergleich mit dem produktiven Zonen-Editor steht weiter aus.
+
 ## Befunde im Repository
 
 * [CMake](../CMakeLists.txt) lädt FTXUI per FetchContent und verlinkt

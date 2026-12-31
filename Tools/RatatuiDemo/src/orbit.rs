@@ -1,4 +1,4 @@
-//! Same 2×4 dot grid, projection and label priorities as CanvasCore and TopologyDiagram.h.
+//! Braille subpixels keep the four orbital layers crisp in small terminals.
 use super::{Graph, Target, ui::*};
 use ratatui::{
     buffer::Buffer,
@@ -39,68 +39,6 @@ impl<'a> Dots<'a> {
             .set_fg(color);
     }
 }
-pub(super) fn galaxy(p: &mut Paint, x: usize, y: usize, w: usize, h: usize, selected: usize) {
-    let mut dots = Dots::new(p.buf, x, y, w, h);
-    let radius = (h as f64 * 1.33).min(w as f64 * 0.41);
-    let pos = |x: f64, y: f64| {
-        (
-            w as i32 + (x * radius).round() as i32,
-            2 * h as i32 + (y * radius).round() as i32,
-        )
-    };
-    let orbit = |a: f64| {
-        let x = 2.14 * a.cos();
-        (x, 0.83 * a.sin() - 0.29 * x)
-    };
-    let mut mark = |x, y, color| {
-        let (px, py) = pos(x, y);
-        dots.dot(px, py, color);
-    };
-    for step in 0..480 {
-        let (x, y) = orbit(TAU * step as f64 / 480.);
-        mark(x, y, RULE);
-        if step % 6 == 0 {
-            mark(x * 1.09, y * 1.09, RULE);
-        }
-    }
-    for arm in [-1., 1.] {
-        for step in 0..180 {
-            let t = step as f64 / 180.;
-            let a = 0.65 + 4.65 * t;
-            let color = if t < 0.35 {
-                FOCUS
-            } else if t < 0.7 {
-                BRAND
-            } else {
-                Color::Rgb(181, 60, 127)
-            };
-            for n in 0..6 {
-                let r = 0.22 + 0.82 * t + n as f64 * 0.075 * (TAU * t / 2.).sin();
-                mark(arm * r * a.cos(), arm * r * a.sin(), color);
-            }
-        }
-    }
-    for i in 0..super::HOME.len() {
-        let (x, y) = orbit(TAU * (i as f64 + 0.5) / super::HOME.len() as f64);
-        let (px, py) = pos(x, y);
-        let span: &[i32] = if i == selected {
-            &[3, 3, 2, 1]
-        } else {
-            &[1, 0]
-        };
-        for (dy, &dx) in span.iter().enumerate() {
-            for j in -dx..=dx {
-                for sign in [-1, 1] {
-                    dots.dot(
-                        px + j,
-                        py + sign * dy as i32,
-                        if i == selected { FOCUS } else { BRAND },
-                    );
-                }
-            }
-        }
-    }
-}
 #[derive(Clone, Copy)]
 struct Spot {
     id: usize,
@@ -119,6 +57,8 @@ pub(super) fn map(
     h: usize,
 ) {
     let (cx, cy) = (w as i32 / 2, h as i32 / 2);
+    // Expand wide maps horizontally to leave room for the innermost labels.
+    let aspect = (w as f64 / (h as f64 * 2.) * 0.8).clamp(1., 1.43);
     let active = g.layer(id);
     let mut spots = Vec::with_capacity(g.visible.len());
     let mut dots = Dots::new(p.buf, 0, y, w, h);
@@ -133,22 +73,27 @@ pub(super) fn map(
             spots.push(Spot {
                 id: j,
                 layer: l,
-                x: cx + (0.5 * r * a.cos()).round() as i32,
+                x: cx + (0.5 * aspect * r * a.cos()).round() as i32,
                 y: cy + (0.25 * r * a.sin()).round() as i32,
             });
         }
         let samples = 52.max((r * 9.) as usize);
         let tint = LAYERS[l];
+        let spark = (p.time * (0.18 + l as f64 * 0.06) + 1.57 * l as f64).rem_euclid(TAU);
         for i in 0..samples {
             let a = TAU * i as f64 / samples as f64;
             let mut point = |d: f64, c| {
                 dots.dot(
-                    cx * 2 + 1 + (a.cos() * d).round() as i32,
+                    cx * 2 + 1 + (a.cos() * aspect * d).round() as i32,
                     cy * 4 + 2 + (a.sin() * d).round() as i32,
                     c,
                 )
             };
-            if l == active {
+            let distance = (a - spark).abs();
+            if distance.min(TAU - distance) < 0.14 {
+                point(r, ICE);
+                point(r - 1., tint);
+            } else if l == active {
                 point(r, tint);
                 if i % 3 == 0 {
                     point(r - 2., tint);
@@ -157,7 +102,14 @@ pub(super) fn map(
                     point(r + 2., tint);
                 }
             } else if i % 3 != 1 {
-                point(r, if i % 16 < 5 { tint } else { RULE });
+                point(
+                    r,
+                    if i % 16 < 5 {
+                        tint
+                    } else {
+                        mix(RULE, tint, 0.46)
+                    },
+                );
             }
             if l == 3 && i % 7 == 0 {
                 point(r + 3., RULE);
@@ -165,7 +117,7 @@ pub(super) fn map(
         }
     }
     // Draw only the selected service's actual dependencies and dependants.
-    let pulse = g.changed.elapsed().as_secs_f64() / 1.1;
+    let pulse = (p.time / 2.8).fract();
     if let Some(s) = spots.iter().find(|s| s.id == id) {
         for other in spots
             .iter()
@@ -175,22 +127,36 @@ pub(super) fn map(
             let dy = 4 * (other.y - s.y);
             let steps = dx.abs().max(dy.abs());
             for i in (1..steps).step_by(2) {
-                let bright = pulse < 1. && (i as f64 - pulse * steps as f64).abs() < 3.;
+                let outgoing = g.nodes[id].links.contains(&g.nodes[other.id].id);
+                let progress = if outgoing { pulse } else { 1. - pulse };
+                let bright = (i as f64 - progress * steps as f64).abs() < 2.;
                 dots.dot(
                     s.x * 2 + 1 + dx * i / steps,
                     s.y * 4 + 2 + dy * i / steps,
-                    if bright { ICE } else { BRAND },
+                    if bright {
+                        ICE
+                    } else if outgoing {
+                        FOCUS
+                    } else {
+                        ROSE
+                    },
                 );
             }
         }
     }
     p.at(cx as usize, y + cy as usize, "✦", ICE);
+    if w >= 49 && h >= 14 {
+        p.at(2, y, "→", FOCUS);
+        p.at(4, y, if g.mesh { "Parent" } else { "Requires" }, MUTED);
+        p.at(2, y + 1, "←", ROSE);
+        p.at(4, y + 1, if g.mesh { "Contains" } else { "Used by" }, MUTED);
+    }
     spots.sort_by_key(|s| (s.id != id, s.layer != active, s.layer));
-    let mut reserved = vec![(cx, cx, cy)];
+    let mut reserved = vec![(cx, cx, cy), (0, 12, 0), (0, 12, 1)];
     for s in spots.iter().rev() {
         let n = &g.nodes[s.id];
         let (label, tint) = if s.id == id {
-            ("◉", FOCUS)
+            ("◉", LAYERS[active])
         } else {
             (
                 symbol(n),
@@ -229,9 +195,9 @@ pub(super) fn map(
                 continue;
             }
             let tint = if s.id == id {
-                Style::from(INK).bold().bg(FOCUS)
+                Style::from(INK).bold().bg(LAYERS[active])
             } else {
-                Style::from(ICE).bg(INK)
+                Style::from(if s.layer == active { ICE } else { MUTED }).bg(INK)
             };
             p.at(left as usize, y + s.y as usize, &format!(" {label} "), tint);
             p.hit(

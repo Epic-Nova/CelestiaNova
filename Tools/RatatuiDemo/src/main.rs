@@ -2,6 +2,8 @@
 //! Local UI comparison only. No credentials, filesystem mutations or network client.
 mod data;
 mod orbit;
+mod palette;
+mod scene;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -122,7 +124,6 @@ struct Graph {
     details: bool,
     related: usize,
     trail: Vec<usize>,
-    changed: Instant,
 }
 impl Graph {
     fn new(mesh: bool) -> Self {
@@ -147,7 +148,6 @@ impl Graph {
             details: false,
             related: 0,
             trail: vec![],
-            changed: Instant::now(),
         }
     }
     fn current(&self) -> Option<usize> {
@@ -169,7 +169,6 @@ impl Graph {
     }
     fn select(&mut self, cursor: usize) {
         if cursor != self.cursor {
-            self.changed = Instant::now();
             self.related = 0;
         }
         self.cursor = cursor;
@@ -332,6 +331,9 @@ struct App {
     help: bool,
     hits: Vec<(Rect, Target)>,
     rows: usize,
+    colors: palette::Mode,
+    running_since: Option<Instant>,
+    elapsed: Duration,
 }
 impl App {
     fn new() -> Self {
@@ -344,8 +346,18 @@ impl App {
             help: false,
             hits: vec![],
             rows: 10,
+            colors: palette::Mode::detect(),
+            running_since: Some(Instant::now()),
+            elapsed: Duration::ZERO,
         }
     }
+    fn animation_time(&self) -> Duration {
+        self.elapsed
+            + self
+                .running_since
+                .map_or(Duration::ZERO, |start| start.elapsed())
+    }
+
     fn open(&mut self, page: Page) {
         self.stack.push((self.page, self.index));
         self.page = page;
@@ -400,6 +412,23 @@ impl App {
         true
     }
     fn key(&mut self, k: Key) -> bool {
+        if !(self.page == Page::Graph && self.graph.typing) {
+            match k {
+                Key::Char('c' | 'C') => {
+                    self.colors = self.colors.next();
+                    return true;
+                }
+                Key::Char('m' | 'M') => {
+                    if let Some(start) = self.running_since.take() {
+                        self.elapsed += start.elapsed();
+                    } else {
+                        self.running_since = Some(Instant::now());
+                    }
+                    return true;
+                }
+                _ => {}
+            }
+        }
         if self.help {
             if matches!(k, Key::Esc | Key::Enter | Key::F(1) | Key::Char('?')) {
                 self.help = false;
@@ -504,28 +533,35 @@ impl Drop for MouseGuard {
 }
 
 fn run(mut app: App) -> io::Result<()> {
+    // A visual preview must render its palette even when launched from
+    // an IDE with NO_COLOR set. --color=never is an explicit opt-out.
+    crossterm::style::force_color_output(true);
     let mut term = ratatui::try_init()?;
     let result = (|| {
         let _guard = MouseGuard;
         execute!(io::stdout(), EnableMouseCapture)?;
-        let indexed = std::env::var("TERM_PROGRAM").as_deref() == Ok("Apple_Terminal")
-            && !matches!(
-                std::env::var("COLORTERM").as_deref(),
-                Ok("truecolor" | "24bit")
-            );
+        let mut tick = Instant::now();
         loop {
             let size = term
-                .draw(|frame| ui::render(&mut app, frame.buffer_mut(), indexed))?
+                .draw(|frame| ui::render(&mut app, frame.buffer_mut()))?
                 .area;
-            // A short selection pulse is the only timer. Idle views block in read().
-            let pulse = app.page == Page::Graph
-                && !app.graph.list
-                && !app.graph.details
+            let animating = app.running_since.is_some()
                 && !app.help
-                && size.width >= 63
-                && app.graph.changed.elapsed() < Duration::from_millis(1100);
-            if pulse && !event::poll(Duration::from_millis(50))? {
-                continue;
+                && size.height >= 16
+                && ((app.page == Page::Home && size.width >= 65)
+                    || (app.page == Page::Graph
+                        && !app.graph.list
+                        && !app.graph.details
+                        && (size.width >= 63 && app.graph.current().is_some())));
+            if animating {
+                // Poll until the next frame, never sleep through a key or click.
+                let now = Instant::now();
+                if tick <= now {
+                    tick = now + Duration::from_millis(100);
+                }
+                if !event::poll(tick.saturating_duration_since(now))? {
+                    continue;
+                }
             }
             let stay = match event::read()? {
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
@@ -547,19 +583,28 @@ fn run(mut app: App) -> io::Result<()> {
 }
 fn main() -> io::Result<()> {
     let mut app = App::new();
-    match std::env::args().nth(1).as_deref() {
-        Some("--plan") => {
-            app.index = 2;
-            app.show_map(false);
+    let mut initial = None;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--plan" => initial = Some(false),
+            "--mesh" => initial = Some(true),
+            "--still" => app.running_since = None,
+            "--color=rgb" => app.colors = palette::Mode::Rgb,
+            "--color=256" => app.colors = palette::Mode::Indexed,
+            "--color=16" => app.colors = palette::Mode::Ansi,
+            "--color=never" => app.colors = palette::Mode::Plain,
+            "-h" | "--help" => {
+                println!(
+                    "celestia-ratatui [--plan | --mesh] [--still] [--color=rgb|256|16|never]\nOffline demo. C switches colors, M switches motion, Esc goes back, Ctrl+C quits."
+                );
+                return Ok(());
+            }
+            _ => return Err(io::Error::other("Unknown option. See --help.")),
         }
-        Some("--mesh") => app.show_map(true),
-        None => {}
-        _ => {
-            println!(
-                "celestia-ratatui [--plan | --mesh]\nOffline demo. Esc goes back. Ctrl+C quits."
-            );
-            return Ok(());
-        }
+    }
+    if let Some(mesh) = initial {
+        app.index = if mesh { 0 } else { 2 };
+        app.show_map(mesh)
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("Open this demo in a terminal."));

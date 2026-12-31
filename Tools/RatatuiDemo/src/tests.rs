@@ -3,7 +3,12 @@ use ratatui::buffer::Buffer;
 
 fn draw(a: &mut App, w: u16, h: u16, indexed: bool) -> String {
     let mut buffer = Buffer::empty(Rect::new(0, 0, w, h));
-    ui::render(a, &mut buffer, indexed);
+    a.colors = if indexed {
+        palette::Mode::Indexed
+    } else {
+        palette::Mode::Rgb
+    };
+    ui::render(a, &mut buffer);
     buffer
         .content
         .chunks(w as usize)
@@ -64,7 +69,9 @@ fn follow_dependencies_and_back() {
     );
     assert_eq!(current(&a), "auth-api");
     let plan = draw(&mut a, 112, 31, false);
-    assert!(plan.contains("Data 4 › Control 5   Services 6   Edge 7"));
+    for label in ["Data 4", "Control 5", "Services 6", "Edge 7"] {
+        assert!(plan.contains(label));
+    }
     press(&mut a, &[Key::Char(' '), Key::Tab]);
     assert!(draw(&mut a, 112, 31, false).contains("11 results"));
     press(&mut a, &[Key::Enter]);
@@ -158,4 +165,57 @@ fn layouts_cover_small_terminals_and_both_palettes() {
             }
         }
     }
+}
+
+#[test]
+fn the_planet_survives_palette_switching_and_pause() {
+    use palette::Mode;
+    use ratatui::style::Color;
+    use std::collections::HashSet;
+    let mut a = App::new();
+    a.elapsed = Duration::from_secs(3);
+    press(&mut a, &[Key::Char('m')]);
+    let paused = a.animation_time();
+    assert!(paused >= Duration::from_secs(3));
+    a.colors = Mode::Plain;
+    for (mode, minimum) in [
+        (Mode::Plain, 1),
+        (Mode::Rgb, 100),
+        (Mode::Indexed, 25),
+        (Mode::Ansi, 7),
+    ] {
+        assert_eq!(a.colors, mode);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 104, 28));
+        ui::render(&mut a, &mut buf);
+        let colors: HashSet<_> = buf
+            .content
+            .iter()
+            .flat_map(|cell| [cell.fg, cell.bg])
+            .collect();
+        assert!(colors.len() >= minimum);
+        for c in colors {
+            match mode {
+                Mode::Plain => assert_eq!(c, Color::Reset),
+                Mode::Rgb => assert!(matches!(c, Color::Rgb(..))),
+                Mode::Indexed => assert!(matches!(c, Color::Indexed(..))),
+                Mode::Ansi => assert!(!matches!(c, Color::Rgb(..) | Color::Indexed(..))),
+            }
+        }
+        press(&mut a, &[Key::Char('C')]);
+    }
+    assert_eq!(paused, a.animation_time());
+    press(&mut a, &[Key::Char('M')]);
+    assert!(a.running_since.is_some());
+    assert!(a.animation_time() >= paused);
+}
+
+#[test]
+fn color_and_motion_shortcuts_do_not_steal_search_input() {
+    let mut a = App::new();
+    let mode = a.colors;
+    a.show_map(false);
+    press(&mut a, &[Key::Char('/'), Key::Char('c'), Key::Char('m')]);
+    assert_eq!(a.graph.query, "cm");
+    assert_eq!(a.colors, mode);
+    assert!(a.running_since.is_some());
 }
