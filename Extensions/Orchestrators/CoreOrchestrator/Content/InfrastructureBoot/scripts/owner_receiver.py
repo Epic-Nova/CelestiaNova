@@ -56,6 +56,7 @@ SIGNALS = {
     'firewall': (b'failed to program', b'iptables failed'),
     'apt-lock': (b'could not get lock',),
     'package-missing': (b'unable to locate package', b'no installation candidate'),
+    'ambiguous-context': (b'ambiguous dockerfile source',),
     'buildx': (b'buildx component is missing', b'buildkit is enabled but'),
     'permission': (b'permission denied', b'operation not permitted'),
     'cmake': (b'cmake error',),

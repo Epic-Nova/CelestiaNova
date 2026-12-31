@@ -115,7 +115,7 @@ def contexts(spec,folder,snapshots):
         with tarfile.open(fileobj=raw) as src:
             def data(name):
                 return src.extractfile(INFRA+'/deploy/'+name).read()
-            with tarfile.open(folder/'build-owner','w') as out:
+            with owner_sources.docker_context(folder/'build-owner') as out:
                 for m in src:
                     path=PurePosixPath(m.name)
                     if m.isdir():
@@ -131,7 +131,7 @@ def contexts(spec,folder,snapshots):
                     b'FROM ${CELESTIA_RUNTIME_IMAGE}',b'FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09').replace(b'--from=celestia_release / ',b'--from=celestia_release /release/ ')
                 entry(out,'Dockerfile',data('owner/owner.Dockerfile')+b'\n'+runtime)
             for role in ('redis','rabbitmq','stalwart','coredns'):
-                with tarfile.open(folder/('build-'+role),'w') as out:
+                with owner_sources.docker_context(folder/('build-'+role)) as out:
                     recipe=data('owner/'+role+'.Dockerfile')
                     if role=='stalwart':
                         entry(out,'bootstrap-registry',src.extractfile('Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/bootstrap-registry').read())

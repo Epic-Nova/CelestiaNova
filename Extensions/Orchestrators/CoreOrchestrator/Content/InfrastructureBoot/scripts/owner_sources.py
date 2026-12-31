@@ -1,4 +1,6 @@
 """Resolve a reviewed commit on the Mac. No Git credential or dotenv enters a build context."""
+import contextlib
+import gzip
 import io
 import os
 from owner_language import tr
@@ -115,6 +117,17 @@ def recipes(recipe, api_domain=''):
                 yield name, (HERE/"owner"/name).read_bytes()
 
 
+@contextlib.contextmanager
+def docker_context(path):
+    # Buildx sniffs stdin before applying --file. A leading Git PAX header
+    # can look like a plaintext Dockerfile. Give every archive gzip magic,
+    # without embedding a local filename or clock in its content digest.
+    with path.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw,
+                                               compresslevel=1, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode='w|') as archive:
+            yield archive
+
+
 def context(repository, source, result, *, api_domain=''):
     commit = source["ref"]
     if source["context"] != "." and not CONTEXT.fullmatch(source["context"]):
@@ -146,7 +159,7 @@ def context(repository, source, result, *, api_domain=''):
         if raw.tell() > MAX_BYTES:
             raise ValueError("Build context exceeds 512 MiB")
         raw.seek(0)
-        with tarfile.open(fileobj=raw) as src, tarfile.open(result,"w") as out:
+        with tarfile.open(fileobj=raw) as src, docker_context(result) as out:
             for item in src:
                 path = PurePosixPath(item.name)
                 if path.is_absolute() or {"..",".git",".celestia"}.intersection(path.parts) or not (item.isdir() or item.isfile()):

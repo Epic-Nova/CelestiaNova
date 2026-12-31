@@ -26,6 +26,19 @@ class BuildOnHost(unittest.TestCase):
         owner.init(self.root)
         self.spec=dict(celestia='b'*40,providers=owner_build.PROVIDER_REV)
 
+    def test_pax_build_context_is_repeatable_and_detectable_on_stdin(self):
+        for name in ('one','two'):
+            with owner_sources.docker_context(self.root/name) as archive:
+                item=tarfile.TarInfo('metadata')
+                item.pax_headers={'comment':'a'*40}
+                archive.addfile(item)
+                owner_build.entry(archive,'Host/Dockerfile',b'FROM scratch\n')
+        data=(self.root/'one').read_bytes()
+        self.assertEqual(data[:3],bytes.fromhex('1f8b08'))
+        self.assertEqual(data,(self.root/'two').read_bytes())
+        with tarfile.open(self.root/'one') as archive:
+            self.assertEqual(archive.extractfile('Host/Dockerfile').read(),b'FROM scratch\n')
+
     def test_select_build_without_digest_input(self):
         ui=Mock()
         ui.choose.return_value='build'
@@ -110,6 +123,8 @@ class BuildOnHost(unittest.TestCase):
         self.assertEqual(set(receiver.edge_plan(owner.collect(self.root,plan)[2])),labels-{'gateway'})
         builds=owner_build.contexts(spec,self.root,owner_sources.Snapshots(self.root))
         for role in builds:
+            with (self.root/('build-'+role)).open('rb') as stream:
+                self.assertEqual(stream.read(3),bytes.fromhex('1f8b08'),role)
             with tarfile.open(self.root/('build-'+role)) as archive:
                 name='Host/Dockerfile' if role=='provider-host' else 'Dockerfile'
                 self.assertIn(b'FROM ',archive.extractfile(name).read())
