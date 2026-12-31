@@ -72,7 +72,9 @@ int main(int argc, char** argv) try {
     if (german) model["language"] = "de";
     const int output = dup(STDOUT_FILENO);
     const int done = busy ? dup(STDIN_FILENO) : -1;
-    const char* device = (form || importPin) ? ttyname(STDERR_FILENO) : "/dev/tty";
+    // Wizard helpers inherit the terminal on stderr even without a controlling
+    // terminal. Only OpenSSH askpass callbacks need to discover /dev/tty.
+    const char* device = (form || importPin || pivPin) ? ttyname(STDERR_FILENO) : "/dev/tty";
     const int tty = device ? open(device, O_RDWR | O_NOCTTY) : -1;
     if (output < 0 || !isatty(tty) || dup2(tty, STDIN_FILENO) < 0 || dup2(tty, STDOUT_FILENO) < 0) return 12;
     if (busy) {

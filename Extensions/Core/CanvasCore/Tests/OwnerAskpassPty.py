@@ -16,6 +16,8 @@ import os, fcntl, sys, termios, subprocess
 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 def ask(prompt):
     return subprocess.run([sys.argv[1], prompt], stdin=subprocess.DEVNULL,
+                          # The wizard can inherit a terminal on stderr without /dev/tty.
+                          start_new_session=(prompt == "--piv-pin"),
                           stdout=subprocess.PIPE, timeout=20)
 unknown = ask("Password:")
 assert unknown.returncode and not unknown.stdout

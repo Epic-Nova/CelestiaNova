@@ -266,7 +266,15 @@ def piv_login(add, provider, sock, trace):
                 trace('pin-length')
                 raise Invalid('The PIV PIN must contain 6 to 8 bytes. No PIN was sent.')
             if rc:
-                raise PivReadError('Cannot open PIV PIN dialog. Rebuild Celestia.', 'dialog', rc)
+                cause = {
+                    1: 'The installed helper may be outdated. Run bash Celestia.command.',
+                    10: 'Private PIN pipe unavailable.',
+                    11: 'Cannot disable core dumps safely.',
+                    12: 'No usable wizard terminal. Launch Celestia directly in Terminal without redirecting stderr.',
+                    14: 'Cannot deliver the PIN to the private pipe.',
+                    15: 'Canvas could not render the PIN screen.',
+                }.get(rc, 'Check the installed NovaOwnerCanvas binary and its libraries.')
+                raise PivReadError(f'PIV dialog exited ({rc}). {cause} No PIN sent.', 'dialog', rc)
             source = prompt.stdout
         # RP_ALLOW_STDIN reads the pipe when there is no controlling terminal
         # and askpass is disabled. The CLI keeps its terminal for native prompting.
