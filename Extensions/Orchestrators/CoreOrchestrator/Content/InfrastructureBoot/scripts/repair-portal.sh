@@ -28,7 +28,44 @@ function check(route) {
 })().catch(()=>process.exit(23));
 JS
 }
-if probe; then echo 'Portal already configured.'; exit 0; else status=$?; fi
+repair_activation() {
+  local result
+  result=$("${docker[@]}" exec -i -u 0 "$container" node - <<'JS'
+const fs=require('node:fs'), assert=require('node:assert/strict');
+const dir='dist/server/chunks/';
+const files=fs.readdirSync(dir).filter(n=>n.endsWith('.mjs')).map(n=>dir+n)
+  .filter(p=>fs.readFileSync(p,'utf8').includes('const reservationKey = "epicNovaOwnerReservation";'));
+assert.equal(files.length,1,'Expected a single Nova ID owner reservation module');
+const file=files[0], text=fs.readFileSync(file,'utf8');
+const after='    session.set(reservationKey, null, { ttl: 0 });';
+const check=/^    session\.delete\(reservationKey\);(?=\n    const \w+ = await ask\(config, path \+ "check",)/m;
+if(text.includes(after)) {
+  console.log('current');
+} else {
+  assert.ok(check.test(text) && text.includes('session.set(reservationKey, seal('),
+            'Unsupported reservation module. No changes made.');
+  const updated=text.replace(check,after);
+  assert.ok(updated.includes('\n  session.delete(reservationKey);'),'Missing claim cleanup');
+  fs.writeFileSync(file+'.new',updated,{flag:'wx',mode:0o644});
+  fs.copyFileSync(file,file+'.pre-activation',fs.constants.COPYFILE_EXCL);
+  fs.renameSync(file+'.new',file);
+  console.log('patched');
+}
+JS
+)
+  if [[ $result == current ]]; then echo 'Activation session fix already installed.'; return; fi
+  [[ $result == patched ]] || exit 1
+  "${docker[@]}" restart "$container" >/dev/null
+  for attempt in {1..15}; do
+    sleep 1
+    if probe; then echo 'Activation session fixed. Reload and enter your email again.'; return; fi
+  done
+  echo 'Portal check failed. Restoring previous activation module.'
+  "${docker[@]}" exec -u 0 "$container" sh -ec 'cd dist/server/chunks; for f in *.mjs.pre-activation; do mv "$f" "${f%.pre-activation}"; done'
+  "${docker[@]}" restart "$container" >/dev/null
+  exit 1
+}
+if probe; then repair_activation; exit 0; else status=$?; fi
 if [[ $status != 20 ]]; then echo "Unexpected portal response ($status). No changes made."; exit 1; fi
 
 "${docker[@]}" exec -i -u 0 "$container" node - <<'JS'
@@ -55,7 +92,7 @@ JS
 "${docker[@]}" restart "$container" >/dev/null
 for attempt in {1..15}; do
   sleep 1
-  if probe; then echo 'Portal ready. Reload the login page.'; exit 0; else status=$?; fi
+  if probe; then repair_activation; exit 0; else status=$?; fi
   if [[ $status == 22 ]]; then echo 'HTTPS origin accepted. Check Auth API and portal secrets.'; exit 1; fi
   if [[ $status != 23 ]]; then break; fi
 done

@@ -205,3 +205,10 @@ container, allows the configured HTTPS host and restarts only that container.
 Two HTTP 200 results confirm the session check and Nova ID configuration.
 The repair survives restarts but is lost on container replacement. Use the updated
 portal build recipe for any replacements. The check never claims the owner account.
+
+The same command repairs immediate “Session expired” errors on owner activation
+in the original portal build. It checks the reservation module even when HTTPS
+already works, backs up the old module and restarts the portal if needed. Reload
+the login page and start again with the reserved email. The browser challenge
+lasts 15 minutes. A valid 30-minute Plan code can still be used. Keep the
+original installed plan unchanged when requesting a replacement code.
