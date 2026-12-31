@@ -156,6 +156,10 @@ Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unv
 
 **F3 Pin Git** im [Planformular](Abbildungen/controls.png) löst offene Git-Revisionen im gespeicherten Entwurf auf. Im [Portfolio-Beispiel](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo) werden `Backend` und `Frontend` aus demselben Commit separat gebaut. Nach der Prüfung in **Edit services** die beiden Domains ergänzen.
 
+**[Edit services](Abbildungen/services.png)** gruppiert die Eingaben nach Git, Build, Laufzeit und Netzwerk. Auf großen Terminals zeigt der rechte Bereich zusätzlich die Belegung jeder Gruppe. Der Zähler sagt, welche Felder ausgefüllt sind. Die inhaltliche Prüfung erfolgt über **Validate plan**.
+
+**[Set up server](Abbildungen/yubikey.png)** führt durch Plan, YubiKey, Hostschlüssel, Servervorbereitung, VPN, SSH und Installation. Im [Mac-Leitfaden](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#welche-pin-brauche-ich) stehen die PIN-Typen und Schritte bei einem fehlgeschlagenen Import.
+
 [Optionaler separater Tk-Editor mit Testprojekten](Abbildungen/mac-editor.png)
 
 ```mermaid
@@ -171,7 +175,7 @@ flowchart TD
     E1 -->|Bereits festgelegt| V
     V --> S["Set up server · Plan prüfen"]
     S -->|Unvollständig| E1
-    S -->|Freigabe| Y["YubiKey · PIN und Berührung"]
+    S -->|Freigabe| Y["YubiKey · FIDO2-PIN und Berührung"]
     Y --> W["WireGuard auf dem Mac aktivieren"]
     W --> T["Zwei unabhängige SSH-Verbindungen"]
     T -->|Bestätigt| L["Nur SSH im VPN · Eigentümer"]

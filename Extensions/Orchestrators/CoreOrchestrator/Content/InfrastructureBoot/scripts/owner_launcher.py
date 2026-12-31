@@ -1,5 +1,8 @@
 """Interactive Terminal launcher for macOS. Password prompts belong to OpenSSH."""
 import argparse
+import contextlib
+import secrets
+import owner_canvas
 import base64
 import hashlib
 import json
@@ -64,7 +67,7 @@ def main(workspace):
                 print('Öffentlicher Server-Schlüssel aus der Provider-Konsole:',workspace/pin)
                 opts=['--identity',config['identity'],'--host-key',workspace/pin]
                 if op=='5':
-                    host=input('Direkt am Server gebundene öffentliche IPv4 › ').strip()
+                    host=field('Öffentliche Server-IPv4')
                     user=input('Erster SSH-Benutzer [root] › ').strip() or 'root'
                     print('Nur auf einem frischen Host starten. Provider-Konsole offen halten.')
                     if input('Firewall und VPN vorbereiten? [j/N] ').lower()=='j':
@@ -78,7 +81,7 @@ def main(workspace):
                     run(BOOT,'ssh',*opts)
             elif op=='7':
                 run(HERE/'owner.py','check',workspace)
-                if input('Erstinstallation starten? Eingabe INSTALL › ').strip()=='INSTALL':
+                if field('Erstinstallation starten? Eingabe INSTALL')=='INSTALL':
                     subprocess.run(['node',HERE/'control.mjs',workspace,'apply',plan,'owner'],check=True)
         except (ValueError,OSError,KeyError,SetupError,owner.bootstrap.Invalid,subprocess.CalledProcessError):
             print('Schritt abgebrochen. Prüfe die letzte Meldung und MAC-SETUP.md.')
@@ -101,7 +104,31 @@ def require(condition, message):
         raise SetupError(message)
 
 
+ui = None
+
+
+def note(*parts):
+    if ui:
+        ui.notes.append(' '.join(map(str, parts)))
+    else:
+        print(*parts)
+
+
+def field(label, default=''):
+    if not ui:
+        return input(label+' › ').strip() or default
+    text = '\n'.join(ui.notes)
+    ui.notes.clear()
+    return ui.field(label, default, text)
+
+
+def busy(label):
+    return ui.busy(label) if ui else contextlib.nullcontext()
+
+
 def confirm(question):
+    if ui:
+        return ui.confirm(question)
     if input(question + ' [j/N] ').strip().lower() not in ('j', 'ja', 'y', 'yes'):
         raise Cancelled
 
@@ -155,7 +182,77 @@ def enabled(plan):
     return {node['id']: node['source'] for node in plan['nodes'] if node.get('source', {}).get('enabled')}
 
 
+def choose_identity(workspace, settings):
+    ui.step(2, 'YubiKey · SSH-Zugang')
+    folder = workspace/'keys'
+    owner.bootstrap.secure_directory(folder)
+    status = ''
+    while True:
+        candidates = []
+        if settings.get('identity'):
+            candidates.append(Path(settings['identity']).expanduser())
+        for entry in sorted(folder.iterdir()):
+            if entry.name.startswith('.') or entry.is_symlink():
+                continue
+            if entry.name.startswith('session-') and entry.is_dir():
+                owner.bootstrap.secure_directory(entry)
+                candidates.extend(sorted(entry.iterdir()))
+            elif entry.is_file():
+                candidates.append(entry)
+        files = []
+        for candidate in candidates:
+            if candidate.suffix == '.pub' or not candidate.is_absolute() or candidate in files:
+                continue
+            try:
+                files.append(owner.bootstrap.check_identity(candidate))
+            except (OSError, owner.bootstrap.Invalid):
+                continue
+        choices = [(str(i), 'SSH · ' + str(file.relative_to(folder) if file.is_relative_to(folder) else file))
+                   for i, file in enumerate(files, 1)]
+        choices.extend([('read','Residenten Schlüssel einlesen'), ('path','Handle auf dem Mac wählen'),
+                        ('new','Neuen SSH-Schlüssel anlegen'), ('refresh','USB erneut prüfen')])
+        device = owner_canvas.device_status()
+        key = ui.choose(device + '\n' + (status or 'USB-Erkennung prüft keine SSH-Schlüssel. Nur einen Key anschließen. '
+            'Für SSH brauchst du die FIDO2-PIN, keine PIV- oder OpenPGP-PIN.'), choices)
+        if key == 'refresh':
+            status = ''
+            continue
+        if key == 'path':
+            try:
+                path = Path(ui.field('Absoluter Pfad', '', 'Lokale OpenSSH-Handle-Datei (0600), keine .pub-Datei.')).expanduser()
+                if path.is_absolute() and path.suffix != '.pub':
+                    return owner.bootstrap.check_identity(path)
+            except Cancelled:
+                continue
+            except (OSError, owner.bootstrap.Invalid):
+                pass
+            status = 'Handle nicht lesbar. Absoluten Pfad und Dateirechte prüfen.'
+            continue
+        if key.isdecimal():
+            return owner.bootstrap.check_identity(files[int(key)-1])
+        target = folder/('session-' + secrets.token_hex(8))
+        try:
+            if key == 'new':
+                ui.confirm('Neuen residenten SSH-Schlüssel auf dem YubiKey erzeugen? '
+                           'Benötigt einen freien Speicherplatz und Ed25519-SK. Vorhandene Zugänge bleiben erhalten.')
+                owner.bootstrap.secure_directory(target, new=True)
+                subprocess.run([owner.bootstrap.tool('ssh-keygen'), '-t', 'ed25519-sk', '-O', 'resident',
+                                '-O', 'verify-required', '-O', 'application=ssh:celestia-'+secrets.token_hex(8),
+                                '-f', str(target/'id_ed25519_sk')], env=owner.bootstrap.fido_env(), check=True)
+            else:
+                run(BOOT, 'identity', '--directory', target)
+            status = 'Vorgang beendet. Wähle den passenden lokalen SSH-Handle.'
+        except Cancelled:
+            continue
+        except (OSError, subprocess.CalledProcessError, owner.bootstrap.Invalid):
+            status = ('OpenSSH konnte den Vorgang nicht abschließen. Prüfe FIDO2, USB und Berührung. '
+                      'Import benötigt einen residenten SSH-Schlüssel. PIN nicht raten. '
+                      'Vor erneutem Anlegen vorhandene Schlüssel prüfen.')
+
+
 def identity(workspace, settings):
+    if ui:
+        return choose_identity(workspace, settings)
     current = settings.get('identity')
     if current:
         path = Path(current).expanduser()
@@ -196,11 +293,12 @@ def credentials(workspace):
             and isinstance(settings.get('host_key'), str) and isinstance(settings.get('images'), dict),
             'Prüfe identity, host_key und images in owner.json.')
     handle = identity(workspace, settings)
+    if ui: ui.step(3, 'Serveridentität')
     host_key = workspace/Path(settings.get('host_key') or 'host.pub').expanduser()
     if not host_key.exists():
-        print('Besorge /etc/ssh/ssh_host_ed25519_key.pub über die unabhängige Provider-Konsole.')
-        print('Speichere nur die öffentliche Zeile in', host_key)
-        answer = input('Anderer absoluter Dateipfad oder [Enter] für diese Datei › ').strip()
+        note('Besorge /etc/ssh/ssh_host_ed25519_key.pub über die unabhängige Provider-Konsole.')
+        note('Speichere nur die öffentliche Zeile in', host_key)
+        answer = field('Pfad zum öffentlichen Hostschlüssel', str(host_key)) if ui else input('Anderer absoluter Dateipfad oder [Enter] für diese Datei › ').strip()
         if answer:
             host_key = Path(answer).expanduser()
             require(host_key.is_absolute(), 'Die Pin-Datei braucht einen absoluten Pfad.')
@@ -209,9 +307,9 @@ def credentials(workspace):
     except (OSError, owner.bootstrap.Invalid):
         raise SetupError('Öffentlicher Hostschlüssel fehlt oder ist ungültig. Prüfe host.pub und die Provider-Konsole.') from None
     digest = hashlib.sha256(base64.b64decode(pinned.split()[1])).digest()
-    print('Ed25519   SHA256:' + base64.b64encode(digest).decode().rstrip('='))
+    note('Ed25519   SHA256:' + base64.b64encode(digest).decode().rstrip('='))
     confirm('Stimmt der Fingerabdruck mit der Provider-Konsole überein?')
-    if not settings.get('identity') or host_key != workspace/Path(settings.get('host_key') or '').expanduser():
+    if settings.get('identity') != str(handle) or host_key != workspace/Path(settings.get('host_key') or '').expanduser():
         save_identity(workspace, handle, host_key, original=original)
     return handle, host_key, pinned
 
@@ -250,7 +348,7 @@ def probe(handle, host_key):
         try:
             reply = owner.bootstrap.capture([*ssh, STATUS], data=b'', timeout=60, failure='VPN-Prüfung fehlgeschlagen.')
         except (owner.bootstrap.Invalid, subprocess.TimeoutExpired):
-            print('Keine bestätigte Rückmeldung. Prüfe VPN, YubiKey und Serverkonsole. Es wird nichts neu installiert.')
+            note('Keine bestätigte Rückmeldung. Prüfe VPN, YubiKey und Serverkonsole. Es wird nichts neu installiert.')
             confirm('Verbindung erneut prüfen?')
             continue
         require(re.fullmatch(rb'(?:prepared|locked|installed [0-9a-f]{64})\n', reply),
@@ -323,17 +421,18 @@ def pin_git(workspace, path):
             repo, branch, folder = sources.location(app)
             groups.setdefault((repo,branch),[]).append((name,folder))
         if not groups:
-            print('Keine offenen Git-Commits mit konfigurierter Quelle.')
+            note('Keine offenen Git-Commits mit konfigurierter Quelle.')
             return
-        print('Git-Quellen · bestehende Commits bleiben unverändert.')
+        note('Git-Quellen · bestehende Commits bleiben unverändert.')
         for (repo,branch), entries in groups.items():
-            print(repo, '·', branch or 'HEAD')
+            note(repo, '·', branch or 'HEAD')
             for name,folder in entries:
-                print('  ', name, '·', folder, '·', plan.apps[name]['dockerfile'], '·', plan.apps[name]['port'])
+                note('  ', name, '·', folder, '·', plan.apps[name]['dockerfile'], '·', plan.apps[name]['port'])
         confirm('Diese Revisionen über den lokalen Git-Zugang auflösen?')
+        if ui: ui.step(2, 'Git · Revisionen', 2)
         for (repo,branch), entries in groups.items():
             commit = branch if branch and sources.SHA.fullmatch(branch) else sources.head(repo,branch)
-            print(repo, '·', branch or 'HEAD', '→', commit)
+            note(repo, '·', branch or 'HEAD', '→', commit)
             for name,folder in entries:
                 plan.apps[name].update(repository=repo, ref=commit, context=folder)
         confirm('Geprüfte Quellen und Commits im privaten Entwurf speichern?')
@@ -347,10 +446,11 @@ def pin_git(workspace, path):
 def check_sources(workspace, plan):
     # Before disabling any existing access, prove that all pinned repositories
     # and build files are available. Deployment fetches the same commits again.
-    print('Prüfe Git-Zugriff, Commit-IDs, Build-Dateien und SQL-Vorlagen.')
+    note('Prüfe Git-Zugriff, Commit-IDs, Build-Dateien und SQL-Vorlagen.')
     try:
         owner.owner_databases.install_payload()
-        owner.execute(workspace, 'fetch', plan)
+        with busy('Prüfe Git-Commits, Build-Dateien und SQL-Vorlagen …'):
+            owner.execute(workspace, 'fetch', plan)
     except owner.owner_sources.BuildInputError as exc:
         raise SetupError(f'Prüfe den Build-Kontext oder die Vorlage. {exc}') from None
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
@@ -358,12 +458,13 @@ def check_sources(workspace, plan):
 
 
 def setup(workspace, path):
-    raw, plan = selected(workspace, path)
+    with busy('Prüfe Plan und Git-Quellen …'):
+        raw, plan = selected(workspace, path)
     require(sys.stdin.isatty(), 'Starte das Setup im lokalen Terminal.')
-    print('Ausgewählter Plan ·', path)
-    print('Aktive Anwendungen ·', ', '.join(enabled(plan)))
-    print('Arbeitsordner ·', workspace)
-    print('Passwörter niemals in den Plan oder in diese Eingabefelder schreiben.')
+    note('Ausgewählter Plan ·', path)
+    note('Aktive Anwendungen ·', ', '.join(enabled(plan)))
+    note('Arbeitsordner ·', workspace)
+    note('Passwörter niemals in den Plan oder in diese Eingabefelder schreiben.')
     confirm('Fehlende lokale Vorlagen ergänzen und den Zugang prüfen?')
     require(read_plan(path) == raw, 'Die Datei wurde geändert. Prüfe den Plan erneut.')
     prepare_files(workspace, plan)
@@ -373,21 +474,23 @@ def setup(workspace, path):
         require(read_plan(path) == raw and owner.bootstrap.pin(host_key) == pinned,
                 'Plan oder Hostschlüssel geändert. Bitte neu starten.')
 
+    if ui: ui.step(4, 'WireGuard · Serverzugang')
     profile = workspace/'owner.conf'
     opts = ['--identity', handle, '--host-key', host_key]
     prepared_here = False
     if not os.path.lexists(profile):
-        mode = input('Neuen Server vorbereiten [n], vorhandenen VPN-Zugang prüfen [v], abbrechen [Enter] › ').strip().lower()
+        mode = ui.choose('Nur auf einem leeren Ubuntu-22.04-Server vorbereiten.', [
+            ('v', 'Vorhandenes VPN prüfen'), ('n', 'Neuen Server vorbereiten')]) if ui else input('Neuen Server vorbereiten [n], vorhandenen VPN-Zugang prüfen [v], abbrechen [Enter] › ').strip().lower()
         if mode not in ('n', 'v'):
             raise Cancelled
         if mode == 'n':
             preflight(workspace, plan, handle, host_key)
-            ip = input('Direkt am Server gebundene öffentliche IPv4 › ').strip()
-            user = input('Erstes SSH-Konto [root] › ').strip() or 'root'
+            ip = field('Öffentliche Server-IPv4')
+            user = field('Erstes SSH-Konto [root]', 'root')
             require(re.fullmatch(r'[0-9.]{7,15}', ip) and re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', user),
                     'Erwartet werden eine IPv4 und ein gültiger SSH-Benutzername.')
-            print('Nur auf einer leeren Ubuntu-22.04-VM starten. Provider-Konsole offen halten.')
-            print('Das erste Passwort fragt ausschließlich OpenSSH ab.')
+            note('Nur auf einer leeren Ubuntu-22.04-VM starten. Provider-Konsole offen halten.')
+            note('Das erste Passwort fragt ausschließlich OpenSSH ab.')
             confirm('WireGuard und Firewall auf dem Server vorbereiten?')
             verify()
             check_sources(workspace, plan)
@@ -398,10 +501,11 @@ def setup(workspace, path):
         info = profile.lstat()
         require(stat.S_ISREG(info.st_mode) and not info.st_mode & 0o077 and info.st_nlink == 1
                 and info.st_uid == os.getuid(), 'Privates WireGuard-Profil prüfen (0600).')
-        print('In WireGuard über ⌘⇧G importieren, falls nötig, und Tunnel aktivieren ·', profile)
+        note('In WireGuard über ⌘⇧G importieren, falls nötig, und Tunnel aktivieren ·', profile)
     else:
         require(not prepared_here, 'Das WireGuard-Profil fehlt nach der Vorbereitung.')
-        print('Vorhandenen WireGuard-Tunnel zu 10.77.240.1 aktivieren.')
+        note('Vorhandenen WireGuard-Tunnel zu 10.77.240.1 aktivieren.')
+    if ui: ui.step(5, 'VPN · Verbindungstest')
     confirm('VPN aktiv und YubiKey bereit für die Serverprüfung?')
     verify()
     state = probe(handle, host_key)
@@ -410,11 +514,12 @@ def setup(workspace, path):
         expected = hashlib.sha256(json.dumps([enabled(plan), images], sort_keys=True).encode()).hexdigest()
         require(state == 'installed '+expected, 'Der Server ist mit anderen Quellen oder Images installiert. '
                 'Nutze den Update-Weg. Eine Neuinstallation ist gesperrt.')
-        print('Quellen und Rollenimages sind bereits installiert. Keine Neuinstallation ausgeführt.')
+        note('Quellen und Rollenimages sind bereits installiert. Keine Neuinstallation ausgeführt.')
         return
     reviewed = preflight(workspace, plan, handle, host_key)
+    if ui: ui.step(6, 'SSH absichern')
     if state == 'prepared':
-        print('Bestätige die zweite Verbindung mit dem YubiKey innerhalb von 120 Sekunden. '
+        note('Bestätige die zweite Verbindung mit dem YubiKey innerhalb von 120 Sekunden. '
               'Bei ausbleibender Bestätigung stellt der Server den bisherigen SSH-Zugang wieder her.')
         confirm('Öffentliches SSH, Passwort und Root-Login abschalten und nur den VPN-Eigentümer zulassen?')
         verify()
@@ -425,12 +530,20 @@ def setup(workspace, path):
         verify()
         state = probe(handle, host_key)
     require(state == 'locked', 'Keine bestätigte SSH-Absicherung. Prüfe den Server, bevor du fortfährst.')
-    print('SSH über WireGuard bestätigt. Die Installation baut die im Plan festgelegten Git-Commits auf dem Server.')
-    if input('Erstinstallation starten? Eingabe INSTALL › ').strip() != 'INSTALL':
+    if ui: ui.step(7, 'Server installieren')
+    note('SSH über WireGuard bestätigt. Die Installation baut die im Plan festgelegten Git-Commits auf dem Server.')
+    if field('Erstinstallation starten? Eingabe INSTALL') != 'INSTALL':
         raise Cancelled
     verify()
     require(preflight(workspace, plan, handle, host_key) == reviewed, 'Konfiguration geändert. Bitte erneut prüfen.')
-    subprocess.run(['node', HERE/'control.mjs', workspace, 'apply', path, 'owner'], check=True)
+    command = ['node', HERE/'control.mjs', workspace, 'apply', path, 'owner']
+    if not ui:
+        subprocess.run(command, check=True)
+        return
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as deploy:
+        owner_canvas.installation(ui, deploy.stdout)
+        require(deploy.wait() == 0, 'Installation fehlgeschlagen. Prüfe Serverzustand und Protokoll vor einem neuen Versuch.')
+    note('Serverinstallation abgeschlossen. Prüfe jetzt die Dienste über das VPN.')
 
 
 class Parser(argparse.ArgumentParser):
@@ -439,8 +552,11 @@ class Parser(argparse.ArgumentParser):
 
 
 def cli(argv=None):
+    global ui
+    ui = None
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument('workspace', type=Path)
+    parser.add_argument('--canvas', action='store_true')
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument('--setup', type=Path, help='Im Terminal den ausgewählten Owner-Plan einrichten.')
     actions.add_argument('--prepare-files', type=Path, help='Nur lokale Vorlagen für den Plan anlegen.')
@@ -448,6 +564,9 @@ def cli(argv=None):
     args = parser.parse_args(argv)
     os.umask(0o077)
     try:
+        if args.canvas:
+            ui = owner_canvas.Wizard(owner.bootstrap.canvas_tool(), Cancelled)
+            os.environ['CELESTIA_OWNER_CANVAS'] = '1'
         workspace = args.workspace.expanduser()
         if args.setup is None and args.prepare_files is None and args.pin_git is None:
             main(workspace.resolve())
@@ -456,22 +575,31 @@ def cli(argv=None):
                     'Wähle einen absoluten privaten Arbeitsordner ohne symbolischen Link.')
             workspace = workspace.resolve()
             if args.pin_git is not None:
+                if ui: ui.step(1, 'Git · Quellen prüfen', 2)
                 pin_git(workspace, args.pin_git)
             elif args.prepare_files is not None:
-                _, plan = selected(workspace, args.prepare_files, draft=True)
-                prepare_files(workspace, plan)
-                print('Lokale Vorlagen liegen in', workspace)
+                if ui: ui.step(1, 'Lokale Vorlagen', 1)
+                with busy('Prüfe Entwurf und ergänze Dateien …'):
+                    _, plan = selected(workspace, args.prepare_files, draft=True)
+                    prepare_files(workspace, plan)
+                note('Lokale Vorlagen liegen in', workspace)
                 if sys.platform == 'darwin' and os.environ.get('CELESTIA_DISABLE_DESKTOP_SESSION') != '1':
                     subprocess.run(['/usr/bin/open', str(workspace)], check=False)
             else:
                 setup(workspace, args.setup)
+            if ui and ui.notes: ui.finish('\n'.join(ui.notes))
         return 0
     except (Cancelled, KeyboardInterrupt, EOFError):
+        if ui: return 2
         print('Einrichtung abgebrochen. Bereits bestätigte Schritte bleiben erhalten.')
         return 2
     except (SetupError, owner.bootstrap.Invalid) as exc:
-        print(exc, file=sys.stderr)
+        if ui: ui.finish(str(exc), error=True)
+        else: print(exc, file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        if ui:
+            ui.finish('Schritt fehlgeschlagen. Prüfe Dateirechte, OpenSSH und MAC-SETUP.md.', error=True)
+            return 1
         print('Einrichtung fehlgeschlagen. Prüfe Dateirechte, Node.js, die letzte Meldung und MAC-SETUP.md.', file=sys.stderr)
     return 1
 

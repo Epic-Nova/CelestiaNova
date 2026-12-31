@@ -327,7 +327,7 @@ Core::OwnerSetupResult CoreOrchestratorModule::RunOwnerAction(
         // shell nor a command from the imported document is involved.
         const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" :
                              action == Core::OwnerAction::PinGit ? "--pin-git" : "--prepare-files";
-        const int status = ExecuteChild({"python3", "-B", "-E", "-s", script.string(), workspace, option, planFile});
+        const int status = ExecuteChild({"python3", "-B", "-E", "-s", script.string(), workspace, "--canvas", option, planFile});
         if (status == 0) return Result::Completed;
         if (status == 2) return Result::Cancelled;
     } catch (const std::exception&) {

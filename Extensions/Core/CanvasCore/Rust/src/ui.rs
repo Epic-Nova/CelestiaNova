@@ -591,7 +591,7 @@ impl Paint<'_> {
         let pad = if left >= 39 { 4 } else { 2 };
         let n = f.items.len();
         let palettes = [FOCUS, ACCENT, ROSE, GOOD, NOTICE];
-        let tint = if home { palettes[f.index % 5] } else { FOCUS };
+        let tint = palettes[f.index % 5];
         self.fill(0, 0, left, h - 1, SURFACE);
         if split {
             self.fill(left, 0, 1, h - 1, RAISED)
@@ -690,8 +690,28 @@ impl Paint<'_> {
                 "Connect to network" => "NETWORK DIRECTORY",
                 _ => "INSPECTOR",
             };
-            self.at(x, y, caption, Style::from(BRAND).bold());
-            y += 2;
+            if h >= 22 && width >= 38 {
+                self.fill(x - 1, y, width + 1, 5, SURFACE);
+                self.at(x + 1, y + 1, caption, Style::from(ACCENT).bold());
+                let count = format!("{:02} / {:02}", f.index + 1, n);
+                self.right(y + 1, &count, tint);
+                let slots = n.min(width - 2);
+                for i in 0..slots {
+                    let active = f.index * slots / n == i;
+                    let a = i * (width - 2) / slots;
+                    let b = (i + 1) * (width - 2) / slots;
+                    self.at(
+                        x + 1 + a,
+                        y + 3,
+                        &"━".repeat((b - a).saturating_sub(1).max(1)),
+                        if active { tint } else { RULE },
+                    );
+                }
+                y += 6;
+            } else {
+                self.at(x, y, caption, Style::from(BRAND).bold());
+                y += 2;
+            }
         }
         if let Some(item) = f.items.get(f.index) {
             self.at(x, y, "◆", tint);

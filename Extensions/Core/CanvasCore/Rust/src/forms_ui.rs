@@ -110,6 +110,7 @@ impl Paint<'_> {
         } else {
             ICE
         };
+        let group = string(item, "group");
         let row_bg = if active { tone } else { INK };
         let style = if active {
             Style::from(row_ink).bg(row_bg).bold()
@@ -164,6 +165,26 @@ impl Paint<'_> {
                     ),
                     style,
                 );
+                if stacked && !group.is_empty() && w > label.width() + group.width() + 12 {
+                    self.at(
+                        w - group.width() - 4,
+                        y,
+                        group,
+                        if active { INK } else { MUTED },
+                    );
+                    self.at(
+                        w - 3,
+                        y,
+                        if value.is_empty() { "○" } else { "◆" },
+                        if active {
+                            INK
+                        } else if value.is_empty() {
+                            NOTICE
+                        } else {
+                            GOOD
+                        },
+                    );
+                }
                 let vx = if stacked { x + 2 } else { x + name_width + 1 };
                 let vy = if stacked { y + 1 } else { y };
                 let vw = w - vx - 3;
@@ -303,13 +324,62 @@ impl Paint<'_> {
         self.header(title, &position);
         self.trace(1);
         self.at(2, 2, &clipped(string(model, "subtitle"), w - 4), ACCENT);
+        let service = model["layout"] == "service";
+        if service && w >= 80 {
+            let inputs: Vec<_> = f.items.iter().filter(|v| v["type"] == "input").collect();
+            let done = inputs
+                .iter()
+                .filter(|v| !string(v, "value").is_empty())
+                .count();
+            self.at(w - 30, 2, &format!("{done}/{} entered", inputs.len()), ICE);
+            for (i, v) in inputs.iter().take(7).enumerate() {
+                self.at(
+                    w - 16 + i * 2,
+                    2,
+                    "━",
+                    if string(v, "value").is_empty() {
+                        RULE
+                    } else {
+                        GOOD
+                    },
+                );
+            }
+        }
         let mut top = 4;
         if let Some(percent) = model["percent"].as_u64() {
             let percent = percent.min(100) as usize;
             let track = w - 11;
             let filled = track * percent / 100;
             self.at(2, 3, &"━".repeat(track), RULE);
-            self.at(2, 3, &"━".repeat(filled), tint);
+            for x in 0..filled {
+                self.at(2 + x, 3, "━", mix(BRAND, FOCUS, x as f64 / track as f64));
+            }
+            if let Some(steps) = model["stages"]
+                .as_array()
+                .filter(|s| !s.is_empty() && w >= 92 && h >= 22)
+            {
+                let current = model["stage"].as_u64().unwrap_or(1) as usize;
+                let stride = (w - 4) / steps.len();
+                for (i, name) in steps.iter().enumerate() {
+                    let (glyph, color) = if i + 1 < current {
+                        ("✓", GOOD)
+                    } else if i + 1 == current {
+                        ("◆", FOCUS)
+                    } else {
+                        ("○", MUTED)
+                    };
+                    self.at(
+                        2 + stride * i,
+                        5,
+                        &clipped(
+                            &format!("{glyph} {}", name.as_str().unwrap_or("")),
+                            stride.saturating_sub(1),
+                        ),
+                        color,
+                    );
+                }
+                top += 2;
+            }
             self.right(3, &format!("{percent}%"), tint);
             top += 1;
         }
@@ -333,12 +403,13 @@ impl Paint<'_> {
         if !message {
             let max_rows = if split { room } else { room - pane_h };
             let rail = if split { pane_x - 1 } else { w };
-            let expanded = f.items.len()
+            let required = f.items.len()
                 + f.items
                     .iter()
                     .filter(|v| v["type"] == "input" || v["type"] == "select")
-                    .count()
-                <= max_rows;
+                    .count();
+            let expanded = required <= max_rows;
+            let airy = expanded && required + f.items.len().saturating_sub(1) <= max_rows;
             let first = (f.index + max_rows / 2)
                 .saturating_sub(max_rows - 1)
                 .min(f.items.len().saturating_sub(max_rows));
@@ -354,7 +425,7 @@ impl Paint<'_> {
                     break;
                 }
                 self.control(f, i, y, rail, n);
-                y += n;
+                y += n + usize::from(airy);
                 last = i + 1;
             }
             if last - first < f.items.len() {
@@ -370,11 +441,41 @@ impl Paint<'_> {
             }
         }
         self.fill(pane_x, pane_y, pane_w, pane_h, SURFACE);
+        let decorated = pane_h >= 10;
+        if decorated {
+            self.fill(pane_x, pane_y, pane_w, 1, RAISED);
+            for y in 0..pane_h {
+                self.at(
+                    pane_x,
+                    pane_y + y,
+                    "▌",
+                    mix(tint, BRAND, y as f64 / pane_h as f64),
+                );
+            }
+        }
         self.at(pane_x + 2, pane_y, heading, Style::from(tint).bold());
+        let display_value;
+        let mut context = String::new();
+        if service && item["type"] == "input" && item["secret"] != true {
+            display_value = string(item, "value");
+            context = format!(
+                "{}   /   {}\n{}",
+                string(item, "group"),
+                string(item, "label"),
+                if display_value.is_empty() {
+                    "○  Not entered"
+                } else {
+                    display_value
+                }
+            );
+        }
         let mut lines = Vec::new();
         let notice = string(model, "notice");
         if !notice.is_empty() {
             lines.push(notice);
+        }
+        if !context.is_empty() {
+            lines.push(&context);
         }
         let description = string(item, "description");
         if !description.is_empty() && item["secret"] != true {
@@ -402,7 +503,8 @@ impl Paint<'_> {
         }
         let detail = lines.join("\n\n");
         let inner_w = pane_w - 4;
-        let inner_h = pane_h - 1;
+        let inset = if decorated { 2 } else { 1 };
+        let inner_h = pane_h - inset;
         let rows = detail_rows(&detail, inner_w);
         let last = rows.len().saturating_sub(inner_h);
         if last > 0 && pane_w >= 38 {
@@ -418,7 +520,46 @@ impl Paint<'_> {
             );
         }
         for (dy, line) in rows.iter().skip(scroll.min(last)).take(inner_h).enumerate() {
-            self.at(pane_x + 2, pane_y + 1 + dy, line, ICE);
+            self.at(
+                pane_x + 2,
+                pane_y + inset + dy,
+                line,
+                if dy == 0 && scroll == 0 { tint } else { ICE },
+            );
+        }
+        // Keep the overview below the inspector. Long validation messages take priority.
+        if service && pane_w >= 36 && inner_h >= rows.len() + 11 {
+            let x = pane_x + 2;
+            let y = pane_y + pane_h - 9;
+            self.at(x, y, "DEPLOYMENT PATH", Style::from(ACCENT).bold());
+            for (i, group) in ["Git", "Build", "Runtime", "Network"].iter().enumerate() {
+                let fields = f.items.iter().filter(|v| string(v, "group") == *group);
+                let total = fields.clone().count();
+                let filled = fields.filter(|v| !string(v, "value").is_empty()).count();
+                let row = y + 2 + i * 2;
+                let active = string(item, "group") == *group;
+                let ink = if active { FOCUS } else { ICE };
+                let dot = if filled == total { GOOD } else { NOTICE };
+                self.at(
+                    x,
+                    row,
+                    if active { "◆" } else { "●" },
+                    if active { ink } else { dot },
+                );
+                self.at(x + 3, row, group, Style::from(ink).bold());
+                if i < 3 {
+                    self.at(x, row + 1, "│", RULE);
+                }
+                self.at(x + inner_w - 12, row, &format!("{filled}/{total}"), dot);
+                for k in 0..8 {
+                    self.at(
+                        x + inner_w - 8 + k,
+                        row,
+                        "━",
+                        if k * total < 8 * filled { dot } else { RULE },
+                    );
+                }
+            }
         }
         self.form_keys(model, item, message);
     }

@@ -39,11 +39,28 @@ def tool(name):
     return found
 
 
+def canvas_tool():
+    # Resolve only the executable packaged alongside this installer.
+    root = Path(__file__).resolve().parents[7]
+    for folder in ('bin', 'Binaries'):
+        candidate = root/folder/'NovaOwnerCanvas'
+        if candidate.is_file() and not candidate.is_symlink() and os.access(candidate, os.X_OK):
+            return candidate
+    raise Invalid('NovaOwnerCanvas fehlt. Bitte Celestia neu bauen.')
+
+
 def ssh_env():
     # Keep a controlling terminal for OpenSSH. Never inherit an agent, askpass
     # program, alternate SK provider or bootstrap password from the caller.
     return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C",
             "SSH_ASKPASS_REQUIRE": "never", "TERM": "xterm-256color"}
+
+
+def fido_env():
+    env = ssh_env()
+    if os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
+        env.update(SSH_ASKPASS=str(canvas_tool()), SSH_ASKPASS_REQUIRE='force', DISPLAY='celestia:0')
+    return env
 
 
 def read_file(path, *, private=False, limit=8192):
@@ -116,7 +133,9 @@ def check_identity(path):
 
 
 def capture(argv, *, data=None, timeout=120, failure="Command failed."):
-    result = subprocess.run(argv, input=data, stdout=subprocess.PIPE, env=ssh_env(), timeout=timeout)
+    fido = Path(argv[0]).name == 'ssh-keygen' or 'PubkeyAuthentication=yes' in argv or 'IdentitiesOnly=yes' in argv
+    env = fido_env() if fido and 'PasswordAuthentication=yes' not in argv else ssh_env()
+    result = subprocess.run(argv, input=data, stdout=subprocess.PIPE, env=env, timeout=timeout)
     require(result.returncode == 0, failure)
     return result.stdout
 
@@ -134,7 +153,7 @@ def admin_key(identity):
 
 def import_resident(directory):
     secure_directory(directory, new=True)
-    result = subprocess.run([tool("ssh-keygen"), "-K"], cwd=directory, env=ssh_env(), check=False)
+    result = subprocess.run([tool("ssh-keygen"), "-K"], cwd=directory, env=fido_env(), check=False)
     require(result.returncode == 0, "FIDO import failed. Check the directory before trying again.")
     print("Select the handle for the intended public key. Keep all handles in this private directory.")
 

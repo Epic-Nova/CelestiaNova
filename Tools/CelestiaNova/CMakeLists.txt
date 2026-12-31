@@ -82,3 +82,14 @@ target_compile_definitions(CelestiaNova PRIVATE PROJECT_SOURCE_DIR="${CMAKE_SOUR
 # Note: no post-build copy of the Extensions folder is performed — the
 # runtime will discover plugins via the JSON descriptors located in the
 # repository `Extensions/` directories.
+
+# Short-lived Ratatui dialogs for the owner installer and OpenSSH AskPass.
+if(UNIX)
+  add_executable(NovaOwnerCanvas OwnerCanvas.cpp)
+  target_include_directories(NovaOwnerCanvas PRIVATE ${CMAKE_SOURCE_DIR}/Source/ThirdParty)
+  target_link_libraries(NovaOwnerCanvas PRIVATE NovaCore)
+  get_target_property(owner_rpath CelestiaNova INSTALL_RPATH)
+  set_target_properties(NovaOwnerCanvas PROPERTIES INSTALL_RPATH "${owner_rpath}")
+  add_dependencies(CelestiaNova NovaOwnerCanvas)
+  install(TARGETS NovaOwnerCanvas RUNTIME DESTINATION bin COMPONENT CelestiaRuntime)
+endif()

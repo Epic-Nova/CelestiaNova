@@ -155,7 +155,7 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
             if expect and expect in screen and ("\x1b[?25l" in buf.decode(errors="ignore")):
                 return screen
             if expect is not None and expect in text:
-                if expect in ("ShutdownModule", "Press Enter to return", "Fehlende lokale Vorlagen", "Epgenix/Portfolio.git"):
+                if expect == "ShutdownModule":
                     return text
         if expect is None:
             # Keep draining the final frame and terminal reset. Waiting for
@@ -374,8 +374,7 @@ def installed_topology(root, folder):
         # Wait for the footer too, the first controls can arrive in an earlier PTY read.
         assert "Create new plan" in see("Pin Git", F2)
         see("Epgenix/Portfolio.git", F3)
-        see("Press Enter to return", b"n\r")
-        see("Setup cancelled.", ENTER)
+        see("Setup cancelled.", BACK)
         assert copy.read_bytes() == original and list(private.iterdir()) == [copy]
         see("Your workspace", F1)
         see("Create new plan", BACK)
@@ -587,15 +586,15 @@ def custom_owner_sources(root, folder):
         see("Connect to network")
         see("Ubuntu owner plan", DOWN * 2 + ENTER)
         see("Existing owner draft", F2)
-        see("novaverse / Repository", TAB * 5 + ENTER)
-        assert "novaverse / Repository" in see("Press Enter to return", TAB * 4 + ENTER)
+        see("6/11", TAB * 5)
+        see("novaverse / Repository", ENTER)
+        assert "novaverse / Repository" in see("Zurück zum Plan", TAB * 4 + ENTER)
         see("Service map", ENTER)
         see("Build in the selected folder", REVERSE_TAB * 3 + ENTER)
         see("Review normalized Git", REVERSE_TAB * 2 + ENTER)
         see("Plan validated.", REVERSE_TAB + ENTER)
         see("Fehlende lokale Vorlagen", TAB * 4 + ENTER)
-        see("Press Enter to return", b"n\r")
-        see("Setup cancelled.", ENTER)
+        see("Setup cancelled.", BACK)
         see("Local workspace", BACK)
         see("ShutdownModule", BACK)
     assert set(private.iterdir()) == {copy, private / ".lock"}
@@ -633,16 +632,21 @@ def import_and_cancel(root, folder, *, installed=False):
                 # Discard returns to Edit services. Otherwise focus remains on Import.
                 see("Setup paused.", TAB * (3 if installed else 2) + ENTER)
                 assert list(private.iterdir()) == [copy]
-                see("Press Enter to return", b"\x1b[Z\r")
+                see("Zurück zum Plan", b"\x1b[Z\r")
                 assert (private / "owner.json").stat().st_mode & 0o777 == 0o600
                 assert (private / "env/auth-api.env").is_file()
                 assert (private / "secrets/network-portal/session-key").is_file()
                 see("Workspace ready.", b"\r")
             else:
                 see("Fehlende lokale Vorlagen", b"\t\t\r")
-                see("Press Enter to return", b"n\r")
-                see("Setup cancelled.", b"\r")
+                see("Setup cancelled.", BACK)
                 assert list(private.iterdir()) == [copy]
+                see("Fehlende lokale Vorlagen", ENTER)
+                see("Residenten Schlüssel einlesen", TAB + ENTER)
+                see("Handle auf dem Mac", DOWN)
+                see("Absoluter Pfad", ENTER)
+                see("USB erneut prüfen", BACK)
+                see("Setup cancelled.", BACK)
             see("Local workspace", b"\x1b")
             see("ShutdownModule", b"\x1b")
         assert copy.read_bytes() == source.read_bytes()
@@ -658,6 +662,7 @@ def import_and_cancel(root, folder, *, installed=False):
 
 def planner(root, binaries):
     """Use the same packaged provider from the CLI and the Ratatui form."""
+    shutil.copy(binaries / "NovaOwnerCanvas", root / "Binaries")
     modules(root, binaries, (*TRANSPORT, "Core/ContentForge", "Core/SyncForge", "Orchestrators/CoreOrchestrator"))
     scripts = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot")
     shutil.copytree(scripts / "scripts", root / scripts / "scripts")
@@ -730,6 +735,8 @@ if __name__ == "__main__":
                 return {"Configs", "Runtime", "fleet"} if Path(source) == args.installed_client else set()
 
             shutil.copytree(args.installed_client, runtime, ignore=skip_state)
+            from OwnerAskpassPty import check as check_askpass
+            check_askpass(runtime / "bin/NovaOwnerCanvas")
             installed_shortcuts(runtime)
             installed_topology(runtime, folder)
             installed_preferences(runtime)

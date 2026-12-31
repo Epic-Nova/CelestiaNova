@@ -41,7 +41,8 @@ Die [Karte in Plan](../../../../../Docs/CLIENT-MODI.md#karte-und-liste) zeigt be
 3. **Edit services** öffnet die Git-Quellen. Unter **Service** mit den Pfeiltasten den Dienst wählen. **Missing** zeigt noch fehlende Pflichtangaben an. Mit Enter zu den Einstellungen und mit Tab zwischen Feldern wechseln. **Save draft** schreibt nur die private Kopie. **Validate plan** prüft Struktur, Version, Katalog und Abhängigkeiten. Ein gültiger Entwurf darf noch Lücken enthalten.
 4. **F3 Pin Git** in **Controls** löst offene Git-Revisionen in der gespeicherten Arbeitskopie auf. Auf dem Mac kann **Fn + F3** nötig sein. Alternativ die Schaltfläche unten anklicken. Erst Quellen und Ordner prüfen, dann die angezeigten Commit-IDs bestätigen. Bereits gesetzte IDs bleiben erhalten.
 5. **Prepare files** legt die privaten Vorlagen an und öffnet den Ordner im Finder. Die Dateien in Abschnitt 2 vervollständigen. Bereits vorhandene Werte bleiben erhalten. Das Anlegen der Dateien benötigt weder SSH noch einen laufenden Server.
-6. **Set up server** übergibt den ausgewählten Plan im selben Terminal an die Einrichtung aus Abschnitt 3. Es folgen Bestätigungen für die Fernzugriffe. Nach Abschluss oder Abbruch führt Enter zurück zu **Plan**. Ein Abbruch hebt vorher bestätigte Schritte nicht auf.
+6. **Set up server** öffnet den Assistenten aus Abschnitt 3. Tab wechselt die Auswahl, Enter bestätigt, Esc bricht den Dialog ab. Bereits bestätigte Änderungen bleiben erhalten. Strg + ↑/↓ scrollt lange Hinweise.
+
 
 | Im Projekteditor | Ausgangswert |
 | --- | --- |
@@ -107,10 +108,20 @@ Im Arbeitsordner `owner.json`, `env/` und `secrets/` lokal ergänzen. Der Plan e
 Einen frischen Ubuntu-Server 22.04 mit direkt zugewiesener öffentlicher IPv4 und eigener Provider-Konsole verwenden. Bei vorgeschaltetem NAT, aktiver UFW oder einem vorhandenen Datenbankserver stoppen. Für die Erstverbindung TCP 22 auf die eigene Quelladresse beschränken und UDP 51820 zulassen. Der SSH-Hostschlüssel muss unabhängig von dieser Verbindung bestätigt werden.
 
 1. In der Provider-Konsole `cat /etc/ssh/ssh_host_ed25519_key.pub` ausführen und nur die öffentliche Zeile als `~/.celestia-owner/host.pub` speichern. Fingerabdruck mit der Provider-Konsole abgleichen.
-2. Der Dialog importiert auf Wunsch vorhandene residente FIDO2-SSH-Handles. Das Signaturgeheimnis bleibt auf dem Gerät. Für einen neuen Schlüssel siehe die [Anleitung für den YubiKey](scripts/mac-bootstrap/README.md#use-your-own-yubikey). FIDO2-PIN und Berührung sind erforderlich.
+2. Im [YubiKey-Menü](../../../../../Docs/Abbildungen/yubikey.png) den passenden lokalen SSH-Handle wählen oder einen residenten Schlüssel einlesen. Über **USB erneut prüfen** aktualisierst du die Erkennung. Die Anzeige sagt nur, ob das System einen YubiKey über USB meldet. Ob der Schlüssel SSH unterstützt, prüft OpenSSH separat.
 3. Bei der Auswahl eines neuen Servers fragt Celestia die IPv4 und den Startbenutzer ab. Das Passwort ausschließlich in der lokalen OpenSSH-Eingabe eingeben. Ein anderer Startbenutzer als root benötigt `sudo -n`. Die neue Datei `~/.celestia-owner/owner.conf` enthält den privaten Geräte-Schlüssel. Die WireGuard-App für macOS separat installieren. Auf diesem Mac in WireGuard mit **⌘⇧G** im Dateidialog auswählen und aktivieren.
 4. Die SSH-Absicherung bei offener Provider-Konsole bestätigen. Die erste Login-Prüfung über den Tunnel startet die Umschaltung. Die zweite unabhängige Verbindung muss innerhalb von 120 Sekunden gelingen. Bei einem Fehler greift der Rückweg aus der [Serveranleitung](scripts/server-bootstrap/README.md). Danach den Eigentümerzugang erneut prüfen, die Wiederherstellung testen und öffentliches TCP 22 auch beim Provider entfernen. Bei verlorenem YubiKey oder Mac ist die unabhängige Konsole nötig. Das Verfahren schützt die SSH-Anmeldung. Provider-Konsolen und lokale Systemkonten bleiben separat.
 5. Die Installation erst nach erfolgreicher Vorprüfung freigeben. Die Freigabe mit `INSTALL` startet den Lauf. Der Server prüft den gesperrten SSH-Zustand, baut die Quellen, installiert native Datenbanken, startet die Rollen und veröffentlicht nach den Dienstprüfungen die HTTPS-Konfiguration. Fehlgeschlagene Läufe entfernen nur die eigenen neu gestarteten Container. Paketinstallation, DB-Migrationen, Daten und Firewall bleiben erhalten. Vor einem Wiederanlauf die Ursache und den Datenbestand kontrollieren.
+
+### Welche PIN brauche ich?
+
+- **FIDO2-PIN** für den SSH-Sicherheitsschlüssel. Die Smartcard-PIN (PIV) und die OpenPGP-PIN gehören zu anderen Anwendungen. Berühre den YubiKey, wenn er blinkt.
+- **SSH-Passphrase** für die lokale Handle-Datei, falls OpenSSH danach fragt. Bei der Ersteinrichtung fragt OpenSSH das Serverpasswort separat im Terminal ab.
+- Die native Oberfläche nutzt für FIDO2 und Passphrase den mitgelieferten OpenSSH-AskPass-Dialog. Er maskiert die Eingabe und antwortet über eine Pipe. Der Plan enthält keine PIN.
+
+Bei **device not found** oder **Provider internal -4** nur einen YubiKey anschließen, USB erneut prüfen und die FIDO2-Unterstützung des Schlüssels und der OpenSSH-Installation prüfen. Ein Import setzt einen bereits vorhandenen residenten SSH-Schlüssel voraus. Leere Importordner blockieren keinen weiteren Versuch. Bei einem vorhandenen lokalen Handle die private Datei mit Rechten 0600 auswählen. Nur bei Bedarf **Neuen SSH-Schlüssel anlegen** bestätigen. Das erzeugt einen zusätzlichen residenten Ed25519-SK-Schlüssel auf einem kompatiblen Gerät. Keine PIN erraten.
+
+Der Installationsbalken zeigt abgeschlossene Phasen für Ubuntu, Images, Datenbanken, Dienste und Prüfung. Die Laufzeit hängt von Paketen, Builds und Netzwerk ab. Ein Abbruch der Anzeige beendet keinen laufenden Serverauftrag.
 
 ## 4. Betrieb und Abnahme
 

@@ -4,6 +4,11 @@
 
 Hier stehen abgeschlossene Arbeitspakete und ihre Testgrenzen. Die Betriebsanleitungen bleiben bei den Extensions. Ein lokaler Test ist keine Produktionsfreigabe.
 
+## Serverassistent und Diensteditor
+
+- [Diensteditor](Abbildungen/services.png), [Extension-Auswahl](Abbildungen/ext.png) und [YubiKey-Schritt](Abbildungen/yubikey.png) im nativen Client. Der Assistent trennt Geräteerkennung, Auswahl des SSH-Handles und maskierte Freigabe.
+- Linux-Tests mit simulierten USB-Daten und OpenSSH-Aufruf im Pseudoterminal. Für die Abnahme fehlen ein echter Mac mit YubiKey und eine vollständige Serverinstallation.
+
 ## CanvasCore mit Ratatui
 
 - Die [Terminaloberfläche](FTXUI-RATATUI.md) nutzt Ratatui. Menüdefinitionen und Aktionsadapter der Extensions bleiben erhalten. Für den Wechsel sind Rust ab 1.88, Cargo und ein gemeinsamer Neubau der Module erforderlich.

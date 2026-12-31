@@ -288,7 +288,7 @@ def execute(root, action, plan):
         remote="sudo -n /usr/bin/python3 -I -c 'import sys;exec(sys.stdin.buffer.read("+str(len(code))+"))'"
         # A single private SSH connection carries code, settings and archives in order.
         # No password, secret value or Git credential is placed on either command line.
-        with subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.ssh_env()) as process:
+        with subprocess.Popen([*ssh,remote],stdin=subprocess.PIPE,env=bootstrap.fido_env()) as process:
             with process.stdin as target:
                 target.write(code)
                 target.write(payload)

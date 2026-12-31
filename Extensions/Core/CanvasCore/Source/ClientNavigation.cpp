@@ -216,7 +216,7 @@ public:
     }
 
     void Run() {
-        while (!stopped_ && local_()) {
+        while (local_()) {
             if (showMap_) {
                 if (!Map()) return;
                 continue;
@@ -251,7 +251,6 @@ private:
     std::string workspace_, file_, selectedDraft_, catalog_ = "local", offerings_, notice_, node_;
     int index_ = 0;
     bool showMap_ = true;
-    bool stopped_ = false;
 
     Json Ask(const Json& model, const Core::CanvasTick& onTick = {}) const {
         return Core::RunCanvas(model, [&](const Json& event) -> Json {
@@ -377,6 +376,12 @@ private:
         const auto missing = row.Missing();
         const auto status = !row.enabled ? "Disabled" :
             missing.empty() ? "All fields entered" : "Missing " + missing;
+        const auto& recipe = row.values[3];
+        const std::string expected = recipe == "@celestia/laravel" || recipe == "@celestia/auth" ? "8080" :
+            recipe == "@celestia/astro" || recipe == "@celestia/portal" ? "4321" : "";
+        if (row.enabled && !expected.empty() && row.values[6] != expected)
+            return row.id + "  /  Check container port\nUse " + expected + " for " + recipe +
+                   ". Each container has its own network namespace. The internal port can be reused.";
         const auto guidance = row.values[0].find("/tree/") != std::string::npos
             ? "Clear Commit, save, then use F3 Pin Git to import the folder and revision."
             : "Build in the selected folder. Environment files stay outside Git. F3 pins saved sources in Controls.";
@@ -409,12 +414,15 @@ private:
                 });
                 for (std::size_t n = 0; n < OwnerPlan::Fields.size(); ++n) {
                     const auto& spec = OwnerPlan::Fields[n];
-                    fields.push_back(Input(spec.key, spec.label, current->values[n], spec.hint));
+                    auto input = Input(spec.key, spec.label, current->values[n], spec.hint);
+                    input["group"] = n < 2 ? "Git" : n < 4 ? "Build" : n < 5 ? "Runtime" : "Network";
+                    input["description"] = spec.hint;
+                    fields.push_back(std::move(input));
                 }
                 fields.push_back({{"id", "save"}, {"label", "Save draft"}});
                 fields.push_back({{"id", "discard"}, {"label", "Discard"}});
                 const auto response = Ask({
-                    {"kind", "form"}, {"title", "Edit services"}, {"subtitle", "Owner plan"},
+                    {"kind", "form"}, {"title", "Edit services"}, {"subtitle", "Owner plan   /   " + current->id}, {"layout", "service"},
                     {"index", focus}, {"mouse", mouse_}, {"items", std::move(fields)},
                     {"notice", error + ServiceSummary(*current)},
                     {"help", "Select a service with the arrow keys. Enter moves to its settings. "
@@ -499,12 +507,9 @@ private:
                 notice_ = "Setup cancelled. Your draft is still available.";
                 break;
             default:
-                notice_ = "Setup stopped. Check the last terminal message before retrying.";
+                notice_ = "Setup stopped. Check the wizard or MAC-SETUP.md before retrying.";
                 break;
         }
-        std::cout << '\n' << notice_ << "\nPress Enter to return to Plan." << std::flush;
-        std::string line;
-        if (!std::getline(std::cin, line)) stopped_ = true;
     }
 #endif
 };
