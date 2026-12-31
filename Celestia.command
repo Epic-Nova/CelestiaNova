@@ -47,11 +47,11 @@ case "$platform" in
     fi
     command -v brew >/dev/null || die 'Install Homebrew from https://brew.sh and run this command again.'
     brew_root=$(brew --prefix)
-    export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/python/libexec/bin:$brew_root/opt/node/bin:$brew_root/bin:$PATH"
+    export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/python/libexec/bin:$brew_root/bin:$PATH"
     missing=()
     export PATH="$HOME/.cargo/bin:$PATH"
     if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then missing+=(rust); fi
-    for formula in cmake ninja openssl@3 node python openssh wireguard-tools; do
+    for formula in cmake ninja openssl@3 python openssh wireguard-tools; do
       if ! brew list --versions "$formula" >/dev/null 2>&1; then
         missing+=("$formula")
       fi
@@ -73,12 +73,16 @@ case "$platform" in
 esac
 export PATH="$HOME/.cargo/bin:$PATH"
 prefix="$build/Install"
-for tool in cargo rustc cmake ninja python3 node git; do
+for tool in cargo rustc cmake ninja python3 git; do
   command -v "$tool" >/dev/null || die "Missing prerequisite · $tool"
 done
 rustc --version | python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) < (1,88))' || die 'Rust 1.88+ required for CanvasCore. Update rustup stable or Homebrew rust.'
 python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' || die 'Python 3.10+ required.'
-node -e 'process.exit(+process.versions.node.split(".")[0] < 22 ? 1 : 0)' || die 'Node.js 22+ required.'
+# Plan validation and setup launch "node" by name, including after changing directory.
+node_args=("$root/Utilities/select_client_node.py")
+if [ "$platform" = Darwin ]; then node_args+=("$brew_root"); fi
+node_dir=$(python3 "${node_args[@]}") || exit 1
+export PATH="$node_dir:$PATH"
 if [ "$jobs" -gt 4 ]; then jobs=4; fi
 printf '\nCelestia Nova · Native client · %s / %s\n' "$platform" "$arch"
 cmake -S "$root" -B "$build" -G Ninja \

@@ -18,6 +18,10 @@ Der Starter prüft das SDK und den Linker zuerst mit einem C- und einem C++17-Pr
 
 Der erste Lauf installiert über Homebrew fehlende Pakete für CMake, Ninja, OpenSSL 3, Node, Python, OpenSSH, WireGuard und bei Bedarf Rust mit Cargo. Eine vorhandene Rust-Installation muss mindestens Version 1.88 haben (`rustc --version`). CMake lädt cpptrace mit festgelegter SHA-256-Prüfsumme. Cargo baut die Ratatui-Oberfläche mit den Versionen aus `Cargo.lock`. Bei einem Wechsel auf die neue Menü-Schnittstelle Host und Extensions gemeinsam neu bauen. Der Befehl erzeugt einen lokalen Production-Build, prüft den Beispielplan mit der kompilierten Anwendung und öffnet das Hauptmenü. Die Ausführung mit `--build-only` endet nach der Prüfung und zeigt den Binärpfad. Weitere Aufrufe verwenden den vorhandenen Build. Wird der Quellordner verschoben, für einen neuen Build ein frisch entpacktes Quellpaket verwenden.
 
+**Node.js und Homebrew** · Der Starter führt eine kurze JavaScript-Prüfung aus. Er prüft zuerst die Homebrew-Installationen `node@24`, `node@22` und `node`, danach weitere absolute Verzeichnisse im Suchpfad. Nur ein startfähiges Node.js ab Version 22 wird für den Build und die Planprüfung ausgewählt. Falls keine dieser Versionen funktioniert und `node@24` fehlt, installiert Homebrew diese Version zusätzlich. Die Auswahl gilt für diesen Aufruf und seine Kindprozesse.
+
+Bei `dyld: Library not loaded` mit einem Namen wie `libllhttp.9.4.dylib` kann Node eine benötigte Bibliothek nicht laden. Erscheint danach eine Zeile mit der gewählten Node.js-Version und ihrem Pfad, läuft Celestia mit dieser Installation weiter. Ist auch `node@24` beschädigt, hilft `brew update && brew reinstall node@24`. Keine Bibliotheken umbenennen oder auf eine andere Version verlinken.
+
 ### Build und Menüs prüfen
 
 | Befehl im Projektordner | Ergebnis |
