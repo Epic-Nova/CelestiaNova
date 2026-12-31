@@ -22,6 +22,31 @@ class ResumeTests(unittest.TestCase):
         self.root=Path(tmp.name)
         self.addCleanup(os.umask,os.umask(0o077))
 
+    def test_native_roles_without_separate_secrets_mount(self):
+        req=dict(native_roles=True,attempt='retry',sources={})
+        for name in ('fleet-registry','package-service'):
+            with self.subTest(role=name), patch.object(receiver,'ROOT',self.root), \
+                    patch.object(receiver,'run',return_value='10001:10001') as run, \
+                    patch.object(receiver,'wait_service') as wait:
+                receiver.launch(name,'image','192.0.2.1',req)
+                create=run.call_args_list[1].args
+                self.assertEqual(create[:2],('docker','create'))
+                self.assertIn(f'type=bind,src={self.root}/native/{name},dst=/run/owner,readonly',create)
+                self.assertNotIn('/run/secrets:', ' '.join(create))
+                self.assertIn(receiver.ROLES[name][1],create)
+                wait.assert_called_once_with('cn-owner-'+name,name,req)
+
+    def test_wrong_native_user_blocked_before_mount_changes(self):
+        req=dict(native_roles=True,attempt='retry',sources={})
+        (self.root/'secrets/fleet-registry').mkdir(parents=True)
+        for uid in ('0','10002:10002','root',''):
+            with self.subTest(uid=uid), patch.object(receiver,'ROOT',self.root), \
+                    patch.object(receiver,'run',return_value=uid) as run, patch.object(os,'chown') as chown:
+                with self.assertRaisesRegex(RuntimeError,'10001'):
+                    receiver.launch('fleet-registry','image','192.0.2.1',req)
+                run.assert_called_once()
+                chown.assert_not_called()
+
     def test_checkpoint_matches_context_recipe_and_installed_id(self):
         image='sha256:'+'1'*64
         work=self.root/'tmp'

@@ -749,15 +749,14 @@ def launch(name,image,public,req,migrate=False):
         args.extend(('--env-file',str(ROOT/'db'/(name+suffix)),'-v',str(ROOT/'db/db-ca.crt')+':/run/celestia/db-ca.crt:ro'))
     folder=ROOT/'secrets'/name
     uid=run('docker','image','inspect','--format','{{.Config.User}}',image).split(':')[0]
-    numeric=0
+    # Fleet and package roles use /run/owner without a /run/secrets mount.
+    # Validate the image identity before changing ownership of any host files.
+    numeric=int(uid) if uid.isdecimal() else {'node':1000,'www-data':82}.get(uid,0)
+    if req.get('native_roles') and name in ROLES:
+        require(numeric==10001,'Expected Celestia owner runtime user 10001')
     if folder.exists():
         if uid not in ('','0','root'):
-            # No chmod 0644 workaround for non-root images.
-            numeric={'node':1000,'www-data':82}.get(uid)
-            if numeric is None:
-                require(uid.isdecimal(), 'Use a numeric container UID for '+name)
-                numeric=int(uid)
-            require(numeric>0,'Expected numeric service user')
+            require(numeric>0,'Expected numeric service user for '+name)
             for path in [folder,*folder.iterdir()]:
                 os.chown(path,numeric,-1)
         args.extend(('-v',str(folder)+':/run/secrets:ro'))
@@ -822,7 +821,6 @@ def launch(name,image,public,req,migrate=False):
         args.extend(('--restart','unless-stopped'))
     command=[]
     if req.get('native_roles') and name in ROLES:
-        require(numeric==10001,'Expected Celestia owner runtime user 10001')
         command=role_args(name,args,req)
     args.extend([image,*command])
     if migrate and name=='novaverse':
@@ -1042,7 +1040,9 @@ if __name__=='__main__':
         main()
     except Exception as exc:
         tb=exc.__traceback__
-        while tb.tb_next and tb.tb_next.tb_frame.f_code.co_filename==tb.tb_frame.f_code.co_filename:
+        # Report the failing check, not the shared require() helper.
+        while (tb.tb_next and tb.tb_next.tb_frame.f_code.co_filename==tb.tb_frame.f_code.co_filename
+               and tb.tb_next.tb_frame.f_code is not require.__code__):
             tb=tb.tb_next
         reason='validation' if isinstance(exc,RuntimeError) else 'exception'
         if isinstance(exc,BlockingIOError):
