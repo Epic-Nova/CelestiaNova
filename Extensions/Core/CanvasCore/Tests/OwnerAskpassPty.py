@@ -21,9 +21,7 @@ unknown = ask("Password:")
 assert unknown.returncode and not unknown.stdout
 pin = ask("Enter PIN for authenticator: ")
 assert pin.returncode == 0 and pin.stdout == b'563928\\n'
-os.environ['CELESTIA_PIV_LOGIN']='1'
-assert ask("Enter PIN for authenticator: ").returncode
-piv = ask("Enter passphrase for PKCS#11: ")
+piv = ask("--piv-pin")
 assert piv.returncode == 0 and piv.stdout == b'786512\\n'
 """
     master, slave = pty.openpty()

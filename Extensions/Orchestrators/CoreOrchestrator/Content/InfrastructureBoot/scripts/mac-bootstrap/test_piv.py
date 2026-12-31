@@ -1,6 +1,10 @@
 """Offline PIV coverage. Only synthetic keys, no card or server."""
 from pathlib import Path
+import os
+import socket
+import struct
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -42,11 +46,40 @@ class PivTests(unittest.TestCase):
                     with self.assertRaisesRegex(b.Invalid, 'digital signatures'):
                         b.piv_certificate()
 
+    def test_pin_pipe_with_real_ssh_add(self):
+        # Synthetic agent and dummy answer. No desktop agent, card or library.
+        with tempfile.TemporaryDirectory(dir='/tmp') as tmp, socket.socket(socket.AF_UNIX) as agent:
+            path = Path(tmp)/'agent'
+            agent.bind(str(path))
+            agent.listen()
+            agent.settimeout(5)
+            prompt = Path(tmp)/'canvas'
+            prompt.write_text("#!/bin/sh\n[ \"$1\" = --piv-pin ] || exit 1\necho 786512\n")
+            prompt.chmod(0o700)
+            add = b.tool('ssh-add')
+            steps = []
+            with patch.dict(os.environ, CELESTIA_OWNER_CANVAS='1'), patch.object(b, 'canvas_tool', return_value=prompt):
+                with ThreadPoolExecutor(1) as pool:
+                    task = pool.submit(b.piv_login, add, '/fake', path, steps.append)
+                    with agent.accept()[0] as conn:
+                        conn.settimeout(5)
+                        with conn.makefile('rb') as stream:
+                            size, = struct.unpack('>I', stream.read(4))
+                            self.assertEqual(stream.read(size), bytes([20])+struct.pack('>I',5)+b'/fake'+struct.pack('>I',6)+b'786512')
+                            conn.sendall(bytes.fromhex('0000000106'))
+                    task.result()
+                self.assertEqual(steps, ['pin-dialog', 'login'])
+                for rc in (2, 13, 15):
+                    prompt.write_text(f'#!/bin/sh\nexit {rc}\n')
+                    with self.assertRaises(b.Invalid), patch.object(subprocess, 'run') as invoke:
+                        b.piv_login(add, '/fake', path, steps.append)
+                    invoke.assert_not_called()
+
     def test_private_agent_and_binding(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
             for name in ('card', 'other'):
-                subprocess.run(['ssh-keygen', '-q', '-t', 'ecdsa', '-N', '', '-f', folder/name], check=True)
+                subprocess.run(['ssh-keygen', '-q', '-t', 'rsa', '-b', '2048', '-N', '', '-f', folder/name], check=True)
             key = ' '.join((folder/'card.pub').read_text().split()[:2])
             identity = b.remember_piv(folder, key)
             self.assertEqual(identity.stat().st_mode & 0o777, 0o600)
@@ -55,7 +88,7 @@ class PivTests(unittest.TestCase):
 
             def add(cmd, **kwargs):
                 if cmd[1] == '-s':
-                    self.assertEqual(kwargs['env']['CELESTIA_PIV_LOGIN'], '1')
+                    self.assertEqual(kwargs['env']['SSH_ASKPASS_REQUIRE'], 'never')
                     return run([cmd[0], token], **kwargs)
                 return run(cmd, **kwargs)
 

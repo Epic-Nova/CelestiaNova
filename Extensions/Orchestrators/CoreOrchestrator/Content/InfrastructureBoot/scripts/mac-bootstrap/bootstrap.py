@@ -246,6 +246,43 @@ def piv_provider():
     raise Invalid('Install Homebrew yubico-piv-tool with libykcs11.')
 
 
+def piv_login(add, provider, sock, trace):
+    """Send one masked answer directly from Canvas to ssh-add over a private pipe."""
+    env = ssh_env()
+    env['SSH_AUTH_SOCK'] = str(sock)
+    with contextlib.ExitStack() as stack:
+        wizard = os.environ.get('CELESTIA_OWNER_CANVAS') == '1'
+        source = None
+        if wizard:
+            trace('pin-dialog')
+            prompt = stack.enter_context(subprocess.Popen(
+                [str(canvas_tool()), '--piv-pin'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                env={**env, 'CELESTIA_UI_LANGUAGE': os.environ.get('CELESTIA_UI_LANGUAGE', 'en')}))
+            rc = prompt.wait()
+            if rc == 2:
+                trace('pin-cancelled')
+                raise Invalid('PIV login cancelled. No PIN was sent.')
+            if rc == 13:
+                trace('pin-length')
+                raise Invalid('The PIV PIN must contain 6 to 8 bytes. No PIN was sent.')
+            if rc:
+                raise PivReadError('Cannot open PIV PIN dialog. Rebuild Celestia.', 'dialog', rc)
+            source = prompt.stdout
+        # RP_ALLOW_STDIN reads the pipe when there is no controlling terminal
+        # and askpass is disabled. The CLI keeps its terminal for native prompting.
+        trace('login')
+        result = subprocess.run([add, '-s', provider], env=env, stdin=source,
+                                start_new_session=wizard, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE if wizard else None, timeout=90)
+        if result.returncode:
+            stderr = (result.stderr or b'').lower()
+            reason = 'provider' if b'agent refused' in stderr else 'ssh-add'
+            if b'could not open a connection' in stderr or b'error connecting to agent' in stderr:
+                reason = 'socket'
+            raise PivReadError('PIV login failed. Check the agent and card. Do not guess the PIN.',
+                               reason, result.returncode)
+
+
 @contextlib.contextmanager
 def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
     trace('reread')
@@ -272,16 +309,11 @@ def piv_agent(identity, *, test=False, approved=None, trace=lambda step: None):
                         break
                     time.sleep(.02)
                 require(sock.is_socket() and agent.poll() is None, 'Cannot start private PIV agent.')
-                trace('login')
-                login = fido_env()
-                login.update(SSH_AUTH_SOCK=str(sock), CELESTIA_PIV_LOGIN='1')
                 add = tool('ssh-add')
-                result = subprocess.run([add, '-s', provider], env=login, stdin=subprocess.DEVNULL,
-                                        capture_output=True, timeout=90)
-                require(result.returncode == 0, 'PIV login failed or cancelled. Do not guess the smart card PIN.')
+                piv_login(add, provider, sock, trace)
                 if test:
                     trace('signature')
-                    result = subprocess.run([add, '-T', str(pub)], env=login, stdin=subprocess.DEVNULL,
+                    result = subprocess.run([add, '-T', str(pub)], env={**env, 'SSH_AUTH_SOCK': str(sock)}, stdin=subprocess.DEVNULL,
                                             capture_output=True, timeout=60)
                     require(result.returncode == 0, 'Could not verify a signature with the PIV 9a public key.')
                 yield key, sock, pub

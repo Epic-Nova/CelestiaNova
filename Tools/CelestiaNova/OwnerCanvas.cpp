@@ -27,6 +27,7 @@ int main(int argc, char** argv) try {
         const auto* lang = std::getenv("CELESTIA_UI_LANGUAGE");
         return lang && std::string(lang) == "de";
     }();
+    const bool pivPin = prompt == "--piv-pin";
     const bool importPin = prompt == "--import-pin";
     const bool busy = prompt == "--busy";
     const bool form = prompt == "--form" || busy;
@@ -36,8 +37,6 @@ int main(int argc, char** argv) try {
         if (!std::getline(std::cin, request)) return 1;
         model = Json::parse(request);
     } else {
-        const bool piv = std::getenv("CELESTIA_PIV_LOGIN") != nullptr;
-        if (piv && prompt.rfind("Enter passphrase for PKCS#11", 0) != 0) return 1;
         const bool pin = importPin || prompt.find("Enter PIN for ") == 0;
         // Only a resident-key import may consume the single pre-authorized answer.
         // Never reuse it for a passphrase or for a second PIN attempt.
@@ -52,7 +51,7 @@ int main(int argc, char** argv) try {
             return sent ? 0 : 1;
         }
         const bool repeat = prompt.find("Enter same passphrase again") == 0;
-        if (!pin && !repeat && prompt.find("Enter passphrase") != 0) { mark("unknown-prompt"); return 1; }
+        if (!pivPin && !pin && !repeat && prompt.find("Enter passphrase") != 0) { mark("unknown-prompt"); return 1; }
         if (!pin) mark("passphrase-requested");
         model = {{"kind","form"}, {"title",pin ? (german ? "YubiKey · FIDO2-PIN" : "YubiKey · FIDO2 PIN") : "OpenSSH · Passphrase"},
             {"subtitle", german ? "OpenSSH  /  SSH-Sicherheitsschlüssel" : "OpenSSH  /  SSH security key"},
@@ -63,7 +62,7 @@ int main(int argc, char** argv) try {
                 {"label",!german ? (pin ? "FIDO2 PIN" : repeat ? "Repeat passphrase" : "SSH passphrase") : pin ? "FIDO2-PIN" : repeat ? "Passphrase wiederholen" : "SSH-Passphrase"}},
                 {{"id","send"},{"label",german ? "An OpenSSH senden" : "Send to OpenSSH"}},{{"id","cancel"},{"label",german ? "Abbrechen" : "Cancel"}}})}};
     }
-    if (!form && std::getenv("CELESTIA_PIV_LOGIN")) {
+    if (pivPin) {
         model["title"] = "YubiKey · PIV 9a";
         model["notice"] = german
             ? "PIV-Smartcard-PIN für die Anmeldung eingeben. FIDO2 und OpenPGP haben eigene PINs. Bei blinkendem Schlüssel die Kontaktfläche berühren. Bei Unsicherheit abbrechen."
@@ -101,9 +100,10 @@ int main(int argc, char** argv) try {
     std::string line;
     if (form) line = reply.dump();
     else {
-        if (reply["id"] != "answer" && reply["id"] != "send") return importPin ? 2 : 1;
+        if (reply["id"] != "answer" && reply["id"] != "send") return (pivPin || importPin) ? 2 : 1;
         line = reply.at("values").at("answer").get<std::string>();
-        if ((importPin || std::getenv("CELESTIA_PIV_LOGIN")) && (line.empty() || line.size() > 63)) return 13;
+        if (importPin && (line.empty() || line.size() > 63)) return 13;
+        if (pivPin && (line.size() < 6 || line.size() > 8 || line.find('\0') != std::string::npos)) return 13;
         if (line.find_first_of("\r\n") != std::string::npos) return 13;
     }
     line += '\n';

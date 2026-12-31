@@ -22,7 +22,7 @@ From the provider's independent console, copy the **public** line in `/etc/ssh/s
 
 ## Existing PIV authentication certificate (slot 9a)
 
-In Plan select **Set up server → Use existing PIV 9a certificate**. Connect only the intended card. Compare the SHA-256 fingerprint with your enrollment record. Use the **PIV smart card PIN** in the masked prompt and touch if requested. Cancel if unsure to avoid using up PIN attempts. Separate operations may prompt again.
+In Plan select **Set up server → Use existing PIV 9a certificate**. Connect only the intended card. Compare the SHA-256 fingerprint with your enrollment record. Use the **PIV smart card PIN** in the masked prompt and touch if requested. Cancel if unsure to avoid using up PIN attempts. Separate operations may prompt again. The wizard opens the masked PIV dialog before invoking `ssh-add`. Only a confirmed 6–8 byte PIN goes through the anonymous pipe to the isolated OpenSSH process. Cancel before submission to avoid a card login. A failure at `pin-dialog` precedes provider authentication. A failure at `login` alone does not establish that the PIN was rejected. Check remaining retries with `ykman piv info` before trying again.
 
 The wizard reads 9a, checks its dates and digital signature usage when present, then tests a signature before server preparation. It accepts P-256, P-384 or RSA 2048+ with SHA-2. It creates no key on the card. Only the public SSH identity is saved under `keys/piv-9a-*.pub`. Use that exact path for `KEY` in the bootstrap commands below. Each operation starts a temporary private agent with Homebrew YKCS11, pins the selected public identity and disables agent forwarding.
 
