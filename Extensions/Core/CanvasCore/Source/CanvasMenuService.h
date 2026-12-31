@@ -51,7 +51,7 @@ public:
                                     std::string& outError) const = 0;
 
     // Compose a renderer-ready frame containing menu definition and shared
-    // canvas chrome data (status/toasts/persistent diagnostics).
+    // canvas chrome data. Toasts are a non-consuming snapshot, zero omits them.
     virtual bool BuildMenuRenderFrame(const std::string& menuId,
                                       std::size_t maxToasts,
                                       FCanvasMenuRenderFrame& outFrame,

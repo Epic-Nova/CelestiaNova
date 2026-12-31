@@ -45,7 +45,7 @@ public:
     std::uint64_t OperatorSessionGeneration() const override;
     bool AuthorizeOperatorRequest(const std::string& origin, Core::SecureHttpsRequest& request,
                                   std::uint64_t& generation) const override;
-    ftxui::Component BuildCanvasMenuBody(const std::string& menuId) override;
+    bool RunCanvasMenuBody(const std::string& menuId, bool mouse, bool* quit = nullptr) override;
     bool AuthorizeRemoteControlDispatch(const std::string& targetId,
                                         const std::string& requiredCapability,
                                         Core::RemoteControlDispatchAuthorization& outAuthorization,
@@ -76,7 +76,7 @@ private:
     void FailLogin(std::string message);
     void OpenApprovalBrowser();
     void CancelPendingLogin();
-    ftxui::Component BuildLoginView();
+    bool RunLogin(bool mouse);
     bool ApproveLocalBypass(const Core::CanvasMenuActionRequest& request, std::string& outError);
     void Logout(bool revoke = false);
     mutable std::mutex SessionMutex_;

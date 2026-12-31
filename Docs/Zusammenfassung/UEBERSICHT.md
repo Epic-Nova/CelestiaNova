@@ -1,20 +1,20 @@
 # 🌌 Celestia Nova · Projektübersicht
 
-📦 **[Portfolio im Monorepo](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo)** · In **Plan → F2 Controls → F3 Pin Git** den gemeinsamen Commit prüfen. Laravel und Astro erhalten je einen Build-Ordner, eine Domain und eine eigene Laufzeitdatei. [Testumfang](../Done.md#portfolio-im-monorepo)
+📦 **[Portfolio im Monorepo](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo)** · In **Plan → F2 → F3 Pin Git** den gemeinsamen Commit prüfen. Laravel und Astro erhalten je einen Build-Ordner, eine Domain und eine eigene Laufzeitdatei. [Testumfang](../Done.md#portfolio-im-monorepo)
 
 [💻 Mac-Build](../../Celestia.command) · [Plan → Ubuntu 22.04](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [InfraBoot-Plan](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) · [Natives Plan-Menü](../CLIENT-MODI.md#ubuntu-server-vom-mac-aus-planen) · [YubiKey und WireGuard](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/mac-bootstrap/README.md)
 
-🖥️ **Terminal** · [Startmenü](../Abbildungen/celestia-menu.png) · [Dienstkarte](../Abbildungen/plan-topologie.png) · [Abhängigkeiten](../Abbildungen/plan-details.png) · [Netzkarte](../Abbildungen/mesh-topologie.png) · [Serverliste](../Abbildungen/mesh-serverliste.png) · [Bedienung](../CLIENT-MODI.md#karte-und-liste)
+🖥️ **Terminal** · [CanvasCore mit Ratatui](../FTXUI-RATATUI.md) · [Startmenü](../Abbildungen/celestia-menu.png) · [Extensions](../Abbildungen/ext.png) · [Planformular](../Abbildungen/controls.png) · [Dienstkarte](../Abbildungen/plan-topologie.png) · [Abhängigkeiten](../Abbildungen/plan-details.png) · [Netzkarte](../Abbildungen/mesh-topologie.png) · [Serverliste](../Abbildungen/mesh-serverliste.png) · [Bedienung](../CLIENT-MODI.md#karte-und-liste)
 
-🟢 **Linux** · Plan und Mesh zeigen interaktive Karten, Listen und Vollbildansichten. Der installierte Client bestand die Tests aller zwölf mitgelieferten Erweiterungen. Die Prüfung des Quellbaums erfasst [18 deklarierte Menüs und 37 dynamische Modulansichten](../../Extensions/Core/CanvasCore/Tests/ExtensionExplorer.md). Einzelne Aktionen bleiben der CLI vorbehalten.
+🟢 **Linux** · [55 Extensions geprüft](../Done.md#canvascore-mit-ratatui), davon [18 mit eigenen Menüdateien und 37 mit dynamischer Ansicht](../../Extensions/Core/CanvasCore/Tests/ExtensionExplorer.md). Der installierte Clienttest umfasste zwölf Extensions. Plan und Mesh zeigen interaktive Karten, Listen und Vollbildansichten. Der [Mesh-Test](../Done.md#canvascore-mit-ratatui) prüfte die Freigabe und bestätigte Änderungen über ein lokales Test-Gateway. Einzelne Aktionen bleiben der CLI vorbehalten.
 
-**Bedienung** · `3` und Eingabe öffnen Plan. `Tab` wechselt die Ansicht, die Leertaste isoliert direkte Verbindungen und `F2` öffnet die Steuerung. Im Netz führt **Dashboard → Infrastructure** zum freigegebenen Bestand. [Tests und Grenzen](../Done.md#interaktive-dienstkarte)
+**Bedienung** · `3` und Eingabe öffnen Plan. `Tab` wechselt die Ansicht, die Leertaste isoliert direkte Verbindungen und `F2` öffnet die Steuerung. Nach der Netzanmeldung öffnet **Dashboard** den freigegebenen Bestand. [Tests und Grenzen](../Done.md#canvascore-mit-ratatui)
 
-**Apple Silicon** · [Mac-Prüfungen auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/workflows/macos-client.yml?query=branch%3Afeature%2Fmail-dns-keyforge) · [Lauf vor der neuen Kartenansicht](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394)
+**macOS** · Die Rust-Bibliothek baut für Apple Silicon und Intel. Der vollständige Client wartet auf einen Test am Mac. [Mac-Prüfungen auf GitHub](https://github.com/Epic-Nova/CelestiaNova/actions/workflows/macos-client.yml?query=branch%3Afeature%2Fmail-dns-keyforge) · [Lauf vor der neuen Kartenansicht](https://github.com/Epic-Nova/CelestiaNova/actions/runs/52831862394)
 
 Im Projektordner prüft `bash Celestia.command --check` die Toolchain und die TLS-Verknüpfung. `bash Celestia.command --test` baut zusätzlich den Client und prüft die Menüs an einer isolierten Installation. Der Test endet vor SSH.
 
-🟡 **Einzelserver** · Mit `bash Celestia.command` bauen und starten. In **Plan → F2 Controls** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Abnahme mit eigenem Mac, YubiKey, Zielserver, Rollenimages und produktiven Zugangsdaten steht aus. Für Mail vorab die [Versand-IP und den PTR](../MAIL-DNS-STAGING.md#reverse-dns-für-den-versand) abstimmen.
+🟡 **Einzelserver** · Mit `bash Celestia.command` bauen und starten. In **Plan → F2** die Datei importieren, Dienste bearbeiten und lokale Vorlagen ergänzen. **Set up server** startet den geführten Ablauf. Die Abnahme mit eigenem Mac, YubiKey, Zielserver, Rollenimages und produktiven Zugangsdaten steht aus. Für Mail vorab die [Versand-IP und den PTR](../MAIL-DNS-STAGING.md#reverse-dns-für-den-versand) abstimmen.
 
 [🖥️ Dashboard](../Abbildungen/network-control.png) · [🔐 VPN](../Abbildungen/network-vpn.png) · [Menü-Schemas](../CONTROL-CENTER.md#vpn-und-weitere-menüs) · [📱 Mobil](../Abbildungen/network-mobile.png) · [🚀 Website veröffentlichen](../CONTROL-CENTER.md#eine-website-veröffentlichen) · [Schalter](../Abbildungen/network-onboarding.png) · [Steuerweg](../CONTROL-CENTER.md#steuerweg) · [Einrichtung](../CONTROL-CENTER.md#einrichtung-im-testnetz) · [Portal-Code](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal)
 
@@ -172,7 +172,7 @@ Die zwölf Hauptdiagramme, vier Detailansichten und die interaktive Mailansicht 
 | Identitäten und Netzwerk | [KeyForge](../KEYFORGE.md) · [Routing und Gateway](../NETWORK-ROUTING.md) · [Server-Login in der Auth-API](https://github.com/Epic-Nova/Auth-API/blob/1e66a51c818be7313f857e92f5ffdcc7225bcd70/docs/SERVER-LOGIN-TODO.md) |
 | Bereitstellung | [Deployment Kit](../../Tools/DeploymentKit/README.md) · [Ubuntu-Base und Rollen](../../Tools/DeploymentKit/fleet/README.md) · [Linux-Dienst](../LINUX_SERVICE_MODE.md) · [Infrastrukturplanung](../DECLARATIVE_INFRASTRUCTURE_COMPOSITION.md) |
 | Updates | [VPN, Zertifikate und Brokerrechte](../../Tools/DeploymentKit/fleet/UPDATE-KANAL.md) · [ContentForge](../../Extensions/Core/ContentForge/Content/README.md) · [Signaturen](../SYNCFORGE_SIGNED_UPDATES.md) · [Storage und CDN](../STORAGE_AND_CDN.md) |
-| Bedienung und Tests | [FTXUI und Ratatui](../FTXUI-RATATUI.md) · [Lokale Integration](../LOCAL_INTEGRATION.md) · [Staging-Abnahme](../MAIL-DNS-STAGING.md) |
+| Bedienung und Tests | [CanvasCore mit Ratatui](../FTXUI-RATATUI.md) · [Lokale Integration](../LOCAL_INTEGRATION.md) · [Staging-Abnahme](../MAIL-DNS-STAGING.md) |
 
 ## Code und Tests
 

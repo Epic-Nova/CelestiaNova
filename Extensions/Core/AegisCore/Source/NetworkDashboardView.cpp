@@ -3,9 +3,7 @@
 #include "Core/ExtensionRegistry.h"
 #include "ExtensionSpecific/INetworkClientSession.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
-#include "Utils/ConsoleStyle.h"
-#include <ftxui/component/component.hpp>
-#include <ftxui/dom/elements.hpp>
+#include "DashboardCanvas.h"
 #include <algorithm>
 #include <chrono>
 #include <future>
@@ -14,7 +12,6 @@
 namespace AegisDashboard {
 namespace {
 
-using namespace ftxui;
 
 std::string DisplayValue(const Json& value, std::size_t bytes) {
     const auto text = value.is_string() ? value.get<std::string>() : value.dump();
@@ -42,70 +39,99 @@ bool IsDevelopmentDashboard() {
     return value && std::string_view(value) == "development";
 }
 
-class Dashboard final : public ComponentBase {
+class Dashboard final {
 public:
     explicit Dashboard(const Core::IAegisOperatorSession& session)
         : Session_(session), Client_(dynamic_cast<const Core::INetworkClientSession*>(&session)),
           Origin_(Client_ ? Client_->GatewayOrigin() : std::string{}),
           Development_(Client_ && (Client_->NetworkId() == "local-dev" || IsDevelopmentDashboard())),
-          Generation_(session.OperatorSessionGeneration()) {
-        Form_ = Container::Vertical({});
-        auto catalog = Dropdown(&ActionLabels_, &SelectedAction_);
-        auto operationButtons = Container::Horizontal({
-            Button("Open operation", [this] { OpenOperation(); }, Utils::ConsoleStyle::Action()),
-            Maybe(Button("Run read", [this] { Run(); }, Utils::ConsoleStyle::Action()), [this] { return Endpoint_ && IsRead(*Endpoint_); }),
-            Maybe(Button("Review request", [this] { Run(); }, Utils::ConsoleStyle::Action()), [this] { return Endpoint_ && !IsRead(*Endpoint_); }),
-            Maybe(Button("Confirm request", [this] { Confirm(); }, Utils::ConsoleStyle::Action(true)), [this] { return Proposal_.has_value(); }),
-        });
-        Add(Container::Vertical({
-            Container::Horizontal({
-                Button("Auth", [this] { Load(Publisher::Auth); }, Utils::ConsoleStyle::Action()),
-                Button("CDN", [this] { Load(Publisher::Cdn); }, Utils::ConsoleStyle::Action()),
-                Button("Refresh views", [this] { Load(Publisher_); }, Utils::ConsoleStyle::Action()),
-            }),
-            Maybe(catalog, [this] { return !Actions_.empty(); }),
-            Maybe(operationButtons, [this] { return !Actions_.empty(); }),
-            Maybe(Form_, [this] { return Form_->ChildCount() > 0; }),
-            Maybe(Dropdown(&RowLabels_, &SelectedRow_), [this] { return Rows_.size() > 1; }),
-        }));
+          Generation_(session.OperatorSessionGeneration()) {}
+
+    // True returns to the infrastructure browser, false leaves the dashboard.
+    bool Browse(bool mouse) {
+        while (Authorized(Session_.OperatorSessionGeneration())) {
+            try {
+                Complete();
+            } catch (const std::exception&) {
+                Pending_ = Pending::None;
+                ResetCatalog();
+                Status_ = "Gateway response unavailable or invalid. Refresh views before continuing.";
+            }
+            auto page = Canvas::Form("Auth & CDN", "Network dashboard", Status_, mouse);
+            page["keys"] = {"f6"};
+            Canvas::Action(page, "auth", "Auth", "Load authentication operations for this account.");
+            Canvas::Action(page, "cdn", "CDN");
+            Canvas::Action(page, "refresh", "Refresh views");
+            if (!Actions_.empty()) {
+                Canvas::Select(page, "operation", "Operation", ActionLabels_, SelectedAction_, true);
+                Canvas::Action(page, "open", "Open operation");
+                if (Rows_.size() > 1) Canvas::Select(page, "record", "Record", RowLabels_, SelectedRow_, true);
+                if (Endpoint_) {
+                    DescribeFields(page);
+                    Canvas::Action(page, "invoke", IsRead(*Endpoint_) ? "Run read" : "Review request");
+                    if (Proposal_) Canvas::Action(page, "confirm", "Confirm request");
+                }
+            }
+            if (!Result_.empty()) Canvas::Field(page, "result", "Result", Result_, "text");
+            if (!Rows_.empty()) {
+                const auto& row = Rows_.at(SelectedRow_);
+                std::size_t n = 0;
+                for (const auto& [key, label] : Columns_) {
+                    const auto* value = PathValue(row, key);
+                    Canvas::Field(page, "column-" + std::to_string(n++), label,
+                                  value ? DisplayValue(*value, 320) : "-", "text");
+                }
+            }
+            Canvas::Action(page, "infrastructure", "Infrastructure", "F6   Return to network topology.");
+            if (!focus_.empty()) {
+                const auto& items = page.at("items");
+                for (std::size_t i = 0; i < items.size(); ++i)
+                    if (items.at(i).at("id") == focus_) page["index"] = i;
+            }
+            const auto response = Canvas::Guarded(Session_, Generation_, page, [&](const Json&) -> Json {
+                if (Response_.valid() && Response_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    return {{"exit", "update"}};
+                return Json::object();
+            });
+            const auto id = response.value("id", "esc");
+            if (id == "expired" || id == "esc" || id == "quit") return false;
+            if (id == "f6" || id == "infrastructure") return true;
+            if (id == "update") continue;
+            focus_ = id;
+            SelectedRow_ = Canvas::Choice(response, "record", RowLabels_, SelectedRow_);
+            const int action = Canvas::Choice(response, "operation", ActionLabels_, SelectedAction_);
+            if (action != SelectedAction_) {
+                SelectedAction_ = action;
+                if (Pending_ == Pending::None) {
+                    ResetForm();
+                    Status_ = "Select and open an operation.";
+                }
+            }
+            for (std::size_t i = 0; i < Inputs_.size(); ++i) {
+                auto& input = Inputs_[i];
+                const auto field = Canvas::FieldId(i);
+                if (input.choices.empty()) input.value = Canvas::Value(response, field, input.value);
+                else input.selected = Canvas::Choice(response, field, input.labels, input.selected);
+            }
+            try {
+                if (id == "auth") Load(Publisher::Auth);
+                else if (id == "cdn") Load(Publisher::Cdn);
+                else if (id == "refresh") Load(Publisher_);
+                else if (id == "open") OpenOperation();
+                else if (id == "invoke") Run();
+                else if (id == "confirm") Confirm();
+            } catch (const std::exception&) {
+                Proposal_.reset();
+                Status_ = "Invalid input. Check the displayed fields.";
+            }
+        }
+        return false;
     }
 
 private:
     enum class Pending { None, Catalog, Endpoint, Invoke };
 
-    Element OnRender() override {
-        const auto generation = Session_.OperatorSessionGeneration();
-        if (!Authorized(generation)) {
-            Pending_ = Pending::None;
-            ResetCatalog();
-            return paragraph("Open Network Dashboard again after signing in as a network administrator.");
-        }
-        try {
-            Complete();
-        } catch (const std::exception&) {
-            Pending_ = Pending::None;
-            ResetCatalog();
-            Status_ = "Gateway response unavailable or invalid. Refresh views before continuing.";
-        }
-        Elements elements{ChildAt(0)->Render(), paragraph(Status_) | color(Utils::ConsoleStyle::Accent)};
-        if (!Columns_.empty()) {
-            Elements columns;
-            for (const auto& [key, label] : Columns_) {
-                const auto* value = Rows_.empty() ? nullptr : PathValue(
-                    Rows_[static_cast<std::size_t>(std::clamp(SelectedRow_, 0, static_cast<int>(Rows_.size()) - 1))], key);
-                columns.push_back(vbox({text(label) | ftxui::bold, paragraph(value ? DisplayValue(*value, 320) : "-")}) |
-                                  flex | borderLight);
-            }
-            elements.push_back(hbox(std::move(columns)));
-        }
-        if (!Result_.empty()) {
-            elements.push_back(paragraph(Result_) | borderLight | size(HEIGHT, LESS_THAN, 12));
-        }
-        return vbox(std::move(elements)) | yframe;
-    }
-
     void ResetForm() {
-        Form_->DetachAllChildren();
         OpenedAction_ = -1;
         Inputs_.clear();
         Endpoint_.reset();
@@ -245,6 +271,7 @@ private:
                 Actions_.push_back({section, action});
             }
         }
+        Canvas::Unique(ActionLabels_);
         Status_ = Actions_.empty() ? "This session has no published dashboard views." : "Select and open an operation.";
     }
 
@@ -266,20 +293,7 @@ private:
             auto& input = Inputs_[index];
             const auto& parameter = Endpoint_->parameters[index];
             const auto hint = action.fields.find(parameter.name);
-            const auto binding = action.bindings.find(parameter.name);
-            std::string label = hint == action.fields.end() ? parameter.name : hint->second.label;
-            label += " (" + parameter.location + (parameter.required ? ", required)" : ")");
-            if (const auto fixed = FixedCdnInput(*Endpoint_, parameter)) {
-                if (parameter.name != "confirm") {
-                    Form_->Add(Renderer([label = label + " = " + fixed->get<std::string>()] { return text(label); }));
-                }
-                continue;
-            }
-            if (binding != action.bindings.end()) {
-                Form_->Add(Renderer([label = std::move(label)] { return text(label + " from selected record"); }));
-                continue;
-            }
-            Form_->Add(Renderer([label = std::move(label)] { return text(label) | ftxui::bold; }));
+            if (FixedCdnInput(*Endpoint_, parameter) || action.bindings.count(parameter.name)) continue;
             if (hint != action.fields.end()) {
                 for (const auto& [optionLabel, value] : hint->second.options) {
                     if (IsJsonType(value, parameter.type)) {
@@ -291,15 +305,35 @@ private:
             if (!input.choices.empty()) {
                 input.labels.insert(input.labels.begin(), "Select a value");
                 input.choices.insert(input.choices.begin(), std::nullopt);
-                Form_->Add(Dropdown(&input.labels, &input.selected));
-            } else {
-                InputOption options = InputOption::Default();
-                options.placeholder = parameter.description.empty() ? parameter.type : parameter.description;
-                options.multiline = hint != action.fields.end() && hint->second.widget == "textarea";
-                Form_->Add(Input(&input.value, options));
+                Canvas::Unique(input.labels);
             }
         }
         Status_ = Endpoint_->method + " " + Endpoint_->operation;
+    }
+
+    void DescribeFields(Json& page) const {
+        const auto& action = *ActiveAction_;
+        for (std::size_t i = 0; i < Inputs_.size(); ++i) {
+            const auto& parameter = Endpoint_->parameters.at(i);
+            const auto hint = action.fields.find(parameter.name);
+            auto label = hint == action.fields.end() ? parameter.name : hint->second.label;
+            label += " (" + parameter.location + (parameter.required ? ", required)" : ")");
+            const auto id = Canvas::FieldId(i);
+            const auto& input = Inputs_[i];
+            if (const auto fixed = FixedCdnInput(*Endpoint_, parameter)) {
+                if (parameter.name != "confirm") Canvas::Field(page, id, label, fixed->get<std::string>(), "text");
+            } else if (action.bindings.count(parameter.name)) {
+                Canvas::Field(page, id, label, "From selected record", "text");
+            } else if (!input.choices.empty()) {
+                Canvas::Select(page, id, label, input.labels, input.selected);
+            } else {
+                auto& field = Canvas::Field(page, id, label, input.value);
+                field["placeholder"] = parameter.description.empty() ? parameter.type : parameter.description;
+                field["multiline"] = hint != action.fields.end() && hint->second.widget == "textarea";
+                field["secret"] = hint != action.fields.end() &&
+                    (hint->second.widget == "secret" || hint->second.widget == "password");
+            }
+        }
     }
 
     std::optional<Core::SecureHttpsRequest> CollectRequest(const Endpoint& endpoint, const Action& action) {
@@ -522,7 +556,7 @@ private:
     std::map<std::string, Endpoint> Contracts_;
     std::vector<std::string> ActionLabels_, RowLabels_;
     int SelectedAction_ = 0, SelectedRow_ = 0, OpenedAction_ = -1;
-    Component Form_;
+    std::string focus_;
     std::optional<Action> ActiveAction_;
     std::optional<Endpoint> Endpoint_;
     std::vector<InputField> Inputs_;
@@ -534,22 +568,14 @@ private:
 
 } // namespace
 
-Component BuildInfrastructureView(const Core::IAegisOperatorSession& session);
+bool BrowseInfrastructure(const Core::IAegisOperatorSession& session, bool mouse);
 
-Component BuildView(const Core::IAegisOperatorSession& session) {
-    auto selected = std::make_shared<int>(0);
-    auto switcher = Toggle(std::vector<std::string>{"Infrastructure", "Auth & CDN"}, selected.get());
-    auto infrastructure = BuildInfrastructureView(session);
-    auto contents = Container::Tab({infrastructure, Make<Dashboard>(session)}, selected.get());
-    auto navigation = Container::Vertical({switcher, contents});
-    contents->TakeFocus();
-    auto view = Renderer(navigation, [selected, switcher, contents] {
-        return vbox({switcher->Render(), separatorLight(), contents->Render() | flex});
-    });
-    return CatchEvent(view, [selected, switcher, infrastructure](Event event) {
-        return *selected == 0 && switcher->Focused() && (event == Event::F2 || event == Event::Escape) &&
-               infrastructure->OnEvent(event);
-    });
+void RunDashboard(const Core::IAegisOperatorSession& session, bool mouse) {
+    const auto generation = session.OperatorSessionGeneration();
+    while (generation && session.OperatorSessionGeneration() == generation) {
+        if (!BrowseInfrastructure(session, mouse)) return;
+        if (session.OperatorSessionGeneration() != generation || !Dashboard(session).Browse(mouse)) return;
+    }
 }
 
 } // namespace AegisDashboard

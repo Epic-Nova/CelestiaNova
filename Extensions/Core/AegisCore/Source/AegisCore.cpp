@@ -18,30 +18,9 @@
 #include <cstdlib>
 #include <memory>
 #include <sstream>
-#include "Utils/ConsoleStyle.h"
-#include <ftxui/component/component.hpp>
-#include <ftxui/dom/elements.hpp>
-
-namespace AegisDashboard {
-ftxui::Component BuildMeshControls(const Core::IAegisOperatorSession& session);
-ftxui::Component BuildView(const Core::IAegisOperatorSession& session);
-}
+#include "DashboardCanvas.h"
 
 namespace {
-class LoginView final : public ftxui::ComponentBase {
-public:
-    LoginView(ftxui::Component actions, std::function<ftxui::Element()> render, std::function<void()> close)
-        : Render_(std::move(render)), Close_(std::move(close)) {
-        Add(std::move(actions));
-    }
-    ~LoginView() override { Close_(); }
-
-private:
-    ftxui::Element OnRender() override { return Render_(); }
-    std::function<ftxui::Element()> Render_;
-    std::function<void()> Close_;
-};
-
 IExtensionInterface* MeshExtension() {
     return Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance("meshcore");
 }
@@ -593,164 +572,121 @@ bool AegisCoreModule::AuthorizeOperatorRequest(const std::string& origin, Core::
     return true;
 }
 
-ftxui::Component AegisCoreModule::BuildLoginView() {
+bool AegisCoreModule::RunLogin(bool mouse) {
+    using namespace AegisDashboard;
     using AegisLogin::Phase;
-    using namespace ftxui;
     RestoreSavedOperatorSession();
-
-    const auto pending = [this] {
+    std::uint64_t registryGeneration = 0;
+    std::string formMessage;
+    const auto phase = [this] {
         std::lock_guard<std::mutex> lock(SessionMutex_);
-        return Session_.phase == Phase::Starting || Session_.phase == Phase::AwaitingApproval;
+        return Session_.phase;
     };
-    const auto signedIn = [this] {
+    const auto notice = [this] {
+        const auto status = NetworkStatus();
         std::lock_guard<std::mutex> lock(SessionMutex_);
-        return !Session_.accessToken.empty();
+        if (Session_.phase == Phase::AwaitingApproval && Session_.timing) {
+            const long long remaining = std::chrono::ceil<std::chrono::seconds>(
+                Session_.timing->expiry - std::chrono::steady_clock::now()).count();
+            return "User code: " + Session_.userCode + "   " + std::to_string((std::max)(0LL, remaining)) +
+                   "s   " + Session_.verificationUri + "   " + Session_.message;
+        }
+        return status;
     };
-    const auto canOpenBrowser = [this] {
-        std::lock_guard<std::mutex> lock(SessionMutex_);
-        return Session_.phase == Phase::AwaitingApproval;
-    };
-    const auto operatorSession = [this] { return OperatorSessionGeneration() != 0; };
-    const auto registryAction = [operatorSession](const char* action) {
-        if (operatorSession()) MeshRegistryAction(action);
-    };
-    const auto signInButtons = Container::Horizontal({
-        Maybe(Button("Sign in with Nova ID", [this] { StartLogin(); }, Utils::ConsoleStyle::Action()), [pending, signedIn] { return !pending() && !signedIn(); }),
-        Maybe(Button("Open Nova ID in browser", [this] { OpenApprovalBrowser(); }, Utils::ConsoleStyle::Action()), canOpenBrowser),
-        Maybe(Button("Cancel sign-in", [this] { CancelPendingLogin(); }, Utils::ConsoleStyle::Action()), pending),
-        Maybe(Button("Sign out", [this] { Logout(true); }, Utils::ConsoleStyle::Action(true)), signedIn),
-    });
-    const auto meshButtons = Container::Horizontal({
-        Maybe(Button("Refresh Mesh nodes", [registryAction] { registryAction("meshcore.registry.refresh"); }, Utils::ConsoleStyle::Action()), operatorSession),
-        Maybe(Button("Previous", [registryAction] { registryAction("meshcore.registry.previous"); }, Utils::ConsoleStyle::Action()), operatorSession),
-        Maybe(Button("Next", [registryAction] { registryAction("meshcore.registry.next"); }, Utils::ConsoleStyle::Action()), operatorSession),
-    });
-    auto actions = Container::Vertical({signInButtons});
-    Component localTest;
-    if (IsLocalTestMode() && NetworkId().empty()) {
-        struct LocalTestForm { std::string address; std::string account; std::string message; };
-        auto form = std::make_shared<LocalTestForm>();
-        const auto* configured = std::getenv("CELESTIA_AUTH_API_BASE_URL");
-        form->address = configured && *configured ? configured : "http://127.0.0.1:8081";
-        const auto fields = Container::Vertical({
-            Input(&form->address, "Local Auth API address"),
-            Input(&form->account, "Local test account ID"),
-            Button("Sign in to test environment", [this, form] {
-                const Core::CanvasMenuActionRequest request{"aegis_login", "aegis.login.approve-local",
-                    {{"authApiUrl", form->address}, {"authenticatableIdentifier", form->account}}};
-                form->message.clear();
-                const auto result = OnMenuAction(request);
-                form->account.clear();
-                if (!result.Success) form->message = result.ErrorMessage;
-            }),
-        });
-        localTest = Maybe(Collapsible("Local test sign-in", Renderer(fields, [fields, form] {
-            return vbox({fields->Render(), paragraph(form->message) | color(Utils::ConsoleStyle::Notice)});
-        })), [pending, operatorSession] { return !pending() && !operatorSession(); });
-        actions->Add(localTest);
-    }
-    // The local Plan client includes the Gateway dashboard but no MeshCore.
-    // Expose local registry and traffic controls only if their providers exist.
-    const auto registryAvailable = [] {
-        auto* mesh = MeshExtension();
-        return dynamic_cast<Core::IMenuActionProvider*>(mesh) &&
-               dynamic_cast<Core::ICanvasLiveFieldProvider*>(mesh);
-    };
-    actions->Add(Maybe(meshButtons, [operatorSession, registryAvailable] {
-        return operatorSession() && registryAvailable();
-    }));
-    auto controls = Maybe(Collapsible("Manage network traffic", AegisDashboard::BuildMeshControls(*this)),
-        [operatorSession] { return operatorSession() && dynamic_cast<Core::IMeshOperator*>(MeshExtension()); });
-    actions->Add(controls);
-
-    auto render = [this, signInButtons, localTest, meshButtons, controls, registryAvailable,
-                   registryGeneration = std::uint64_t{0}]() mutable -> Element {
+    for (;;) {
         AdvanceLogin();
-        Phase phase;
-        std::string address;
-        std::string userCode;
-        std::string message;
-        long long secondsRemaining = 0;
-        {
-            std::lock_guard<std::mutex> lock(SessionMutex_);
-            phase = Session_.phase;
-            address = Session_.verificationUri;
-            userCode = Session_.userCode;
-            message = Session_.message;
-            if (Session_.timing) {
-                secondsRemaining = std::chrono::ceil<std::chrono::seconds>(
-                    Session_.timing->expiry - std::chrono::steady_clock::now()).count();
-            }
-        }
-
-        Elements rows;
-        switch (phase) {
-            case Phase::SignedOut:
-                rows.push_back(paragraph("Start sign-in to get a code. You will sign in with your Nova ID account in your browser."));
-                break;
-            case Phase::Starting:
-                rows.push_back(paragraph("Preparing your sign-in request…"));
-                break;
-            case Phase::AwaitingApproval:
-                rows.push_back(text("Approve the sign-in") | ftxui::bold);
-                rows.push_back(paragraph(address) | hyperlink(address) | underlined | color(Utils::ConsoleStyle::Accent));
-                rows.push_back(paragraph("Sign in to Nova ID in your browser and confirm the code below."));
-                rows.push_back(text("User code: " + userCode) | ftxui::bold);
-                rows.push_back(text("Waiting for browser approval. Code expires in " +
-                    std::to_string((std::max)(0LL, secondsRemaining)) + " seconds."));
-                break;
-            case Phase::Connected:
-                rows.push_back(paragraph(NetworkStatus()) | ftxui::bold);
-                message.clear();
-                break;
-            case Phase::Expired:
-                rows.push_back(paragraph("Your sign-in expired. Sign in again to continue."));
-                break;
-            case Phase::Failed:
-                break;
-            case Phase::LocalSession:
-                rows.push_back(paragraph("You are signed in to the local test environment."));
-                break;
-        }
-        if (!message.empty()) rows.push_back(paragraph(message) | color(Utils::ConsoleStyle::Notice));
-        rows.push_back(signInButtons->Render());
-        if (localTest) rows.push_back(localTest->Render());
-
+        const auto state = phase();
         const auto generation = OperatorSessionGeneration();
-        if (generation != 0 && registryAvailable()) {
-            if (registryGeneration != generation) {
-                registryGeneration = generation;
-                MeshRegistryAction("meshcore.registry.refresh");
+        const bool pending = state == Phase::Starting || state == Phase::AwaitingApproval;
+        const bool connected = state == Phase::Connected || state == Phase::LocalSession;
+        const bool localTest = !pending && !connected && IsLocalTestMode() && NetworkId().empty();
+        auto* mesh = generation ? MeshExtension() : nullptr;
+        auto* registry = dynamic_cast<Core::ICanvasLiveFieldProvider*>(mesh);
+        const auto nodes = [registry] {
+            std::string text;
+            if (registry) registry->ReadCanvasLiveField("mesh.registry.election", text);
+            return text;
+        };
+        const bool registryAvailable = registry && dynamic_cast<Core::IMenuActionProvider*>(mesh);
+        const bool trafficAvailable = dynamic_cast<Core::IMeshOperator*>(mesh);
+        auto page = Canvas::Form("Connect to network", "Mesh   " + NetworkId(),
+                                 formMessage.empty() ? notice() : formMessage, mouse);
+        if (generation) {
+            page["keys"] = {"f6"};
+            Canvas::Action(page, "dashboard", "Dashboard", "Open Dashboard to manage this network through its Gateway.");
+            if (trafficAvailable) Canvas::Action(page, "traffic", "Manage network traffic");
+            if (registryAvailable) {
+                if (registryGeneration != generation) {
+                    registryGeneration = generation;
+                    MeshRegistryAction("meshcore.registry.refresh");
+                }
+                Canvas::Action(page, "refresh", "Refresh Mesh nodes");
+                Canvas::Action(page, "previous", "Previous");
+                Canvas::Action(page, "next", "Next");
+                Canvas::Field(page, "nodes", "Mesh nodes", nodes(), "text");
             }
-            std::string registry = "The Mesh registry is unavailable.";
-            if (auto* provider = dynamic_cast<Core::ICanvasLiveFieldProvider*>(MeshExtension())) {
-                provider->ReadCanvasLiveField("mesh.registry.election", registry);
-            }
-            rows.push_back(separatorLight());
-            rows.push_back(text("Mesh nodes") | ftxui::bold);
-            std::istringstream lines(registry);
-            for (std::string line; std::getline(lines, line);) rows.push_back(paragraph(line));
-            rows.push_back(meshButtons->Render());
-        } else if (generation != 0) {
-            rows.push_back(paragraph("Open Dashboard to manage this network through its Gateway."));
         }
-        if (generation != 0) {
-            rows.push_back(controls->Render());
+        if (state == Phase::AwaitingApproval)
+            Canvas::Action(page, "browser", "Open Nova ID in browser", "Check the displayed code before approving.");
+        if (pending) Canvas::Action(page, "cancel", "Cancel sign-in");
+        else if (connected) Canvas::Action(page, "logout", "Sign out");
+        else Canvas::Action(page, "signin", "Sign in with Nova ID",
+                            "Sign in to your Nova ID account in the browser and approve this device.");
+        if (localTest) {
+            const auto* configured = std::getenv("CELESTIA_AUTH_API_BASE_URL");
+            Canvas::Field(page, "address", "Local Auth API address", configured && *configured ? configured : "http://127.0.0.1:8081");
+            Canvas::Field(page, "account", "Local test account ID", "");
+            Canvas::Action(page, "test", "Sign in to test environment");
         }
-        return vbox(std::move(rows)) | yframe;
-    };
-    return Make<LoginView>(actions, std::move(render), [this] { CancelPendingLogin(); });
+        Canvas::Action(page, "disconnect", "Disconnect");
+        Canvas::Action(page, "quit", "Quit", "Leave any remembered login in the device vault.");
+        const auto result = Core::RunCanvas(page, [&](const Json&) -> Json {
+            AdvanceLogin();
+            if (phase() != state || OperatorSessionGeneration() != generation) return {{"exit", "update"}};
+            if (registryAvailable) return {{"notice", notice()}, {"text", {{"nodes", nodes()}}}};
+            if (pending || state == Phase::Connected) return {{"notice", notice()}};
+            return Json::object();
+        });
+        formMessage.clear();
+        const auto id = result.value("id", "esc");
+        if (id == "update") continue;
+        if (id == "esc" || id == "disconnect" || id == "quit") {
+            CancelPendingLogin();
+            if (id == "disconnect" || (id == "esc" && !NetworkId().empty())) DisconnectNetwork();
+            return id == "quit";
+        }
+        if (id == "signin" && !pending && !connected) StartLogin();
+        else if (id == "browser") OpenApprovalBrowser();
+        else if (id == "cancel") CancelPendingLogin();
+        else if (id == "logout") Logout(true);
+        else if (id == "test" && localTest) {
+            const auto outcome = OnMenuAction({"aegis_login", "aegis.login.approve-local",
+                {{"authApiUrl", Canvas::Value(result, "address")},
+                 {"authenticatableIdentifier", Canvas::Value(result, "account")}}});
+            if (!outcome.Success) formMessage = outcome.ErrorMessage;
+        } else if (generation && OperatorSessionGeneration() == generation) {
+            if (id == "dashboard" || id == "f6") RunDashboard(*this, mouse);
+            else if (id == "traffic" && trafficAvailable) RunMeshControls(*this, mouse);
+            else if (registryAvailable && (id == "refresh" || id == "previous" || id == "next"))
+                MeshRegistryAction(("meshcore.registry." + id).c_str());
+        }
+    }
 }
 
-ftxui::Component AegisCoreModule::BuildCanvasMenuBody(const std::string& menuId) {
-    if (menuId == "aegis_login") return BuildLoginView();
-    if (menuId == "aegis_network_dashboard") {
-        if (!IsNetworkAdmin()) return ftxui::Renderer([] {
-            return ftxui::paragraph("Sign in as a network administrator to open this dashboard.");
-        });
-        return AegisDashboard::BuildView(*this);
+bool AegisCoreModule::RunCanvasMenuBody(const std::string& menuId, bool mouse, bool* quit) {
+    if (quit) *quit = false;
+    if (menuId == "aegis_login") {
+        const auto leave = RunLogin(mouse);
+        if (quit) *quit = leave;
+        return true;
     }
-    return {};
+    if (menuId == "aegis_network_dashboard") {
+        if (IsNetworkAdmin()) AegisDashboard::RunDashboard(*this, mouse);
+        else Core::RunCanvas({{"kind", "message"}, {"title", "Network dashboard"}, {"mouse", mouse},
+                              {"notice", "Sign in as a network administrator to open this dashboard."}});
+        return true;
+    }
+    return false;
 }
 
 bool AegisCoreModule::HasAuthenticatedAegisSession() const {

@@ -22,11 +22,11 @@ Die Sammlung verbindet den 742-zeiligen Text, die Bildvorlagen und spätere Erg�
 
 ## Terminal und Entwicklungswerkzeuge
 
-**FTXUI bleibt vorerst in CanvasCore.** Der vorhandene C++-Editor nutzt das Zonenschema. Ein separater Ratatui-Client in Rust wird interessant, wenn mehrere Oberflächen denselben stabilen Vertrag teilen oder ein messbarer Engpass auftritt. Der Vergleich beruht auf einer Quellcodeauswertung. Ein Leistungsvergleich mit identischen Daten und Terminalgrößen steht aus.
+**CanvasCore nutzt Ratatui in Rust.** Die Menüdefinitionen der Extensions bleiben erhalten. Die C++-Adapter liefern Ansichtsmodelle und prüfen Aktionen. Ein Leistungsvergleich mit identischen Daten und Terminalgrößen steht aus.
 
 Für den bisherigen Lauf wurden `frontend-design`, `antialgorithm`, `cpp-pro`, `test-master` und `debugging-wizard` eingerichtet. In der Auth-API kamen die projektspezifischen Laravel- und Pest-Regeln hinzu.
 
-[FTXUI und Ratatui im Vergleich](../FTXUI-RATATUI.md)
+[Aufbau von CanvasCore und Wechsel zu Ratatui](../FTXUI-RATATUI.md)
 
 ## Andere Projekte
 

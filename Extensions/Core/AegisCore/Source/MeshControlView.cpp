@@ -1,40 +1,69 @@
 #include "MeshControlProtocol.h"
 #include "Core/ExtensionRegistry.h"
-#include "Utils/ConsoleStyle.h"
-#include <ftxui/component/component.hpp>
-#include <ftxui/dom/elements.hpp>
+#include "DashboardCanvas.h"
 #include <charconv>
 #include <chrono>
 
 namespace AegisDashboard {
 namespace {
-using namespace ftxui;
 using Clock = std::chrono::steady_clock;
 
-class TrafficView final : public ComponentBase {
+class TrafficView final {
 public:
-    explicit TrafficView(const Core::IAegisOperatorSession& session) : Session_(session) {
-        const auto idle = [this] { return !Reply_.valid() && Ticket_.empty(); };
-        const auto browse = [this] { return Inventory_.targets.size() > 1; };
-        Add(Container::Vertical({
-            Maybe(Container::Vertical({
-                Container::Horizontal({
-                    Button("Load targets", [this] { Load(); }, Utils::ConsoleStyle::Action()),
-                    Maybe(Button("Previous", [this] { Move(-1); }, Utils::ConsoleStyle::Action()), browse),
-                    Maybe(Button("Next", [this] { Move(1); }, Utils::ConsoleStyle::Action()), browse),
-                }),
-                Maybe(Container::Horizontal({
-                    Input(&Weight_, "Weight 1-100"),
-                    Button("Review weight", [this] { Review("weight"); }, Utils::ConsoleStyle::Action()),
-                }), [this] { return Can("weight"); }),
-                Maybe(Button("Review offline", [this] { Review("offline"); }, Utils::ConsoleStyle::Action(true)), [this] { return Can("offline"); }),
-                Maybe(Button("Review restore", [this] { Review("restore"); }, Utils::ConsoleStyle::Action()), [this] { return Can("restore"); }),
-            }), idle),
-            Maybe(Container::Horizontal({
-                Button("Cancel", [this] { Ticket_.clear(); Status_ = "Cancelled. No change was sent."; }, Utils::ConsoleStyle::Action()),
-                Button("Confirm change", [this] { Confirm(); }, Utils::ConsoleStyle::Action(true)),
-            }), [this] { return !Ticket_.empty(); }),
-        }));
+    explicit TrafficView(const Core::IAegisOperatorSession& session)
+        : Session_(session), Generation_(session.OperatorSessionGeneration()) {}
+
+    void Run(bool mouse) {
+        while (Generation_ && Generation_ == Session_.OperatorSessionGeneration()) {
+            Poll();
+            if (!Ticket_.empty() && Clock::now() >= Expires_) Reset("Review expired. Load targets again.");
+            std::string target;
+            if (Selected_ < Inventory_.targets.size()) {
+                const auto& item = Inventory_.targets[Selected_];
+                target = Inventory_.environment + "/" + Inventory_.deployment + "  " +
+                    std::to_string(Selected_ + 1) + "/" + std::to_string(Inventory_.targets.size()) + "  " +
+                    item.change.service + "/" + item.change.id + "  " + item.state + "  " + item.health +
+                    "  weight " + std::to_string(item.weight);
+            }
+            auto page = Canvas::Form("Manage network traffic", target, Status_, mouse);
+            if (!Ticket_.empty()) {
+                Canvas::Action(page, "cancel", "Cancel");
+                Canvas::Action(page, "confirm", "Confirm change", "Single-use approval, valid for 30 seconds.");
+            } else if (!Reply_.valid()) {
+                Canvas::Action(page, "load", "Load targets", "Read assigned service instances from the elected Primary.");
+                if (Inventory_.targets.size() > 1) {
+                    Canvas::Action(page, "previous", "Previous");
+                    Canvas::Action(page, "next", "Next");
+                }
+                if (Can("weight")) {
+                    Canvas::Field(page, "weight", "Weight 1-100", Weight_);
+                    Canvas::Action(page, "review-weight", "Review weight");
+                }
+                if (Can("offline")) Canvas::Action(page, "review-offline", "Review offline");
+                if (Can("restore")) Canvas::Action(page, "review-restore", "Review restore");
+            }
+            Canvas::Action(page, "back", "Back");
+            const auto response = Canvas::Guarded(Session_, Generation_, page, [&](const Json&) -> Json {
+                if ((Reply_.valid() && Reply_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) ||
+                    (!Ticket_.empty() && Clock::now() >= Expires_)) return {{"exit", "update"}};
+                return Json::object();
+            });
+            const auto id = response.value("id", "esc");
+            if (id == "update") continue;
+            if (id == "back" || id == "expired") return;
+            if (Reply_.valid()) return;
+            if (!Ticket_.empty()) {
+                if (id == "confirm") Confirm();
+                else { Ticket_.clear(); Status_ = "Cancelled. No change was sent."; }
+            } else if (id == "load") Load();
+            else if (id == "previous" || id == "next") Move(id == "previous" ? -1 : 1);
+            else if (id == "review-weight") {
+                Weight_ = Canvas::Value(response, "weight");
+                Review("weight");
+            } else if (id == "review-offline") Review("offline");
+            else if (id == "review-restore") Review("restore");
+            else return;
+        }
     }
 
 private:
@@ -137,30 +166,8 @@ private:
         }
     }
 
-    Element OnRender() override {
-        const auto generation = Session_.OperatorSessionGeneration();
-        if (!generation || generation != Generation_) {
-            Reset("Read assigned service instances from the elected Primary.");
-            Generation_ = generation;
-        }
-        if (!generation) return text("Network administrator sign-in required.");
-        Poll();
-        if (!Ticket_.empty() && Clock::now() >= Expires_) Reset("Review expired. Load targets again.");
-        Elements rows;
-        if (Selected_ < Inventory_.targets.size()) {
-            const auto& item = Inventory_.targets[Selected_];
-            rows.push_back(paragraph(Inventory_.environment + "/" + Inventory_.deployment + "  " +
-                std::to_string(Selected_ + 1) + "/" + std::to_string(Inventory_.targets.size()) + "  " +
-                item.change.service + "/" + item.change.id + "  " + item.state + "  " + item.health +
-                "  weight " + std::to_string(item.weight)) | ftxui::bold);
-        }
-        rows.push_back(paragraph(Status_) | color(Ticket_.empty() ? Utils::ConsoleStyle::Accent : Utils::ConsoleStyle::Notice));
-        rows.push_back(ChildAt(0)->Render());
-        return vbox(std::move(rows));
-    }
-
     const Core::IAegisOperatorSession& Session_;
-    std::uint64_t Generation_ = 0;
+    const std::uint64_t Generation_;
     std::future<Core::SecureHttpsResponse> Reply_;
     Step Step_ = Step::List;
     std::size_t Selected_ = 0;
@@ -171,8 +178,8 @@ private:
 };
 } // namespace
 
-ftxui::Component BuildMeshControls(const Core::IAegisOperatorSession& session) {
-    return ftxui::Make<TrafficView>(session);
+void RunMeshControls(const Core::IAegisOperatorSession& session, bool mouse) {
+    TrafficView(session).Run(mouse);
 }
 
 } // namespace AegisDashboard

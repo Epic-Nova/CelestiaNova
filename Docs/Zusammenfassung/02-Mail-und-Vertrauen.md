@@ -125,7 +125,7 @@ Die Reservierung bleibt auch nach dem Stoppen des Profils erhalten. Für beide N
 | WireGuard | Der konfigurierte UDP-Port nimmt VPN-Verbindungen an. |
 | Privates Management | TCP 80 leitet auf 443 weiter. Das Panel, JMAP und die übrigen HTTP-APIs bleiben im VPN. Die Backend-Ports 8080 und 8443 sind intern. |
 
-CLI und FTXUI verwalten Domains und normale Postfächer. Das private Stalwart-Panel übernimmt Zustellung, Spamregeln, Listener und DKIM. Ob ein Port von außen erreichbar ist, hängt von Bind-IP, Firewall, Provider und aktivem Listener ab. Die Loopback-Beispiele dienen lokalen Tests.
+CLI und Ratatui verwalten Domains und normale Postfächer. Das private Stalwart-Panel übernimmt Zustellung, Spamregeln, Listener und DKIM. Ob ein Port von außen erreichbar ist, hängt von Bind-IP, Firewall, Provider und aktivem Listener ab. Die Loopback-Beispiele dienen lokalen Tests.
 
 ## JMAP für Mailclients
 

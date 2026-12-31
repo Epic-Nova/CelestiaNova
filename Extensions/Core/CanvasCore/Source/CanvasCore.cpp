@@ -1,5 +1,5 @@
 #include "CanvasCore.h"
-#include "Utils/ConsoleStyle.h"
+#include "Utils/CanvasTerminal.h"
 
 #include <algorithm>
 #include <cctype>
@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -32,12 +33,6 @@
 #include "MenuSchema/CanvasMenuRuntime.h"
 #include "Utils/CommandLineOptions.h"
 
-#include <ftxui/component/component.hpp>
-#include <ftxui/component/component_options.hpp>
-#include <ftxui/component/event.hpp>
-#include <ftxui/component/screen_interactive.hpp>
-#include <ftxui/dom/elements.hpp>
-
 #include "json.hpp"
 
 #if defined(CanvasCore_EXPORTS)
@@ -47,7 +42,6 @@
 #endif
 
 namespace {
-namespace Theme = Utils::ConsoleStyle;
 
 using CanvasCoreResolveRequest = Core::RequirementResolver::CoreRequirementResolveRequest;
 using CanvasCoreResolveResult = Core::RequirementResolver::CoreRequirementResolveResult;
@@ -125,6 +119,11 @@ std::string BuildPersistentInfoDedupKey(const std::string& menuId,
                                         const std::string& message,
                                         const std::string& source) {
     return NormalizeMenuId(menuId) + "|" + fieldId + "|" + code + "|" + message + "|" + source;
+}
+
+int Priority(const Core::CanvasToastNotification& toast) {
+    // Severity takes precedence, then an explicit acknowledgement breaks ties.
+    return 2 * static_cast<int>(toast.Severity) + static_cast<int>(toast.bRequireAcknowledge);
 }
 
 bool MenuIdMatches(const std::string& targetMenuId, const std::string& activeMenuId) {
@@ -257,70 +256,6 @@ void SaveGlobalConfig(const nlohmann::json& config) {
         std::ofstream configFile(configPath);
         configFile << config.dump(4);
     } catch (...) {}
-}
-
-std::string FieldTypeLabel(const CanvasCore::MenuSchema::ECanvasFieldType fieldType) {
-    using CanvasCore::MenuSchema::ECanvasFieldType;
-    switch (fieldType) {
-        case ECanvasFieldType::Bool:
-            return "Bool";
-        case ECanvasFieldType::String:
-            return "String";
-        case ECanvasFieldType::PasswordString:
-            return "PasswordString";
-        case ECanvasFieldType::Integer:
-            return "Integer";
-        case ECanvasFieldType::Float:
-            return "Float";
-        case ECanvasFieldType::ProviderSelect:
-            return "ProviderSelect";
-        case ECanvasFieldType::ProviderMultiSelect:
-            return "ProviderMultiSelect";
-        case ECanvasFieldType::ToggleGroup:
-            return "ToggleGroup";
-        case ECanvasFieldType::RadioGroup:
-            return "RadioGroup";
-        case ECanvasFieldType::Dropdown:
-            return "Dropdown";
-        case ECanvasFieldType::SliderInt:
-            return "SliderInt";
-        case ECanvasFieldType::SliderFloat:
-            return "SliderFloat";
-        case ECanvasFieldType::ActionButton:
-            return "ActionButton";
-        case ECanvasFieldType::TextLabel:
-            return "TextLabel";
-        case ECanvasFieldType::Paragraph:
-            return "Paragraph";
-        case ECanvasFieldType::Separator:
-            return "Separator";
-        case ECanvasFieldType::Spacer:
-            return "Spacer";
-        case ECanvasFieldType::Table:
-            return "Table";
-        case ECanvasFieldType::ProgressGauge:
-            return "ProgressGauge";
-        case ECanvasFieldType::DirectionalGauge:
-            return "DirectionalGauge";
-        case ECanvasFieldType::SparklineGraph:
-            return "SparklineGraph";
-        case ECanvasFieldType::Spinner:
-            return "Spinner";
-        case ECanvasFieldType::CanvasChart:
-            return "CanvasChart";
-        case ECanvasFieldType::StructObject:
-            return "StructObject";
-        case ECanvasFieldType::WindowPane:
-            return "WindowPane";
-        case ECanvasFieldType::CollapsibleSection:
-            return "CollapsibleSection";
-        case ECanvasFieldType::ResizableSplit:
-            return "ResizableSplit";
-        case ECanvasFieldType::TabContainer:
-            return "TabContainer";
-        default:
-            return "Unknown";
-    }
 }
 
 std::string ToLower(std::string value) {
@@ -1152,1099 +1087,506 @@ bool CanvasCoreModule::BuildMenuRenderFrame(const std::string& menuId,
     outFrame.ResolvedMenuId = menuId;
     outFrame.Chrome.StatusPill = GetCanvasStatusPill();
     outFrame.Chrome.PersistentInfos = GetCanvasPersistentInfos(menuId);
+    // Taking a snapshot must never acknowledge a message or drain another view.
+    if (maxToasts > 0) {
+        std::lock_guard<std::mutex> lock(UiStateMutex_);
+        for (const auto& entry : ToastQueue_) {
+            if (!MenuIdMatches(entry.notification.TargetMenuId, menuId)) continue;
+            outFrame.Chrome.Toasts.push_back(entry.notification);
+            if (outFrame.Chrome.Toasts.size() == maxToasts) break;
+        }
+    }
     return true;
 }
 
-bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::string& outError,
-                                        bool mouse, const std::function<bool()>& allowed) {
-    outError.clear();
+namespace {
+using Json = nlohmann::json;
+using Field = CanvasCore::MenuSchema::FCanvasFieldDefinition;
+using FieldType = CanvasCore::MenuSchema::ECanvasFieldType;
+using Values = std::unordered_map<std::string, std::string>;
 
+bool IsSecret(const Field& field) {
+    return field.Type == FieldType::PasswordString ||
+           field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::SecretStore;
+}
+
+bool Persistent(const Field& field) {
+    return !IsSecret(field) && !field.OutputKey.empty() &&
+           field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson;
+}
+
+std::string Scalar(const Json& value) { return value.is_string() ? value.get<std::string>() : value.dump(); }
+
+std::vector<CanvasCore::FCanvasFieldValue> Context(const Values& input) {
+    std::vector<CanvasCore::FCanvasFieldValue> context;
+    context.reserve(input.size());
+    for (const auto& entry : input)
+        context.push_back({entry.first, entry.second});
+    return context;
+}
+
+// A select row presents labels, but providers receive their original ids.
+// Keep this map local to the exact resolver snapshot shown in the form.
+struct Choice {
+    std::string fieldId;
+    std::string rowId;
+    std::optional<std::string> multiValue;
+    Values labels;
+};
+
+struct Binding {
+    std::string id;
+    const Field* field;
+    bool lookup;
+};
+
+std::string SelectionKey(const std::string& id) {
+    if (id == "extensions") return "selectedExtension";
+    if (id == "services") return "selectedService";
+    if (id == "orchestrators") return "selectedOrchestrator";
+    return {};
+}
+} // namespace
+
+bool CanvasCoreModule::RunExtensionMenu(const std::string& startMenuId, std::string& outError, bool mouse,
+                                        const std::function<bool()>& allowed) {
+    outError.clear();
     if (!Runtime_) {
         outError = "CanvasCore runtime is not initialized.";
         return false;
     }
-
     if (!HasReloadedOnFirstUse_) {
         std::vector<Core::FJsonParseIssue> issues;
         ReloadMenuDefinitions(issues);
     }
 
-    std::string activeMenuId = startMenuId.empty() ? "main" : startMenuId;
-    MenuHistory_.clear();
-    std::unordered_map<std::string, std::unordered_map<std::string, std::string>> menuValuesByMenu;
-    auto ignoreMouseEventsUntil = std::chrono::steady_clock::time_point::min();
-
-    using namespace ftxui;
-    // Use one stable viewport for the whole session. FitComponent recalculates
-    // its dimensions when menus have different content heights, which makes
-    // Windows terminal mouse coordinates drift after navigation.
-    auto screen = ScreenInteractive::Fullscreen();
-
-    screen.TrackMouse(mouse);
-    struct ClearRedraw {
-        std::mutex& mutex;
-        std::function<void()>& callback;
-        ~ClearRedraw() {
-            std::lock_guard<std::mutex> lock(mutex);
-            callback = {};
-        }
-    } clearRedraw{UiStateMutex_, RedrawCallback_};
-
-    // Initialize redraw callback for this screen session
-    {
-        std::lock_guard<std::mutex> lock(UiStateMutex_);
-        RedrawCallback_ = [&]() {
-            screen.PostEvent(ftxui::Event::Custom);
-        };
+    auto& registry = Core::ExtensionRegistry::Instance();
+    const auto owner = Runtime_->GetMenuOwnerExtensionId(startMenuId);
+    if (owner.empty()) {
+        outError = "This menu has no registered owner.";
+        return false;
     }
-
+    auto destination = [&](const std::string& action) -> std::string {
+        constexpr std::string_view prefix = "menu.goto:";
+        const auto id = action.rfind(prefix, 0) == 0 ? action.substr(prefix.size()) : action;
+        if (id == "menu.back") return id;
+        CanvasCore::MenuSchema::FCanvasMenuDefinition target;
+        if (id.empty() || Runtime_->GetMenuOwnerExtensionId(id) != owner || !GetMenuDefinition(id, target)) return {};
+        return id;
+    };
+    auto config = LoadGlobalConfig();
+    std::vector<std::string> history;
+    std::unordered_map<std::string, Values> drafts;
+    std::unordered_map<std::string, std::size_t> indices;
+    std::string active = startMenuId;
     std::optional<Core::CanvasToastNotification> transient;
+    std::uint64_t pendingAck = 0;
     auto expires = std::chrono::steady_clock::now();
 
-    auto menuExists = [&](const std::string& menuId) {
-        CanvasCore::MenuSchema::FCanvasMenuDefinition dummy;
-        return Runtime_->GetMenuOwnerExtensionId(menuId) == Runtime_->GetMenuOwnerExtensionId(startMenuId)
-            && GetMenuDefinition(menuId, dummy);
-    };
-    auto actionDestination = [&](const std::string& action) -> std::string {
-        constexpr std::string_view prefix = "menu.goto:";
-        const auto menuId = action.rfind(prefix, 0) == 0 ? action.substr(prefix.size()) : action;
-        return !menuId.empty() && (menuId == "menu.back" || menuExists(menuId)) ? menuId : "";
-    };
-
-    // Load global persistent configuration.
-    nlohmann::json globalConfig = LoadGlobalConfig();
-
-    bool shouldQuit = false;
-    while (!shouldQuit) {
-        CanvasCore::FCanvasMenuRenderFrame menuFrame;
-        std::string frameError;
-        if (!BuildMenuRenderFrame(activeMenuId, 4, menuFrame, frameError)) {
-            outError = frameError;
+    while (allowed()) {
+        CanvasCore::FCanvasMenuRenderFrame frame;
+        if (Runtime_->GetMenuOwnerExtensionId(active) != owner || !BuildMenuRenderFrame(active, 0, frame, outError))
             return false;
+        const auto& menu = frame.Menu;
+        auto* instance = registry.GetLoadedExtensionInstance(owner);
+        auto* provider = dynamic_cast<Core::ICanvasMenuBodyProvider*>(instance);
+        if (provider && provider->RunCanvasMenuBody(menu.Id, mouse)) {
+            if (history.empty()) break;
+            active = history.back();
+            history.pop_back();
+            continue;
         }
-
-        auto& menuValues = menuValuesByMenu[activeMenuId];
-        for (const auto& section : menuFrame.Menu.Sections) {
+        auto& values = drafts[active];
+        bool canApply = !menu.SubmitAction.empty();
+        std::unordered_set<std::string> drivers;
+        const auto selection = SelectionKey(menu.Id);
+        if (!selection.empty()) drivers.insert(selection);
+        for (const auto& section : menu.Sections)
             for (const auto& field : section.Fields) {
-                if (menuValues.find(field.Id) == menuValues.end()) {
-                    bool loadedFromConfig = false;
-                    if (field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson && !field.OutputKey.empty()) {
-                        nlohmann::json configVal;
-                        if (GetJsonPathValue(globalConfig, field.OutputKey, configVal)) {
-                            if (configVal.is_string()) menuValues[field.Id] = configVal.get<std::string>();
-                            else if (configVal.is_boolean()) menuValues[field.Id] = configVal.get<bool>() ? "true" : "false";
-                            else if (configVal.is_number()) menuValues[field.Id] = configVal.dump();
-                            loadedFromConfig = true;
-                        }
-                    }
-                    
-                    if (!loadedFromConfig) {
-                        menuValues[field.Id] = field.DefaultValue;
-                    }
+                if (!field.VisibleIfField.empty()) drivers.insert(field.VisibleIfField);
+                if (field.RequirementBinding) {
+                    for (const auto& param : field.RequirementBinding->ContextBindings)
+                        if (!param.FromFieldId.empty()) drivers.insert(param.FromFieldId);
                 }
+                canApply |= Persistent(field);
+                if (values.count(field.Id)) continue;
+                Json stored;
+                values[field.Id] = Persistent(field) && GetJsonPathValue(config, field.OutputKey, stored)
+                                       ? Scalar(stored)
+                                       : field.DefaultValue;
             }
-        }
-
-        auto updateInvokeFlags = [&]() {
-            if (!Runtime_) {
-                return;
-            }
-
-            auto setFlag = [&](const std::string& selectionField,
-                               const std::string& flagField) {
-                const auto it = menuValues.find(selectionField);
-                const bool hasMenu = (it != menuValues.end() && Runtime_->HasMenusForExtension(it->second));
-                menuValues[flagField] = hasMenu ? "true" : "false";
-            };
-
-            if (activeMenuId == "extensions") {
-                setFlag("selectedExtension", "selectedExtensionHasMenu");
-            } else if (activeMenuId == "services") {
-                setFlag("selectedService", "selectedServiceHasMenu");
-            } else if (activeMenuId == "orchestrators") {
-                setFlag("selectedOrchestrator", "selectedOrchestratorHasMenu");
-            }
+        auto updateVisibility = [&] {
+            if (!selection.empty())
+                values[selection + "HasMenu"] = Runtime_->HasMenusForExtension(values[selection]) ? "true" : "false";
         };
+        updateVisibility();
 
-        updateInvokeFlags();
-
-        std::string navigateToMenuId;
-        bool requestBack = false;
-        bool requestRebuild = false;
-        auto exitCurrentMenu = [&]() {
-            // Windows terminals can deliver a second mouse event after a button
-            // has already requested a menu transition. Swallow it in the next
-            // frame so it cannot activate a control in the newly rendered menu.
-            ignoreMouseEventsUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(180);
-            screen.ExitLoopClosure()();
-        };
-
-
-        Core::CanvasStatusPillSnapshot status = menuFrame.Chrome.StatusPill;
-        std::vector<Core::CanvasPersistentInfoWidget> persistentInfos = menuFrame.Chrome.PersistentInfos;
-
-        std::vector<std::function<void()>> syncValueCallbacks;
-        std::vector<std::function<void()>> visibilityCallbacks;
-
-        auto collectContextValues = [&]() {
-            std::vector<CanvasCore::FCanvasFieldValue> contextValues;
-            contextValues.reserve(menuValues.size());
-            for (const auto& entry : menuValues) {
-                contextValues.push_back({entry.first, entry.second});
+        Json rows = Json::array();
+        std::unordered_map<std::string, const Field*> buttons;
+        Values inputs;
+        std::vector<Choice> choices;
+        std::vector<Binding> bindings;
+        std::string help =
+            "Tab moves forward, Shift+Tab goes back. Enter selects an action. Esc returns to the previous menu.";
+        std::string next;
+        for (const auto& section : menu.Sections) {
+            if (!section.Title.empty() || !section.Description.empty()) {
+                rows.push_back({{"type", "text"}, {"label", section.Title}, {"value", section.Description}});
+                help += "\n" + section.Title + "  " + section.Description;
             }
-            return contextValues;
-        };
-
-        auto collectSubmitValues = [&]() {
-            for (const auto& syncCallback : syncValueCallbacks) {
-                syncCallback();
-            }
-
-            std::vector<CanvasCore::FCanvasFieldValue> values;
-            values.reserve(menuValues.size());
-            for (const auto& entry : menuValues) {
-                values.push_back({entry.first, entry.second});
-            }
-            return values;
-        };
-
-        auto dispatchAction = [&](const Core::CanvasMenuActionRequest& request, bool persistUpdates) -> bool {
-            auto& registry = Core::ExtensionRegistry::Instance();
-            const auto owner = Runtime_ ? Runtime_->GetMenuOwnerExtensionId(activeMenuId) : "";
-            auto dispatchError = [&](const std::string& title, const std::string& message) {
-                Core::CanvasToastNotification toast;
-                toast.SourceExtensionId = owner.empty() ? "canvascore" : owner;
-                toast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                toast.Title = title;
-                toast.Message = message;
-                toast.Severity = Core::CanvasNotificationSeverity::Error;
-                PublishCanvasToast(toast);
-            };
-
-            if (!owner.empty() && !registry.IsExtensionLoaded(owner)) {
-                registry.LoadExtensionById(owner);
-            }
-            auto* instance = owner.empty() ? nullptr : registry.GetLoadedExtensionInstance(owner);
-            auto* provider = dynamic_cast<Core::IMenuActionProvider*>(instance);
-            if (!provider) {
-                dispatchError("ACTION_UNAVAILABLE", "The menu owner's extension cannot handle '" + request.ActionId + "'.");
-                return false;
-            }
-
-            Core::CanvasMenuActionResult result;
-            try {
-                result = provider->OnMenuAction(request);
-            } catch (const std::exception&) {
-                dispatchError("ACTION_FAILED", "The extension could not complete '" + request.ActionId + "'.");
-                return false;
-            }
-            if (!result.Success) {
-                dispatchError("ACTION_FAILED", result.ErrorMessage.empty() ? "The extension rejected the action." : result.ErrorMessage);
-                return false;
-            }
-
-            for (const auto& [fieldId, value] : result.ConfigUpdates) {
-                menuValues[fieldId] = value;
-            }
-            if (persistUpdates && !result.ConfigUpdates.empty()) {
-                bool configChanged = false;
-                for (const auto& section : menuFrame.Menu.Sections) {
-                    for (const auto& field : section.Fields) {
-                        const auto updated = result.ConfigUpdates.find(field.Id);
-                        if (updated != result.ConfigUpdates.end() && !field.OutputKey.empty() &&
-                            field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson) {
-                            SetJsonPathValue(globalConfig, field.OutputKey, nlohmann::json(updated->second));
-                            configChanged = true;
-                        }
-                    }
-                }
-                if (configChanged) {
-                    SaveGlobalConfig(globalConfig);
-                }
-            }
-            if (const auto target = actionDestination(result.NavigateToMenuId); !target.empty()) {
-                navigateToMenuId = target;
-            }
-            return true;
-        };
-
-        std::string actionHelp;
-        auto menuButton = [&](const std::string& label, const std::string& description,
-                              const std::function<void()>& callback, bool danger = false) {
-            auto option = Theme::Action(danger);
-            option.transform = [&, description, render = option.transform](const EntryState& state) {
-                if (state.focused) actionHelp = description;
-                return render(state);
-            };
-            return Button(label, callback, option);
-        };
-
-        Components contentComponents;
-
-        auto isInvokeVisibilityFlag = [](const std::string& fieldId) {
-            return fieldId == "selectedExtensionHasMenu" ||
-                   fieldId == "selectedServiceHasMenu" ||
-                   fieldId == "selectedOrchestratorHasMenu";
-        };
-
-        auto computeHasMenuForFlag = [&](const std::string& flagField) {
-            if (!Runtime_) {
-                return false;
-            }
-
-            std::string selectionField;
-            if (flagField == "selectedExtensionHasMenu") {
-                selectionField = "selectedExtension";
-            } else if (flagField == "selectedServiceHasMenu") {
-                selectionField = "selectedService";
-            } else if (flagField == "selectedOrchestratorHasMenu") {
-                selectionField = "selectedOrchestrator";
-            }
-
-            if (selectionField.empty()) {
-                return false;
-            }
-
-            const auto it = menuValues.find(selectionField);
-            if (it == menuValues.end() || it->second.empty()) {
-                return false;
-            }
-
-            return Runtime_->HasMenusForExtension(it->second);
-        };
-
-        for (const auto& section : menuFrame.Menu.Sections) {
-            contentComponents.push_back(Renderer([section] {
-                Elements rows;
-                rows.push_back(text(section.Title.empty() ? std::string("Section") : section.Title) | color(Theme::Accent) | ftxui::bold);
-                if (!section.Description.empty()) {
-                    rows.push_back(paragraph(section.Description) | color(Theme::Muted));
-                }
-                return vbox(std::move(rows));
-            }));
-
             for (const auto& field : section.Fields) {
-                if (!field.VisibleIfField.empty() && !isInvokeVisibilityFlag(field.VisibleIfField)) {
-                    std::string visibleValue;
-                    const auto visibleMatch = menuValues.find(field.VisibleIfField);
-                    if (visibleMatch != menuValues.end()) {
-                        visibleValue = visibleMatch->second;
+                if (!field.VisibleIfField.empty() && values[field.VisibleIfField] != field.VisibleIfEquals) continue;
+                if (!IsSecret(field) && !field.Description.empty())
+                    help += "\n" + field.Label + "  " + field.Description;
+                // Row ids are separate from schema identifiers and reserved commands.
+                const auto row = "field-" + std::to_string(rows.size());
+                const auto label = field.Label.empty() ? field.Id : field.Label;
+                Json item{
+                    {"id", row}, {"label", label}, {"description", field.Description}, {"secret", IsSecret(field)}};
+                auto& value = values[field.Id];
+                switch (field.Type) {
+                case FieldType::ActionButton:
+                    buttons.emplace(row, &field);
+                    break;
+                case FieldType::ProviderSelect:
+                case FieldType::ProviderMultiSelect:
+                case FieldType::Dropdown:
+                case FieldType::RadioGroup:
+                case FieldType::ToggleGroup: {
+                    const auto options = ResolveFieldRequirement(active, field.Id, "canvascore", Context(values));
+                    if (!options.Success || options.Options.empty()) {
+                        item["type"] = "text";
+                        item["value"] = options.ErrorMessage.empty() ? "No options available." : options.ErrorMessage;
+                        value.clear();
+                        break;
                     }
-                    if (visibleValue != field.VisibleIfEquals) {
+                    if (field.Type == FieldType::ProviderMultiSelect) {
+                        std::istringstream selected(value);
+                        std::unordered_set<std::string> checked;
+                        for (std::string key; std::getline(selected, key, ',');)
+                            checked.insert(key);
+                        for (const auto& option : options.Options) {
+                            const auto key = "field-" + std::to_string(rows.size());
+                            item["id"] = key;
+                            item["label"] = label + " / " +
+                                            (IsSecret(field)        ? "••••"
+                                             : option.Label.empty() ? option.Value
+                                                                    : option.Label);
+                            item["type"] = "toggle";
+                            item["notify"] = drivers.count(field.Id) > 0;
+                            item["value"] = checked.count(option.Value) ? "true" : "false";
+                            rows.push_back(item);
+                            choices.push_back({field.Id, key, option.Value, {}});
+                        }
                         continue;
                     }
-                }
-
-                // Simplified label rendering: ActionButtons handle their own labels now.
-                if (field.Type != CanvasCore::MenuSchema::ECanvasFieldType::Separator &&
-                    field.Type != CanvasCore::MenuSchema::ECanvasFieldType::Spacer &&
-                    field.Type != CanvasCore::MenuSchema::ECanvasFieldType::ActionButton) {
-                    contentComponents.push_back(Renderer([label = field.Label, description = field.Description] {
-                        Elements rows;
-                        rows.push_back(hbox({
-                            text(" ▓ ") | color(Utils::ConsoleStyle::Notice),
-                            text(label.empty() ? std::string("FIELD_ID") : label) | ftxui::bold,
-                        }));
-                        if (!description.empty()) {
-                            rows.push_back(text("   ░▒ " + description) | color(Utils::ConsoleStyle::Muted));
-                        }
-                        return vbox(std::move(rows));
-                    }));
-                }
-
-                using CanvasCore::MenuSchema::ECanvasFieldType;
-                using CanvasCore::MenuSchema::ECanvasValidationKind;
-
-                switch (field.Type) {
-                    case ECanvasFieldType::ActionButton: {
-                        std::string actionTarget = field.DefaultValue;
-                        const bool usesInvokeVisibility = isInvokeVisibilityFlag(field.VisibleIfField);
-                        auto invokeVisible = std::make_shared<bool>(true);
-                        if (usesInvokeVisibility) {
-                            *invokeVisible = computeHasMenuForFlag(field.VisibleIfField);
-                            visibilityCallbacks.push_back([&, flagField = field.VisibleIfField, invokeVisible] {
-                                *invokeVisible = computeHasMenuForFlag(flagField);
-                                menuValues[flagField] = *invokeVisible ? "true" : "false";
-                            });
-                        }
-
-                        auto buttonComponent = menuButton(
-                            field.Label.empty() ? std::string("RUN_EXEC") : field.Label,
-                            field.Description,
-                            [&, actionTarget, fieldId = field.Id]() {
-                                // Inputs and selectors keep their state in FTXUI-owned values until
-                                // the next render.  A direct action must synchronise those values
-                                // before it builds its request; otherwise the provider sees an empty
-                                // or stale selection when the user clicks immediately after choosing it.
-                                for (const auto& syncCallback : syncValueCallbacks) {
-                                    syncCallback();
-                                }
-                                menuValues[fieldId] = actionTarget;
-
-                                if (actionTarget == "invoke") {
-                                    std::string targetExtensionId;
-                                    if (activeMenuId == "extensions") {
-                                        auto it = menuValues.find("selectedExtension");
-                                        if (it != menuValues.end()) targetExtensionId = it->second;
-                                    } else if (activeMenuId == "services") {
-                                        auto it = menuValues.find("selectedService");
-                                        if (it != menuValues.end()) targetExtensionId = it->second;
-                                    } else if (activeMenuId == "orchestrators") {
-                                        auto it = menuValues.find("selectedOrchestrator");
-                                        if (it != menuValues.end()) targetExtensionId = it->second;
-                                    }
-
-                                    std::string targetMenuId;
-                                    if (!targetExtensionId.empty() && Runtime_) {
-                                        targetMenuId = Runtime_->GetDefaultMenuIdForExtension(targetExtensionId);
-                                    }
-
-                                    if (!targetMenuId.empty() && menuExists(targetMenuId)) {
-                                        navigateToMenuId = targetMenuId;
-                                    } else {
-                                        Core::CanvasToastNotification toast;
-                                        toast.SourceExtensionId = "canvascore";
-                                        toast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                                        toast.Title = "MENU_UNAVAILABLE";
-                                        toast.Message = "No menu definitions were found for the selected extension.";
-                                        toast.Severity = Core::CanvasNotificationSeverity::Warning;
-                                        PublishCanvasToast(toast);
-                                    }
-                                }
-                                else if (const auto target = actionDestination(actionTarget); !target.empty()) {
-                                    navigateToMenuId = target;
-                                } else if (!actionTarget.empty()) {
-                                    Core::CanvasMenuActionRequest actionReq;
-                                    actionReq.MenuId = activeMenuId;
-                                    actionReq.ActionId = actionTarget;
-                                    for (const auto& entry : menuValues) {
-                                        actionReq.ContextValues[entry.first] = entry.second;
-                                    }
-                                    dispatchAction(actionReq, false);
-                                }
-
-                                requestRebuild = true;
-                                exitCurrentMenu();
-                            });
-
-                        if (usesInvokeVisibility) {
-                            contentComponents.push_back(Maybe(buttonComponent, invokeVisible.get()));
-                        } else {
-                            contentComponents.push_back(buttonComponent);
-                        }
-                        break;
+                    item["type"] = "select";
+                    item["notify"] = drivers.count(field.Id) > 0;
+                    Choice choice{field.Id, row, std::nullopt, {}};
+                    for (const auto& option : options.Options) {
+                        auto text = option.Label.empty() ? option.Value : option.Label;
+                        while (choice.labels.count(text))
+                            text += " · " + std::to_string(choice.labels.size());
+                        choice.labels[text] = option.Value;
+                        item["options"].push_back(text);
+                        if (value == option.Value) item["value"] = text;
                     }
-
-                    case ECanvasFieldType::ProviderSelect:
-                    case ECanvasFieldType::Dropdown:
-                    case ECanvasFieldType::RadioGroup:
-                    case ECanvasFieldType::ToggleGroup: {
-                        auto resolveResult = ResolveFieldRequirement(
-                            activeMenuId,
-                            field.Id,
-                            "canvascore",
-                            collectContextValues());
-
-                        if (!resolveResult.Success || resolveResult.Options.empty()) {
-                            std::string errorLine = resolveResult.ErrorMessage.empty()
-                                ? "Resolver returned no options."
-                                : resolveResult.ErrorMessage;
-                            contentComponents.push_back(Renderer([errorLine] {
-                                return text("[resolver] " + errorLine) | color(Utils::ConsoleStyle::Failure);
-                            }));
-                            break;
-                        }
-
-                        auto labels = std::make_shared<std::vector<std::string>>();
-                        auto values = std::make_shared<std::vector<std::string>>();
-                        labels->reserve(resolveResult.Options.size());
-                        values->reserve(resolveResult.Options.size());
-
-                        for (const auto& option : resolveResult.Options) {
-                            labels->push_back(option.Label.empty() ? option.Value : option.Label);
-                            values->push_back(option.Value);
-                        }
-
-                        int selectedIndex = 0;
-                        const auto selectedValue = menuValues.find(field.Id);
-                        if (selectedValue != menuValues.end() && !selectedValue->second.empty()) {
-                            for (std::size_t index = 0; index < values->size(); ++index) {
-                                if ((*values)[index] == selectedValue->second) {
-                                    selectedIndex = static_cast<int>(index);
-                                    break;
-                                }
-                            }
-                        } else if (!values->empty()) {
-                            menuValues[field.Id] = (*values)[0];
-                        }
-
-                        auto selected = std::make_shared<int>(selectedIndex);
-                        syncValueCallbacks.push_back([selected, values, &menuValues, fieldId = field.Id] {
-                            if (values->empty()) {
-                                menuValues[fieldId].clear();
-                                return;
-                            }
-
-                            int safeIndex = *selected;
-                            if (safeIndex < 0 || safeIndex >= static_cast<int>(values->size())) {
-                                safeIndex = 0;
-                            }
-                            menuValues[fieldId] = (*values)[static_cast<std::size_t>(safeIndex)];
-                        });
-
-                        if (field.Type == ECanvasFieldType::RadioGroup) {
-                            contentComponents.push_back(Radiobox(*labels, selected.get()));
-                        } else if (field.Type == ECanvasFieldType::ToggleGroup) {
-                            contentComponents.push_back(Toggle(*labels, selected.get()));
-                        } else {
-                            contentComponents.push_back(Dropdown(*labels, selected.get()));
-                        }
-                        break;
+                    if (!item.contains("value")) {
+                        item["value"] = item["options"].at(0);
+                        value = options.Options.front().Value;
                     }
-
-                    case ECanvasFieldType::ProviderMultiSelect: {
-                        auto resolveResult = ResolveFieldRequirement(
-                            activeMenuId,
-                            field.Id,
-                            "canvascore",
-                            collectContextValues());
-
-                        if (!resolveResult.Success || resolveResult.Options.empty()) {
-                            std::string errorLine = resolveResult.ErrorMessage.empty()
-                                ? "Resolver returned no options."
-                                : resolveResult.ErrorMessage;
-                            contentComponents.push_back(Renderer([errorLine] {
-                                return text("[resolver] " + errorLine) | color(Utils::ConsoleStyle::Failure);
-                            }));
-                            break;
-                        }
-
-                        std::unordered_map<std::string, bool> selectedValues;
-                        const auto current = menuValues.find(field.Id);
-                        if (current != menuValues.end()) {
-                            std::stringstream stream(current->second);
-                            std::string token;
-                            while (std::getline(stream, token, ',')) {
-                                if (!token.empty()) {
-                                    selectedValues[token] = true;
-                                }
-                            }
-                        }
-
-                        auto checkStates = std::make_shared<std::vector<std::shared_ptr<bool>>>();
-                        Components multiSelectRows;
-
-                        for (const auto& option : resolveResult.Options) {
-                            auto checked = std::make_shared<bool>(selectedValues.find(option.Value) != selectedValues.end());
-                            checkStates->push_back(checked);
-                            multiSelectRows.push_back(Checkbox(option.Label.empty() ? option.Value : option.Label, checked.get()));
-                        }
-
-                        syncValueCallbacks.push_back([
-                            checkStates,
-                            resolveResult,
-                            &menuValues,
-                            fieldId = field.Id]() {
-                            std::string joined;
-                            for (std::size_t index = 0; index < checkStates->size(); ++index) {
-                                if (!(*checkStates)[index] || !*(*checkStates)[index]) {
-                                    continue;
-                                }
-                                if (!joined.empty()) {
-                                    joined += ",";
-                                }
-                                joined += resolveResult.Options[index].Value;
-                            }
-                            menuValues[fieldId] = std::move(joined);
-                        });
-
-                        contentComponents.push_back(Container::Vertical(std::move(multiSelectRows)));
-                        break;
-                    }
-
-                    case ECanvasFieldType::Bool: {
-                        auto checked = std::make_shared<bool>(menuValues[field.Id] == "true" || menuValues[field.Id] == "1");
-                        syncValueCallbacks.push_back([checked, &menuValues, fieldId = field.Id] {
-                            menuValues[fieldId] = *checked ? "true" : "false";
-                        });
-                        contentComponents.push_back(Checkbox(field.Label.empty() ? std::string("Enabled") : field.Label, checked.get()));
-                        break;
-                    }
-
-                    case ECanvasFieldType::String:
-                    case ECanvasFieldType::PasswordString:
-                    case ECanvasFieldType::Integer:
-                    case ECanvasFieldType::Float: {
-                        auto inputValue = std::make_shared<std::string>(menuValues[field.Id]);
-                        InputOption inputOption = InputOption::Default();
-                        inputOption.placeholder = field.Description.empty() ? field.Label : field.Description;
-                        inputOption.password = field.Type == ECanvasFieldType::PasswordString;
-                        inputOption.multiline = false;
-
-                        syncValueCallbacks.push_back([inputValue, &menuValues, fieldId = field.Id] {
-                            menuValues[fieldId] = *inputValue;
-                        });
-
-                        contentComponents.push_back(Input(inputValue.get(), inputOption));
-                        break;
-                    }
-
-                    case ECanvasFieldType::SliderInt: {
-                        int minValue = 0;
-                        int maxValue = 100;
-                        int increment = 1;
-                        for (const auto& validation : field.Validations) {
-                            if (validation.Kind == ECanvasValidationKind::Min) {
-                                minValue = static_cast<int>(ParseDoubleOrDefault(validation.Argument, minValue));
-                            } else if (validation.Kind == ECanvasValidationKind::Max) {
-                                maxValue = static_cast<int>(ParseDoubleOrDefault(validation.Argument, maxValue));
-                            }
-                        }
-
-                        auto sliderValue = std::make_shared<int>(static_cast<int>(ParseDoubleOrDefault(menuValues[field.Id], field.DefaultValue.empty() ? minValue : ParseDoubleOrDefault(field.DefaultValue, minValue))));
-                        syncValueCallbacks.push_back([sliderValue, &menuValues, fieldId = field.Id] {
-                            menuValues[fieldId] = std::to_string(*sliderValue);
-                        });
-
-                        contentComponents.push_back(Slider(field.Label, sliderValue.get(), minValue, maxValue, increment));
-                        break;
-                    }
-
-                    case ECanvasFieldType::SliderFloat: {
-                        float minValue = 0.0f;
-                        float maxValue = 100.0f;
-                        float increment = 1.0f;
-                        for (const auto& validation : field.Validations) {
-                            if (validation.Kind == ECanvasValidationKind::Min) {
-                                minValue = static_cast<float>(ParseDoubleOrDefault(validation.Argument, minValue));
-                            } else if (validation.Kind == ECanvasValidationKind::Max) {
-                                maxValue = static_cast<float>(ParseDoubleOrDefault(validation.Argument, maxValue));
-                            }
-                        }
-
-                        auto sliderValue = std::make_shared<float>(static_cast<float>(ParseDoubleOrDefault(menuValues[field.Id], field.DefaultValue.empty() ? minValue : ParseDoubleOrDefault(field.DefaultValue, minValue))));
-                        syncValueCallbacks.push_back([sliderValue, &menuValues, fieldId = field.Id] {
-                            std::ostringstream valueStream;
-                            valueStream << *sliderValue;
-                            menuValues[fieldId] = valueStream.str();
-                        });
-
-                        contentComponents.push_back(Slider(field.Label, sliderValue.get(), minValue, maxValue, increment));
-                        break;
-                    }
-
-                    case ECanvasFieldType::TextLabel: {
-                        auto textSource = std::make_shared<std::string>();
-                        const auto match = menuValues.find(field.Id);
-                        *textSource = match == menuValues.end()
-                            ? (field.DefaultValue.empty() ? field.Label : field.DefaultValue)
-                            : match->second;
-                        const auto ownerExtensionId = field.DataRequirementKey.empty()
-                            ? std::string{} : Runtime_->GetMenuOwnerExtensionId(activeMenuId);
-                        contentComponents.push_back(Renderer([textSource, ownerExtensionId, key = field.DataRequirementKey] {
-                            std::string value = *textSource;
-                            if (!ownerExtensionId.empty()) {
-                                auto* provider = dynamic_cast<Core::ICanvasLiveFieldProvider*>(
-                                    Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(ownerExtensionId));
-                                if (provider) provider->ReadCanvasLiveField(key, value);
-                            }
-                            return paragraph(value) | color(Utils::ConsoleStyle::Ice);
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::Paragraph: {
-                        auto textSource = std::make_shared<std::string>();
-                        const auto match = menuValues.find(field.Id);
-                        if (match != menuValues.end()) {
-                            *textSource = match->second;
-                        } else {
-                            *textSource = field.DefaultValue.empty() ? field.Description : field.DefaultValue;
-                        }
-                        
-                        contentComponents.push_back(Renderer([textSource] { 
-                            return paragraph(*textSource) | color(Utils::ConsoleStyle::Muted);
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::TerminalView: {
-                        std::string bindingKey = field.DataRequirementKey;
-                        bool refreshByRegistryLookup = false;
-                        if (field.RequirementBinding.has_value()) {
-                            bindingKey = field.RequirementBinding->RequirementKey;
-                            refreshByRegistryLookup =
-                                field.RequirementBinding->Source == CanvasCore::MenuSchema::ECanvasProviderSource::Agent &&
-                                field.RequirementBinding->Strategy == CanvasCore::MenuSchema::ECanvasResolverExecutionStrategy::RegistryLookup;
-                            auto resolveResult = ResolveFieldRequirement(
-                                activeMenuId,
-                                field.Id,
-                                "canvascore",
-                                collectContextValues());
-                            
-                            if (resolveResult.Success && !resolveResult.Options.empty() && !resolveResult.Options[0].Value.empty()) {
-                                menuValues[field.Id] = resolveResult.Options[0].Value;
-                            }
-                        }
-                        // A status view can read its menu owner's live field without
-                        // advertising or invoking a requirement resolver.
-                        const auto ownerExtensionId = bindingKey.empty()
-                            ? std::string{} : Runtime_->GetMenuOwnerExtensionId(activeMenuId);
-
-                        auto textSource = std::make_shared<std::string>();
-                        const auto match = menuValues.find(field.Id);
-                        if (match != menuValues.end()) {
-                            *textSource = match->second;
-                        } else {
-                            *textSource = field.DefaultValue;
-                        }
-
-                        contentComponents.push_back(Renderer([&, textSource, bindingKey, ownerExtensionId, refreshByRegistryLookup,
-                                                              fieldId = field.Id, menuId = activeMenuId,
-                                                              nextRefresh = std::chrono::steady_clock::time_point{}]() mutable {
-                            const auto now = std::chrono::steady_clock::now();
-                            if (!bindingKey.empty() && !ownerExtensionId.empty() && now >= nextRefresh) {
-                                nextRefresh = now + std::chrono::milliseconds(150);
-                                auto* instance = Core::ExtensionRegistry::Instance().GetLoadedExtensionInstance(ownerExtensionId);
-                                auto* provider = dynamic_cast<Core::ICanvasLiveFieldProvider*>(instance);
-                                std::string liveValue;
-                                if (provider && provider->ReadCanvasLiveField(bindingKey, liveValue) && !liveValue.empty()) {
-                                    *textSource = std::move(liveValue);
-                                } else if (!provider && refreshByRegistryLookup && Runtime_) {
-                                    auto resolved = Runtime_->ResolveFieldRequirement(menuId, fieldId, "canvascore", collectContextValues());
-                                    if (resolved.Success && !resolved.Options.empty() && !resolved.Options[0].Value.empty()) {
-                                        *textSource = std::move(resolved.Options[0].Value);
-                                    }
-                                }
-                            }
-                            // Terminal style: monospace (if supported by terminal), vertical scrolling, 8-bit look
-                            return vbox({
-                                paragraph(*textSource) | color(Utils::ConsoleStyle::Success)
-                            }) | borderDouble | color(Utils::ConsoleStyle::Success) | vscroll_indicator | frame | size(HEIGHT, EQUAL, 12);
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::Separator:
-                        contentComponents.push_back(Renderer([] { return separatorHeavy(); }));
-                        break;
-
-                    case ECanvasFieldType::Spacer:
-                        contentComponents.push_back(Renderer([] { return text(""); }));
-                        break;
-
-                    case ECanvasFieldType::ProgressGauge:
-                    case ECanvasFieldType::DirectionalGauge: {
-                        contentComponents.push_back(Renderer([
-                            &menuValues,
-                            fieldId = field.Id,
-                            defaultValue = field.DefaultValue,
-                            dataRequirementKey = field.DataRequirementKey,
-                            label = field.Label,
-                            isDirectional = field.Type == ECanvasFieldType::DirectionalGauge,
-                            templateName = field.RenderTemplate] {
-                            std::string sourceValue = defaultValue;
-                            std::string renderedLabel = label;
-                            if (dataRequirementKey == "core.progress.percent") {
-                                const auto snapshot = Core::ProgressTracker::Read();
-                                sourceValue = std::to_string(snapshot.percent);
-                                if (!snapshot.phase.empty()) renderedLabel += ": " + snapshot.phase;
-                            } else if (const auto valueIt = menuValues.find(fieldId); valueIt != menuValues.end() && !valueIt->second.empty()) {
-                                sourceValue = valueIt->second;
-                            }
-                            double progressValue = ParseDoubleOrDefault(sourceValue, 0.0);
-                            if (progressValue > 1.0) progressValue /= 100.0;
-                            const float progress = Clamp01(progressValue);
-                            Element meter;
-                            if (isDirectional) {
-                                const std::string lowerTemplate = ToLower(templateName);
-                                if (lowerTemplate.find("left") != std::string::npos) {
-                                    meter = gaugeLeft(progress);
-                                } else if (lowerTemplate.find("up") != std::string::npos) {
-                                    meter = gaugeUp(progress);
-                                } else if (lowerTemplate.find("down") != std::string::npos) {
-                                    meter = gaugeDown(progress);
-                                } else {
-                                    meter = gaugeRight(progress);
-                                }
-                            } else {
-                                meter = gauge(progress);
-                            }
-
-                            return vbox({
-                                text(renderedLabel.empty() ? std::string("Gauge") : renderedLabel) | color(Utils::ConsoleStyle::Ice) | ftxui::bold,
-                                meter | color(Utils::ConsoleStyle::Success),
-                            });
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::Spinner: {
-                        const auto spinnerStart = std::chrono::steady_clock::now();
-                        contentComponents.push_back(Renderer([spinnerStart, label = field.Label] {
-                            const auto now = std::chrono::steady_clock::now();
-                            const auto ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - spinnerStart).count();
-                            const std::size_t frameIndex = static_cast<std::size_t>((ageMs / 120) % 10);
-                            return hbox({
-                                       text(label.empty() ? std::string("Spinner") : label) | color(Utils::ConsoleStyle::Ice),
-                                       text(" "),
-                                       spinner(0, frameIndex) | color(Utils::ConsoleStyle::Accent),
-                                   }) |
-                                   border;
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::WindowPane: {
-                        const std::string body = field.Description.empty()
-                            ? std::string("Canvas window pane placeholder")
-                            : field.Description;
-                        contentComponents.push_back(Renderer([title = field.Label, body] {
-                            return window(text(title.empty() ? std::string("Pane") : title), paragraph(body));
-                        }));
-                        break;
-                    }
-
-                    case ECanvasFieldType::CollapsibleSection: {
-                        const std::string body = field.Description.empty()
-                            ? std::string("Collapsible content")
-                            : field.Description;
-                        auto child = Renderer([body] { return paragraph(body) | color(Utils::ConsoleStyle::Muted);});
-                        contentComponents.push_back(Collapsible(field.Label.empty() ? std::string("Details") : field.Label, child, false));
-                        break;
-                    }
-
-                    case ECanvasFieldType::CanvasChart:
-                    case ECanvasFieldType::SparklineGraph:
-                    case ECanvasFieldType::Table:
-                    case ECanvasFieldType::StructObject:
-                    case ECanvasFieldType::ResizableSplit:
-                    case ECanvasFieldType::TabContainer:
-                    default: {
-                        const std::string placeholder = "FTXUI element mapped for type: " + FieldTypeLabel(field.Type);
-                        contentComponents.push_back(Renderer([placeholder] {
-                            return text(placeholder) | color(Utils::ConsoleStyle::Muted) | ftxui::italic;
-                        }));
-                        break;
-                    }
-                }
-            }
-
-            contentComponents.push_back(Renderer([] { return separatorLight(); }));
-        }
-
-        const auto bodyOwner = Runtime_->GetMenuOwnerExtensionId(activeMenuId);
-        auto& extensions = Core::ExtensionRegistry::Instance();
-        auto* bodyProvider = dynamic_cast<Core::ICanvasMenuBodyProvider*>(extensions.GetLoadedExtensionInstance(bodyOwner));
-        if (bodyProvider) {
-            if (auto body = bodyProvider->BuildCanvasMenuBody(menuFrame.Menu.Id)) {
-                contentComponents.push_back(std::move(body));
-            }
-        }
-
-        if (contentComponents.empty()) {
-            contentComponents.push_back(Renderer([] { return text("No renderable fields were found in this menu."); }));
-        }
-
-        auto contentContainer = Container::Vertical(std::move(contentComponents));
-
-        auto applyButton = menuButton(
-            "Apply",
-            "Apply the changes from this menu.",
-            [&]() {
-                auto collectedValues = collectSubmitValues();
-                std::string payload;
-                std::string buildError;
-                if (BuildSubmitPayload(activeMenuId, collectedValues, payload, buildError)) {
-                    // Update persistent config for any fields marked with ConfigJson.
-                    bool configChanged = false;
-                    nlohmann::json payloadJson = nlohmann::json::parse(payload);
-                    auto* cmdOptions = Utils::CommandLineOptions::GetSingletonInstance();
-
-                    for (const auto& section : menuFrame.Menu.Sections) {
-                        for (const auto& field : section.Fields) {
-                            if (field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson && !field.OutputKey.empty()) {
-                                nlohmann::json newVal;
-                                if (GetJsonPathValue(payloadJson, field.OutputKey, newVal)) {
-                                    SetJsonPathValue(globalConfig, field.OutputKey, newVal);
-                                    configChanged = true;
-
-                                    // Sync with CommandLineOptions if registered
-                                    std::string valueStr;
-                                    if (newVal.is_string()) valueStr = newVal.get<std::string>();
-                                    else if (newVal.is_boolean()) valueStr = newVal.get<bool>() ? "true" : "false";
-                                    else valueStr = newVal.dump();
-
-                                    if (cmdOptions->IsOptionRegistered(field.Id)) {
-                                        cmdOptions->SetOptionValue(field.Id, valueStr);
-                                    } else if (cmdOptions->IsOptionRegistered(field.OutputKey)) {
-                                        cmdOptions->SetOptionValue(field.OutputKey, valueStr);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (configChanged) {
-                        SaveGlobalConfig(globalConfig);
-                    }
-
-                    const auto& action = menuFrame.Menu.SubmitAction;
-                    bool accepted = true;
-                    if (const auto target = actionDestination(action); !target.empty()) {
-                        navigateToMenuId = target;
-                    } else if (!action.empty() && action != "app.options.apply" && action.rfind("menu.", 0) != 0) {
-                        Core::CanvasMenuActionRequest request;
-                        request.MenuId = activeMenuId;
-                        request.ActionId = action;
-                        for (const auto& entry : collectedValues) {
-                            request.ContextValues[entry.FieldId] = entry.Value;
-                        }
-                        accepted = dispatchAction(request, true);
-                    }
-                    if (accepted) {
-                        Core::CanvasToastNotification toast;
-                        toast.SourceExtensionId = "canvascore";
-                        toast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                        toast.Title = "CONFIG_SYNC_OK";
-                        toast.Message = "Payload generated from canvas field values.";
-                        toast.Severity = Core::CanvasNotificationSeverity::Success;
-                        PublishCanvasToast(toast);
-                    }
-                    requestRebuild = navigateToMenuId.empty();
-                } else {
-                    Core::CanvasToastNotification toast;
-                    toast.SourceExtensionId = "canvascore";
-                    toast.TargetMenuId = NormalizeMenuId(activeMenuId);
-                    toast.Title = "CONFIG_SYNC_FAIL";
-                    toast.Message = buildError;
-                    toast.Severity = Core::CanvasNotificationSeverity::Error;
-                    PublishCanvasToast(toast);
-                    requestRebuild = true;
-                }
-
-                exitCurrentMenu();
-            });
-
-        auto refreshButton = menuButton(
-            "Refresh",
-            "Reload active menu schema and sync local state.",
-            [&]() {
-                requestRebuild = true;
-                exitCurrentMenu();
-            });
-
-        auto backButton = menuButton(
-            "Back",
-            "Return to the previous navigation node.",
-            [&]() {
-                // CancelAction in the menu definition overrides the default
-                // history-pop behaviour, making navigation fully metadata-driven.
-                if (const auto target = actionDestination(menuFrame.Menu.CancelAction); !target.empty()) {
-                    navigateToMenuId = target;
-                } else {
-                    requestBack = true;
-                }
-                exitCurrentMenu();
-            });
-
-        auto quitButton = menuButton(
-            "Quit",
-            "Terminate the current session and exit.",
-            [&]() {
-                shouldQuit = true;
-                exitCurrentMenu();
-            }, true);
-
-        const auto canApply = !menuFrame.Menu.SubmitAction.empty() ||
-            std::any_of(menuFrame.Menu.Sections.begin(), menuFrame.Menu.Sections.end(), [](const auto& section) {
-                return std::any_of(section.Fields.begin(), section.Fields.end(), [](const auto& field) {
-                    return field.ValueStorage == CanvasCore::MenuSchema::ECanvasValueStorage::ConfigJson &&
-                        !field.OutputKey.empty();
-                });
-            });
-        Components footerActions{refreshButton, backButton, quitButton};
-        if (canApply) footerActions.insert(footerActions.begin(), applyButton);
-        auto actions = Container::Horizontal(std::move(footerActions));
-        
-        // Logical root of the menu application
-        auto menuRoot = Container::Vertical({
-            contentContainer,
-            actions
-        });
-
-        // Acknowledgements and menu help own the entire surface and the
-        // input stream. No hidden control can receive the dismissing click.
-        Theme::InfoSheet sheet;
-        auto component = Renderer(menuRoot, [&]() -> Element {
-            if (sheet.Visible()) return sheet.Render();
-            for (const auto& callback : visibilityCallbacks) {
-                callback();
-            }
-
-            for (const auto& syncCallback : syncValueCallbacks) {
-                syncCallback();
-            }
-
-            status = GetCanvasStatusPill();
-            persistentInfos = GetCanvasPersistentInfos(activeMenuId);
-
-            const auto tNow = std::chrono::steady_clock::now();
-
-            if (tNow >= expires) {
-                transient.reset();
-                const auto pending = ConsumeCanvasToastsForMenu(activeMenuId, 1);
-                if (!pending.empty()) {
-                    const auto& toast = pending.front();
-                    if (toast.bRequireAcknowledge) {
-                        sheet.Show("Notification", {{toast.Title, toast.Message}});
-                        return sheet.Render();
-                    }
-                    transient = toast;
-                    expires = tNow + std::chrono::milliseconds(toast.DisplayDurationMs > 0 ? toast.DisplayDurationMs : 4200);
-                }
-            }
-
-            const auto header = Theme::Header(menuFrame.Menu.Title.empty() ? activeMenuId : menuFrame.Menu.Title,
-                                              status.ModeLabel.empty() ? "Local" : status.ModeLabel);
-            actionHelp.clear();
-            auto content = contentContainer->Render();
-            auto footer = actions->Render();
-            Elements infoRows;
-            const auto visible = std::min<std::size_t>(3, persistentInfos.size());
-            for (std::size_t i = 0; i < visible; ++i) {
-                const auto& info = persistentInfos[persistentInfos.size() - 1 - i];
-                infoRows.push_back(text("  " + info.Code + "  " + info.Message) | color(Theme::Notice));
-            }
-
-            if (transient) {
-                auto tint = Theme::Accent;
-                switch (transient->Severity) {
-                    case Core::CanvasNotificationSeverity::Success: tint = Theme::Success; break;
-                    case Core::CanvasNotificationSeverity::Warning: tint = Theme::Notice; break;
-                    case Core::CanvasNotificationSeverity::Error: tint = Theme::Failure; break;
-                    default: break;
-                }
-                infoRows.push_back(hbox({text("  " + transient->Title + "  ") | ftxui::bold,
-                                         paragraph(transient->Message) | xflex})
-                                   | color(tint) | bgcolor(Theme::Raised) | size(HEIGHT, LESS_THAN, 4));
-            }
-            const auto tips = actionHelp.empty() ? std::string("Tab Move    Enter Select    Esc Back") : actionHelp;
-            // Keep hit boxes and displayed fields in the same coordinate system.
-            auto mainApp = vbox({
-                header, separatorLight() | color(Theme::Rule),
-                hbox({text("  "), content | flex, text("  ")}) | flex,
-                vbox(std::move(infoRows)),
-                separatorLight() | color(Theme::Rule),
-                hbox({text("  "), footer, filler(),
-                      text("Peers " + std::to_string(status.ConnectedInstanceCount) + "  ") | color(Theme::Muted)}),
-                text("  F1 Info    " + tips) | color(Theme::Muted)
-            }) | color(Theme::Ice) | bgcolor(Theme::Ink) | flex | clear_under;
-
-            return mainApp;
-        });
-
-        auto withEvents = CatchEvent(component, [&](Event event) {
-            if (!allowed()) {
-                shouldQuit = true;
-                exitCurrentMenu();
-                return true;
-            }
-            if (event.is_mouse() && std::chrono::steady_clock::now() < ignoreMouseEventsUntil) {
-                return true;
-            }
-
-            if (sheet.Handle(event)) return true;
-            if (event == Event::F1) {
-                std::vector<std::pair<std::string,std::string>> topics{
-                    {"Controls", "Tab moves forward, Shift+Tab goes back. Enter selects an action. Esc returns to the previous menu."}};
-                for (const auto& section : menuFrame.Menu.Sections) {
-                    if (!section.Title.empty() || !section.Description.empty())
-                        topics.emplace_back(section.Title, section.Description);
-                    for (const auto& field : section.Fields)
-                        if (field.Type != CanvasCore::MenuSchema::ECanvasFieldType::PasswordString && !field.Description.empty())
-                            topics.emplace_back(field.Label, field.Description);
-                }
-                sheet.Show(menuFrame.Menu.Title.empty() ? activeMenuId : menuFrame.Menu.Title, std::move(topics));
-                return true;
-            }
-
-            if (event == Event::Escape) {
-                // CancelAction overrides the escape key too.
-                if (const auto target = actionDestination(menuFrame.Menu.CancelAction); !target.empty()) {
-                    navigateToMenuId = target;
-                } else if (!MenuHistory_.empty()) {
-                    requestBack = true;
-                } else {
-                    shouldQuit = true;
-                }
-                exitCurrentMenu();
-                return true;
-            }
-
-            return false;
-        });
-
-        {
-            Theme::Repaint liveFields(screen);
-            screen.Loop(withEvents);
-        }
-
-        if (shouldQuit) {
-            break;
-        }
-
-        if (!navigateToMenuId.empty()) {
-            if (navigateToMenuId == "menu.back") {
-                if (!MenuHistory_.empty()) {
-                    activeMenuId = MenuHistory_.back();
-                    MenuHistory_.pop_back();
-                    navigateToMenuId.clear();
-                } else {
+                    choices.push_back(std::move(choice));
                     break;
                 }
-            } else {
-                if (activeMenuId != navigateToMenuId) {
-                    MenuHistory_.push_back(activeMenuId);
+                case FieldType::Bool:
+                case FieldType::String:
+                case FieldType::PasswordString:
+                case FieldType::Integer:
+                case FieldType::Float:
+                case FieldType::SliderInt:
+                case FieldType::SliderFloat:
+                case FieldType::StructObject:
+                    item["type"] = field.Type == FieldType::Bool ? "toggle" : "input";
+                    if (field.Type == FieldType::Bool) value = value == "true" || value == "1" ? "true" : "false";
+                    item["value"] = value;
+                    item["notify"] = drivers.count(field.Id) > 0;
+                    item["placeholder"] = field.Description;
+                    inputs[row] = field.Id;
+                    break;
+                case FieldType::Separator:
+                case FieldType::Spacer:
+                    item["type"] = "text";
+                    item["label"] = field.Type == FieldType::Separator ? "────────" : "";
+                    break;
+                case FieldType::CollapsibleSection:
+                    buttons.emplace(row, &field);
+                    break;
+                default: {
+                    item["type"] = "text";
+                    bool lookup = false;
+                    if (field.RequirementBinding && field.Type == FieldType::TerminalView) {
+                        const auto resolved = ResolveFieldRequirement(active, field.Id, "canvascore", Context(values));
+                        if (resolved.Success && !resolved.Options.empty()) value = resolved.Options.front().Value;
+                        lookup =
+                            field.RequirementBinding->Source == CanvasCore::MenuSchema::ECanvasProviderSource::Agent &&
+                            field.RequirementBinding->Strategy ==
+                                CanvasCore::MenuSchema::ECanvasResolverExecutionStrategy::RegistryLookup;
+                    }
+                    item["value"] = IsSecret(field) ? "" : value.empty() ? field.Description : value;
+                    if (!IsSecret(field) &&
+                        (!field.DataRequirementKey.empty() || field.RequirementBinding ||
+                         field.Type == FieldType::ProgressGauge || field.Type == FieldType::DirectionalGauge ||
+                         field.Type == FieldType::Spinner))
+                        bindings.push_back({row, &field, lookup});
+                    break;
                 }
-                activeMenuId = navigateToMenuId;
-                navigateToMenuId.clear();
+                }
+                rows.push_back(std::move(item));
             }
+        }
+        if (canApply) rows.push_back({{"id", "apply"}, {"label", "Apply"}});
+        rows.push_back({{"id", "refresh"}, {"label", "Refresh"}});
+        rows.push_back({{"id", "back"}, {"label", "Back"}});
+        rows.push_back({{"id", "quit"}, {"label", "Quit"}});
+        Json model{{"title", menu.Title.empty() ? active : menu.Title},
+                   {"subtitle", menu.Subtitle},
+                   {"kind", "form"},
+                   {"items", std::move(rows)},
+                   {"index", indices[active]},
+                   {"mouse", mouse},
+                   {"help", help}};
+
+        // Send only live labels on a tick. Rust keeps the cursor, current
+        // controls and unfinished edits intact while the provider changes.
+        auto* live = dynamic_cast<Core::ICanvasLiveFieldProvider*>(instance);
+        auto update = [&](const Json&) -> Json {
+            if (!allowed()) return {{"exit", "quit"}};
+            const auto status = GetCanvasStatusPill();
+            const auto now = std::chrono::steady_clock::now();
+            Json patch{{"stats", status.ModeLabel + "   Peers " + std::to_string(status.ConnectedInstanceCount)}};
+            for (const auto& binding : bindings) {
+                const auto& field = *binding.field;
+                const auto& key =
+                    field.RequirementBinding ? field.RequirementBinding->RequirementKey : field.DataRequirementKey;
+                std::string text;
+                if (field.Type == FieldType::Spinner) {
+                    const auto frameNo =
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() / 150;
+                    text = std::string(1, "|/-\\"[frameNo % 4]);
+                } else if (key == "core.progress.percent") {
+                    const auto progress = Core::ProgressTracker::Read();
+                    text = std::to_string(progress.percent) + "%  " + progress.phase;
+                    patch["percent"] = progress.percent;
+                } else {
+                    if (live && !key.empty()) live->ReadCanvasLiveField(key, text);
+                    if (text.empty() && binding.lookup) {
+                        const auto result =
+                            Runtime_->ResolveFieldRequirement(active, field.Id, "canvascore", Context(values));
+                        if (result.Success && !result.Options.empty()) text = result.Options.front().Value;
+                    }
+                    if (field.Type == FieldType::ProgressGauge || field.Type == FieldType::DirectionalGauge) {
+                        auto ratio = ParseDoubleOrDefault(text.empty() ? values[field.Id] : text, 0);
+                        if (ratio > 1.) ratio /= 100.;
+                        patch["percent"] = static_cast<int>(Clamp01(ratio) * 100);
+                    }
+                }
+                if (!text.empty()) patch["text"][binding.id] = text;
+            }
+            if (now >= expires) transient.reset();
+            {
+                // Leave mandatory notifications queued until the user actually
+                // confirms. A redraw, disconnect or failed terminal call cannot
+                // acknowledge one, even when two providers chose the same id.
+                std::lock_guard<std::mutex> lock(UiStateMutex_);
+                const auto found = std::find_if(ToastQueue_.begin(), ToastQueue_.end(), [&](const auto& entry) {
+                    return MenuIdMatches(entry.notification.TargetMenuId, active);
+                });
+                if (found != ToastQueue_.end() &&
+                    (!transient || Priority(found->notification) > Priority(*transient))) {
+                    transient = found->notification;
+                    if (transient->bRequireAcknowledge) {
+                        pendingAck = found->sequence;
+                        return {{"exit", "acknowledge"}};
+                    }
+                    expires = now + std::chrono::milliseconds(transient->DisplayDurationMs);
+                    ToastQueue_.erase(found);
+                }
+            }
+            std::string message;
+            const auto infos = GetCanvasPersistentInfos(active);
+            for (std::size_t n = 0; n < std::min<std::size_t>(3, infos.size()); ++n) {
+                const auto& info = infos[infos.size() - 1 - n];
+                message += info.Code + "  " + info.Message + "\n";
+            }
+            if (transient) message = transient->Title + "  " + transient->Message + "\n" + message;
+            patch["severity"] = transient ? static_cast<int>(transient->Severity) : (infos.empty() ? 0 : 2);
+            patch["notice"] = message;
+            return patch;
+        };
+        const auto response = Core::RunCanvas(model, update);
+        if (!allowed()) break;
+        const auto id = response.value("id", "");
+        if (id == "quit") break;
+        indices[active] = response.value("index", std::size_t{});
+        const auto result = response.value("values", Json::object());
+        for (const auto& [row, field] : inputs)
+            if (result.contains(row)) values[field] = result.at(row).get<std::string>();
+        std::unordered_set<std::string> seen;
+        for (const auto& choice : choices) {
+            if (choice.multiValue) {
+                if (seen.insert(choice.fieldId).second) values[choice.fieldId].clear();
+                if (result.value(choice.rowId, "") == "true") {
+                    auto& csv = values[choice.fieldId];
+                    if (!csv.empty()) csv += ",";
+                    csv += *choice.multiValue;
+                }
+            } else if (result.contains(choice.rowId)) {
+                const auto found = choice.labels.find(result.value(choice.rowId, ""));
+                if (found != choice.labels.end()) values[choice.fieldId] = found->second;
+            }
+        }
+        updateVisibility();
+        if (id == "acknowledge" && transient && pendingAck) {
+            const auto response =
+                Core::RunCanvas({{"kind", "form"},
+                                 {"title", transient->Title},
+                                 {"subtitle", "Notification"},
+                                 {"notice", transient->Message},
+                                 {"severity", static_cast<int>(transient->Severity)},
+                                 {"mouse", mouse},
+                                 {"items",
+                                  {{{"id", "confirm"},
+                                    {"label", "Acknowledge"},
+                                    {"description", "Esc leaves this menu and keeps the alert pending."}}}}},
+                                [&](const Json&) -> Json {
+                                    if (!allowed()) return {{"exit", "esc"}};
+                                    PumpSignalNotifications();
+                                    std::lock_guard<std::mutex> lock(UiStateMutex_);
+                                    for (const auto& entry : ToastQueue_) {
+                                        if (Priority(entry.notification) <= Priority(*transient)) break;
+                                        if (MenuIdMatches(entry.notification.TargetMenuId, active))
+                                            return {{"exit", "urgent"}};
+                                    }
+                                    return Json::object();
+                                });
+            if (!allowed()) break;
+            const auto decision = response.value("id", "");
+            if (decision == "confirm") {
+                std::lock_guard<std::mutex> lock(UiStateMutex_);
+                const auto found = std::find_if(ToastQueue_.begin(), ToastQueue_.end(),
+                                                [&](const auto& entry) { return entry.sequence == pendingAck; });
+                if (found != ToastQueue_.end()) ToastQueue_.erase(found);
+            } else if (decision != "urgent")
+                break;
+            pendingAck = 0;
+            transient.reset();
             continue;
         }
-
-        if (requestBack) {
-            requestBack = false;
-            if (!MenuHistory_.empty()) {
-                activeMenuId = MenuHistory_.back();
-                MenuHistory_.pop_back();
+        if (id == "refresh") {
+            std::vector<Core::FJsonParseIssue> issues;
+            ReloadMenuDefinitions(issues);
+            config = LoadGlobalConfig();
+            continue;
+        }
+        if (id == "back" || id == "esc") {
+            next = destination(menu.CancelAction);
+            if (next.empty()) next = "menu.back";
+        } else {
+            const bool apply = id == "apply" && canApply;
+            const auto button = buttons.find(id);
+            if (!apply && button == buttons.end()) continue; // Updated dependent controls.
+            if (!apply && button->second->Type == FieldType::CollapsibleSection) {
+                Core::RunCanvas({{"kind", "message"},
+                                 {"title", button->second->Label},
+                                 {"notice", button->second->Description},
+                                 {"mouse", mouse}});
                 continue;
             }
-
-            shouldQuit = true;
-            continue;
+            const auto& action = apply ? menu.SubmitAction : button->second->DefaultValue;
+            if (!apply) values[button->second->Id] = action;
+            auto notify = [&](std::string title, std::string message, bool success = false) {
+                Core::CanvasToastNotification toast;
+                toast.SourceExtensionId = owner;
+                toast.TargetMenuId = NormalizeMenuId(active);
+                toast.Title = std::move(title);
+                toast.Message = std::move(message);
+                toast.Severity =
+                    success ? Core::CanvasNotificationSeverity::Success : Core::CanvasNotificationSeverity::Error;
+                PublishCanvasToast(toast);
+                transient.reset();
+            };
+            Json payload;
+            if (apply) {
+                std::string body, error;
+                if (!BuildSubmitPayload(active, Context(values), body, error)) {
+                    notify("CONFIG_SYNC_FAIL", error);
+                    continue;
+                }
+                payload = Json::parse(body);
+            }
+            next = destination(action);
+            Values updates;
+            if (action == "invoke") {
+                if (!selection.empty()) next = destination(Runtime_->GetDefaultMenuIdForExtension(values[selection]));
+                if (next.empty()) notify("MENU_UNAVAILABLE", "No registered menu is available for this selection.");
+            } else if (next.empty() && !action.empty() && action != "app.options.apply" &&
+                       action.rfind("menu.", 0) != 0) {
+                auto* handler = dynamic_cast<Core::IMenuActionProvider*>(instance);
+                if (!handler) {
+                    notify("ACTION_UNAVAILABLE", "The menu owner cannot handle this action.");
+                    continue;
+                }
+                try {
+                    if (!allowed()) break;
+                    auto reply = handler->OnMenuAction({active, action, values});
+                    if (!reply.Success) {
+                        notify("ACTION_FAILED", reply.ErrorMessage.empty() ? "Action rejected." : reply.ErrorMessage);
+                        continue;
+                    }
+                    updates = std::move(reply.ConfigUpdates);
+                    for (const auto& [key, value] : updates)
+                        values[key] = value;
+                    next = destination(reply.NavigateToMenuId);
+                } catch (const std::exception&) {
+                    notify("ACTION_FAILED", "The extension could not complete this action.");
+                    continue;
+                }
+            }
+            if (apply && allowed()) {
+                // Commit only explicitly persistent, non-secret fields after
+                // the provider accepted the validated submission.
+                bool changed = false;
+                auto* options = Utils::CommandLineOptions::GetSingletonInstance();
+                for (const auto& section : menu.Sections)
+                    for (const auto& field : section.Fields) {
+                        if (!Persistent(field)) continue;
+                        Json newValue;
+                        if (updates.count(field.Id))
+                            newValue = updates.at(field.Id);
+                        else if (!GetJsonPathValue(payload, field.OutputKey, newValue))
+                            continue;
+                        changed |= SetJsonPathValue(config, field.OutputKey, newValue);
+                        if (options->IsOptionRegistered(field.Id))
+                            options->SetOptionValue(field.Id, Scalar(newValue));
+                        else if (options->IsOptionRegistered(field.OutputKey))
+                            options->SetOptionValue(field.OutputKey, Scalar(newValue));
+                    }
+                if (changed) SaveGlobalConfig(config);
+                notify("CONFIG_SYNC_OK", "Submitted the validated changes.", true);
+            }
         }
 
-        if (requestRebuild) {
+        if (next == "menu.back") {
+            if (history.empty()) break;
+            active = history.back();
+            history.pop_back();
+        } else if (!next.empty() && next != active) {
+            history.push_back(active);
+            active = next;
+        } else
             continue;
-        }
-
-        // Loop exited without explicit navigation/back/rebuild; treat as quit.
-        shouldQuit = true;
+        transient.reset();
     }
-
-    // Explicitly disable mouse tracking and restore terminal state.
-    // \033[?1000l: Disable X11 mouse tracking
-    // \033[?1003l: Disable All motion mouse tracking
-    // \033[?1015l: Disable Urxvt mouse tracking
-    // \033[?1006l: Disable SGR mouse tracking
-    // \033[?25h: Show cursor
-    // \033[?47l: Restore normal screen buffer
-    printf("\033[?1000l\033[?1003l\033[?1015l\033[?1006l\033[?25h\033[?47l");
-    printf("\033[2J\033[H");
-    std::fflush(stdout);
-
     return true;
 }
 
@@ -2311,12 +1653,12 @@ std::vector<Core::CanvasToastNotification> CanvasCoreModule::ConsumeCanvasToasts
 
     auto it = ToastQueue_.begin();
     while (it != ToastQueue_.end() && out.size() < allowed) {
-        if (!MenuIdMatches(it->TargetMenuId, menuId)) {
+        if (!MenuIdMatches(it->notification.TargetMenuId, menuId)) {
             ++it;
             continue;
         }
 
-        out.push_back(std::move(*it));
+        out.push_back(std::move(it->notification));
         it = ToastQueue_.erase(it);
     }
 
@@ -2381,11 +1723,14 @@ void CanvasCoreModule::PumpSignalNotifications() const {
     }
 
     std::lock_guard<std::mutex> lock(UiStateMutex_);
+    const auto alreadySeen = LastObservedSignalSequence_;
     if (latestSequence > LastObservedSignalSequence_) {
         LastObservedSignalSequence_ = latestSequence;
     }
 
     for (const auto& envelope : notifications) {
+        // Another consumer may have processed this batch outside the lock.
+        if (envelope.Sequence <= alreadySeen) continue;
         const auto& signal = envelope.Notification;
         const bool routeToToast = signal.Channel.empty() ||
                                   signal.Channel == "canvas.toast" ||
@@ -2393,9 +1738,7 @@ void CanvasCoreModule::PumpSignalNotifications() const {
         const bool routeToPersistentInfo = signal.Persistent || signal.Channel == "canvas.menu.issue";
 
         if (signal.Channel == Core::SignalChannels::UiControl && signal.Title == Core::SignalTitles::ForceRefresh) {
-            if (RedrawCallback_) {
-                RedrawCallback_();
-            }
+            // The active Rust view polls the live fields on its next tick.
             continue;
         }
 
@@ -2463,9 +1806,9 @@ void CanvasCoreModule::PumpSignalNotifications() const {
 }
 
 void CanvasCoreModule::QueueToastLocked(Core::CanvasToastNotification toast) const {
-    if (toast.Id.empty()) {
-        toast.Id = "canvas-toast-" + std::to_string(++RuntimeNotificationCounter_);
-    }
+    const auto sequence = ++RuntimeNotificationCounter_;
+    if (toast.Id.empty()) toast.Id = "canvas-toast-" + std::to_string(sequence);
+    if (toast.Severity == Core::CanvasNotificationSeverity::Critical) toast.bRequireAcknowledge = true;
 
     if (toast.CreatedAtUtc.empty()) {
         toast.CreatedAtUtc = NowUtcIso8601();
@@ -2475,9 +1818,16 @@ void CanvasCoreModule::QueueToastLocked(Core::CanvasToastNotification toast) con
         toast.DisplayDurationMs = 4200;
     }
 
-    ToastQueue_.push_back(std::move(toast));
-    while (ToastQueue_.size() > kMaxCanvasToastQueueSize) {
-        ToastQueue_.pop_front();
+    // Stable ordering preserves arrival order at equal severity. At capacity
+    // prefer dropping a low-priority transient to evicting a pending alert.
+    const auto position = std::find_if(ToastQueue_.begin(), ToastQueue_.end(),
+        [&](const auto& entry) { return Priority(entry.notification) < Priority(toast); });
+    ToastQueue_.insert(position, QueuedToast{sequence, std::move(toast)});
+    if (ToastQueue_.size() > kMaxCanvasToastQueueSize) {
+        const auto last = std::find_if(ToastQueue_.rbegin(), ToastQueue_.rend(),
+            [](const auto& entry) { return !entry.notification.bRequireAcknowledge; });
+        if (last == ToastQueue_.rend()) ToastQueue_.pop_back();
+        else ToastQueue_.erase(std::prev(last.base()));
     }
 }
 

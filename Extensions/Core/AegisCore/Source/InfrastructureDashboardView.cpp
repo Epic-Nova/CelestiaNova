@@ -5,13 +5,7 @@
 #include "ExtensionSpecific/INetworkClientSession.h"
 #include "../../Agents/HTTPAgent/Source/IHTTPAgent.h"
 
-#include "Utils/ConsoleStyle.h"
-#include "Utils/TopologyView.h"
-#include <ftxui/component/component.hpp>
-#include <ftxui/component/event.hpp>
-#include <ftxui/dom/elements.hpp>
-#include <ftxui/screen/string.hpp>
-#include <ftxui/screen/terminal.hpp>
+#include "DashboardCanvas.h"
 #include <openssl/crypto.h>
 
 #include <algorithm>
@@ -23,29 +17,25 @@
 
 namespace AegisDashboard {
 namespace {
-using namespace ftxui;
 using namespace Infrastructure;
 using Clock = std::chrono::steady_clock;
 
-// Keep long DNS values and fingerprints readable even when they have no
-// spaces. The right-hand list scrolls through every continuation line.
-void Wrap(std::vector<std::string>& lines, std::string_view value, int width) {
-    std::string part;
-    int cells = 0;
-    for (const auto& glyph : Utf8ToGlyphs(value)) {
-        if (cells >= width && !glyph.empty()) {
-            lines.push_back(std::move(part));
-            part = "  ";
-            cells = 2;
-        }
-        part += glyph;
-        ++cells;
+// Paginate long fingerprints and reviews at UTF-8 boundaries. The confirm
+// action is unavailable until the operator reaches the last review page.
+std::vector<std::string> Parts(std::string_view text, std::size_t width) {
+    std::vector<std::string> out;
+    while (!text.empty()) {
+        auto n = std::min(width, text.size());
+        while (n && n < text.size() && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;
+        if (!n) throw std::invalid_argument("Invalid review text.");
+        out.emplace_back(text.substr(0, n));
+        text.remove_prefix(n);
     }
-    if (!part.empty()) lines.push_back(std::move(part));
+    return out;
 }
 
 struct Entry {
-    std::string contents;
+    std::string label, contents;
     int selected = 0;
     std::vector<std::string> options;
 };
@@ -122,83 +112,109 @@ Core::SecureHttpsResponse Transfer(std::shared_ptr<Upload> progress, const Core:
     return post(request); // Review requests are never retried.
 }
 
-class InfrastructureView final : public ComponentBase {
+class InfrastructureView final {
 public:
     explicit InfrastructureView(const Core::IAegisOperatorSession& session)
         : Session_(session), Generation_(session.OperatorSessionGeneration()) {
         if (const auto* client = dynamic_cast<const Core::INetworkClientSession*>(&session))
             Origin_ = client->GatewayOrigin();
-        auto filters = Container::Horizontal({
-            Button("Refresh network", [this] { Reload(); }, Utils::ConsoleStyle::Action()),
-            Maybe(Button("All servers", [this] { Server_.clear(); Filters_ = {-1, -1}; },
-                         Utils::ConsoleStyle::Action()), [this] { return !Server_.empty(); }),
-            Maybe(Dropdown(&Sections_, &Section_), [this] { return Sections_.size() > 1; }),
-            Maybe(Dropdown(&Networks_, &Network_), [this] { return Networks_.size() > 1; }),
-        });
-        auto jump = MenuOption::Vertical();
-        jump.on_enter = [this] { if (!Commands_.empty()) ActionPicker_->TakeFocus(); };
-        ResourceList_ = Menu(&Names_, &Selected_, jump);
-        auto details = Menu(&Properties_, &Property_, jump);
-        auto columns = Container::Horizontal({ResourceList_, details});
-        auto panel = Renderer(columns, [this, details] {
-            auto* row = Current();
-            if (!row) return paragraph("No resources match this selection.");
-            return hbox({
-                ResourceList_->Render() | vscroll_indicator | yframe | size(WIDTH, LESS_THAN, 35) | flex,
-                separatorLight(),
-                vbox({hbox({text(row->name) | ftxui::bold, filler(), text(" " + row->status) |
-                                color(row->status == "healthy" ? Utils::ConsoleStyle::Success : Utils::ConsoleStyle::Notice)}),
-                      text(row->network + " / " + row->kind) | color(Utils::ConsoleStyle::Accent),
-                      paragraph(row->detail), details->Render() | vscroll_indicator | yframe | flex}) | flex
-            }) | size(HEIGHT, LESS_THAN, 10);
-        });
-        ActionPicker_ = Dropdown(&Commands_, &Command_);
-        auto choose = Container::Horizontal({
-            ActionPicker_,
-            Button("Open action", [this] { Edit(); }, Utils::ConsoleStyle::Action())
-        });
-        auto browse = Container::Vertical({filters, Maybe(panel, [this] { return Current() != nullptr; }),
-                                       Maybe(choose, [this] { return !Commands_.empty(); })});
-        FormButtons_ = Container::Horizontal({
-            Button("Back", [this] { Cancel(); }, Utils::ConsoleStyle::Action()),
-            Button(&SubmitLabel_, [this] { Submit(); }, Utils::ConsoleStyle::Action())
-        });
-        auto form = Container::Vertical({Maybe(Fields_, [this] { return !Inputs_.empty(); }), FormButtons_});
-        CancelReview_ = Button("Cancel", [this] { Cancel(); }, Utils::ConsoleStyle::Action());
-        auto confirm = Container::Horizontal({
-            CancelReview_,
-            Maybe(Button("Previous", [this] { if (ReviewPage_) --ReviewPage_; }, Utils::ConsoleStyle::Action()),
-                  [this] { return ReviewPage_ > 0; }),
-            Maybe(Button("Read more", [this] { if (ReviewPage_ + 1 < ReviewPages_.size()) ++ReviewPage_; }, Utils::ConsoleStyle::Action()),
-                  [this] { return ReviewPage_ + 1 < ReviewPages_.size(); }),
-            Maybe(Button("Confirm change", [this] { Confirm(); }, Utils::ConsoleStyle::Action(true)),
-                  [this] { return ReviewPage_ + 1 == ReviewPages_.size(); }),
-        });
-        auto busy = Maybe(Button("Cancel upload", [this] { if (Upload_) Upload_->stop = true; }, Utils::ConsoleStyle::Action()),
-                          [this] { return Upload_ != nullptr; });
-        Add(Container::Tab({browse, form, confirm, busy}, &Page_));
     }
 
-    ~InfrastructureView() override {
+    ~InfrastructureView() {
         if (Upload_) Upload_->stop = true;
         WipeFields();
+    }
+
+    bool BrowseResources(bool mouse) {
+        Reload();
+        while (Generation_ && Session_.OperatorSessionGeneration() == Generation_) {
+            Poll();
+            if (Page_ == Approval && Clock::now() >= Expires_) Clear("Approval expired. Refresh the network.");
+            auto page = Describe(mouse);
+            auto response = Canvas::Guarded(Session_, Generation_, page, [&](const Json&) -> Json {
+                if (Reply_.valid() && Reply_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    return {{"exit", "update"}};
+                if (Page_ == Approval) {
+                    if (Clock::now() >= Expires_) return {{"exit", "update"}};
+                    return {{"subtitle", ReviewStatus()}};
+                }
+                if (Upload_) return {{"notice", UploadStatus()}, {"percent", Upload_->percent.load()}};
+                return Json::object();
+            });
+            const auto id = response.value("id", "esc");
+            if (id == "expired" || id == "quit") return false;
+            if (id == "update") continue;
+            if (Page_ == EditForm || Page_ == Approval) {
+                if (id == "esc" || id == "cancel") Cancel();
+                else if (Page_ == Approval) {
+                    if (id == "previous" && ReviewPage_) --ReviewPage_;
+                    else if (id == "next" && ReviewPage_ + 1 < ReviewPages_.size()) ++ReviewPage_;
+                    else if (id == "confirm") Confirm();
+                } else if (id == "submit") {
+                    for (std::size_t i = 0; i < Inputs_.size(); ++i) {
+                        auto& input = Inputs_[i];
+                        const auto key = Canvas::FieldId(i);
+                        if (!input.options.empty()) {
+                            input.selected = Canvas::Choice(response, key, input.options, input.selected);
+                        } else {
+                            input.contents = Canvas::Value(response, key, input.contents);
+                            if (Current()->actions.at(Command_).fields.at(i).type == "secret" &&
+                                response.contains("values") && response.at("values").contains(key)) {
+                                auto& value = response.at("values").at(key).get_ref<std::string&>();
+                                OPENSSL_cleanse(value.data(), value.size());
+                            }
+                        }
+                    }
+                    Submit();
+                }
+                continue;
+            }
+            if (Page_ == Busy) {
+                if (id == "esc" || id == "back") return false;
+                if (id == "stop" && Upload_) Upload_->stop = true;
+                continue;
+            }
+            if (id == "f6" || id == "catalog") return true;
+            if (id == "refresh") { Reload(); continue; }
+            if (MapOpen_) {
+                MapList_ = response.value("list", false);
+                const auto selected = response.value("selected", "");
+                if (Index_.targets.count(selected)) MapSelection_ = selected;
+                if (id == "open" && Index_.targets.count(selected)) OpenSelection(selected);
+                else { MapOpen_ = false; Filter(); }
+                continue;
+            }
+            if (id == "esc" || id == "back") return false;
+            if ((id == "f2" || id == "map") && !Index_.targets.empty()) { MapOpen_ = true; continue; }
+            Focus_ = id;
+            if (id == "all") { Server_.clear(); Filters_ = {-1, -1}; }
+            if (id == "section") Section_ = Canvas::Choice(response, id, Sections_, Section_);
+            if (id == "network") Network_ = Canvas::Choice(response, id, Networks_, Network_);
+            if (id == "resource") Selected_ = Canvas::Choice(response, id, Names_, Selected_);
+            if (id == "attribute") Property_ = Canvas::Choice(response, id, Properties_, Property_);
+            if (id == "open") {
+                Command_ = Canvas::Choice(response, "action", Commands_, Command_);
+                Edit();
+            }
+        }
+        return false;
     }
 
 private:
     enum Page { Browse, EditForm, Approval, Busy };
     enum class Request { View, Review, Confirm, Download };
 
-    void OpenSelection() {
-        const auto selected = Index_.targets.find(Map_.SelectedId());
+    void OpenSelection(const std::string& key) {
+        const auto selected = Index_.targets.find(key);
         if (selected == Index_.targets.end()) return;
         const auto& target = selected->second;
-        if (Map_.Inspecting()) Map_.Handle(Event::Escape);
         MapOpen_ = false;
         Section_ = 0;
         Network_ = target.network;
         Server_ = target.resource.empty() ? target.server : std::string{};
         Filters_ = {-1, -1};
         Filter();
+        Focus_ = "resource";
         if (!target.resource.empty()) {
             const auto match = std::find_if(Matches_.begin(), Matches_.end(), [&](std::size_t n) {
                 return Inventory_.resources[n].id == target.resource;
@@ -206,56 +222,8 @@ private:
             if (match == Matches_.end()) return;
             Selected_ = static_cast<int>(match - Matches_.begin());
             Filter();
-            if (!Commands_.empty()) {
-                ActionPicker_->TakeFocus();
-                return;
-            }
+            if (!Commands_.empty()) Focus_ = "action";
         }
-        if (Current()) ResourceList_->TakeFocus();
-    }
-
-    bool OnEvent(Event event) override {
-        if (Page_ == Browse && event == Event::F2 && !Index_.targets.empty()) {
-            MapOpen_ = !MapOpen_;
-            // FTXUI can deliver a navigation key before the next repaint.
-            if (!MapOpen_) Filter();
-            TakeFocus();
-            return true;
-        }
-        if (MapOpen_) {
-            if (event == Event::F6 || (event.is_mouse() && !MapBounds_.Contain(event.mouse().x, event.mouse().y)))
-                return false;
-            using Result = Utils::Topology::Result;
-            switch (Map_.Handle(event)) {
-                case Result::Ignored: return false;
-                case Result::Handled: if (event.is_mouse()) TakeFocus(); break;
-                case Result::Controls:
-                case Result::Close: MapOpen_ = false; Filter(); TakeFocus(); break;
-                case Result::Open: OpenSelection(); break;
-                case Result::Refresh: Reload(); break;
-            }
-            return true;
-        }
-        if (event == Event::Escape && (Page_ == EditForm || Page_ == Approval)) {
-            Cancel();
-            return true;
-        }
-        // Labels occupy the even entries. Leave the field group at either
-        // boundary instead of cycling between inputs indefinitely.
-        if (Page_ == EditForm && !Inputs_.empty() && (event == Event::Tab || event == Event::TabReverse)) {
-            auto first = Fields_->ChildAt(1);
-            auto last = Fields_->ChildAt(Fields_->ChildCount() - 1);
-            auto back = FormButtons_->ChildAt(0);
-            auto submit = FormButtons_->ChildAt(1);
-            if (event == Event::Tab) {
-                if (last->Focused()) { back->TakeFocus(); return true; }
-                if (submit->Focused()) { first->TakeFocus(); return true; }
-            } else {
-                if (first->Focused()) { submit->TakeFocus(); return true; }
-                if (back->Focused()) { last->TakeFocus(); return true; }
-            }
-        }
-        return ComponentBase::OnEvent(event);
     }
 
     const Resource* Current() const {
@@ -264,7 +232,6 @@ private:
     }
 
     void WipeFields() {
-        Fields_->DetachAllChildren();
         for (auto& field : Inputs_) OPENSSL_cleanse(field.contents.data(), field.contents.size());
         Inputs_.clear();
     }
@@ -281,7 +248,9 @@ private:
         Cancel();
         MapOpen_ = false;
         MapWarning_.clear();
-        Map_.Set({});
+        Map_ = {};
+        Focus_.clear();
+        MapSelection_.clear();
         Index_ = {};
         Server_.clear();
         Inventory_ = {};
@@ -320,17 +289,19 @@ private:
                 Matches_.push_back(i);
                 Names_.push_back(row.name);
             }
+            Canvas::Unique(Names_);
         }
         const auto* row = Current();
         if (row && row->id != Displayed_) {
             Displayed_ = row->id;
             Property_ = Command_ = 0;
             Properties_.clear();
-            const auto width = std::clamp(Terminal::Size().dimx / 2 - 7, 18, 88);
-            Wrap(Properties_, "ID  " + row->id, width);
-            for (const auto& pair : row->attributes) Wrap(Properties_, pair.first + "  " + pair.second, width);
+            for (const auto& pair : row->attributes)
+                for (const auto& part : Parts(pair.first + "  " + pair.second, 50)) Properties_.push_back(part);
+            Canvas::Unique(Properties_);
             Commands_.clear();
             for (const auto& cmd : row->actions) Commands_.push_back((cmd.danger ? "! " : "") + cmd.label);
+            Canvas::Unique(Commands_);
         }
     }
 
@@ -353,23 +324,16 @@ private:
                 label += "   Absolute ZIP or HTML path (up to 16 MiB) or staged SHA-256";
                 SubmitLabel_ = "Stage and review";
             }
-            Fields_->Add(Renderer([label] { return text(label) | color(Utils::ConsoleStyle::Accent); }));
+            input.label = std::move(label);
             if (field.type == "select") {
                 input.options = field.options;
                 input.options.insert(input.options.begin(), "Select a value");
+                Canvas::Unique(input.options);
                 for (std::size_t j = 0; j < field.options.size(); ++j)
                     if (field.options[j] == field.value) input.selected = static_cast<int>(j + 1);
-                Fields_->Add(Dropdown(&input.options, &input.selected));
-            } else {
-                InputOption options;
-                input.contents = field.value;
-                options.multiline = field.type == "textarea";
-                options.password = field.type == "secret";
-                Fields_->Add(ftxui::Input(&input.contents, field.label, options));
-            }
+            } else input.contents = field.value;
         }
         Page_ = EditForm;
-        if (!Inputs_.empty()) Fields_->ChildAt(1)->TakeFocus();
         Notice_ = cmd.download ? "Save a new file under CelestiaDownloads in your home directory." :
                   "Review the proposed change before confirming.";
     }
@@ -383,7 +347,7 @@ private:
         for (std::size_t i = 0; i < Inputs_.size(); ++i) {
             const auto& input = Inputs_[i];
             const auto& field = action.fields[i];
-            values.push_back(input.selected ? input.options.at(input.selected) : input.contents);
+            values.push_back(input.selected ? field.options.at(input.selected - 1) : input.contents);
             if (field.type == "archive" && !values.back().empty() && !IsDigest(values.back())) {
                 // Validate the rest of the form without ever sending a local path.
                 path = values.back();
@@ -400,6 +364,14 @@ private:
             Notice_ = "Invalid inputs. Check the displayed fields.";
         }
         for (auto& value : values) OPENSSL_cleanse(value.data(), value.size());
+        if (Page_ == EditForm && Current()) {
+            for (std::size_t i = 0; i < Inputs_.size(); ++i) {
+                if (Current()->actions.at(Command_).fields.at(i).type != "secret") continue;
+                auto& input = Inputs_[i].contents;
+                OPENSSL_cleanse(input.data(), input.size());
+                input.clear();
+            }
+        }
     }
 
     void Confirm() {
@@ -464,27 +436,21 @@ private:
                 }
                 Filters_ = {-1, -1};
                 Page_ = Browse;
-                Notice_ = Inventory_.resources.empty() ? "No assigned resources." : "Select a resource. Enter moves to its actions.";
+                Notice_ = Inventory_.resources.empty() ? "No assigned resources." : "Select a resource. Tab moves to its actions.";
                 const auto warnings = data.value("warnings", Json::array());
                 for (const auto& warning : warnings)
                     Notice_ += "  " + SafeText(warning.get<std::string>(), 240);
                 if (!warnings.empty() || Inventory_.resources.empty()) MapWarning_ = Notice_;
-                Map_.Set(Index_.Build(Inventory_, Scope_));
+                Canvas::Unique(Sections_);
+                Canvas::Unique(Networks_);
+                Map_ = Index_.Build(Inventory_, Scope_);
                 MapOpen_ = !Index_.targets.empty();
             } else if (Pending_ == Request::Review) {
                 Review_ = ReadReview(data);
                 Expires_ = Clock::now() + std::chrono::seconds(30);
                 Page_ = Approval;
                 ReviewPage_ = 0;
-                ReviewPages_.clear();
-                std::vector<std::string> lines;
-                Wrap(lines, Review_.preview, std::clamp(Terminal::Size().dimx - 12, 24, 108));
-                const auto height = std::clamp(Terminal::Size().dimy - 21, 2, 8);
-                for (std::size_t n = 0; n < lines.size(); ++n) {
-                    if (n % height == 0) ReviewPages_.emplace_back();
-                    ReviewPages_.back().push_back(std::move(lines[n]));
-                }
-                CancelReview_->TakeFocus();
+                ReviewPages_ = Parts(Review_.preview, 96);
             } else if (Pending_ == Request::Download) {
                 try {
                     const auto name = SaveArtifact(data);
@@ -500,81 +466,117 @@ private:
         }
     }
 
-    Element OnRender() override {
-        if (!Generation_ || Session_.OperatorSessionGeneration() != Generation_) {
-            if (Upload_) Upload_->stop = true;
-            Clear(Upload_ ? "Session ended. Sign in again and check the staged website. No release was confirmed."
-                          : "Sign in again to manage this network.");
-            return paragraph(Notice_);
-        }
-        if (First_) {
-            First_ = false;
-            Reload();
-        }
-        Poll();
-        if (Page_ == Approval && Clock::now() >= Expires_) Clear("Approval expired. Refresh the network.");
+    std::string ReviewStatus() const {
+        return "Review " + std::to_string(ReviewPage_ + 1) + "/" + std::to_string(ReviewPages_.size()) +
+               "   Expires in " + std::to_string(std::chrono::ceil<std::chrono::seconds>(
+                    Expires_ - Clock::now()).count()) + " seconds";
+    }
+
+    std::string UploadStatus() const {
+        if (Upload_->throttled) return "Gateway busy. Waiting to retry this block…";
+        return "Uploading website   " + std::to_string(Upload_->percent.load()) + "%";
+    }
+
+    Json Describe(bool mouse) {
         if (MapOpen_) {
-            if (MapWarning_.empty()) return Map_.Render(8) | reflect(MapBounds_);
-            return vbox({Map_.Render(9) | reflect(MapBounds_) | flex,
-                         text(MapWarning_) | color(Utils::ConsoleStyle::Notice) | xflex});
+            auto page = Core::CanvasGraph(Map_);
+            page["keys"] = {"f2", "f6"};
+            page["mesh"] = true;
+            page["mouse"] = mouse;
+            page["selected"] = MapSelection_;
+            page["notice"] = MapWarning_;
+            page["list"] = MapList_;
+            return page;
         }
-        Elements lines;
-        if (Page_ == Browse) {
-            Filter();
-            if (!Index_.targets.empty()) {
-                const auto server = Server_.empty() ? std::string{} : "   ·   Server " + Index_.servers.at(Server_);
-                lines.push_back(text("F2  Topology   " + Scope_ + server + "   ·   " + std::to_string(Matches_.size()) + " / " +
-                    std::to_string(Inventory_.resources.size()) + " resources   ·   " + std::to_string(Networks_.size() - 1) +
-                    " networks") | color(Utils::ConsoleStyle::Accent));
+        auto page = Canvas::Form("Infrastructure", Scope_, Notice_, mouse);
+        if (Page_ == Busy) {
+            if (Upload_) {
+                page["notice"] = UploadStatus();
+                page["percent"] = Upload_->percent.load();
+                Canvas::Action(page, "stop", "Cancel upload");
             }
-        } else if (Page_ == Approval || Page_ == EditForm) {
-            lines.push_back(paragraph(Heading_) | ftxui::bold | color(Danger_ ? Utils::ConsoleStyle::Failure : Utils::ConsoleStyle::Accent));
+            Canvas::Action(page, "back", "Back");
+        } else if (Page_ == Approval) {
+            page["title"] = Heading_;
+            page["subtitle"] = ReviewStatus();
+            page["notice"] = ReviewPages_.at(ReviewPage_);
+            Canvas::Action(page, "cancel", "Cancel");
+            if (ReviewPage_) Canvas::Action(page, "previous", "Previous");
+            if (ReviewPage_ + 1 < ReviewPages_.size()) Canvas::Action(page, "next", "Read more");
+            else Canvas::Action(page, "confirm", "Confirm change", Danger_ ? "Potentially disruptive change." : "");
+        } else if (Page_ == EditForm) {
+            page["title"] = Heading_;
+            const auto& action = Current()->actions.at(Command_);
+            for (std::size_t i = 0; i < Inputs_.size(); ++i) {
+                const auto& input = Inputs_[i];
+                const auto& type = action.fields.at(i).type;
+                const auto key = Canvas::FieldId(i);
+                if (type == "select") Canvas::Select(page, key, input.label, input.options, input.selected);
+                else {
+                    auto& field = Canvas::Field(page, key, input.label, input.contents);
+                    field["secret"] = type == "secret";
+                    field["multiline"] = type == "textarea";
+                }
+            }
+            Canvas::Action(page, "cancel", "Back");
+            Canvas::Action(page, "submit", SubmitLabel_);
+        } else {
+            Filter();
+            page["keys"] = {"f2", "f6"};
+            page["help"] = "F2  Topology    F6  Auth & CDN    Left / right  Choose an option";
+            Canvas::Action(page, "refresh", "Refresh network", Scope_);
+            if (!Server_.empty()) Canvas::Action(page, "all", "All servers", Index_.servers.at(Server_));
+            if (Sections_.size() > 1) Canvas::Select(page, "section", "Section", Sections_, Section_, true);
+            if (Networks_.size() > 1) Canvas::Select(page, "network", "Network", Networks_, Network_, true);
+            if (Section_ > 0) {
+                const auto& menu = Inventory_.sections.at(Section_ - 1);
+                if (Matches_.empty()) {
+                    auto message = menu.empty.empty() ? "No matching resources in this selection." : menu.empty;
+                    page["notice"] = (menu.state == "unavailable" ? "Unavailable. " : "") + message;
+                } else if (!menu.description.empty()) page["notice"] = menu.description;
+            } else if (Matches_.empty() && !Inventory_.resources.empty()) {
+                page["notice"] = "No matching resources. Change the section or network.";
+            }
+            if (const auto* row = Current()) {
+                Canvas::Select(page, "resource", "Resource", Names_, Selected_, true);
+                page["items"].back()["description"] = row->id + "   " + row->network + " / " + row->kind +
+                    "   " + row->status + "   " + row->detail;
+                if (!Commands_.empty()) {
+                    Canvas::Select(page, "action", "Action", Commands_, Command_);
+                    Canvas::Action(page, "open", "Open action");
+                }
+                if (!Properties_.empty()) {
+                    Canvas::Select(page, "attribute", "Properties", Properties_, Property_, true);
+                    page["items"].back()["description"] = Properties_.at(Property_);
+                }
+            }
+            if (!Index_.targets.empty()) Canvas::Action(page, "map", "Network topology", "F2   Show topology.");
+            Canvas::Action(page, "catalog", "Auth & CDN", "F6   Inspect published Gateway operations.");
+            Canvas::Action(page, "back", "Back");
+            const auto& items = page.at("items");
+            for (std::size_t i = 0; i < items.size(); ++i)
+                if (items.at(i).at("id") == Focus_) page["index"] = i;
         }
-        if (Page_ == Approval) {
-            Elements preview;
-            for (const auto& part : ReviewPages_.at(ReviewPage_)) preview.push_back(text(part));
-            lines.push_back(vbox(std::move(preview)) | borderRounded);
-            lines.push_back(text("Expires in " + std::to_string(std::chrono::ceil<std::chrono::seconds>(
-                Expires_ - Clock::now()).count()) + " seconds") | color(Utils::ConsoleStyle::Notice));
-        } else if (Upload_) {
-            const auto pct = Upload_->percent.load();
-            lines.push_back(text("Uploading website   " + std::to_string(pct) + "%"));
-            lines.push_back(gauge(static_cast<float>(pct) / 100.f));
-            if (Upload_->throttled)
-                lines.push_back(text("Gateway busy. Waiting to retry this block…") | color(Utils::ConsoleStyle::Notice));
-        } else if (Page_ == Browse && Section_ > 0) {
-            const auto& menu = Inventory_.sections.at(Section_ - 1);
-            if (!menu.description.empty()) lines.push_back(paragraph(menu.description) | color(Utils::ConsoleStyle::Accent));
-            if (Matches_.empty()) {
-                const auto message = menu.empty.empty() ? "No matching resources in this selection." : menu.empty;
-                const auto prefix = menu.state == "unavailable" ? "Unavailable. " : "";
-                lines.push_back(paragraph(prefix + message) | color(Utils::ConsoleStyle::Notice));
-            } else lines.push_back(paragraph(Notice_) | color(Utils::ConsoleStyle::Accent));
-        } else if (Page_ == Browse && Matches_.empty() && !Inventory_.resources.empty()) {
-            lines.push_back(text("No matching resources. Change the section or network.") | color(Utils::ConsoleStyle::Notice));
-        } else lines.push_back(paragraph(Notice_) | color(Utils::ConsoleStyle::Accent));
-        lines.push_back(ChildAt(0)->Render());
-        return vbox(std::move(lines)) | yframe;
+        return page;
     }
 
     const Core::IAegisOperatorSession& Session_;
     const std::uint64_t Generation_;
     std::string Origin_, Scope_, Notice_, Displayed_, Heading_, SubmitLabel_;
-    bool First_ = true, Danger_ = false;
+    bool Danger_ = false;
     int Page_ = Browse;
     int Section_ = 0, Network_ = 0, Selected_ = 0, Property_ = 0, Command_ = 0;
     std::pair<int, int> Filters_{-1, -1};
     std::vector<std::string> Sections_, Networks_, NetworkIds_, Names_, Properties_, Commands_;
     std::vector<std::size_t> Matches_;
-    std::vector<std::vector<std::string>> ReviewPages_;
+    std::vector<std::string> ReviewPages_;
     std::size_t ReviewPage_ = 0;
-    Component ResourceList_, ActionPicker_, CancelReview_, FormButtons_, Fields_ = Container::Vertical({});
+    std::string Focus_, MapSelection_;
     std::vector<Entry> Inputs_;
     Inventory Inventory_;
     TopologyIndex Index_;
-    Utils::Topology::View Map_;
-    Box MapBounds_{};
-    bool MapOpen_ = false;
+    Utils::Topology::Model Map_;
+    bool MapOpen_ = false, MapList_ = false;
     std::string Server_, MapWarning_;
     Review Review_;
     Clock::time_point Expires_{};
@@ -584,8 +586,8 @@ private:
 };
 } // namespace
 
-ftxui::Component BuildInfrastructureView(const Core::IAegisOperatorSession& session) {
-    return ftxui::Make<InfrastructureView>(session);
+bool BrowseInfrastructure(const Core::IAegisOperatorSession& session, bool mouse) {
+    return InfrastructureView(session).BrowseResources(mouse);
 }
 
 } // namespace AegisDashboard

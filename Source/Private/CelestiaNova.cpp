@@ -10,7 +10,7 @@
 #include "ExtensionSpecific/IExtensionCliProvider.h"
 #include "ExtensionSpecific/ICanvasRuntimeSurfaceProvider.h"
 #include "Utils/CommandLineParsing.h"
-#include "Utils/ConsoleStyle.h"
+#include "Utils/CanvasTerminal.h"
 #include "Utils/ExtensionParameterDescription.h"
 #include "Utils/TerminalUtils.h"
 #include <atomic>
@@ -26,10 +26,6 @@
 #include <sstream>
 #include <string_view>
 #include <vector>
-#include <ftxui/dom/elements.hpp>
-#include <ftxui/component/component.hpp>
-#include <ftxui/component/screen_interactive.hpp>
-#include <ftxui/screen/screen.hpp>
 #include "UnitTests/BaseUnitTest.h"
 #include "UnitTests/UnitTestManager.h"
 #include <cpptrace/cpptrace.hpp>
@@ -182,38 +178,17 @@ CelestInvocation ParseCelestInvocation(int argc, const char* argv[]) {
 }
 
 void RenderCelestProgress() {
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
-    ConsoleStyle::Repaint refresh(screen);
-    auto view = ftxui::Renderer([&] {
+    const auto refresh = [](const auto&) {
         const auto progress = Core::ProgressTracker::Read();
         const auto state = progress.active ? "running" : (progress.failed ? "failed" : "completed");
-        const std::array<std::string, 4> spinnerFrames{"⠋", "⠙", "⠹", "⠸"};
-        const auto tick = static_cast<std::size_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count() / 250);
-        const auto spinner = progress.active ? spinnerFrames[tick % spinnerFrames.size()] : "•";
-        ftxui::Elements activity;
-        for (const auto& entry : Core::ProgressTracker::ReadRecentActivity()) {
-            activity.push_back(ftxui::text("  " + entry) | ftxui::dim);
-        }
-        if (activity.empty()) activity.push_back(ftxui::text("  Waiting for the first reported operation.") | ftxui::dim);
-        return ftxui::vbox({
-            ConsoleStyle::Header("Live progress", "Local daemon"),
-            ftxui::separatorLight() | ftxui::color(ConsoleStyle::Rule),
-            ftxui::gauge(static_cast<float>(progress.percent) / 100.0f) |
-                ftxui::color(progress.failed ? ConsoleStyle::Failure : ConsoleStyle::Brand),
-            ftxui::text(spinner + "  " + std::to_string(progress.percent) + "%  " + state),
-            ftxui::text(progress.owner + ": " + progress.phase),
-            ftxui::separatorLight() | ftxui::color(ConsoleStyle::Rule),
-            ftxui::text("  Recent activity") | ftxui::bold | ftxui::color(ConsoleStyle::Accent),
-            ftxui::vbox(std::move(activity)) | ftxui::flex,
-            ftxui::text("  Updates every 250 ms    Esc Exit") | ftxui::color(ConsoleStyle::Muted) | ftxui::bgcolor(ConsoleStyle::Surface),
-        }) | ftxui::color(ConsoleStyle::Ice) | ftxui::bgcolor(ConsoleStyle::Ink);
-    });
-    auto interactive = ftxui::CatchEvent(view, [&](ftxui::Event event) {
-        if (event == ftxui::Event::Escape) { screen.Exit(); return true; }
-        return false;
-    });
-    screen.Loop(interactive);
+        std::string activity = progress.owner + "  " + progress.phase + "\n\nRecent activity\n";
+        for (const auto& entry : Core::ProgressTracker::ReadRecentActivity()) activity += entry + "\n";
+        return nlohmann::json{{"notice", activity}, {"percent", progress.percent}, {"subtitle", state}};
+    };
+    auto model = refresh(nullptr);
+    model["kind"] = "message";
+    model["title"] = "Live progress";
+    Core::RunCanvas(model, refresh);
 }
 
 void PrintCelestHelp() {
@@ -251,91 +226,61 @@ std::vector<std::string> SplitCelestLine(const std::string& line) {
 }
 
 void RunInteractiveCelestConsole() {
-    using namespace ftxui;
-    std::string commandLine;
+    using Json = nlohmann::json;
     std::string transcript = "Type help for available commands.";
-    std::vector<std::string> suggestions;
-    auto screen = ScreenInteractive::Fullscreen();
-    ConsoleStyle::Repaint progressRefresh(screen);
-    auto input = Input(&commandLine, "command");
-
-    auto refreshSuggestions = [&]() {
+    std::string initial;
+    for (;;) {
+        const auto update = [](const Json& event) {
+            const auto cmd = event.at("values").value("command", "");
+            auto suggestions = CelestSuggestions(cmd);
+            std::string hint = "Suggestions";
+            for (std::size_t n = 0; n < std::min<std::size_t>(6, suggestions.size()); ++n)
+                hint += "   " + suggestions[n];
+            const auto progress = Core::ProgressTracker::Read();
+            return Json{{"subtitle", progress.active ? progress.owner + " " + progress.phase : "Local daemon"},
+                        {"percent", progress.percent}, {"stats", hint}};
+        };
+        auto event = Core::RunCanvas({{"kind", "form"}, {"title", "Command console"},
+            {"notice", transcript}, {"keys", {"tab"}},
+            {"items", {{{"type", "input"}, {"id", "command"}, {"label", "celest>"},
+                         {"submit", true}, {"value", initial}, {"description", "Enter Run    Tab Complete    Esc Exit"}}}}}, update);
+        if (event.at("id") == "esc") break;
+        const auto commandLine = event.at("values").value("command", "");
+        if (event.at("id") == "tab") {
+            const auto suggestions = CelestSuggestions(commandLine);
+            initial = suggestions.empty() ? commandLine : suggestions.front();
+            continue;
+        }
+        initial.clear();
         const auto parts = SplitCelestLine(commandLine);
-        suggestions = CelestSuggestions(parts.empty() ? commandLine : parts.front());
-        if (suggestions.size() > 6) suggestions.resize(6);
-    };
-    refreshSuggestions();
-
-    auto renderer = Renderer(input, [&] {
-        Elements matches;
-        if (suggestions.empty()) matches.push_back(text("no matching command"));
-        else for (const auto& suggestion : suggestions) matches.push_back(text("  " + suggestion));
-        const auto progress = Core::ProgressTracker::Read();
-        return vbox({
-            ConsoleStyle::Header("Command console", "Local daemon"),
-            separatorLight() | color(ConsoleStyle::Rule),
-            hbox(text("  Work   ") | ftxui::bold | color(ConsoleStyle::Accent),
-                 text(progress.owner.empty() ? "Idle" : progress.owner + " — " + progress.phase)),
-            gauge(static_cast<float>(progress.percent) / 100.0f) | color(progress.active ? ConsoleStyle::Brand : ConsoleStyle::Rule),
-            text(transcript) | flex,
-            hbox(text("  celest> ") | ftxui::bold | color(ConsoleStyle::Focus), input->Render() | xflex) | bgcolor(ConsoleStyle::Raised),
-            text("  Suggestions") | color(ConsoleStyle::Accent) | ftxui::bold,
-            vbox(std::move(matches)) | color(ConsoleStyle::Muted),
-            text("  Enter Run    Tab Complete    Esc Exit") | color(ConsoleStyle::Muted) | bgcolor(ConsoleStyle::Surface),
-        }) | color(ConsoleStyle::Ice) | bgcolor(ConsoleStyle::Ink) | flex;
-    });
-
-    auto interactive = CatchEvent(renderer, [&](Event event) {
-        if (event == Event::Escape) {
-            screen.Exit();
-            return true;
-        }
-        if (event == Event::Tab && !suggestions.empty()) {
-            commandLine = suggestions.front();
-            refreshSuggestions();
-            return true;
-        }
-        if (event == Event::Return) {
-            const auto parts = SplitCelestLine(commandLine);
-            if (parts.empty()) return true;
-            if (parts.front() == "exit" || parts.front() == "quit") {
-                screen.Exit();
-                return true;
-            }
-            if (parts.front() == "help") {
-                transcript = "Built-ins: status, progress, deploy, start, stop, logs, run. Extension flags are listed below as you type.";
-            } else if (parts.front() == "status") {
-                transcript = Core::StatusApiSurface::BuildExtensionsStatusJson();
-            } else if (parts.front() == "progress") {
-                const auto progress = Core::ProgressTracker::Read();
-                transcript = progress.owner + ": " + progress.phase + " (" + std::to_string(progress.percent) + "%)";
+        if (parts.empty()) continue;
+        if (parts.front() == "exit" || parts.front() == "quit") break;
+        if (parts.front() == "help") {
+            transcript = "Built-ins: status, progress, deploy, start, stop, logs, run. Extension flags are listed below as you type.";
+        } else if (parts.front() == "status") {
+            transcript = Core::StatusApiSurface::BuildExtensionsStatusJson();
+        } else if (parts.front() == "progress") {
+            const auto progress = Core::ProgressTracker::Read();
+            transcript = progress.owner + ": " + progress.phase + " (" + std::to_string(progress.percent) + "%)";
+        } else {
+            std::vector<std::string> argvStorage{"celest", "--celest"};
+            argvStorage.insert(argvStorage.end(), parts.begin(), parts.end());
+            std::vector<const char*> argv;
+            for (const auto& item : argvStorage) argv.push_back(item.c_str());
+            const CelestInvocation invocation = ParseCelestInvocation(static_cast<int>(argv.size()), argv.data());
+            if (invocation.command == CelestCommand::Help) {
+                transcript = "Unknown command. Type help or use a listed extension flag through: run --flag value";
             } else {
-                std::vector<std::string> argvStorage{"celest", "--celest"};
-                argvStorage.insert(argvStorage.end(), parts.begin(), parts.end());
-                std::vector<const char*> argv;
-                for (const auto& item : argvStorage) argv.push_back(item.c_str());
-                const CelestInvocation invocation = ParseCelestInvocation(static_cast<int>(argv.size()), argv.data());
-                if (invocation.command == CelestCommand::Help) {
-                    transcript = "Unknown command. Type help or use a listed extension flag through: run --flag value";
-                } else {
-                    std::vector<const char*> effective;
-                    effective.push_back(argvStorage.front().c_str());
-                    for (const auto& item : invocation.translatedArguments) effective.push_back(item.c_str());
-                    Core::ProgressTracker::Publish({"interactive-cli", "celest", "Dispatching extension command", 10, true});
-                    Core::ExtensionRegistry::Instance().ApplyCliArguments(static_cast<int>(effective.size()), effective.data());
-                    Core::ProgressTracker::Publish({"interactive-cli", "celest", "Command dispatch complete", 100, false});
-                    transcript = "Dispatched: " + commandLine;
-                }
+                std::vector<const char*> effective;
+                effective.push_back(argvStorage.front().c_str());
+                for (const auto& item : invocation.translatedArguments) effective.push_back(item.c_str());
+                Core::ProgressTracker::Publish({"interactive-cli", "celest", "Dispatching extension command", 10, true});
+                Core::ExtensionRegistry::Instance().ApplyCliArguments(static_cast<int>(effective.size()), effective.data());
+                Core::ProgressTracker::Publish({"interactive-cli", "celest", "Command dispatch complete", 100, false});
+                transcript = "Dispatched: " + commandLine;
             }
-            commandLine.clear();
-            refreshSuggestions();
-            return true;
         }
-        const bool handled = input->OnEvent(event);
-        if (handled) refreshSuggestions();
-        return handled;
-    });
-    screen.Loop(interactive);
+    }
 }
 
 ServiceModeOptions ParseServiceModeOptions(int argc, const char* argv[]) {
@@ -522,7 +467,7 @@ int main(int argc, const char* argv[])
     // The launcher/service controls its working directory.  In particular a
     // packaged Production binary must remain under /opt/celestianova instead
     // of jumping back to the build machine's source checkout.
-    // Keep the user's terminal dimensions intact. FTXUI needs the real viewport
+    // Keep the user's terminal dimensions intact. CanvasCore needs the real viewport
     // dimensions to align mouse hitboxes with rendered components.
 
     const ServiceModeOptions serviceModeOptions = ParseServiceModeOptions(effectiveArgc, effectiveArgv.data());
@@ -568,7 +513,7 @@ int main(int argc, const char* argv[])
     NOVA_LOG("Starting Celestia Nova", LogType::Log);
 
     // Progress is a persisted daemon snapshot and needs neither plug-in
-    // discovery nor startup.  Enter its live FTXUI monitor immediately.
+    // discovery nor startup.  Enter its live CanvasCore monitor immediately.
     if (celestInvocation.command == CelestCommand::Progress) {
         RenderCelestProgress();
         return 0;

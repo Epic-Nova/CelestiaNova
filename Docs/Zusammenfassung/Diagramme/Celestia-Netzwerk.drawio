@@ -2216,7 +2216,7 @@
         <mxCell id="text54" parent="1" value="CoreDNS liefert bereits Schema und Aktionen." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=31;fontColor=#F1F7FF;fontStyle=1;" vertex="1">
           <mxGeometry x="67.0" y="1391.41" width="701.94" height="34.1" as="geometry" />
         </mxCell>
-        <mxCell id="text55" parent="1" value="Der gemeinsame Webzugang ist geplant. CLI und FTXUI bleiben nutzbar." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
+        <mxCell id="text55" parent="1" value="CLI und CanvasCore mit Ratatui nutzen die Aktionen der Extensions." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">
           <mxGeometry x="67.0" y="1435.75" width="839.79" height="27.5" as="geometry" />
         </mxCell>
         <mxCell id="text56" parent="1" value="Private CA- und Serverschlüssel bleiben in KeyForge." style="text;html=0;fillColor=none;strokeColor=none;align=left;verticalAlign=middle;spacing=0;whiteSpace=nowrap;fontFamily=Arial;fontSize=25;fontColor=#B9CFE6;fontStyle=0;" vertex="1">

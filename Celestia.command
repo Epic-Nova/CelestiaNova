@@ -49,6 +49,8 @@ case "$platform" in
     brew_root=$(brew --prefix)
     export PATH="$brew_root/opt/openssh/bin:$brew_root/opt/python/libexec/bin:$brew_root/opt/node/bin:$brew_root/bin:$PATH"
     missing=()
+    export PATH="$HOME/.cargo/bin:$PATH"
+    if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then missing+=(rust); fi
     for formula in cmake ninja openssl@3 node python openssh wireguard-tools; do
       if ! brew list --versions "$formula" >/dev/null 2>&1; then
         missing+=("$formula")
@@ -69,10 +71,12 @@ case "$platform" in
     ;;
   *) die "Unsupported client build platform · $platform" ;;
 esac
+export PATH="$HOME/.cargo/bin:$PATH"
 prefix="$build/Install"
-for tool in cmake ninja python3 node git; do
+for tool in cargo rustc cmake ninja python3 node git; do
   command -v "$tool" >/dev/null || die "Missing prerequisite · $tool"
 done
+rustc --version | python3 -c 'import sys; sys.exit(tuple(map(int, sys.stdin.read().split()[1].split(".")[:2])) < (1,88))' || die 'Rust 1.88+ required for CanvasCore. Update rustup stable or Homebrew rust.'
 python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' || die 'Python 3.10+ required.'
 node -e 'process.exit(+process.versions.node.split(".")[0] < 22 ? 1 : 0)' || die 'Node.js 22+ required.'
 if [ "$jobs" -gt 4 ]; then jobs=4; fi
@@ -126,10 +130,11 @@ rmdir "$check"
 trap - EXIT
 printf '\nBuilt Celestia Nova · %s\n' "$client"
 if [ "$test_client" = 1 ]; then
-  cmake --build "$build" --target NovaPlanTopologyTests NovaExtensionExplorerTests
+  cmake --build "$build" --target NovaPlanTopologyTests NovaExtensionExplorerTests NovaNotificationTests
   "$build/checks/NovaPlanTopologyTests"
   cd "$root"
   "$build/checks/NovaExtensionExplorerTests"
+  "$build/checks/NovaNotificationTests"
   python3 -B Extensions/Core/CanvasCore/Tests/ClientMenuPty.py --installed-client "$prefix"
   exit 0
 fi

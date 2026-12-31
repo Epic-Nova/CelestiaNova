@@ -38,7 +38,7 @@ operation.
 The shared InfraBoot startup script also supports the existing Compose
 deployment that supplies the password from a protected runtime environment.
 
-`bash Tests/smoke.sh <linux-shipping-package> <ftxui-include-path>` builds and
+`bash Tests/smoke.sh <linux-shipping-package>` builds and
 checks the module in a temporary copy of the package. It provisions a separate
 Docker project, verifies data persistence across container recreation, and
 removes the test containers and test volume on exit.

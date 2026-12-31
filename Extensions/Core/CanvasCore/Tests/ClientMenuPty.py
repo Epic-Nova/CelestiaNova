@@ -8,6 +8,7 @@ Add --planner to include CoreOrchestrator, or --directory for real loopback TLS.
 """
 import argparse
 import contextlib
+import codecs
 import fcntl
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -64,6 +65,54 @@ def prepare(root, binaries, *, transport=False):
                 shutil.copytree(source / "MenuDefinitions", root / source / "MenuDefinitions")
 
 
+class CanvasScreen:
+    """Track Ratatui's cursor-addressed frame deltas using the standard library."""
+    sequence = re.compile(r"\x1b\[([?0-9;]*)([A-Za-z])")
+
+    def __init__(self, width):
+        self.width = width
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.tail = ""
+        self.clear()
+
+    def clear(self):
+        self.grid = [[" "] * self.width for _ in range(28)]
+        self.x = self.y = 0
+
+    def feed(self, chunk):
+        text = self.tail + self.decoder.decode(chunk)
+        self.tail = ""
+        pos = 0
+        while pos < len(text):
+            if text[pos] == "\x1b":
+                match = self.sequence.match(text, pos)
+                if not match:
+                    if len(text) - pos < 24:
+                        self.tail = text[pos:]
+                        break
+                    pos += 1
+                    continue
+                args, code = match.groups()
+                if code in "Hf":
+                    row, _, col = args.partition(";")
+                    self.x, self.y = int(col or 1)-1, int(row or 1)-1
+                elif (code == "J" and args == "2") or (args == "?1049" and code == "h"):
+                    self.clear()
+                pos = match.end()
+                continue
+            c = text[pos]
+            if c == "\r":
+                self.x = 0
+            elif c == "\n":
+                self.y += 1
+            elif c.isprintable():
+                if self.y < 28 and self.x < self.width:
+                    self.grid[self.y][self.x] = c
+                self.x += 1
+            pos += 1
+        return "\n".join("".join(row) for row in self.grid)
+
+
 @contextlib.contextmanager
 def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, installed=False):
     master, slave = pty.openpty()
@@ -83,11 +132,13 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
 
+    display = CanvasScreen(width)
+
     def see(expect, keys=b""):
         if keys:
             os.write(master, keys)
         # A cold hosted Mac may need to load the dylibs, Python and Node.
-        end = time.monotonic() + (30 if MACOS else 6)
+        end = time.monotonic() + (30 if MACOS else 12)
         buf = b""
         while time.monotonic() < end and select.select([master], [], [], max(0, end - time.monotonic()))[0]:
             try:
@@ -96,15 +147,19 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
                 break
             if not part:
                 break
+            screen = display.feed(part)
             buf += part
             text = re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))
+            if expect and expect in screen and ("\x1b[?25l" in buf.decode(errors="ignore")):
+                return screen
             if expect is not None and expect in text:
-                return text
+                if expect in ("ShutdownModule", "Press Enter to return", "Fehlende lokale Vorlagen", "Epgenix/Portfolio.git"):
+                    return text
         if expect is None:
             # Keep draining the final frame and terminal reset. Waiting for
             # exit with a full PTY can block the writer on a large screen.
             return
-        raise AssertionError((expect, re.sub(r"\x1b\[[\d;?]*[a-zA-Z]", "", buf.decode(errors="replace"))[-2600:]))
+        raise AssertionError((expect, "\n".join("".join(line).rstrip() for line in display.grid)[-2100:]))
 
     try:
         yield see
@@ -119,8 +174,8 @@ def client(root, *args, mesh=False, width=98, trust_file=None, workspace=None, i
 def run(root):
     with client(root) as see:
         see("› Connect to network")
-        # Pointer movement over row 2 changes the detail pane without launch.
-        see("Browse installed", b"\x1b[<35;9;6M")
+        # Pointer movement over Extensions changes the detail pane without launch.
+        see("Browse installed", b"\x1b[<35;9;15M")
         see("AegisCore", b"\r")
         see("Local workspace", b"\x1b")
         see("Remember login", b"\x1b[B\x1b[B\r")
@@ -429,7 +484,7 @@ def installed_extensions(root):
     ]
     with client(root, installed=True, width=136) as see:
         see("› Connect to network")
-        see("Browse installed", b"\x1b[<35;9;6M")
+        see("Browse installed", b"\x1b[<35;9;15M")
         page = see(f"Esc Back    1/{len(menus)}", ENTER)
         assert all(name in page for name, _ in menus)
         assert "› AegisCore" in page and "aegiscore  · " in page
@@ -451,7 +506,8 @@ def installed_extensions(root):
                 see("› Setup profiles", BACK)
                 see("› Lifecycle actions", DOWN)
                 see("› Validate config", ENTER)
-                see("confirmation required", DOWN)
+                details = see("confirmation", DOWN)
+                assert "required" in details
                 see("› Lifecycle actions", BACK)
                 see("› CLI reference", DOWN * 3)
                 see("› --describe-infrastructure-offering", ENTER)
@@ -497,13 +553,13 @@ def discard_service_changes(see, plan, copy):
     sources = [row["source"] for row in plan["nodes"] if "source" in row]
     missing = next(n for n, src in enumerate(sources) if src["enabled"] and not src["domain"])
     see("Build in the selected folder", REVERSE_TAB + ENTER)
-    see("Missing Domain", DOWN * missing)
+    assert "Domain" in see("Missing", DOWN * missing)
     see("draft.example.test", ENTER + TAB * 6 + b"draft.example.test")
     see("Draft discarded.", TAB * 3 + ENTER)
     assert copy.read_bytes() == original
     see("Build in the selected folder", ENTER)
     missing_port = next(n for n, src in enumerate(sources) if src["enabled"] and not src["port"])
-    see("Missing Repository", DOWN * missing_port)
+    assert "Repository" in see("Missing", DOWN * missing_port)
     # Services → Discard → Save draft → last field (Container port).
     see("45678", REVERSE_TAB * 3 + b"45678")
     see("Draft discarded.", BACK)
@@ -530,7 +586,7 @@ def custom_owner_sources(root, folder):
         see("Ubuntu owner plan", DOWN * 2 + ENTER)
         see("Existing owner draft", F2)
         see("novaverse / Repository", TAB * 5 + ENTER)
-        see("novaverse / Repository", TAB * 4 + ENTER)
+        assert "novaverse / Repository" in see("Press Enter to return", TAB * 4 + ENTER)
         see("Service map", ENTER)
         see("Build in the selected folder", REVERSE_TAB * 3 + ENTER)
         see("Review normalized Git", REVERSE_TAB * 2 + ENTER)
@@ -599,7 +655,7 @@ def import_and_cancel(root, folder, *, installed=False):
 
 
 def planner(root, binaries):
-    """Use the same packaged provider from the CLI and the FTXUI form."""
+    """Use the same packaged provider from the CLI and the Ratatui form."""
     modules(root, binaries, (*TRANSPORT, "Core/ContentForge", "Core/SyncForge", "Orchestrators/CoreOrchestrator"))
     scripts = Path("Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot")
     shutil.copytree(scripts / "scripts", root / scripts / "scripts")

@@ -6,7 +6,6 @@ source_extension=$(cd "$(dirname "$0")/.." && pwd)
 source_root=$(cd "$source_extension/../../../.." && pwd)
 extension=Extensions/Orchestrators/Networking/WireGuardOrchestrator
 base_package=$(realpath "${1:?Pass a Linux Shipping package with KeyForge and TerminalAgent}")
-ftxui_headers=$(realpath "${2:?Pass the FTXUI include directory used for the package}")
 work=$(mktemp -d /tmp/wireguard-orchestrator-test.XXXXXX)
 package="$work/package"
 image=${WIREGUARD_TEST_IMAGE:-infrastructureboot/wireguard:local}
@@ -29,7 +28,7 @@ cp -a "$base_package" "$package"
 mkdir -p "$package/$extension" "$work/runtime" "$work/credentials"
 cp -a "$source_extension/Content" "$source_extension/WireGuardOrchestrator.json" "$package/$extension/"
 g++ -std=c++17 -Wall -Wextra -Werror -fPIC -shared -DWireGuardOrchestrator_EXPORTS \
-    -I"$source_root/Source/Public" -I"$source_root/Source/ThirdParty" -I"$ftxui_headers" \
+    -I"$source_root/Source/Public" -I"$source_root/Source/ThirdParty" \
     -I"$source_root/Extensions/Core/KeyForge/Source" \
     -I"$source_root/Extensions/Core/Agents/TerminalAgent/Source" \
     "$source_extension/Source/WireGuardOrchestrator.cpp" \

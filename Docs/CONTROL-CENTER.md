@@ -2,7 +2,7 @@
 
 [Projektübersicht](Zusammenfassung/UEBERSICHT.md) · [Webprojekt](https://github.com/Epic-Nova/Nova-Web-Foundation/tree/feature/celestia-control/apps/network-portal) · [Terminal](../Extensions/Core/AegisCore/README.md#manage-infrastructure) · [Mobilansicht](Abbildungen/network-mobile.png) · [Offene Arbeiten](DASHBOARD-BACKLOG.md)
 
-Öffne im Developer Portal **Celestia → Connect to Celestia** unter `/network/control/`. Prüfe das Gateway und bestätige die angezeigte Sitzung. Im nativen Client führt **Connect to network → Dashboard → Infrastructure** zum gleichen Katalog. Die Ansichten unten stammen aus einem isolierten Testnetz. Sie zeigen keine Produktionsdaten.
+Öffne im Developer Portal **Celestia → Connect to Celestia** unter `/network/control/`. Prüfe das Gateway und bestätige die angezeigte Sitzung. Im nativen Client führt **Connect to network → Anmeldung → Dashboard** zum gleichen Katalog. Die Ansichten unten stammen aus einem isolierten Testnetz. Sie zeigen keine Produktionsdaten.
 
 ![Vier auswählbare Netzbereiche und das Detailfenster einer Dienstinstanz](Abbildungen/network-control.png)
 

@@ -34,4 +34,3 @@
 
 // Third-party library includes
 #include "json.hpp"
-#include "ftxui/component/component.hpp"

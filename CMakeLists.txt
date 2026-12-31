@@ -1,9 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 cmake_policy(SET CMP0091 NEW)
 
-# Modern MSVC runtime selection (enabled by CMP0091).
-# Ensures that all dependencies (FTXUI, Cpptrace) pick up the correct CRT settings
-# for our custom "Development" configuration before project() is called.
+# Select the debug runtime for Development before project() (CMP0091).
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<OR:$<CONFIG:Debug>,$<CONFIG:Development>>:Debug>DLL")
 
 project(CelestiaNova)
@@ -15,7 +13,6 @@ if(NOVA_LOCAL_PLAN_CLIENT AND NOT NOVA_SHIPPING_EXTENSIONS STREQUAL "coreorchest
   message(FATAL_ERROR "The local Plan client requires the coreorchestrator extension closure.")
 endif()
 
-# Disable global Vcpkg integration to prevent include pollution from system-installed ftxui
 set(CMAKE_VS_GLOBALS 
     "VcpkgEnabled=false" 
     "VcpkgAutoLink=false"
@@ -28,7 +25,6 @@ if(NOT DEFINED BUILD_CONFIGURATION)
 endif()
 
 # Map the custom "Development" configuration to "Debug" for all imported targets
-# (like FTXUI and Cpptrace) so they use the correct debug libraries/CRT.
 set(CMAKE_MAP_IMPORTED_CONFIG_DEVELOPMENT Debug)
 set(CMAKE_MAP_IMPORTED_CONFIG_DEVELOPMENT Debug CACHE INTERNAL "Allow dependencies to map Development to Debug")
 
@@ -162,13 +158,6 @@ FetchContent_Declare(
   URL_HASH SHA256=5c9f5b301e903714a4d01f1057b9543fa540f7bfcc5e3f8bd1748e652e24f9ea
 )
 
-FetchContent_Declare(
-  ftxui
-  URL https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/485a71504c6bd7125d77947019efeaac04b692c3
-  DOWNLOAD_NAME ftxui-485a715.tar.gz
-  URL_HASH SHA256=4c378f20c38b65c8845f2f029ac27fca0cfe72f014d480cffbb66bd9069a7e24
-)
-
 # Populate cpptrace and patch its in-source build guard to allow 
 # placing the Visual Studio solution at the repository root.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
@@ -182,13 +171,8 @@ else()
   FetchContent_MakeAvailable(cpptrace)
 endif()
 
-FetchContent_MakeAvailable(ftxui)
-
 # Map ThirdParty dependencies to solution folders
 set_target_properties(cpptrace-lib PROPERTIES FOLDER "ThirdParty/cpptrace")
-set_target_properties(screen PROPERTIES FOLDER "ThirdParty/ftxui")
-set_target_properties(dom PROPERTIES FOLDER "ThirdParty/ftxui")
-set_target_properties(component PROPERTIES FOLDER "ThirdParty/ftxui")
 
 # Collect public include directories and add them globally so headers
 # like "BaseHelper.h" and "MainMenu.h" are discoverable by all targets.
@@ -219,7 +203,6 @@ endif()
 
 # For multi-config generators map our 'Development' configuration to the
 # Debug flags to avoid runtime mismatches with third-party debug libraries
-# (e.g., ftxui built with MDd). This makes 'Development' behave like Debug.
 if(CMAKE_CONFIGURATION_TYPES)
 	if(NOT DEFINED CMAKE_C_FLAGS_DEVELOPMENT)
 		set(CMAKE_C_FLAGS_DEVELOPMENT "${CMAKE_C_FLAGS_DEBUG}")
@@ -252,8 +235,6 @@ if(MSVC)
         add_link_options(/DEBUG /INCREMENTAL)
     endif()
 endif()
-
-# FTXUI is now built from source via FetchContent, so no manual linking function is needed.
 
 # Create a shared core library containing the project's private sources
 # This provides an import library on Windows so plugins can link against
@@ -301,8 +282,7 @@ if(CORE_PRIVATE_SOURCES)
 			LIBRARY_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}
 			ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}
 		)
-		# component already exports dom and screen in static link order.
-		target_link_libraries(NovaCore PUBLIC ftxui::component)
+		include(Extensions/Core/CanvasCore/Rust/Canvas.cmake)
 		
 		# Link Cpptrace for shared stack trace support
 		target_link_libraries(NovaCore PRIVATE cpptrace::cpptrace)
@@ -678,7 +658,7 @@ endforeach()
 if(NOVA_LOCAL_PLAN_CLIENT AND UNIX)
 	add_executable(NovaClientLinkCheck EXCLUDE_FROM_ALL Utilities/Tests/ClientLinkCheck.cpp)
 	target_link_libraries(NovaClientLinkCheck PRIVATE NovaHttpTls)
-	foreach(check IN ITEMS PlanTopologyTests ExtensionExplorerTests)
+	foreach(check IN ITEMS PlanTopologyTests ExtensionExplorerTests NotificationTests)
 		add_executable(Nova${check} EXCLUDE_FROM_ALL Extensions/Core/CanvasCore/Tests/${check}.cpp)
 		target_include_directories(Nova${check} PRIVATE Source/Public Source/ThirdParty)
 		set_target_properties(Nova${check} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/checks")
@@ -687,6 +667,7 @@ if(NOVA_LOCAL_PLAN_CLIENT AND UNIX)
 		endif()
 	endforeach()
 	target_link_libraries(NovaExtensionExplorerTests PRIVATE NovaCore)
+	target_link_libraries(NovaNotificationTests PRIVATE CanvasCore NovaCore)
 	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 		target_compile_options(NovaClientLinkCheck PRIVATE -O0)
 	endif()

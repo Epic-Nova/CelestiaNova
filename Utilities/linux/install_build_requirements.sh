@@ -18,4 +18,5 @@ apt-get install -y --no-install-recommends \
   ca-certificates curl zip unzip openssl libssl-dev \
   python3
 
-printf 'Build requirements installed. Build with: BUILD_JOBS=1 bash Utilities/linux/build_and_package_linux.sh\n'
+printf 'System packages installed. As your build user, ensure Rust 1.88+ with Cargo is installed (https://rustup.rs).\n'
+printf 'Build with: BUILD_JOBS=1 bash Utilities/linux/build_and_package_linux.sh\n'

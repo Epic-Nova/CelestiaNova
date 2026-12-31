@@ -12,6 +12,14 @@ For the hosting extensions see the [mail and DNS staging guide](Docs/MAIL-DNS-ST
 [deployment naming and inventory](Docs/NETWORK-ROUTING.md), the [CoreDNS plugin selection](Docs/COREDNS-PLUGINS.md)
 and [remaining dashboard tasks](Docs/DASHBOARD-BACKLOG.md).
 
+## Native build requirements
+
+Install Rust 1.88 or newer with Cargo before configuring a native build.
+CanvasCore uses [Ratatui for its terminal interface](Docs/FTXUI-RATATUI.md).
+CMake builds the locked Rust crate and links it privately into `NovaCore`,
+including for role-specific packages. Rebuild the host and all its modules
+together in a fresh installation. The menu provider ABI has changed.
+
 ## Build and open the Mac client
 
 From the source root, with Apple Command Line Tools and Homebrew installed, run
@@ -20,7 +28,7 @@ From the source root, with Apple Command Line Tools and Homebrew installed, run
 bash Celestia.command
 ```
 
-The [launcher](Celestia.command) installs missing Homebrew dependencies, builds the native Celestia Nova client and checks the bundled Ubuntu plan. Open [the service map](Docs/CLIENT-MODI.md#karte-und-liste) in **Plan**. Use **Plan → F2 Controls → Import .infraboot** to select the [single-server plan](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot). Review **Edit services**, use **Prepare files** for local templates and complete the [private configuration](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) before **Set up server**. Use `--build-only` to stop after the build and plan check.
+The [launcher](Celestia.command) installs missing Homebrew dependencies, builds the native Celestia Nova client and checks the bundled Ubuntu plan. Open [the service map](Docs/CLIENT-MODI.md#karte-und-liste) in **Plan**. Use **Plan → F2 → Import .infraboot** to select the [single-server plan](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot). Review **Edit services**, use **Prepare files** for local templates and complete the [private configuration](Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) before **Set up server**. Use `--build-only` to stop after the build and plan check.
 
 ## Linux production package (VM/staging)
 
@@ -57,7 +65,7 @@ curl http://127.0.0.1:9080/api/v1/health
 curl http://127.0.0.1:9080/api/v1/status
 ```
 
-`celest` without arguments opens the interactive FTXUI console. Scripted use
+`celest` without arguments opens the interactive Ratatui console. Scripted use
 remains available through commands such as `celest deploy auth-api minimal`,
 `celest run --mesh-status`, and `celest complete de`.
 
@@ -108,9 +116,9 @@ NOVA_SHIPPING_EXTENSIONS='corednsorchestrator;stalwartorchestrator;novagatewayse
 * [Staging checklist and test coverage](Docs/MAIL-DNS-STAGING.md)
   lists the prerequisites, verified paths and remaining checks.
 * [DNS management and replication](Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/SYNC.md)
-  covers the FTXUI zone editor, PostgreSQL, Redis caching and rate limits.
+  covers the Ratatui zone editor, PostgreSQL, Redis caching and rate limits.
   See the [interactive plugin selection](Docs/COREDNS-AUSWAHL.html),
-  [terminal framework evaluation](Docs/FTXUI-RATATUI.md) and
+  [CanvasCore architecture and rebuild instructions](Docs/FTXUI-RATATUI.md) and
   [dashboard backlog](Docs/DASHBOARD-BACKLOG.md).
 * [KeyForge server certificates](Docs/KEYFORGE.md#server-certificates-on-linux)
   covers CA initialization, public issuance, import, export and gateway TLS.

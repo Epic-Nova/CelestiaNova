@@ -9,15 +9,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class MacClient(unittest.TestCase):
-    def test_apple_text_styles_are_unambiguous(self):
-        # MacTypes.h also declares bold and italic in the global namespace.
-        for folder in ("Source/Private", "Extensions/Core/CanvasCore/Source", "Extensions/Core/AegisCore/Source"):
+    def test_ui_clients_use_only_canvas(self):
+        # Apple headers conflict with the legacy global text decorators.
+        for folder in ("Source", "Extensions/Core/CanvasCore/Source", "Extensions/Core/AegisCore/Source"):
             for path in (ROOT / folder).rglob("*"):
                 if path.suffix not in (".cpp", ".h", ".hpp"):
                     continue
                 with self.subTest(file=str(path.relative_to(ROOT))):
-                    self.assertIsNone(re.search(r"\|\s*(bold|italic|underline)\b", path.read_text()),
-                                      "Qualify the decorator with ftxui:: to avoid Apple SDK collisions")
+                    self.assertNotRegex(path.read_text(), r'#include\s+[<"]ftxui/|\bftxui::')
+        self.assertIn("Canvas.cmake", (ROOT / "CMakeLists.txt").read_text())
 
     def test_keychain_link_dependencies(self):
         # Generate the real service link commands with their Apple branches

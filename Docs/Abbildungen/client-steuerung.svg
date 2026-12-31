@@ -33,7 +33,7 @@
 <rect x="48" y="527" width="522" height="184" rx="16" fill="#102337" stroke="#294761" stroke-width="2"/>
 <rect x="70" y="553" width="6" height="25" rx="3" fill="#8CCBFF" stroke="none" stroke-width="2"/>
 <text x="90" y="575" text-anchor="start" font-size="26" fill="#8CCBFF" font-weight="700" data-max="465">Mesh-Ansicht im Terminal</text>
-<text x="72" y="618" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Dashboard → Infrastructure öffnen.</text>
+<text x="72" y="618" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Mit Dashboard die Netzkarte öffnen.</text>
 <text x="72" y="650" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">Tab zeigt die freigegebenen Ziele.</text>
 <text x="72" y="682" text-anchor="start" font-size="22" fill="#C4D8EC" font-weight="400" data-max="477">F2 wechselt zur Steuerung.</text>
 <path d="M624 620H576l10 -10m-10 10 10 10" fill="none" stroke="#8CCBFF" stroke-width="3"/>

@@ -108,7 +108,7 @@ Die ZIP enthält die hier verlinkte Dokumentation und die Diagramme. Für Verwei
 - [Stalwart-Orchestrator und CLI](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md)
 - [Gemeinsame Stalwart-Registry](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/MANAGED-REGISTRY.md)
 - [KeyForge](../KEYFORGE.md)
-- [FTXUI und Ratatui](../FTXUI-RATATUI.md)
+- [CanvasCore mit Ratatui](../FTXUI-RATATUI.md)
 
 ## Inventar und Bereitstellung
 

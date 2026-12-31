@@ -49,15 +49,10 @@ endif
 
 THIRD_PARTY_INCLUDE_DIRECTORY = ${SOURCE_DIRECTORY}/ThirdParty
 BUILD_FLAGS += -I ${THIRD_PARTY_INCLUDE_DIRECTORY}
-BUILD_FLAGS += -I ${THIRD_PARTY_INCLUDE_DIRECTORY}/ftxui
 BUILD_FLAGS += -I ${THIRD_PARTY_INCLUDE_DIRECTORY}/restclient-cpp
 BUILD_FLAGS += -I ${THIRD_PARTY_INCLUDE_DIRECTORY}/json
 
 #This adds the third party libraries to the link paths
-FTXUI_LIB_DIR := ${THIRD_PARTY_DIRECTORY}/ftxui
-THIRD_PARTY_LIBRARIES += ${FTXUI_LIB_DIR}/libftxui-component.a
-THIRD_PARTY_LIBRARIES += ${FTXUI_LIB_DIR}/libftxui-dom.a
-THIRD_PARTY_LIBRARIES += ${FTXUI_LIB_DIR}/libftxui-screen.a
 THIRD_PARTY_LIBRARIES += -lpthread
 
 # Add platform-specific libraries/frameworks

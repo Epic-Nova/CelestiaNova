@@ -27,12 +27,7 @@ if (UNIX)
   endif()
 endif()
 
-# NovaCore exports the complete FTXUI dependency chain.
-if(TARGET NovaCore)
-  target_link_libraries(CelestiaNova PRIVATE NovaCore)
-else()
-  target_link_libraries(CelestiaNova PRIVATE ftxui::component)
-endif()
+target_link_libraries(CelestiaNova PRIVATE NovaCore)
 
 # Link Cpptrace for crash reporting support
 target_link_libraries(CelestiaNova PRIVATE cpptrace-lib)

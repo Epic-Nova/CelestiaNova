@@ -11,16 +11,21 @@
 
 ## Navigation
 
+[CanvasCore mit Ratatui](FTXUI-RATATUI.md) setzt Rust ab 1.88 und Cargo zum Bauen voraus. Für die neue Schnittstelle Host und Extensions gemeinsam neu bauen. Anleitungen für [macOS](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) und [Linux](../README.md#linux-production-package-vmstaging).
+
 ![Lokaler Celestia-Client mit dem violetten Epic-Nova-Orbit und fünf Aktionen](Abbildungen/celestia-menu.png)
 
-Terminalausgabe des lokalen Clients mit 104 Spalten. Der Orbit folgt der Auswahl. Unter 74 Spalten steht die Beschreibung unter der Liste. Bei wenig Höhe entfällt die Grafik. Der Pfeil › markiert die Auswahl auch ohne Farbdarstellung.
+Unter 40 Spalten oder 16 Zeilen zeigt CanvasCore einen Größenhinweis und sperrt verdeckte Aktionen. Esc bleibt verfügbar.
+
+Im [Hauptmenü](Abbildungen/celestia-menu.png) folgt die Animation der Auswahl. Der Pfeil › markiert die Auswahl auch ohne Farbdarstellung. Apple Terminal startet mit 256 Farben. Außerhalb von Textfeldern wechselt `C` zwischen RGB, 256 und 16 Farben. `M` pausiert die Animation oder setzt sie fort.
 
 | Ansicht | Tastatur |
 |---|---|
 | Local workspace | 1–5 wählen einen Eintrag, Enter öffnet ihn. Esc beendet den lokalen Client. |
 | Listen | ↑ und ↓, Tab und Shift+Tab wechseln den Eintrag. Home, End und die Bildtasten springen durch lange Listen. Die Maus zeigt die Vorschau, ein Klick öffnet den Eintrag. |
-| Plan | Die Karte zeigt die Vorlage oder den gewählten Entwurf. F2 öffnet die Planung. Tab und Shift+Tab führen durch die Felder und beide Aktionszeilen. Im Diensteditor verwirft Esc die Änderungen am Entwurf. |
-| Mesh | F6 wechselt zwischen Inhalt und Verbindungsaktionen. Dashboard → Infrastructure öffnet die Netzkarte. F2 wechselt zur Steuerung. |
+| Plan | Die Karte zeigt die Vorlage oder den gewählten Entwurf. F2 öffnet die Planung. Tab und Shift+Tab führen durch Felder und Schaltflächen. Im Diensteditor verwirft Esc die Änderungen am Entwurf. |
+| Mesh | Nach der Anmeldung öffnet **Dashboard** oder F6 die Netzkarte. F2 wechselt zur Steuerung. F6 ruft dort **Auth & CDN** auf. |
+| Formulare | Mit Tab zum nächsten Feld wechseln. In einer Auswahlliste ändern die Pfeiltasten oder ein Klick auf ‹ und › den Wert. Strg+↑ und Strg+↓ blättern durch längere Hinweise. |
 | Kommandozeile | `--celest` öffnet die Konsole. Tab übernimmt einen Vorschlag. `--celest progress` zeigt den Fortschritt ohne Erweiterungsstart. Esc schließt beide Ansichten. |
 
 ## Karte und Liste
@@ -45,7 +50,7 @@ Terminalausgabe des lokalen Clients mit 104 Spalten. Der Orbit folgt der Auswahl
 | Eingabe | Details öffnen. Eine weitere Eingabe löst die ausdrücklich angezeigte Aktion aus. |
 | F1 oder `?` | Vollbildhilfe öffnen, mit ↑ und ↓ blättern |
 | R | Quelle erneut lesen und Auswahl nach Kennung erhalten, wenn möglich |
-| F2 oder **Controls** | Planformular bzw. Netzwerksteuerung öffnen |
+| F2 | **Actions** öffnet das Planformular, **Tools** die Netzwerksteuerung. |
 | Esc | Dialog schließen, Filter aufheben oder Ansicht verlassen |
 
 **Entwurf bearbeiten** · In der Beispielansicht übernimmt **Import example** den Plan als private Kopie. Aus dem Entwurf öffnet **Edit service** den passenden Eintrag. Esc im Diensteditor verwirft die Änderungen seit dem Öffnen. Speichern aktualisiert die Karte. Nur Dienste mit einem bearbeitbaren Quellblock bieten diese Aktion an. Die Einrichtung des Servers beginnt separat unter **F2 → Set up server**.
@@ -54,11 +59,11 @@ Terminalausgabe des lokalen Clients mit 104 Spalten. Der Orbit folgt der Auswahl
 
 ![Mesh mit vier Netzebenen und einem freigegebenen Server im isolierten Testnetz](Abbildungen/mesh-topologie.png)
 
-Über **Connect to network → Anmeldung → Dashboard → Infrastructure** öffnet sich die Karte des freigegebenen Bestands. Hier bedeuten die vier Ringe **Internal**, **First party**, **Second party** und **Third party**. Die Aufnahme stammt aus dem lokalen Test mit einem simulierten Gateway und Beispieldaten.
+Über **Connect to network → Anmeldung → Dashboard** öffnet sich die Karte des freigegebenen Bestands. Hier bedeuten die vier Ringe **Internal**, **First party**, **Second party** und **Third party**. Die Aufnahme stammt aus dem lokalen Test mit einem simulierten Gateway und Beispieldaten.
 
 - Ein Netzwerk öffnet seine Ressourcen, ein Server die zugeordneten Dienste. Server werden anhand von Netzwerk, Standort und Host unterschieden. Ohne gemeldete Hostzuordnung hängt eine Ressource direkt am Netzwerk.
 - [Die Tabelle](Abbildungen/mesh-serverliste.png) enthält Typ, Host und Zustand. `unknown` bedeutet, dass für den betreffenden Knoten keine eigene Beobachtung vorliegt. Der Zustand eines einzelnen Dienstes wird nicht auf den ganzen Server übertragen.
-- **Open controls** führt zur freigegebenen Aktion. Änderungen durchlaufen weiterhin Vorschau und Bestätigung. Die Suche arbeitet ausschließlich auf der berechtigten Antwort. Ein erneuter Abruf mit R holt den aktuellen Stand. F6 wechselt den Fokus zwischen Inhalt und Verbindungsaktionen.
+- **Open controls** führt zur freigegebenen Aktion. Änderungen durchlaufen weiterhin Vorschau und Bestätigung. Die Suche arbeitet ausschließlich auf der berechtigten Antwort. Ein erneuter Abruf mit R holt den aktuellen Stand. F6 öffnet aus der Karte oder der Ressourcenliste **Auth & CDN**. Ein weiteres F6 lädt die Infrastruktur erneut. Esc verlässt die Netzkarte zunächst zur Ressourcenliste.
 
 ## Host zuweisen
 
@@ -81,7 +86,7 @@ Beim interaktiven Start liest CanvasCore zusätzlich die lokalen Zuweisungen. Ei
 
 `CELESTIA_FLEET_ROOT` und `CELESTIA_DISCOVERY_STATUS_FILE` erlauben abweichende absolute Pfade. Unter Linux müssen die erkannten Dateien und ihre direkten Verzeichnisse dem aktuellen Benutzer oder root gehören und vor Gruppen- und Fremdschreibzugriff geschützt sein. Bei einer fehlerhaften oder unlesbaren Zuweisung den lokalen Startfehler beheben. Der Fleet-Host verwendet für Docker, eingebettete Prozesse und systemd dieselbe aktive Rolle. Das Menü lädt die passende **lokal installierte** Extension. Das Vorhandensein eines Docker-Sockets allein stellt keine Zuweisung dar. Canvas öffnet weder ungeprüfte Bibliotheken aus dem Rollenverzeichnis noch eine Shell in einem Container.
 
-**Extensions** erscheint nur im lokalen Arbeitsbereich. Mit der Maus oder den Pfeiltasten zeigt die Liste Beschreibung, Version und Ladestatus an. Eingabe öffnet das Menü. Ein noch inaktives Modul erfordert standardmäßig eine Bestätigung. Bei einem eigenen Menü öffnet CanvasCore dessen Schema. Sonst baut der Client die Ansicht aus den gemeldeten Funktionen auf. AegisCore und MeshCore führen zur Anmeldung. CanvasCore öffnet die Optionen.
+[**Extensions**](Abbildungen/ext.png) erscheint nur im lokalen Arbeitsbereich. Mit der Maus oder den Pfeiltasten zeigt die Liste Beschreibung, Version und Ladestatus an. Eingabe öffnet das Menü. Ein noch inaktives Modul erfordert standardmäßig eine Bestätigung. Bei einem eigenen Menü öffnet CanvasCore dessen Schema. Sonst baut der Client die Ansicht aus den gemeldeten Funktionen auf. AegisCore und MeshCore führen zur Anmeldung. CanvasCore öffnet die Optionen.
 
 Der [Menütest](../Extensions/Core/CanvasCore/Tests/ExtensionExplorerTests.cpp) erfasst 55 Erweiterungen im Quellbaum. 18 deklarieren ein Menü. Für 37 prüft er die dynamische Ansicht mit einem Testmodul. Das Mac-Paket installiert zwölf Erweiterungen. Der Funktionsumfang hängt von den installierten Modulen, dem Betriebssystem und den Berechtigungen ab.
 
@@ -123,7 +128,7 @@ Für geschützte Fernaktionen gelten die [Regeln für Mesh-Zugriff](../Extension
 
 ## Plan erstellen und prüfen
 
-[CoreOrchestrator](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/README.md) und Node.js ab Version 22 werden benötigt. **Plan → F2 Controls** öffnet einen Editor für Arbeitsverzeichnis, Zieldatei, Katalog und Auswahl. Beide Pfade müssen absolut sein. Das Arbeitsverzeichnis muss bereits existieren. `INFRA_CELESTIA_WORKSPACE` setzt den Vorgabewert. Unter **Trusted catalog** ist `local` voreingestellt. Dieser Katalog ist im Paket enthalten. Der erste Plan funktioniert damit ohne laufendes Gateway.
+[CoreOrchestrator](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/README.md) und Node.js ab Version 22 werden benötigt. **Plan → F2** öffnet einen Editor für Arbeitsverzeichnis, Zieldatei, Katalog und Auswahl. Beide Pfade müssen absolut sein. Das Arbeitsverzeichnis muss bereits existieren. `INFRA_CELESTIA_WORKSPACE` setzt den Vorgabewert. Unter **Trusted catalog** ist `local` voreingestellt. Dieser Katalog ist im Paket enthalten. Der erste Plan funktioniert damit ohne laufendes Gateway.
 
 - **Create new plan** speichert eine neue `.infraboot`-Datei. Vorhandene Dateien bleiben unverändert. Ohne Auswahl enthält der lokale Plan KeyForge, MariaDB, Redis, RabbitMQ, Auth-API, Gateway, Celestia und Registry.
 - **Offerings** akzeptiert IDs wie `cdn,storage-api`. Die Auswahl `storage-api` zieht das CDN als Abhängigkeit nach. Für weitere Angebote ist ein vertrauenswürdiger API-Katalog nötig. Die Schreibweise `gateway@host.example@native` plant einen externen Rechner. Der lokale Compose-Auftrag akzeptiert ausschließlich lokale Container.
@@ -145,11 +150,11 @@ plan="$INFRA_CELESTIA_WORKSPACE/dev.infraboot"
 
 ## Ubuntu-Server vom Mac aus planen
 
-Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unverbundenen Client **Plan → F2 Controls → Import .infraboot** öffnen. Der Import setzt den Katalog `owner` und erzeugt eine private Arbeitskopie. **Edit services** bearbeitet Git-Quellen, Revision, Build-Kontext, Dockerfile, Port, Domain und den lokalen Pfad zur Umgebungsdatei. Fehlende Werte sind als Entwurf zulässig. **Prepare files** legt die lokalen Vorlagen an. **Set up server** startet die Einrichtung mit YubiKey, WireGuard und geschütztem SSH aus demselben Menü.
+Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unverbundenen Client **Plan → F2 → Import .infraboot** öffnen. Der Import setzt den Katalog `owner` und erzeugt eine private Arbeitskopie. **Edit services** bearbeitet Git-Quellen, Revision, Build-Kontext, Dockerfile, Port, Domain und den lokalen Pfad zur Umgebungsdatei. Fehlende Werte sind als Entwurf zulässig. **Prepare files** legt die lokalen Vorlagen an. **Set up server** startet die Einrichtung mit YubiKey, WireGuard und geschütztem SSH aus demselben Menü.
 
 [Anleitung](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) · [Native Menübedienung](../Extensions/Core/CanvasCore/Tests/ServicePlan.md) · [Plan](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot)
 
-**F3 Pin Git** in Controls löst offene Git-Revisionen im gespeicherten Entwurf auf. Im [Portfolio-Beispiel](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo) werden `Backend` und `Frontend` aus demselben Commit separat gebaut. Nach der Prüfung in **Edit services** die beiden Domains ergänzen.
+**F3 Pin Git** im [Planformular](Abbildungen/controls.png) löst offene Git-Revisionen im gespeicherten Entwurf auf. Im [Portfolio-Beispiel](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo) werden `Backend` und `Frontend` aus demselben Commit separat gebaut. Nach der Prüfung in **Edit services** die beiden Domains ergänzen.
 
 [Optionaler separater Tk-Editor mit Testprojekten](Abbildungen/mac-editor.png)
 
@@ -157,7 +162,7 @@ Im Quellordner [`bash Celestia.command`](../Celestia.command) ausführen. Im unv
 flowchart TD
     B["bash Celestia.command"] --> M["Celestia Nova · Plan"]
     M --> K["Karte · Vorlage oder eigener Entwurf"]
-    K -->|F2 Controls| I["Import .infraboot · private Kopie"]
+    K -->|F2| I["Import .infraboot · private Kopie"]
     K -->|Import example| I
     K -->|Edit service im Entwurf| E1
     I --> E1["Edit services · Git und Domains"]

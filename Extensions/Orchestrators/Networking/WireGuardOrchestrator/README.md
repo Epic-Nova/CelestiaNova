@@ -78,7 +78,7 @@ commands validate an operator-supplied peer plan. Automatic enrollment,
 membership authorization and revocation require the MeshCore/EtherCore
 contract.
 
-`bash Tests/smoke.sh <linux-shipping-package> <ftxui-include-path>` uses the
+`bash Tests/smoke.sh <linux-shipping-package>` uses the
 locally tagged `infrastructureboot/wireguard:local` image with two isolated
 test peers. Run it as the UID that maps to root inside the tunnel container so
 the peers can read their private bind mounts. Set `WIREGUARD_TEST_IMAGE` to

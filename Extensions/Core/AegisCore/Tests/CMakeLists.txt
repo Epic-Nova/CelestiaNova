@@ -19,3 +19,10 @@ if(WIN32)
     target_link_libraries(AegisInfrastructureTests PRIVATE Advapi32)
 endif()
 add_test(NAME AegisInfrastructure COMMAND AegisInfrastructureTests)
+
+add_executable(AegisCanvasAdapterTests CanvasAdapterTests.cpp)
+target_compile_features(AegisCanvasAdapterTests PRIVATE cxx_std_17)
+target_compile_definitions(AegisCanvasAdapterTests PRIVATE NOVA_STATIC)
+target_include_directories(AegisCanvasAdapterTests PRIVATE
+    ../Source ../../../../Source/Public ../../../../Source/ThirdParty)
+add_test(NAME AegisCanvasAdapter COMMAND AegisCanvasAdapterTests)

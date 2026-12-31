@@ -49,7 +49,7 @@ if [[ -n "${NOVA_OPENSSL_RUNTIME_LICENSE:-}" ]]; then
 fi
 if [[ -n "${CELESTIA_DEPENDENCY_CACHE:-}" ]]; then
     cp -a --reflink=auto -- "$CELESTIA_DEPENDENCY_CACHE" "$work/dependencies"
-    for dependency in cpptrace ftxui libdwarf zstd; do
+    for dependency in cpptrace libdwarf zstd; do
         cache_args+=("-DFETCHCONTENT_SOURCE_DIR_${dependency^^}=$work/dependencies/$dependency")
     done
 fi

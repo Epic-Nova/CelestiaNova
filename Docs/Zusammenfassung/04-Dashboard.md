@@ -14,7 +14,7 @@ Die [Paketverwaltung und Serverrollen](../DASHBOARD-BACKLOG.md#pakete-und-server
 
 ## Vom Schema zum Command
 
-**Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit FTXUI dieselben fachlichen Regeln und Ergebnisse verwenden. Für den aktuellen Katalog läuft die gemeinsame Schnittstelle über `POST /gateway/v1/mesh/control` mit der Aktion `dashboard`. Die Dienstprofile begrenzen Ziele und Befehle.
+**Ziel für das Developer-Dashboard.** Jede Celestia-Extension soll beschreiben können, welche Daten sie braucht und welche Aktionen sie anbietet. Das Dashboard baut daraus Formulare, Tabellen und Schaltflächen. Für dieselbe Aktion sollen Web, CLI und CanvasCore mit Ratatui dieselben fachlichen Regeln und Ergebnisse verwenden. Für den aktuellen Katalog läuft die gemeinsame Schnittstelle über `POST /gateway/v1/mesh/control` mit der Aktion `dashboard`. Die Dienstprofile begrenzen Ziele und Befehle.
 
 [Diagramm als PNG](Diagramme/12-developer-dashboard.png) · [SVG](Diagramme/12-developer-dashboard.svg) · [Aktionskatalog von CoreDNS](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Actions/coredns-zone-management.json) · [Zonenschema](../../Extensions/Orchestrators/Networking/CoreDNSOrchestrator/Content/Schemas/coredns-zone-management.schema.json)
 
@@ -102,7 +102,7 @@ Ist die Zone gespeichert, aber die lokale Aktivierung fehlgeschlagen, zeigt das 
 ## 2. Mail, VPN und Zertifikate
 
 - [ ] JMAP-Zugänge pro Profil mit Sitzungsadresse, VPN-Pflicht und TLS-Status ausweisen. Den [vorgeschlagenen öffentlichen Eingang](11-JMAP-oeffentlich.md) nur nach Freigabe und unabhängiger Prüfung als erreichbar anzeigen. Verwaltung bleibt privat.
-- [ ] [Mailverwaltung](09-Installation-und-Netzwerk.md#4-was-in-cli-ftxui-und-portal-gehört) für Domains, Postfächer, Aliase und Quoten auf dieselben autorisierten Celestia-Aktionen wie CLI und FTXUI stützen. Erweiterte Konfiguration im privaten Stalwart-Panel verlinken.
+- [ ] [Mailverwaltung](09-Installation-und-Netzwerk.md#4-was-in-cli-ratatui-und-portal-gehört) für Domains, Postfächer, Aliase und Quoten auf dieselben autorisierten Celestia-Aktionen wie CLI und Ratatui stützen. Erweiterte Konfiguration im privaten Stalwart-Panel verlinken.
 - [ ] [Hardware-Geräte](10-KeyForge-und-Hardware.md) mit Konto, Zweck, Haupt- oder Ersatzrolle, Fingerabdruck, Gültigkeit und Rotationsstatus anzeigen. Geräteaktionen nur an einen autorisierten lokalen Client delegieren. Keine PINs oder privaten Schlüssel über das Portal übertragen.
 - [ ] Pro [Mailprofil](02-Mail-und-Vertrauen.md) die öffentliche Mailadresse, das private Panelziel und die jeweilige Zertifikatskette getrennt anzeigen. Die gemeinsame Datenbank als Abhängigkeit beider Knoten darstellen. Den letzten erfolgreichen Wiederherstellungstest gesondert ausweisen.
 

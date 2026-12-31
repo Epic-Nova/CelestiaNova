@@ -6,7 +6,6 @@
 #include <filesystem>
 #include <cstdlib>
 #include <cpptrace/cpptrace.hpp>
-#include <ftxui/component/event.hpp>
 
 namespace Core {
 
@@ -285,40 +284,6 @@ namespace Core {
 		logMessages.push_back(message);
 		// Removed console output to prevent UI movement
 		// std::cout << message << std::endl;
-	}
-
-	void* NovaLog::CreateScrollableLog()
-	{
-		static ftxui::Component component = ftxui::Renderer([] {
-			std::lock_guard<std::mutex> lock(logMutex);
-			ftxui::Elements elements;
-			for (const auto& message : logMessages)
-			{
-				elements.push_back(ftxui::text(message));
-			}
-			return ftxui::vbox(elements) | ftxui::vscroll_indicator | ftxui::size(ftxui::HEIGHT, ftxui::LESS_THAN, 10);
-		}) | ftxui::CatchEvent([](ftxui::Event) { return false; });
-		
-		return &component;
-	}
-
-	void* NovaLog::RenderLog()
-	{
-		static ftxui::Element element = []() {
-			std::lock_guard<std::mutex> lock(logMutex);
-			ftxui::Elements elements;
-			
-			// Limit to last 20 messages to prevent overflow
-			size_t startIndex = logMessages.size() > 20 ? logMessages.size() - 20 : 0;
-			
-			for (size_t i = startIndex; i < logMessages.size(); ++i)
-			{
-				elements.push_back(ftxui::text(logMessages[i]));
-			}
-			return ftxui::vbox(elements) | ftxui::vscroll_indicator;
-		}();
-		
-		return &element;
 	}
 
 	void NovaLog::WriteLogToFile(const std::string& message)

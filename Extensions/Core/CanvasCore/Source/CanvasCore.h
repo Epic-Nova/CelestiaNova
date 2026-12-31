@@ -96,12 +96,14 @@ private:
     std::unique_ptr<CanvasCore::CanvasMenuRuntime> Runtime_;
 
     mutable std::mutex UiStateMutex_;
-    mutable std::deque<Core::CanvasToastNotification> ToastQueue_;
+    struct QueuedToast {
+        std::uint64_t sequence;
+        Core::CanvasToastNotification notification;
+    };
+    mutable std::deque<QueuedToast> ToastQueue_;
     mutable std::unordered_map<std::string, std::vector<Core::CanvasPersistentInfoWidget>> PersistentInfosByMenu_;
     mutable std::unordered_set<std::string> PersistentInfoKeys_;
     mutable std::uint64_t LastObservedSignalSequence_ = 0;
     mutable std::uint64_t RuntimeNotificationCounter_ = 0;
     mutable bool HasReloadedOnFirstUse_ = false;
-    mutable std::vector<std::string> MenuHistory_;
-    mutable std::function<void()> RedrawCallback_;
 };

@@ -65,7 +65,7 @@ config:
   themeCSS: '& { background-color: #081320; }'
 ---
 flowchart TD
-    E["CLI · FTXUI · später Dashboard"] --> P["DNS-Primary · einziger Schreiber"]
+    E["CLI · Ratatui · später Dashboard"] --> P["DNS-Primary · einziger Schreiber"]
     P -->|"Erwartete Revision und vollständiger Plan"| DB[("PostgreSQL · dns.catalog")]
     DB -->|"Konflikt"| E
     DB -->|"Commit bestätigt"| A["Primary aktiviert die Revision"]
@@ -85,9 +85,9 @@ Die [Installationsanleitung](../../Extensions/Orchestrators/Networking/CoreDNSOr
 
 ## Bedienung
 
-[Schreibweg und DNS-Anfrage nebeneinander](Diagramme/04-dns.svg) · [Aufteilung zwischen Celestia und Portal](09-Installation-und-Netzwerk.md#4-was-in-cli-ftxui-und-portal-gehört)
+[Schreibweg und DNS-Anfrage nebeneinander](Diagramme/04-dns.svg) · [Aufteilung zwischen Celestia und Portal](09-Installation-und-Netzwerk.md#4-was-in-cli-ratatui-und-portal-gehört)
 
-CLI und FTXUI bleiben für Zonen, SOA, Nameserver, TTL und die unterstützten Record-Typen zuständig. Für das Portal sind zusätzlich organisationsbezogene Freigaben, Versionsvergleich, Verteilung, Cache- und RRL-Diagnose geplant. Alle Änderungen durchlaufen denselben Primary. Die Verwaltung auf Replikaten bleibt schreibgeschützt.
+CLI und Ratatui bleiben für Zonen, SOA, Nameserver, TTL und die unterstützten Record-Typen zuständig. Für das Portal sind zusätzlich organisationsbezogene Freigaben, Versionsvergleich, Verteilung, Cache- und RRL-Diagnose geplant. Alle Änderungen durchlaufen denselben Primary. Die Verwaltung auf Replikaten bleibt schreibgeschützt.
 
 | Aufgabe | Celestia-Aktion |
 | --- | --- |

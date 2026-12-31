@@ -230,7 +230,6 @@ public:
         }
 #endif
         original_ = bytes;
-        // FTXUI inputs hold pointers to these strings. Keep their addresses.
         for (std::size_t n = 0; n < services.size(); ++n)
             services[n].values = std::move(normalized[n].values);
         return changed;

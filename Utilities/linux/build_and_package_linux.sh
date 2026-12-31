@@ -31,7 +31,7 @@ case "${PACKAGE_ROOT}" in
         ;;
 esac
 
-for required_command in cmake c++; do
+for required_command in cmake c++ cargo rustc; do
     if ! command -v "${required_command}" >/dev/null 2>&1; then
         printf 'Missing required build command: %s\n' "${required_command}" >&2
         exit 1

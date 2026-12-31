@@ -4,8 +4,8 @@
 
 1. Open **Connect to network**. Check the displayed gateway before choosing **Epic Nova**, **Local development** or a trusted second-party network.
 2. Open the Nova ID approval page in a browser. Sign in, compare the code with the one displayed by Celestia and approve that device.
-3. After the selected network confirms your administrator role, open **Dashboard → Infrastructure**. The client loads the same resource catalogue as the web dashboard. Switch to **Auth & CDN** to use the existing API discovery tools. Select a record first if an operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
-4. For an enrolled network, expand **Manage network traffic** below the Mesh list, then **Load targets**. Review a new weight, take a service out of rotation, or restore a previously offline instance. **Confirm change** sends the one-use approval within 30 seconds. Reload to verify. The [operator setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) requires a separately enabled mTLS listener, the selected network's elected Primary and an explicit account and target allowlist.
+3. After the selected network confirms your administrator role, open **Dashboard** with Enter or F6. The client loads the same resource catalogue as the web dashboard. In the network map or resource browser, press F6 to switch to **Auth & CDN**. F6 there loads a fresh infrastructure snapshot. Select a record first if an operation declares a record binding. Writes require confirmation. **Refresh Mesh nodes** reads the remote registry using the same session.
+4. For an enrolled network, open **Manage network traffic**, then **Load targets**. Review a new weight, take a service out of rotation, or restore a previously offline instance. **Confirm change** sends the one-use approval within 30 seconds. Reload to verify. The [operator setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) requires a separately enabled mTLS listener, the selected network's elected Primary and an explicit account and target allowlist.
 
 The gateway deployment needs the published native login, discovery,
 `authentication.validate`, `authentication.logout` and
@@ -16,17 +16,19 @@ role explicitly to the intended account in the chosen network. Each protected
 operation still requires permission under its own API policy. A dashboard
 login never authorizes direct commands to managed hosts.
 
+CanvasCore renders the network views in Rust with Ratatui. Aegis owns the device grant, credential, allowlisted HTTPS transport, review and upload state. The terminal receives display fields and opaque local action names. Only the user code is displayed for browser approval. The private device code, bearer and review ticket stay outside the view. Each operator view checks the signed-in generation while open and again when a choice returns.
+
 ## Manage infrastructure
 
 The [Primary](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard.py) publishes version 1 of the catalogue through the selected Gateway. The network administrator role allows sign-in. Account grants determine the visible networks, service instances, website zones, worker commands and KeyForge downloads. An empty list means no visible resources. Check the [Mesh control setup](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/MESH-CONTROL.md) and the account in `CELESTIA_DASHBOARD_FILE` if access is denied. Run the [operations workers](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops.md) for operational resources.
 
 The authenticated **Infrastructure** view gets its menu titles, descriptions and empty states from the Primary's [shared menu definitions](../../Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard-menus.json). The local Canvas menu opens that authenticated view. In a dashboard operator grant, use `"menus": ["vpn", "certificates"]` to make both entries discoverable even before assigning a device. This setting grants no access to devices or files. It requires a network assignment. Only authorized resource rows can supply actions.
 
-1. Choose **Refresh network**, or use the initial view. Check the environment, deployment and Primary term. Use **All sections** and **All networks** to narrow the results. The network selector includes the party and network ID. Each page contains at most 512 entries. The client collects up to 2,048, rejecting a changed scope, duplicate ID or inconsistent pagination.
-2. Select a service or resource on the left. The right pane lists the stable identifier, status and published attributes. Move right to scroll through long DNS records and certificate fingerprints. Press Enter on either list to reach its actions. Available actions depend on server policy, current service state and the installed adapters.
-3. Choose an action, press **Open action** and fill in the required fields. Text, multiline input, whole numbers, choices, hidden codes and website files are supported. A `!` marks potentially disruptive changes. Only the authenticated operator route receives the resulting JSON. The catalogue cannot select a shell command, a different origin or a local path.
+1. The initial map groups the visible networks into Internal, First party, Second party and Third party. Tab switches between the map and list. Use / to search, Enter for details and Enter again for the selected network, host or service. Press R to refresh. F2 toggles the resource browser.
+2. Check the environment, deployment and Primary term. Move focus with Tab or Shift+Tab. Use the left and right arrows on **Section**, **Network**, **Resource** and **Properties**. The network selector includes the party and network ID. Each page contains at most 512 entries. The client collects up to 2,048, rejecting a changed scope, duplicate ID or inconsistent pagination.
+3. Choose an **Action**, press **Open action** and fill in the required fields. Text, multiline input, whole numbers, choices, hidden codes and website files are supported. A `!` marks potentially disruptive changes. Only the authenticated operator route receives the resulting JSON. The catalogue cannot select a shell command, a different origin or a local path.
 4. Choose **Review request**. Read the Primary's preview and any additional pages. **Confirm change** sends a one-use ticket valid for at most 30 seconds. On conflict, expiry or a lost response, refresh and check the actual state before starting over. A worker may have accepted a job that is still running. **Refresh network** shows its published status.
-5. Press Esc to return to the network session. Leaving the dashboard discards its pending review. Switching networks or losing administrator rights invalidates that session's controls.
+5. Press Esc to cancel an edit, back out of a map or return to the network session from the resource browser. Leaving the dashboard discards its pending review. Switching networks or losing administrator rights invalidates that session's controls.
 
 ### Websites
 
@@ -54,10 +56,11 @@ Run the following checks from the CelestiaNova root on Linux after a Production 
 cmake -S Extensions/Core/AegisCore/Tests -B /tmp/aegis-tests
 cmake --build /tmp/aegis-tests
 ctest --test-dir /tmp/aegis-tests --output-on-failure
+# Set CELESTIA_TEST_BINARIES to select a different Linux build output.
 python3 -B Extensions/Core/AegisCore/Tests/MeshClientPty.py
 ```
 
-The C++ tests cover empty menus, unauthorized networks, changed page scopes, malformed two-factor fields, schema and input errors, paging, upload acknowledgements, retry limits and hash verification, path restrictions, WireGuard content and exclusive file creation. The terminal test uses the real FTXUI client and mTLS Primary with local Auth and Gateway fixtures. It exercises weight changes, third-party registration, recovering from a simulated Gateway throttle while staging an HTML file with the Legal option, downloading a public CA certificate and opening the VPN menu with no assigned profile. It never publishes the test website. Real-account approval, production VPN issuance, WAN transfer time and native Windows and macOS file handling require separate acceptance.
+The C++ tests cover empty menus, unauthorized networks, changed page scopes, malformed two-factor fields, schema and input errors, paging, upload acknowledgements, retry limits and hash verification, path restrictions, WireGuard content and exclusive file creation. The terminal test uses the real Ratatui client and mTLS Primary with local Auth and Gateway fixtures. It checks that a current role denial overrides an older administrator token. It exercises weight changes, third-party registration, recovering from a simulated Gateway throttle while staging an HTML file with the Legal option, downloading a public CA certificate and opening the VPN menu with no assigned profile. It never publishes the test website. Real-account approval, production VPN issuance, WAN transfer time and native Windows and macOS file handling require separate acceptance.
 
 ## Trusted endpoints
 

@@ -17,7 +17,6 @@ if (UNIX)
   endif()
 endif()
 
-# Link FTXUI static/import libraries from source
 target_link_libraries(PluginTester PRIVATE screen dom component)
 
 # Export executable symbols so dynamically-loaded plugins can resolve them at runtime

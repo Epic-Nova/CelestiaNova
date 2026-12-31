@@ -78,9 +78,7 @@ Für die zusätzliche Prüfung mit zwei echten Rust-Ingress-Prozessen den [Testh
 
 ```sh
 repo=$(git rev-parse --show-toplevel)
-# FTXUI_INCLUDE muss auf den Include-Ordner des verwendeten FTXUI-Builds zeigen.
 c++ -std=c++17 -I "$repo/Source/Public" -I "$repo/Source/ThirdParty" \
-  -isystem "$FTXUI_INCLUDE" \
   "$repo/Extensions/Services/Infrastructure/NovaLoadBalancerService/Tests/IngressHost.cpp" \
   -L "$repo/Binaries/Libraries" -lNovaCore-Production -ldl -o /tmp/nova-ingress-test
 LD_LIBRARY_PATH="$repo/Binaries/Libraries" python3 -B test_ingress_ha.py --rust \

@@ -60,13 +60,13 @@ Im Beispiel nutzt das Panel intern `10.72.30.1` und HTTPS über WireGuard. Die F
 
 Beide Knoten lesen dieselben [Nachrichten und Anhänge in PostgreSQL](08-Datenbanken-und-HA.md). Redis koordiniert sie. Die gemeinsame Datenbank ist weiterhin ein einzelner Ausfallpunkt. Vor dem zweiten MX die Schritte zur Netzwerkaufnahme wiederholen und die wechselseitige Lesbarkeit prüfen. Über Hostgrenzen hinweg `native` oder `external` mit gemeinsamem gesperrtem Inventar und privaten verschlüsselten Verbindungen einsetzen.
 
-## 4. Was in CLI, FTXUI und Portal gehört
+## 4. Was in CLI, Ratatui und Portal gehört
 
 [Mailverwaltung](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#domain-and-mailbox-management) verwendet denselben [C++-Dienst](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Source/MailAdmin.cpp) für `--stalwart-admin /privat/auftrag.json` und `--stalwart-edit first`. KeyForge liefert die Anmeldung. Die Anfrage geht an die lokale Stalwart-Instanz. `--stalwart-setup first` ist der separate Einrichtungsdialog.
 
-| Bereich | CLI und FTXUI | Erweiterte Bedienung |
+| Bereich | CLI und Ratatui | Erweiterte Bedienung |
 | --- | --- | --- |
 | Mail | Domains auflisten, anlegen, deaktivieren, aktivieren und entfernen. Normale Konten auflisten, anlegen, umbenennen, quotieren und entfernen. [Aliase derselben Domain und Anmeldesperren](../../Extensions/Orchestrators/Networking/StalwartOrchestrator/Content/README.md#aliases-and-account-login) verwalten. | Privates Panel für fremde Alias-Domains, individuelle Berechtigungen, Rollen, Listener, DKIM, Zustellregeln, Spamfilter, Warteschlangen und Speicher. |
-| DNS | [CoreDNSOrchestrator](01-DNS.md) mit CLI, schemabasiertem FTXUI-Editor, SOA, NS, TTL und Records. Änderungen immer am Primary. | Späteres Portal für verbundene Domains, Freigaben, Versionsvergleich, Verteilung, Cache, RRL und Diagnose. |
+| DNS | [CoreDNSOrchestrator](01-DNS.md) mit CLI, schemabasiertem Ratatui-Editor, SOA, NS, TTL und Records. Änderungen immer am Primary. | Späteres Portal für verbundene Domains, Freigaben, Versionsvergleich, Verteilung, Cache, RRL und Diagnose. |
 
 Vor der Dashboard-Anbindung Akteur, Berechtigungen je Domain, Anzeige von Revisionskonflikten und den Ablauf zur Wiederherstellung ergänzen. Das [öffentliche JMAP](11-JMAP-oeffentlich.md) bleibt ein eigener Freigabeschritt.

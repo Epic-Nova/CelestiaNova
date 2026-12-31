@@ -1,4 +1,4 @@
-"""Exercise the actual FTXUI editor over a pseudo-terminal. Requires pexpect."""
+"""Exercise the Rust Ratatui schema editor over a pseudo-terminal. Requires pexpect."""
 from pathlib import Path
 import json
 import os
@@ -26,7 +26,12 @@ def run(package, root):
                            encoding="utf-8", timeout=20, dimensions=(32, 112)) as child:
             child.expect_exact("Enter open")
             for key in keys:
-                child.send(key)
+                # A pair waits for the prompt that the key should open.
+                if isinstance(key, tuple):
+                    child.send(key[0])
+                    child.expect_exact(key[1])
+                else:
+                    child.send(key)
             child.expect_exact(prompt)
             child.send("y")
             child.expect_exact(result)
@@ -37,7 +42,7 @@ def run(package, root):
     spec.write_text(json.dumps(dict(schema_version=1, bindAddress="127.0.0.1", listenPort=10553, zones=[])))
     assert cli("--coredns-apply", str(spec), "--coredns-expect", "0")["revision"] == 1
     down, enter = "\x1b[B", "\r"
-    edit(["a", enter, "example.test", enter, down, enter, "a", enter, "@", enter,
+    edit(["a", enter, (enter, "A value is required."), "example.test", enter, down, enter, "a", enter, "@", enter,
           down, enter, down, enter, down, enter, "192.0.2.1", enter, "s"],
          "Publish the validated changes?", '"revision":2')
     active = cli("--coredns-show", "active")
@@ -45,7 +50,9 @@ def run(package, root):
     assert zone["name"] == "example.test"
     record, = zone["records"]
     assert record["name"] == "@" and record["value"] == "192.0.2.1" and record["type"] == "A"
-    edit(["x", "y", "q"], "Discard the entire draft?", '"status":"cancelled"')
+    # Enter alone must decline a destructive decision. Confirming the next
+    # deletion and then discarding the draft still leaves the revision intact.
+    edit([("x", "Delete the selected entry?"), enter, "x", "y", "q"], "Discard the entire draft?", '"status":"cancelled"')
     assert cli("--coredns-show", "active") == active
     edit(["x", "y", "s"], "Publish the validated changes?", '"revision":3')
     assert not cli("--coredns-show", "active")["specification"]["zones"]
