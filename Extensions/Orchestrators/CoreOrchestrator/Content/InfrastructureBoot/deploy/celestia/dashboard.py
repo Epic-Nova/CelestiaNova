@@ -90,10 +90,24 @@ def deployment_rows(cfg, access, networks, site_networks):
     # Approved release inventory, independent of the live package worker's
     # connectivity. Never project image credentials or the deployment inputs.
     if "internal" in networks and access.get("packages") is True:
+        catalog = cfg.get("catalog", {})
+        sources = catalog.get("packages", {}) if catalog.get("version") == 1 else {}
         for role, image in sorted(cfg.get("packages", {}).items()):
+            attrs = package_attributes(image)
+            source = sources.get(role, {})
+            if (source.get("digest") == image.rsplit("@", 1)[-1] and role != "network-portal"
+                    and re.fullmatch(r"https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.git",
+                                     source.get("repository", ""))
+                    and re.fullmatch("[a-f0-9]{40}", source.get("ref", ""))
+                    and sites.DOMAIN.fullmatch(source.get("domain", ""))
+                    and (source.get("context") == "." or all(re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*", part)
+                        for part in source.get("context", "").split("/")))):
+                attrs.extend(dict(label=label, value=source[key]) for label, key in [
+                    ("Domain", "domain"), ("Git repository", "repository"),
+                    ("Commit", "ref"), ("Build context", "context")])
             yield dict(id="package:" + role, network="internal", section="fleet", kind="Pinned package",
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
-                       attributes=package_attributes(image),
+                       attributes=attrs,
                        actions=[])
     if not site_networks or not cfg.get("delegation"):
         return
@@ -277,6 +291,13 @@ class Dashboard:
         operations = dict(profiles=profiles, sites=sorted(site_networks))
         snapshot = primary_snapshot(control)
         binding = (account, jti, snapshot["term"], ops.digest(cfg))
+        # Keep the original file digest for reauthorization after the DNS lookup.
+        if cfg.get("catalog", {}).get("version") == 1 and site_networks:
+            installed = cfg["catalog"]["packages"]
+            require(all(item["digest"] == cfg["packages"][role].rsplit("@", 1)[-1]
+                        for role, item in installed.items()))
+            cfg = dict(cfg, sites=dict(cfg["sites"], installed=installed,
+                                       browse="internal" in networks and access.get("packages") is True))
         op = msg["op"]
 
         def traffic(request):

@@ -478,6 +478,31 @@ def download_mount(keys, primary_uid):
     return ('--mount', f'type=bind,src={folder},dst={folder},readonly')
 
 
+def public_catalog(req):
+    """Project immutable package references without credentials, recipes, or private paths."""
+    packages = {}
+    for role, image in sorted(req['images'].items()):
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', role):
+            continue
+        digest = image.rsplit('@', 1)[-1]
+        if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+            continue
+        row = packages[role] = dict(digest=digest)
+        src = req['sources'].get(role)
+        if not src or role == 'network-portal':
+            continue
+        repo = re.fullmatch(r'(?:https://github\.com/|git@github\.com:)([a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.git)',
+                            src.get('repository',''))
+        context = src.get('context','')
+        domain = src.get('domain','')
+        if (repo and len(repo[1]) <= 256 and re.fullmatch('[a-f0-9]{40}', src.get('ref',''))
+                and len(domain) <= 253 and re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', domain)
+                and len(context) <= 256 and (context == '.' or
+                    all(re.fullmatch('[a-zA-Z0-9_][a-zA-Z0-9_.-]*', part) for part in context.split('/')))):
+            row.update(domain=domain, repository='https://github.com/'+repo[1], ref=src['ref'], context=context)
+    return dict(version=1, packages=packages)
+
+
 def dashboard(req, public):
     """Use one server-generated account UUID for the Auth claim and Mesh ACL."""
     digest = req.get('owner_email_hash')
@@ -498,7 +523,7 @@ def dashboard(req, public):
                                      addresses=[public], subdomains=True)}
     cfg = dict(account=account, address=networks('celestia')[-1][1],
                auth_origin='https://'+services['auth-api']['domain'], public_ip=public,
-               zones=zones, packages=req['images'])
+               zones=zones, packages=req['images'], catalog=public_catalog(req))
     put(folder/'dashboard-owner.json', json.dumps(cfg))
     return dict(initial_account=account, owner_email_hash=digest)
 
@@ -1063,7 +1088,7 @@ def main():
         if 'server_build' in req:
             generated_services(req)
         print('NOVA_STAGE dashboard',flush=True)
-        binding=dashboard(req,public)
+        binding=dashboard(dict(req,images=images),public)
         print('Provisioning databases',flush=True)
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
         req['attempt']=secrets.token_hex(16)

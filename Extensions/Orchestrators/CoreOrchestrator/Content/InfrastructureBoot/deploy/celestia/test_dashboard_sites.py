@@ -39,6 +39,28 @@ class SiteTests(unittest.TestCase):
         fake.start()
         self.addCleanup(fake.stop)
 
+    def test_installed_application(self):
+        application = dict(domain=DOMAIN, digest="sha256:" + 64*"a", ref=40*"b",
+                           repository="https://github.com/example/project.git")
+        self.cfg.update(browse=True, installed={"novaverse": application})
+        self.assertEqual(set(self.options()), {"site.verify", "site.assign"})
+        with self.assertRaises(PermissionError):
+            self.chunk(b"index")
+        with self.assertRaises(ValueError):
+            self.prepare("assign", source="git:portfolio-web")
+        state = self.prepare("assign", source="git:novaverse")
+        with patch.dict(self.answers, {("_celestia." + DOMAIN, "TXT"): set()}), self.assertRaises(sites.Conflict):
+            self.confirm(state)
+        with patch.dict(application, ref="c"*40), self.assertRaises(sites.Conflict):
+            self.confirm(state)
+        self.confirm(state)
+        self.assertEqual(self.doc()["assignment"], dict(source="git:novaverse",pin="b"*40))
+        self.do("assign", source="package:novaverse")
+        self.assertEqual(self.doc()["assignment"]["pin"], application["digest"])
+        self.cfg["browse"] = False
+        with self.assertRaises(PermissionError):
+            self.prepare("assign", source="package:novaverse")
+
     def test_temporary_cloudflare(self):
         pair = ["alice.ns.cloudflare.com", "bob.ns.cloudflare.com"]
         policy = self.cfg["zones"][ZONE]

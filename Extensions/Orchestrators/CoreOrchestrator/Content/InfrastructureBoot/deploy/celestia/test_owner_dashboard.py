@@ -41,6 +41,25 @@ class OwnerDashboardTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_only_approved_internal_packages_report_matching_git_pins(self):
+        image = 'sha256:' + 64 * 'b'
+        source = dict(repository='https://github.com/Test/Website.git', ref=40*'a',
+                      context='Frontend', domain='example.test', digest=image)
+        self.spec['catalog'] = dict(version=1, packages={'novaverse': source})
+        self.spec['packages']['novaverse'] = image
+        write_json(self.file, self.spec)
+        self.state.mkdir(mode=0o700)
+        owner.configure(self.file, self.state)
+        cfg = private_json(self.state / 'dashboard.json')
+        def rows(networks, access=True):
+            return {r['id']: r for r in dashboard.deployment_rows(cfg, {'packages':access}, networks, set())}
+        self.assertEqual(rows({'first'}), {})
+        self.assertEqual(rows({'internal'}, False), {})
+        attrs = rows({'internal'})['package:novaverse']['attributes']
+        self.assertIn(dict(label='Git repository',value=source['repository']),attrs)
+        cfg['packages']['novaverse'] = 'sha256:' + 64 * 'c'
+        self.assertEqual(len(rows({'internal'})['package:novaverse']['attributes']),2)
+
     def test_owner_control_and_delegation(self):
         with patch.object(owner, "lookup", return_value={"NS.EXAMPLE.TEST"}), owner.enabled(self.state):
             origin = private_json(self.state / "sites" / "origin.json")

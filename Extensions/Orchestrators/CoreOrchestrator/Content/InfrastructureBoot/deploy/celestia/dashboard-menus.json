@@ -30,11 +30,12 @@
     {
       "id": "sites",
       "label": "Websites",
-      "description": "Choose a network, verify DNS and stage a static website. Publishing and rollback each need confirmation.",
+      "description": "Verify DNS, connect an installed application or stage a static website. Review changes before publishing.",
       "empty": "No websites match this view. A new site requires a delegated zone.",
       "unavailable": "The release store is unavailable. Check the storage mount and delegated zones.",
       "commands": {
         "site.create": {"source": "onboarding", "fields": {"domain": "text", "name": "text"}},
+        "site.assign": {"source": "site", "fields": {"source": "select"}},
         "site.verify": {"source": "site"},
         "site.stage": {
           "source": "site",

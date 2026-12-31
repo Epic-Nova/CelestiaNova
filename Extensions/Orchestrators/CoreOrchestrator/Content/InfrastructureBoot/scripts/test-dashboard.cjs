@@ -138,7 +138,7 @@ async function run(){
      assert.equal(await page.locator('#nc-layers button').count(),4);
      assert.ok(!(await page.content()).includes(token));
      assert.deepEqual(await page.locator('#nc-tabs button').evaluateAll(tabs=>tabs.map(t=>t.dataset.section)),
-       ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups']);
+       ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups', 'packages']);
      await click('Services');
      await screenshot('control');
      await click('VPN profiles');
@@ -173,8 +173,9 @@ async function run(){
        await mobile();
      }
      await page.locator('#nc-layers .nc-third').click();
-     assert.equal(await page.locator('#nc-rows .nc-row').count(),1);
+     assert.equal(await page.locator('#nc-rows .nc-row').count(),2);
      await click('All layers');
+     await click('Services');
      await click('Edit weight');
      await page.locator('[name=weight]').fill('33');
      await click('Review');
@@ -205,6 +206,14 @@ async function run(){
      await page.getByText(/Published release/).waitFor();
      assert.ok(limitedOnce);
      await page.locator('a[href="https://studio.customer.test/"]').waitFor();
+     await click('New site');await click('Browse packages and Git sources');
+     await click('Git sources');await click('Continue');
+     assert.equal(await page.locator('#nc-form [name=domain]').inputValue(),'app.customer.test');
+     await click('Review');await click('Confirm change');
+     await click('Assign source');await click('Git sources');await click('Review');
+     await page.getByText(/link app.customer.test to git:novaverse/).waitFor();
+     await click('Confirm change');
+     await page.getByText('git:novaverse',{exact:true}).waitFor();
      await click('Disconnect');
      await page.locator('#nc-connect').waitFor();
      assert.equal(revoked,1);
@@ -217,7 +226,7 @@ async function run(){
      await page.getByText('Sign in to Nova ID again to continue.').waitFor();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),0);
      assert.deepEqual(errs,[]);
-     console.log('PASS portal login, CSRF, approval, four networks, nine menus, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
+     console.log('PASS portal login, CSRF, approval, four networks, ten menus, Git source assignment, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
    }catch(error){
      console.log('Feedback:',await page.locator('#nc-feedback').textContent().catch(()=>''),await page.locator('#nc-error').textContent().catch(()=>''),errs);
      throw error;

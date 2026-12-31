@@ -1,0 +1,62 @@
+import base64
+import contextlib
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import owner
+import owner_receiver
+import upgrade_controls as module
+
+
+class Controls(unittest.TestCase):
+    def test_exact_payload_and_catalog(self):
+        with patch.object(owner,'private',return_value=b'{"identity":"/fake"}'), \
+             patch.object(owner.bootstrap,'owner_connection',return_value=contextlib.nullcontext(['ssh'])), \
+             patch.object(module.subprocess,'run') as command:
+            module.send(Path('/fake'))
+        code=command.call_args.kwargs['input'].decode()
+        compile(code,'remote','exec')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            marker=dict(initial_account='user', images={'novaverse':'sha256:'+'1'*64},sources={})
+            (root/'installed.json').write_text(json.dumps(marker))
+            cfg=root/'secrets/celestia/dashboard-owner.json'
+            cfg.parent.mkdir(parents=True)
+            raw=b'{"account":"user","zones":{}}'
+            cfg.write_bytes(raw)
+            cfg.chmod(0o600)
+            with patch.object(module,'docker',side_effect=['healthy','[]','1']), \
+                 patch.object(module,'public_catalog',owner_receiver.public_catalog,create=True), \
+                 patch.object(module,'restart') as restart, patch.object(module.signal,'signal'):
+                module.upgrade(root,{},'')
+                self.assertIn('novaverse',json.loads(cfg.read_bytes())['catalog']['packages'])
+                restart.assert_called_once()
+            cfg.write_bytes(raw)
+            with patch.object(module,'docker',side_effect=['healthy','[]','0']), \
+                 patch.object(module,'public_catalog',owner_receiver.public_catalog,create=True), \
+                 patch.object(module,'restart'), patch.object(module.signal,'signal'), self.assertRaises(RuntimeError):
+                module.upgrade(root,{},'')
+            self.assertEqual(cfg.read_bytes(),raw)
+
+    def test_pinned_modules(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp).resolve()/'dashboard.py'
+            path.write_bytes(b'old')
+            known={path.name:[hashlib.sha256(b'old').hexdigest()]}
+            payload={path.name:base64.b64encode(b'new').decode()}
+            with patch.object(module,'BASE',path.parent),patch.object(module,'ORIGINAL',known), \
+                    patch.object(module,'replace',lambda p,d,i:p.with_suffix('.next').write_bytes(d) and p.with_suffix('.next').replace(p)):
+                def apply(data,restore=False):
+                    module.patch_modules(data,restore,os.geteuid())
+                apply(payload)
+                self.assertEqual(path.read_bytes(),b'new')
+                apply(payload,True)
+                self.assertEqual(path.read_bytes(),b'old')
+                path.write_bytes(b'custom')
+                with self.assertRaises(RuntimeError):
+                    apply(payload)

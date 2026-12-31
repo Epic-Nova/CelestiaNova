@@ -173,6 +173,22 @@ def live(path, doc):
     return digest
 
 
+def installed_sources(cfg, domain):
+    # A Plan route is fixed at provisioning. Never turn user input into a Git fetch
+    # or redirect one tenant's hostname to another tenant's private container.
+    result = {}
+    for role, item in cfg.get("installed", {}).items():
+        if item.get("domain") != domain:
+            continue
+        if not cfg.get("browse") or role not in ("novaverse", "document-center", "portfolio-web", "studio-web"):
+            raise PermissionError
+        check(not result and re.fullmatch(r"sha256:[0-9a-f]{64}", item["digest"]))
+        result["package:" + role] = item["digest"]
+        if item.get("repository") and re.fullmatch("[0-9a-f]{40}", item.get("ref", "")):
+            result["git:" + role] = item["ref"]
+    return result
+
+
 def view(cfg, networks):
     root = directory(cfg)
     rows = []
@@ -192,6 +208,7 @@ def view(cfg, networks):
         rid = "site:" + folder.name
         try:
             path, doc, spec = _profile(root, rules, networks, rid)
+            choices = installed_sources(cfg, folder.name)
         except (PermissionError, FileNotFoundError):
             continue
         active, candidate = live(path, doc), doc["candidate"]
@@ -213,11 +230,22 @@ def view(cfg, networks):
                   if doc["verified"] else "Pending"),
                  ("Staged", candidate or "None"), ("Live release", active or "None"),
                  ("Revision", str(doc["revision"]))]
+        if choices:
+            source = doc.get("assignment", {})
+            linked = choices.get(source.get("source")) == source.get("pin") and bool(source.get("pin"))
+            actions = [actions[0], action("assign", "Assign source", [
+                dict(id="source", label="Installed package or Git build", type="select", required=True,
+                     options=list(choices))])]
+            attrs = [(k,v) for k,v in attrs if k not in ("Staged", "Live release")]
+            attrs.append(("Assigned source", source["source"] if linked else "Unassigned"))
+            attrs.append(("Deployment", "Plan-managed container"))
+            if linked:
+                attrs.append(("Pinned revision", source["pin"]))
         for event in doc.get("history", []):
             stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(event["timestamp"]))
             attrs.append((event["action"].capitalize() + " · " + event["release"][:12], stamp))
-        rows.append(dict(id=rid, network=spec["network"], section="sites", kind="Static website",
-                         name=doc["name"], status="healthy" if active else "degraded", detail=folder.name,
+        rows.append(dict(id=rid, network=spec["network"], section="sites", kind="Application website" if choices else "Static website",
+                         name=doc["name"], status="healthy" if (linked if choices else active) else "degraded", detail=folder.name,
                          attributes=[dict(label=k, value=v) for k, v in attrs], actions=actions))
     return rows
 
@@ -261,6 +289,8 @@ def verified_upload(path, account, digest):
 
 def upload(cfg, networks, account, msg):
     path, _, _ = profile(cfg, networks, msg["id"])
+    if installed_sources(cfg, path.name):
+        raise PermissionError
     total, offset, fmt = msg["total"], msg["offset"], msg["format"]
     check(fmt in ("html", "zip") and type(total) is int and 0 < total <= LIMIT
           and type(offset) is int and 0 <= offset < total)
@@ -322,6 +352,15 @@ def prepare(cfg, networks, account, rid, command, fields):
         return ("Register " + domain + " in " + spec["network"] + " and issue a DNS challenge.",
                 dict(command=command, domain=domain, name=name, spec=spec))
     path, doc, spec = profile(cfg, networks, rid)
+    choices = installed_sources(cfg, path.name)
+    if command == "site.assign":
+        source = fields["source"]
+        check(source in choices and not live(path, doc))
+        pin = choices[source]
+        return (f"Verify DNS and link {path.name} to {source} · {pin}. The installed container keeps serving traffic.",
+                dict(command=command, rid=rid, revision=doc["revision"], spec=spec, digest=pin, source=source))
+    if choices and command != "site.verify":
+        raise PermissionError
     caption = {"site.verify": "Check delegation, addresses and TXT for", "site.stage": "Stage files for",
                "site.publish": "Switch live release for", "site.rollback": "Restore a previous release for",
                "site.suspend": "Remove the live release of"}[command]
@@ -363,7 +402,7 @@ def confirm(cfg, networks, account, state, guard=lambda: None):
                 work.rename(root / domain)
         return "Site created. Set the DNS records shown in the project."
     path, doc, spec = profile(cfg, networks, state["rid"])
-    if command in ("site.verify", "site.publish", "site.rollback"):
+    if command in ("site.assign", "site.verify", "site.publish", "site.rollback"):
         verify(path.name, doc, spec)
     with locked(path):
         path, doc, spec = profile(cfg, networks, state["rid"])
@@ -400,6 +439,11 @@ def confirm(cfg, networks, account, state, guard=lambda: None):
                 old = next(x for x in reversed(doc["releases"]) if x != live(path, doc))
                 doc["releases"].remove(old)
                 doc["published"] = [d for d in doc["published"] if d != old]
+        elif command == "site.assign":
+            if installed_sources(cfg, path.name).get(state["source"]) != digest or live(path, doc):
+                raise Conflict
+            doc["assignment"] = dict(source=state["source"], pin=digest)
+            doc["verified"] = int(time.time())
         elif command == "site.verify":
             doc["verified"] = int(time.time())
         elif command == "site.suspend":
@@ -433,5 +477,5 @@ def confirm(cfg, networks, account, state, guard=lambda: None):
             if old:
                 with suppress(OSError):
                     shutil.rmtree(path / "releases" / old)
-    return {"site.stage": "Release staged. Live content is unchanged.", "site.verify": "DNS verified.",
+    return {"site.assign": "Installed application linked. DNS verified.", "site.stage": "Release staged. Live content is unchanged.", "site.verify": "DNS verified.",
             "site.suspend": "Website suspended."}.get(command, "Published release " + digest[:12] + ".")

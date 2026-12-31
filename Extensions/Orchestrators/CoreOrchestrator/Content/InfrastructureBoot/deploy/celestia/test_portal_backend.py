@@ -21,7 +21,7 @@ from server_registry import write_json
 
 def sample(root):
     networks = {
-        "core": dict(party="internal", label="Core infrastructure", owner="Network operations"),
+        "internal": dict(party="internal", label="Core infrastructure", owner="Network operations"),
         "first": dict(party="first", label="Epic Nova", owner="Epic Nova"),
         "partner": dict(party="second", label="Partner sandbox", owner="Studio"),
         "client": dict(party="third", label="Demo tenant", owner="Customer"),
@@ -29,18 +29,22 @@ def sample(root):
     sites = root / "sites"
     sites.mkdir(mode=0o700)
     cfg = dict(schema_version=1, networks=networks, operators={mesh.OWNER: dict(
-        networks=list(networks), keys=True, menus=["vpn", "certificates"], sites=["client"], profiles={})},
+        networks=list(networks), keys=True, packages=True, menus=["vpn", "certificates"], sites=["client"], profiles={})},
         sites=dict(root=str(sites), integrations={"legal_url": "https://legal.example.test/banner",
                   "account_url": "https://portal.example.test/network/?account-settings=open"},
                   zones={"customer.test": dict(network="client", subdomains=True,
                          addresses=["192.0.2.10"], nameservers=["ns1.example.test", "ns2.example.test"])}),
+        packages={"novaverse":"sha256:" + 64*"a"},
+        catalog=dict(version=1, packages={"novaverse": dict(domain="app.customer.test", digest="sha256:" + 64*"a",
+                    repository="https://github.com/Test/Website.git", ref=40*"b", context=".")}),
+        delegation=str(root/"delegation.json"),
         operations={"profiles": {}})
     for i, (network, kind, label) in enumerate([
-        ("core", "gateways", "Frankfurt ingress"), ("core", "gateways", "Amsterdam ingress"),
+        ("internal", "gateways", "Frankfurt ingress"), ("internal", "gateways", "Amsterdam ingress"),
         ("first", "mail", "mail.example.test"), ("first", "dns", "ns.example.test"),
         ("first", "backups", "Encrypted backups"), ("partner", "dns", "partner.example.test"),
-        ("client", "dns", "customer.test"), ("core", "fleet", "Ubuntu base"),
-        ("core", "backups", "Staging mirror"), ("partner", "fleet", "Studio API")]):
+        ("client", "dns", "customer.test"), ("internal", "fleet", "Ubuntu base"),
+        ("internal", "backups", "Staging mirror"), ("partner", "fleet", "Studio API")]):
         key = "test" + str(i)
         folder = root / key
         folder.mkdir(mode=0o700)

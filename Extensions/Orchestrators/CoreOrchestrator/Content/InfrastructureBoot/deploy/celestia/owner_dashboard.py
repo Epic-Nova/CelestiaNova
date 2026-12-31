@@ -94,7 +94,7 @@ def configure(file, root):
                   menus=["vpn", "certificates", "sites", "dns", "fleet"], packages=True,
                   keys="keys" in workers, profiles={k: p["commands"] for k, p in profiles.items()})
     write_json(root / "dashboard.json", dict(schema_version=1, networks=networks, operators={account: access},
-               sites=sites, operations=dict(profiles=profiles), keys=workers.get("keys"), packages=packages,
+               sites=sites, operations=dict(profiles=profiles), keys=workers.get("keys"), packages=packages, catalog=cfg.get("catalog", {}),
                delegation=str(root / "delegation.json")))
     # The static origin only mounts this subdirectory read-only, without
     # access to the primary's operator ACL, credentials or command inboxes.
