@@ -620,18 +620,51 @@ def check_sources(workspace, plan):
     note(tr('Check Git access, commit IDs, build files and SQL templates.', 'Prüfe Git-Zugriff, Commit-IDs, Build-Dateien und SQL-Vorlagen.'))
     try:
         owner.owner_databases.install_payload()
-        with busy(tr('Checking Git commits, build files and SQL templates …', 'Prüfe Git-Commits, Build-Dateien und SQL-Vorlagen …')):
-            owner.execute(workspace, 'fetch', plan)
+        owner.execute(workspace, 'fetch', plan, wizard=ui)
     except owner.owner_sources.BuildInputError as exc:
         raise SetupError(tr(f'Check the build context or template. {exc}', f'Prüfe den Build-Kontext oder die Vorlage. {exc}')) from None
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         raise SetupError(tr('Git or package check failed. Check repository access, commits and build files.', 'Git- oder Paketprüfung fehlgeschlagen. Prüfe Repository-Zugriff, Commits und Build-Dateien.')) from None
 
 
+def review_portfolio(workspace, path, raw, plan):
+    # Older pinned plans used Dockerfile and host ports for these two subtrees.
+    defaults = enabled(json.loads((HERE.parent/'examples/ubuntu22-owner.infraboot').read_bytes()))
+    changes = {}
+    for name in ('portfolio-api', 'portfolio-web'):
+        app = enabled(plan).get(name)
+        preset = defaults[name]
+        if (app and app['dockerfile']=='Dockerfile' and app['context']==preset['context']
+                and app['repository']==preset['repository']):
+            changes[name] = dict(dockerfile=preset['dockerfile'], port=preset['port'])
+    if not changes or path != workspace/"owner.infraboot":
+        return raw, plan
+    details = [f"{name}   /   {item['dockerfile']}   ·   {item['port']}" for name,item in changes.items()]
+    choice = ui.choose(tr('Use built-in templates for Portfolio? Existing Git commits and domains stay pinned.',
+                          'Portfolio-Vorlagen verwenden? Git-Commits und Domains bleiben erhalten.')
+                       +'\n\n'+'\n'.join(details), [
+        ('preset', tr('Save templates and container ports','Vorlagen und Container-Ports speichern')),
+        ('keep', tr('Keep repository Dockerfiles','Dockerfiles aus Repository behalten'))])
+    if choice!='preset':
+        return raw, plan
+    import owner_menu
+    try:
+        draft = owner_menu.Plan(workspace,path)
+        require(draft.original==raw, tr('Plan changed. Reopen setup.', 'Plan geändert. Setup neu öffnen.'))
+        for name,fields in changes.items():
+            draft.apps[name].update(fields)
+        draft.check(save=True)
+        return selected(workspace,path)
+    except owner_menu.Invalid as exc:
+        raise SetupError(str(exc)) from None
+
+
 def setup(workspace, path):
     with busy(tr('Checking plan and Git sources …', 'Prüfe Plan und Git-Quellen …')):
         raw, plan = selected(workspace, path)
     require(sys.stdin.isatty(), tr('Start setup in your local terminal.', 'Starte das Setup im lokalen Terminal.'))
+    if ui:
+        raw, plan = review_portfolio(workspace,path,raw,plan)
     note(tr('Selected plan ·', 'Ausgewählter Plan ·'), path)
     note(tr('Active applications ·', 'Aktive Anwendungen ·'), ', '.join(enabled(plan)))
     note(tr('Workspace ·', 'Arbeitsordner ·'), workspace)

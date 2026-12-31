@@ -78,7 +78,9 @@ class BuildOnHost(unittest.TestCase):
     def test_actual_committed_inputs(self):
         spec=dict(celestia=owner_build.revision(),providers=owner_build.PROVIDER_REV)
         plan=json.loads((self.root/'owner.infraboot').read_bytes())
+        (self.root/"env/portfolio-api.env").write_bytes(b"")
         owner_build.prepare(self.root,plan,owner.private)
+        self.assertTrue((self.root/"env/portfolio-api.env").read_bytes().startswith(b"APP_KEY=base64:"))
         self.assertEqual(len(owner.owner_providers.release(self.root,owner.private)[3]),2)
         config=json.loads((self.root/'owner.json').read_bytes())
         config.update(identity='/tmp/test-sk',server_build=spec)

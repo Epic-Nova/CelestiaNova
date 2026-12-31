@@ -137,12 +137,52 @@ def check_identity(path):
     return path
 
 
+def prepare_stream(stream, wizard):
+    # Only the three fixed markers may reach Canvas. Keep the profile bytes private.
+    from owner_language import tr
+    labels = {
+        b'nova:ssh\n': tr('Server authenticated', 'Server authentifiziert'),
+        b'nova:packages\n': tr('Install Ubuntu packages', 'Ubuntu-Pakete installieren'),
+        b'nova:vpn\n': tr('Configure WireGuard and firewall', 'WireGuard und Firewall einrichten'),
+    }
+    output = bytearray()
+    with contextlib.ExitStack() as stack:
+        update = None
+        for line in stream:
+            if line not in labels:
+                output.extend(line)
+                continue
+            try:
+                if line == b'nova:ssh\n' and update is None:
+                    update = stack.enter_context(wizard.busy(labels[line], terminal=True,
+                        subtitle='SSH   /   Ubuntu 22.04', percent=0))
+                elif update:
+                    update(labels[line], 'SSH   /   Ubuntu 22.04', 33 if line==b'nova:packages\n' else 66)
+            except (OSError, subprocess.SubprocessError):
+                update = None
+    return bytes(output)
+
+
 def capture(argv, *, data=None, timeout=120, failure="Command failed.", account=None):
     fido = Path(argv[0]).name == 'ssh-keygen' or 'PubkeyAuthentication=yes' in argv or 'IdentitiesOnly=yes' in argv
     env = fido_env() if fido and 'PasswordAuthentication=yes' not in argv else ssh_env()
     if account and os.environ.get('CELESTIA_OWNER_CANVAS') == '1':
         env = fido_env()
         env['CELESTIA_BOOTSTRAP_ACCOUNT'] = account
+        # The SSH child needs a real stderr tty for the masked askpass dialog.
+        # Drain stdout concurrently while SSH consumes the bootstrap script.
+        from concurrent.futures import ThreadPoolExecutor
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        import owner_canvas
+        wizard = owner_canvas.Wizard(canvas_tool(), Invalid)
+        wizard.step(4, 'WireGuard')
+        reader, writer = os.pipe()
+        with os.fdopen(reader,'rb') as stream, ThreadPoolExecutor(max_workers=1) as pool:
+            with os.fdopen(writer,'wb') as sink:
+                result = pool.submit(prepare_stream,stream,wizard)
+                proc = subprocess.run(argv, input=data, stdout=sink, env=env, timeout=timeout)
+            require(proc.returncode==0, failure)
+            return result.result()
     result = subprocess.run(argv, input=data, stdout=subprocess.PIPE, env=env, timeout=timeout)
     require(result.returncode == 0, failure)
     return result.stdout
@@ -491,6 +531,8 @@ def prepare(args):
     peer = wg_key(capture([tool("wg"), "pubkey"], data=(private + "\n").encode(),
                           failure="Could not derive the WireGuard public key.").decode().strip())
     fields["CELESTIA_PEER_KEY"] = peer
+    if os.environ.get('CELESTIA_OWNER_CANVAS')=='1':
+        fields["CELESTIA_SETUP_PROGRESS"] = "1"
     exports = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in fields.items())
     elevate = "" if args.bootstrap_user == "root" else "sudo -n "
     command = [*ssh_base(host_key), "-o", "PasswordAuthentication=yes", "-o", "IdentityFile=none",
@@ -502,6 +544,8 @@ def prepare(args):
                    failure="Prepare failed. Check SSH and the server console. Retry with identical arguments.")
     write_new(output, profile(data, private, peer, f"{args.host}:{args.wg_port}"))
     pending.unlink()
+    if os.environ.get('CELESTIA_OWNER_CANVAS')=='1':
+        return
     print("Profile saved (0600). Import the .conf into WireGuard on this Mac and activate it. "
           "Keep the provider console open, then run commit.")
 

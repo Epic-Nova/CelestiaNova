@@ -47,6 +47,27 @@ class SetupTests(unittest.TestCase):
         self.fetch = mocked.start()
         self.addCleanup(mocked.stop)
 
+    def test_review_legacy_portfolio(self):
+        owner.init(self.root)
+        path=self.root/'owner.infraboot'
+        for node in self.plan['nodes']:
+            if node['id'] in ('portfolio-api','portfolio-web'):
+                node['source'].update(enabled=True,ref='a'*40,dockerfile='Dockerfile',
+                    port='8083' if node['id']=='portfolio-api' else '8084',
+                    domain=node['id']+'.example.test')
+        path.write_text(json.dumps(self.plan))
+        raw,plan=app.selected(self.root,path)
+        with patch.object(app,'ui') as ui:
+            ui.choose.return_value='keep'
+            app.review_portfolio(self.root,path,raw,plan)
+            self.assertEqual(raw,path.read_bytes())
+            ui.choose.return_value='preset'
+            _,changed=app.review_portfolio(self.root,path,raw,plan)
+        for name,recipe,port in [('portfolio-api','@celestia/laravel','8080'),
+                                 ('portfolio-web','@celestia/astro','4321')]:
+            self.assertEqual(app.enabled(changed)[name],
+                dict(app.enabled(plan)[name],dockerfile=recipe,port=port))
+
     def workspace(self, *, keys=True):
         owner.init(self.root)
         provider_fixture(self.root)
@@ -213,7 +234,7 @@ class SetupTests(unittest.TestCase):
         answers = ['j', 'e', '1', 'j', 'n', '192.0.2.1', 'root', 'j', 'j', 'j', 'INSTALL']
         self.assertEqual(self.execute(answers), 0, self.output.getvalue())
         self.assertEqual(self.operations, ['identity', 'prepare', 'probe', 'commit', 'probe', 'apply'])
-        self.fetch.assert_called_once_with(self.root, 'fetch', self.plan)
+        self.fetch.assert_called_once_with(self.root, 'fetch', self.plan, wizard=None)
         self.assertTrue(all(path.read_bytes() == raw for path, raw in old.items()))
         config = json.loads((self.root/'owner.json').read_text())
         self.assertEqual(config['identity'], str(self.root/'keys/id_sk'))

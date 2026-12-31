@@ -70,6 +70,75 @@ impl Paint<'_> {
         }
     }
 
+    fn terminal(&mut self, model: &Value) {
+        let (w, h) = (self.w, self.h);
+        let de = string(model, "language") == "de";
+        let pct = model["percent"].as_u64().unwrap_or(0).min(100) as usize;
+        let tick = if self.motion {
+            (self.time * 8.) as usize
+        } else {
+            0
+        };
+        self.band(0, RAISED);
+        self.at(2, 0, "✦  CELESTIA", ICE);
+        self.at(15, 0, "/  CONSOLE", ACCENT);
+        self.right(0, "● LIVE", GOOD);
+        self.trace(1);
+        self.at(2, 3, &fit(string(model, "subtitle"), w - 12), FOCUS);
+        self.right(3, &format!("{pct}%"), ACCENT);
+        let filled = (w - 4) * pct / 100;
+        self.at(2, 4, &"━".repeat(filled), BRAND);
+        self.at(2 + filled, 4, &"─".repeat(w - 4 - filled), RULE);
+        self.fill(1, 6, w - 2, h - 8, SURFACE);
+        self.fill(1, 6, w - 2, 1, RAISED);
+        self.at(3, 6, "● ● ●", BRAND);
+        self.at(11, 6, &fit(string(model, "title"), w - 26), ICE);
+        self.right(6, string(model, "stats"), MUTED);
+        let lines: Vec<_> = string(model, "notice").lines().collect();
+        let start = lines.len().saturating_sub(h - 11);
+        for (row, line) in lines[start..].iter().enumerate() {
+            let y = 8 + row;
+            let active = start + row + 1 == lines.len();
+            if active {
+                self.fill(2, y, w - 4, 1, RAISED);
+                self.at(
+                    3,
+                    y,
+                    ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"][tick % 8],
+                    FOCUS,
+                );
+            } else {
+                self.at(3, y, "✓", GOOD);
+            }
+            let (action, subject) = line.split_once("   /   ").unwrap_or((line, ""));
+            let col = if w >= 76 { 30 } else { w / 2 };
+            self.at(
+                6,
+                y,
+                &fit(action, if subject.is_empty() { w - 9 } else { col - 7 }),
+                if active { ICE } else { MUTED },
+            );
+            if !subject.is_empty() {
+                self.at(
+                    col,
+                    y,
+                    &fit(subject, w - col - 3),
+                    if active { FOCUS } else { ACCENT },
+                );
+            }
+        }
+        self.at(3, h - 3, "❯", FOCUS);
+        if tick % 8 < 5 {
+            self.at(5, h - 3, "▌", ACCENT);
+        }
+        let status = if de {
+            "Esc  Ausblenden · Vorgang läuft weiter"
+        } else {
+            "Esc  Hide · operation continues"
+        };
+        self.at(2, h - 1, &fit(status, w - 4), MUTED);
+    }
+
     fn trace(&mut self, y: usize) {
         let cols = self.w;
         for x in 0..cols {
@@ -863,6 +932,8 @@ pub(super) fn render(v: &mut View, buf: &mut Buffer) {
         p.at(0, 0, "Resize to 40 × 16 or larger", NOTICE);
     } else if v.help {
         p.guide(v);
+    } else if v.model["terminal"] == true {
+        p.terminal(&v.model);
     } else if let Some(g) = v.graph.as_mut() {
         v.rows = p.graph(g);
         let note = string(&v.model, "notice");

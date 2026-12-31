@@ -88,10 +88,23 @@ class WizardTests(unittest.TestCase):
 
     def test_only_known_status_lines(self):
         wizard = Mock()
-        wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext()
+        update=Mock()
+        wizard.busy.side_effect = lambda *a, **k: contextlib.nullcontext(update)
         canvas.installation(wizard, io.BytesIO(b'other output\nUbuntu packages and private bridges\n'
             b'Building auth-api\nStarting bad\x1b[0m\nChecking provider placement\n'))
-        self.assertEqual([x.kwargs['percent'] for x in wizard.busy.call_args_list], [0, 20, 80])
+        wizard.busy.assert_called_once()
+        self.assertTrue(wizard.busy.call_args.kwargs['terminal'])
+        self.assertEqual([x.args[2] for x in update.call_args_list], [20,80])
+        self.assertIn('auth-api',update.call_args_list[0].args[0])
+
+    def test_prepare_private_bytes_never_reach_panel(self):
+        wizard, update = Mock(), Mock()
+        wizard.busy.return_value=contextlib.nullcontext(update)
+        data=b'nova:ssh\nnova:packages\nnova:vpn\nPrivateKey = secret\n'
+        result=launcher.owner.bootstrap.prepare_stream(io.BytesIO(data),wizard)
+        self.assertEqual(result,b'PrivateKey = secret\n')
+        self.assertEqual(update.call_count,2)
+        self.assertNotIn('secret',str(wizard.mock_calls)+str(update.mock_calls))
 
 
 class DiagnosticTests(unittest.TestCase):

@@ -10,6 +10,8 @@ grep -qx 'ID=ubuntu' /etc/os-release && grep -qx 'VERSION_ID="22.04"' /etc/os-re
     die 'This installer requires Ubuntu 22.04 LTS.'
 [[ -d /run/systemd/system && -n ${CELESTIA_ADMIN_KEY:-} && -n ${CELESTIA_PEER_KEY:-} &&
    -n ${CELESTIA_PUBLIC_IP:-} && -n ${CELESTIA_PUBLIC_HOST:-} ]] || die 'Missing public inputs or systemd.'
+progress() { if [[ ${CELESTIA_SETUP_PROGRESS:-} == 1 ]]; then printf 'nova:%s\n' "$1"; fi; }
+progress ssh
 for service in firewalld ssh.socket; do
     if systemctl is-active --quiet "$service"; then
         die 'An incompatible firewall or SSH socket is active. Use a fresh VM.'
@@ -33,9 +35,11 @@ fi
         fi
     done
     if (("${#missing[@]}")); then
+        progress packages
         apt-get -q update </dev/null >/dev/null
         apt-get -qy --no-install-recommends install "${missing[@]}" </dev/null >/dev/null
     fi
+    progress vpn
     stage="$(mktemp /run/celestia-setup.XXXXXXXXXX)"
     trap 'rm -f -- "$stage"' EXIT
     cat > "$stage" <<'PYTHON'

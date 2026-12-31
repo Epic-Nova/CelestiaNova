@@ -175,9 +175,20 @@ class Wizard:
             try:
                 view.stdin.write(json.dumps(model).encode() + b'\n')
                 view.stdin.flush()
-                yield
+                history = [text]
+                def update(label, subtitle, percent):
+                    history.append(label)
+                    del history[:-40]
+                    frame = dict(notice='\n'.join(history), subtitle=subtitle, percent=percent)
+                    try:
+                        view.stdin.write(json.dumps(frame).encode()+b'\n')
+                        view.stdin.flush()
+                    except (BrokenPipeError, OSError):
+                        pass  # Esc hides progress without interrupting the job.
+                yield update
             finally:
-                view.stdin.close()
+                with contextlib.suppress(BrokenPipeError):
+                    view.stdin.close()
                 view.wait()
 
 
@@ -185,10 +196,13 @@ def installation(wizard, stream):
     """Only take over the terminal after SSH has authenticated and received the plan."""
     phases = ['Ubuntu', 'Images', tr('Databases', 'Datenbanken'), tr('Services', 'Dienste'), tr('Verify', 'Prüfung')]
     fixed = {b'Ubuntu packages and private bridges': (1, tr('Ubuntu packages and private networks', 'Ubuntu-Pakete und private Netze')),
+             b'Initializing KeyForge and private Fleet roles': (2, tr('Initialize KeyForge and Fleet', 'KeyForge und Fleet einrichten')),
              b'Provisioning databases': (3, tr('Provision databases', 'Datenbanken einrichten')),
              b'Checking provider placement': (5, tr('Check providers and services', 'Provider und Dienste prüfen'))}
     actions = {b'Pulling': (2, tr('Pull image', 'Image laden')), b'Building': (2, tr('Build image', 'Image bauen')), b'Starting': (4, tr('Start service', 'Dienst starten'))}
     with contextlib.ExitStack() as active:
+        update = None
+        hidden = False
         for raw in stream:
             line = raw.rstrip(b'\r\n')
             if line in fixed:
@@ -199,11 +213,15 @@ def installation(wizard, stream):
                     continue
                 stage, action = actions[match[1]]
                 label = action + '   /   ' + match[2].decode('ascii')
+            if hidden:
+                continue
+            subtitle = f"SSH   /   {stage} · {phases[stage-1]}"
+            percent = (stage-1)*100//len(phases)
             try:
-                active.close()
-                active.enter_context(wizard.busy(label, stages=phases, stage=stage,
-                                                 percent=(stage-1)*100//len(phases),
-                                                 subtitle='Installation   /   Phase ' + str(stage) + tr(' of 5', ' von 5')))
+                if update is None:
+                    update = active.enter_context(wizard.busy(label, terminal=True,
+                        percent=percent, subtitle=subtitle))
+                else:
+                    update(label, subtitle, percent)
             except (OSError, subprocess.SubprocessError):
-                # An unavailable display must not interrupt a remote installation.
-                print(label, file=sys.stderr)
+                hidden = True

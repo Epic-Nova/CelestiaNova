@@ -82,7 +82,11 @@ def prepare(root, plan, private):
             continue
         path=root/src['env_file']
         previous=private(root,src['env_file'])
-        value=re.sub(rb'(?m)^APP_KEY=$',lambda _:b'APP_KEY=base64:'+base64.b64encode(secrets.token_bytes(32)),previous)
+        if name=='portfolio-api' and src.get('dockerfile')=='@celestia/laravel' and not previous.strip():
+            previous_template=b'APP_KEY=\n'
+        else:
+            previous_template=previous
+        value=re.sub(rb'(?m)^APP_KEY=$',lambda _:b'APP_KEY=base64:'+base64.b64encode(secrets.token_bytes(32)),previous_template)
         if name=='auth-api':
             value=re.sub(rb'(?m)^REDIS_PASSWORD=$',lambda _:b'REDIS_PASSWORD='+secrets.token_urlsafe(32).encode(),value)
         if value!=previous:

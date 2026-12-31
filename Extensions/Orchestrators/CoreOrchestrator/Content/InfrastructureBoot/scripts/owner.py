@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Mac operator. Only committed Git trees cross into Docker's build contexts."""
+import contextlib
 import base64
 import hashlib
 import ipaddress
@@ -353,7 +354,22 @@ if(missing.length)console.log('Incomplete fields:',missing.join(', '));"""
                    cwd=HERE,input=json.dumps(plan).encode(),check=True)
 
 
-def execute(root, action, plan):
+@contextlib.contextmanager
+def source_panel(wizard, plan, spec):
+    if not wizard:
+        yield None
+        return
+    from owner_language import tr
+    total = sum(1 for n in plan['nodes'] if n.get('source',{}).get('enabled')) + bool(spec)
+    with wizard.busy(tr('Review build inputs', 'Build-Dateien prüfen'), terminal=True,
+                     title=tr('Git snapshots', 'Git-Quellen'), subtitle=f'Git   /   0 · {total}', percent=0) as update:
+        def progress(name, index):
+            update(tr('Check sources','Quellen prüfen')+'   /   '+name,
+                   f'Git   /   {index+1} · {total}', index*100//total)
+        yield progress
+
+
+def execute(root, action, plan, *, wizard=None):
     validate(root,plan,action!='fetch')
     if action!='fetch':
         identity,pin,request=collect(root,plan)
@@ -369,26 +385,32 @@ def execute(root, action, plan):
         snapshots=owner_sources.Snapshots(Path(tmp))
         api_domain=next((node['source']['domain'] for node in plan['nodes']
                          if node['id']=='portfolio-api' and node['source']['enabled']), '')
-        for node in plan['nodes']:
-            src=node.get('source')
-            if not src or not src['enabled'] or not src['repository'] or not src['ref']:
-                continue
-            name=node['id']
-            path=Path(tmp)/name
-            recipe=snapshots.fetch(src,path,api_domain=api_domain if name=='portfolio-web' else '')
-            with path.open('rb') as stream:
-                checksum=hashlib.sha256()
-                for block in iter(lambda:stream.read(1024*1024),b''):
-                    checksum.update(block)
-            archives[name]=dict(recipe=recipe,length=path.stat().st_size,digest=checksum.hexdigest())
-            print('Git snapshot ready:',name,src['ref'][:12],src['context'],flush=True)
         spec=json.loads(private(root,'owner.json')).get('server_build') if action=='fetch' else request.get('server_build')
-        builds={}
-        if spec:
-            print('Preparing reviewed infrastructure sources',flush=True)
-            builds=owner_build.contexts(spec,Path(tmp),snapshots)
+        with source_panel(wizard, plan, spec) as progress:
+            for node in plan['nodes']:
+                src=node.get('source')
+                if not src or not src['enabled'] or not src['repository'] or not src['ref']:
+                    continue
+                name=node['id']
+                path=Path(tmp)/name
+                if progress:
+                    progress(name, len(archives))
+                recipe=snapshots.fetch(src,path,api_domain=api_domain if name=='portfolio-web' else '')
+                with path.open('rb') as stream:
+                    checksum=hashlib.sha256()
+                    for block in iter(lambda:stream.read(1024*1024),b''):
+                        checksum.update(block)
+                archives[name]=dict(recipe=recipe,length=path.stat().st_size,digest=checksum.hexdigest())
+                if not progress: print('Git snapshot ready:',name,src['ref'][:12],src['context'],flush=True)
+            builds={}
+            if spec:
+                if progress:
+                    progress('celestia', len(archives))
+                else:
+                    print('Preparing reviewed infrastructure sources',flush=True)
+                builds=owner_build.contexts(spec,Path(tmp),snapshots)
         if action=='fetch':
-            print('Validated configured Git snapshots. No server changes.')
+            if not progress: print('Validated configured Git snapshots. No server changes.')
             return
         if set(archives)!=set(request['sources']):
             raise ValueError('A source is missing')
@@ -429,7 +451,11 @@ def main():
         raw=(Path(sys.argv[3]) if len(sys.argv)>3 else root/'owner.infraboot').read_bytes()
     if len(raw)>262144:
         raise ValueError("Plan too large")
-    execute(root,action,json.loads(raw))
+    wizard = None
+    if action=='deploy' and os.environ.get('CELESTIA_OWNER_CANVAS')=='1':
+        import owner_canvas
+        wizard = owner_canvas.Wizard(bootstrap.canvas_tool(), bootstrap.Invalid)
+    execute(root,action,json.loads(raw),wizard=wizard)
 
 
 if __name__=='__main__':

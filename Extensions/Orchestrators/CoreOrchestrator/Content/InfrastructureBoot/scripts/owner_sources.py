@@ -45,7 +45,8 @@ def git(*args, directory=None):
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
                "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
                "-c", "http.followRedirects=false", *args]
-    return subprocess.check_output(command, cwd=directory, timeout=300)
+    return subprocess.check_output(command, cwd=directory, timeout=300,
+        stderr=subprocess.DEVNULL if os.environ.get('CELESTIA_OWNER_CANVAS')=='1' else None)
 
 
 def head(repo, branch=None):

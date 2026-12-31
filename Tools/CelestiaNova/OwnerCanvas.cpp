@@ -45,7 +45,15 @@ int main(int argc, char** argv) try {
     Json model;
     if (form) {
         std::string request;
-        if (!std::getline(std::cin, request)) return 1;
+        if (busy) {
+            // Keep subsequent status frames on the pipe across the tty switch.
+            char ch;
+            while (true) {
+                if (read(STDIN_FILENO, &ch, 1) != 1 || request.size() > 65536) return 1;
+                if (ch == '\n') break;
+                request += ch;
+            }
+        } else if (!std::getline(std::cin, request)) return 1;
         model = Json::parse(request);
     } else {
         const bool pin = importPin || prompt.find("Enter PIN for ") == 0;
@@ -101,12 +109,33 @@ int main(int argc, char** argv) try {
         // The launcher closes its pipe when the operation finishes. No logs
         // or credentials enter the status panel.
         const auto start = std::chrono::steady_clock::now();
-        const auto label = model.value("notice", "");
+        auto label = model.value("notice", "");
+        std::string pending;
+        const bool terminal = model.value("terminal", false);
+        Json progress = Json::object();
         Core::RunCanvas(model, [&](const Json&) -> Json {
             pollfd channel{done, POLLIN, 0};
-            if (poll(&channel, 1, 0) != 0) return {{"exit", "done"}};
+            while (poll(&channel, 1, 0) > 0) {
+                char bytes[4096];
+                const auto n = read(done, bytes, sizeof(bytes));
+                if (n <= 0 || !terminal) return {{"exit", "done"}};
+                pending.append(bytes, n);
+                if (pending.size() > 65536) return {{"exit", "done"}};
+                for (auto end = pending.find('\n'); end != std::string::npos; end = pending.find('\n')) {
+                    const auto frame = Json::parse(pending.substr(0, end));
+                    pending.erase(0, end + 1);
+                    label = frame.at("notice").get<std::string>();
+                    progress["subtitle"] = frame.at("subtitle");
+                    progress["percent"] = frame.at("percent");
+                }
+            }
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start).count();
+            if (terminal) {
+                progress["notice"] = label;
+                progress["stats"] = std::to_string(ms/1000) + " s";
+                return progress;
+            }
             return {{"notice", label + "\n\n" + std::string(1, "|/-\\"[(ms/150)%4]) +
                     (german ? "  Aktiv · " : "  Active · ") + std::to_string(ms/1000) + " s"}};
         });
