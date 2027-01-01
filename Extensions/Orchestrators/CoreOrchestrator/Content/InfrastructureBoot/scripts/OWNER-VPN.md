@@ -2,6 +2,12 @@
 
 The optional listener gives each enrolled device HTTPS access to the private dashboard at `10.77.240.1`. SSH and the Stalwart admin site remain restricted to the original owner tunnel. Keep the bootstrap WireGuard file and hardware key available for administration.
 
+## Operator approval and downloads
+
+Install the [coordinated Owner 2.0.6 update](../../../../../../Docs/OWNER-UPDATE-2.0.6.md) before testing enrollment. Under **Connect to Celestia**, the **Stay connected for one hour** switch applies to this signed-in browser on the home network. Turn it off for a five-minute connection. The portal renews short access tokens only within the original approval window. Disconnecting, signing out or changing networks ends the approval.
+
+Each device needs a fresh Nova ID authenticator code. If you just signed in, wait for the next code. Check the browser downloads and refresh the device list after any interruption. If a device exists and you lost its private file, revoke just that device before creating its replacement.
+
 ## Team Dashboard delivery from Owner 2.0.5
 
 Follow the [coordinated update and personal delivery guide](../../../../../../Docs/OWNER-UPDATE-2.0.5.md). After the update, check portal enrollment with `python3 upgrade_auth.py --check-2fa`. A person with the appropriate staff grants can sign in to NovaVerse before receiving network access. The team grants do not issue a peer or grant portal administration.

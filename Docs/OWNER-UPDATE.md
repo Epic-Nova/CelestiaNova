@@ -1,6 +1,6 @@
 # Bestehende Installation aktualisieren
 
-**Aktuelles Paket für den Mac** · [Owner-Update 2.0.5 mit Teamzugang und persönlichen VPN-Profilen](OWNER-UPDATE-2.0.5.md). Bei Verwendung des Pakets entfällt der manuelle Updateablauf unten.
+**Aktuelles Paket für den Mac** · [Owner-Update 2.0.6 mit längerer Portal-Freigabe und WireGuard-Download](OWNER-UPDATE-2.0.6.md). Bei Verwendung des Pakets entfällt der manuelle Updateablauf unten.
 
 **Für die aktuelle Version zuerst [Owner-Portal und Zugänge aktualisieren](OWNER-CONTROLS-UPDATE.md).** Die Reihenfolge für Portal und Auth hat sich mit dem größeren Operationskatalog geändert. Die folgenden Abschnitte dienen als Referenz für DNS, Team-Inbox und Mail.
 

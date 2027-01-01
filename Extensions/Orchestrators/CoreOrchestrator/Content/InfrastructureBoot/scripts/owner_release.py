@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 ROLES = ('network-portal', 'auth-api', 'novaverse')
 MAX_PACKAGE = 128 * 1024 * 1024
-RELEASE = 'owner-2.0.5'
+RELEASE = 'owner-2.0.6'
 # 2.0.2 and 2.0.3 differed only in the NovaVerse updater. 2.0.4 needs
 # its own signed-off archive, including the new website build context.
 PREVIOUS_202 = '9495c5d5488b09a480941fd39f2371f82cf687293fb1726820b24a916157fc99'
