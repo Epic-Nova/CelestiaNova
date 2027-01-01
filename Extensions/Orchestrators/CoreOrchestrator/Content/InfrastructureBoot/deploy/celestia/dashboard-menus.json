@@ -168,6 +168,32 @@
         "placement.apply": {"source": "build", "danger": true, "fields": {"host": "select"}},
         "build.image": {"source": "build", "fields": {"name": "text", "binary": "select", "args": "text", "env": "text", "packages": "text"}}
       }
+    },
+    {
+      "id": "servers",
+      "label": "Servers",
+      "description": "Review server identities, private enrollment and allowed rings. Enrollment alone does not grant deployment access.",
+      "empty": "No servers match this view.",
+      "unavailable": "The server inventory is unavailable. Check the owner Primary and its private registry.",
+      "commands": {
+        "server.add": {"source": "server", "fields": {"host": "text", "site": "text", "rings": "text"}, "optional": {"fingerprint": "text"}},
+        "server.rings": {"source": "server", "danger": true, "fields": {"rings": "text"}},
+        "server.pin": {"source": "server", "danger": true, "fields": {"fingerprint": "text"}},
+        "server.recipe": {"source": "server", "danger": true, "fields": {"ring": "select", "role": "text", "packageId": "text", "version": "text", "sha256": "text", "target": "text", "runtime": "select"}},
+        "server.clear": {"source": "server", "danger": true},
+        "server.remove": {"source": "server", "danger": true}
+      }
+    },
+    {
+      "id": "storage",
+      "label": "Storage sources",
+      "description": "Approved package, Git and CDN sources",
+      "empty": "No approved storage sources match this view.",
+      "unavailable": "Storage sources are unavailable. Check the owner catalogue.",
+      "commands": {
+        "storage.add": {"source": "storage", "fields": {"name": "text", "source": "select"}},
+        "storage.remove": {"source": "storage", "danger": true}
+      }
     }
   ]
 }

@@ -203,6 +203,24 @@ class Controls(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'Unexpected management file'):
                     module.install_management(root, worker, [], {})
 
+    def test_owner_can_extend_zones_without_reassigning_an_existing_ring(self):
+        import owner
+        base = dict(network='first', nameservers=['ns.example.net'], addresses=['203.0.113.1'])
+        cfg = {'zones': {'example.net':base}}
+        additions = {ring+'.example.org':dict(base,network=ring,addresses=['10.20.30.1'])
+                     for ring in ('internal','second','third')}
+        with patch.object(module,'validate_zones',owner.validate_zones,create=True):
+            module.add_zones(cfg, additions)
+            module.add_zones(cfg, additions)
+            self.assertEqual(len(cfg['zones']), 4)
+            self.assertEqual(cfg['zones']['example.net'],base)
+            for policy in ({'example.net':dict(base,network='third')},
+                           {'another.example.org':dict(base,network='internal',addresses=['8.8.8.8'])},
+                           {'bad name':base}):
+                with self.assertRaises(ValueError):
+                    module.add_zones(cfg,policy)
+            self.assertEqual(len(cfg['zones']), 4)
+
     def test_server_build_with_inventory_only_repair(self):
         import os
         import subprocess
@@ -216,7 +234,7 @@ class Controls(unittest.TestCase):
             original={}
             payload={}
             for name in module.ORIGINAL:
-                if name=='dashboard_dns.py':
+                if not module.ORIGINAL[name]:
                     payload[name]=base64.b64encode((folder/name).read_bytes()).decode()
                     continue
                 ref='94e3267' if name=='dashboard.py' else revision
@@ -239,6 +257,7 @@ class Controls(unittest.TestCase):
                 for name in original:
                     self.assertEqual((root/name).read_bytes(),(folder/name).read_bytes())
                 apply(True)
-                self.assertFalse((root/'dashboard_dns.py').exists())
+                for name in ('dashboard_dns.py','dashboard_servers.py','dashboard_storage.py'):
+                    self.assertFalse((root/name).exists())
                 for name,data in original.items():
                     self.assertEqual((root/name).read_bytes(),data)

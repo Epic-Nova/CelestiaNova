@@ -130,28 +130,41 @@ def remote(r):
         swap(r, public, old, image, marker, original)
 
 
-def send(workspace):
-    here = Path(__file__).resolve().parent
-    example = json.loads((here.parent/'examples/ubuntu22-owner.infraboot').read_bytes())
-    source = next(n['source'] for n in example['nodes'] if n['id'] == ROLE)
-    check(stock(source), 'Check the bundled portal pin.')
-    upload(workspace, ROLE, source, Path(__file__).read_bytes(), 'Portal')
-
-
-def upload(workspace, role, source, helper, title, checkout=None):
-    '''Transfer a single pinned build and its local upgrade logic over owner SSH.'''
+def connection(workspace, package=None):
+    """Reuse only the already verified owner identity for one guided installation."""
     import owner
-    import owner_sources
-    import owner_receiver
+    if package is not None:
+        return package.connection(workspace)
     cfg = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(cfg['identity']).expanduser()
     check(identity.is_absolute(), 'Check the owner identity path.')
     pin = workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
-    print('Fetching reviewed', title, 'revision', source['ref'], flush=True)
+    return owner.bootstrap.owner_connection(identity,pin)
+
+
+def send(workspace, *, package=None):
+    here = Path(__file__).resolve().parent
+    example = json.loads((here.parent/'examples/ubuntu22-owner.infraboot').read_bytes())
+    source = next(n['source'] for n in example['nodes'] if n['id'] == ROLE)
+    check(stock(source), 'Check the bundled portal pin.')
+    upload(workspace, ROLE, source, Path(__file__).read_bytes(), 'Portal', package=package)
+
+
+def upload(workspace, role, source, helper, title, checkout=None, *, package=None):
+    '''Transfer a single pinned build and its local upgrade logic over owner SSH.'''
+    import owner
+    import owner_sources
+    import owner_receiver
+    if package is None:
+        print('Fetching reviewed', title, 'revision', source['ref'], flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp)/role
-        snapshots = owner_sources.Snapshots(Path(tmp))
-        recipe = snapshots.local(source, archive, checkout) if checkout else snapshots.fetch(source, archive)
+        if package is None:
+            snapshots = owner_sources.Snapshots(Path(tmp))
+            recipe = snapshots.local(source, archive, checkout) if checkout else snapshots.fetch(source, archive)
+        else:
+            check(checkout is None, 'A release bundle cannot use a local checkout.')
+            recipe = package.archive(role, source, archive)
         checksum = hashlib.sha256()
         with archive.open('rb') as stream:
             for block in iter(lambda: stream.read(1024*1024), b''):
@@ -160,10 +173,10 @@ def upload(workspace, role, source, helper, title, checkout=None):
         request = dict(images={}, env={role:''}, sources={role:source}, archives={role:meta})
         code = Path(owner_receiver.__file__).read_bytes()
         command = ("sudo -n /usr/bin/python3 -I -c 'import sys,types; r=types.ModuleType(\"receiver\");"
-                   f"exec(sys.stdin.buffer.read({len(code)}),r.__dict__);"
+                   f"sys.modules[r.__name__]=r;exec(sys.stdin.buffer.read({len(code)}),r.__dict__);"
                    f"exec(sys.stdin.buffer.read({len(helper)}),{{\"__name__\":\"upgrade\",\"receiver\":r}})'")
-        with owner.bootstrap.owner_connection(identity,pin) as ssh, subprocess.Popen(
-                [*ssh,command],stdin=subprocess.PIPE,env=owner.bootstrap.fido_env()) as process:
+        with connection(workspace,package) as ssh, subprocess.Popen(
+                [*ssh,command],stdin=subprocess.PIPE,env=owner.bootstrap.fido_env(), **(package.output if package else {})) as process:
             with process.stdin as target, archive.open('rb') as stream:
                 target.write(code)
                 target.write(helper)

@@ -15,6 +15,21 @@
   "linkNovaCore": true,
   "optional": {
     "serviceCapabilities": ["storage.objects.read", "storage.objects.write", "storage.spds.grant"],
+    "storageExplorer": {
+      "schema": 2,
+      "surface": "storage",
+      "network": "internal",
+      "section": "storage",
+      "create": {"resource": "storage:new", "command": "storage.add", "fields": ["name", "source"], "maxName": 64},
+      "remove": {"command": "storage.remove", "fields": []},
+      "attributes": {"name": "Name", "source": "Source", "kind": "Kind"},
+      "sources": [
+        {"id": "package", "kind": "Package", "binding": "package", "fields": ["Domain", "Version", "Image ID", "Digest", "Commit"]},
+        {"id": "git", "kind": "Git", "binding": "package", "fields": ["Git repository", "Build context", "Commit", "Domain"]},
+        {"id": "cdn", "kind": "CDN", "binding": "cdn:public", "fields": ["Public URL"]}
+      ],
+      "files": {"binding": "registry", "maxWebsiteBytes": 16777216, "pageSize": 40}
+    },
     "dashboardApi": {
       "portal": { "label": "Storage API" },
       "operations": [

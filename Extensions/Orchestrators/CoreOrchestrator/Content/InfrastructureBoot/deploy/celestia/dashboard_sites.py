@@ -225,12 +225,30 @@ def view(cfg, networks):
     root = directory(cfg)
     rows = []
     rules = delegations(cfg)
+    # Provide exact source bindings for *new* domains. A parent delegation
+    # does not authorize an installed package on a restricted child zone.
+    bindings = {}
+    if cfg.get("browse"):
+        for item in cfg.get("installed", {}).values():
+            domain = item.get("domain")
+            if not isinstance(domain, str) or not domain:
+                continue
+            try:
+                spec = _authorized(rules, networks, domain)
+                keys = installed_sources(cfg, domain)
+            except (PermissionError, ValueError):
+                continue
+            if not (root / domain).exists():
+                bindings.setdefault(spec["network"], set()).update(keys)
     for network in sorted(networks):
         zones = sorted(z for z, rule in rules.items() if rule["network"] == network)
         if zones:
+            attributes = [dict(label="Delegated zones", value=zone_summary(zones))]
+            if cfg.get("browse"):
+                attributes.append(dict(label="Authorized sources", value=",".join(sorted(bindings.get(network, ())))))
             rows.append(dict(id="onboarding:" + network, network=network, section="sites", kind="New site",
                              name="Add a website", status="unknown", detail="Register a domain or subdomain",
-                             attributes=[dict(label="Delegated zones", value=zone_summary(zones))],
+                             attributes=attributes,
                              actions=[action("create", "New site", [
                                  dict(id="domain", type="text", label="Domain", required=True, max=144),
                                  dict(id="name", type="text", label="Project name", required=True, max=60)])]))
@@ -384,6 +402,7 @@ def prepare(cfg, networks, account, rid, command, fields):
         spec = authorized(cfg, networks, domain)
         check(fields["domain"].isascii() and rid == "onboarding:" + spec["network"]
               and 1 <= len(name) <= 60 and name.isprintable())
+        installed_sources(cfg, domain)
         if (directory(cfg) / domain).exists():
             raise Conflict
         return ("Register " + domain + " in " + spec["network"] + " and issue a DNS challenge.",
@@ -425,6 +444,7 @@ def confirm(cfg, networks, account, state, guard=lambda: None):
         domain = state["domain"]
         spec = authorized(cfg, networks, domain)
         check(spec == state["spec"])
+        installed_sources(cfg, domain)
         root = directory(cfg)
         with locked(root):
             if (root / domain).exists() or len(list(root.iterdir())) >= MAX_SITES:

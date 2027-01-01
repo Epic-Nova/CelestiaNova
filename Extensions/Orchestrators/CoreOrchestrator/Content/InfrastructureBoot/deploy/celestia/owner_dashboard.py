@@ -63,8 +63,18 @@ def configure(file, root):
     for subdir in ("registry", "sites"):
         (root / subdir).mkdir(mode=0o700, exist_ok=True)
         private_directory(dict(directory=root / subdir))
-    write_json(root / "registry.json", dict(**selector, node="celestia", state_dir=str(root / "registry"),
-                                             lease_file=str(root / "lease.json"), bootstrap_term=1))
+    registry = dict(**selector, node="celestia", state_dir=str(root / "registry"),
+                    lease_file=str(root / "lease.json"), bootstrap_term=1, owner_account=account)
+    # A host inventory alone never enables a new listener or a peer privilege.
+    # The optional dedicated client CA is deliberately separate from the gateway.
+    enrollment = secrets / "server-enrollment.json"
+    if os.path.lexists(enrollment):
+        approval = private_json(enrollment)
+        require(set(approval) == {"enabled"} and type(approval["enabled"]) is bool)
+        if approval["enabled"]:
+            from dashboard_servers import listener_config
+            registry["listener"] = listener_config(secrets, address)
+    write_json(root / "registry.json", registry)
     networks = {key: dict(party=key, label=label) for key, label in PARTIES.items()}
     sites = dict(root=str(root / "sites"), zones=cfg["zones"])
     rules = delegations(sites)
@@ -103,7 +113,8 @@ def configure(file, root):
                                  commands=["dns.zone", "dns.add", "dns.edit", "dns.remove", "dns.website"])
     access = dict(networks=list(networks), sites=sorted({rule["network"] for rule in rules.values()}),
                   menus=["instances", "gateways", "sites", "dns", "mail", "vpn", "certificates",
-                         "fleet", "backups"], packages=True, owner_routes=True,
+                         "fleet", "backups", "servers", "storage"], packages=True, owner_routes=True,
+                  servers=True, storage=True,
                   keys="keys" in workers, vpn=workers.get("vpn", False), profiles={k: p["commands"] for k, p in profiles.items()})
     if (secrets / "dns.sock").is_socket():
         access.update(dns=access["sites"])

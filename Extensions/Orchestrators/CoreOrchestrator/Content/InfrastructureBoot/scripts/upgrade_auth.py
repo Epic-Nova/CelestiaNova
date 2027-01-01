@@ -216,14 +216,14 @@ def remote(r, apply, menus=False, grant=False):
         print('Published Auth menus verified. No roles changed. Use --check-menus to inspect owner access.')
 
 
-def send(workspace,apply=False,checkout=None,menus=False,grant=False):
+def send(workspace,apply=False,checkout=None,menus=False,grant=False,*,package=None):
     import upgrade_portal
     source = site.pins()[ROLE]
     check(site.stock(ROLE,source), 'Check the bundled Auth pin.')
     code = ('import types,sys\nsite = types.ModuleType("owner_novaverse")\n'
             'sys.modules["owner_novaverse"] = site\n'
             f'exec({Path(site.__file__).read_bytes()!r},site.__dict__)\napply={apply!r}\nmenus={menus!r}\ngrant={grant!r}\n').encode()
-    upgrade_portal.upload(workspace,ROLE,source,code+Path(__file__).read_bytes(),'Auth API',checkout)
+    upgrade_portal.upload(workspace,ROLE,source,code+Path(__file__).read_bytes(),'Auth API',checkout,package=package)
 
 
 if __name__ == 'upgrade':

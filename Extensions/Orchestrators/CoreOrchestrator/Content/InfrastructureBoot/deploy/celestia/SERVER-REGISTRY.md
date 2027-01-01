@@ -2,7 +2,43 @@
 
 Die Server Registry verknüpft freigegebene Dienstinstanzen, zuständige Hosts, Zustand, IP-Adresse und tatsächlich aktivierte Software. Nur der gewählte Celestia-Primary nimmt Änderungen an und prüft die Ziele. Andere Celestia-Knoten lesen lokale, zeitlich begrenzte Kopien. Die Fleet Registry liefert weiterhin die Sollversion pro Rolle. Für die operative Wahl gibt es den [privaten PostgreSQL-Writer](../../../../../../Core/MeshCore/Content/RegistryLease/README.md).
 
-## Aktivierung
+## Weitere Server im Owner-Dashboard
+
+Auf einer vorhandenen Owner-Installation zuerst auf dem Owner-Arbeitsplatz `python3 scripts/upgrade_controls.py` aus dem Verzeichnis `InfrastructureBoot` ausführen. Der ursprüngliche Owner benötigt die aktuelle Netzwerkadministrator-Rolle sowie die Freigaben für interne Pakete und Server. Unter **Servers → Add server** eine eindeutige Host-ID wie `west-one`, den Standort `west` und die erlaubten Ringe auswählen. Zur Auswahl stehen die freigegebenen Ringe `internal`, `first`, `second` und `third`. Die Bestätigung gilt einmalig für 30 Sekunden in derselben Sitzung.
+
+Der lokale Owner erscheint als **Local**. Weitere Einträge bleiben zunächst **Pending**. Die Single-Host-Primary speichert die Freigaben in `/state/dashboard/registry/servers.json` im persistenten Owner-Volume. Man kann den Fingerabdruck später über **Set certificate fingerprint** ergänzen. Der Server erhält durch diesen Eintrag keinen Shell-Zugang und keine Rechte für Dienste, Routen oder Registry-Ereignisse. Die Primary baut keine Verbindung zum eingetragenen Host auf.
+
+### Privaten Nachweis aktivieren
+
+1. Über einen unabhängigen, vertrauenswürdigen Kanal das Clientzertifikat des zusätzlichen Hosts prüfen. Auf diesem Host liefert `openssl x509 -in host.crt -outform DER | openssl dgst -sha256` den Fingerabdruck. Ausschließlich die 64 kleinen Hexzeichen im Dashboard bestätigen. Der private Schlüssel bleibt auf dem Host.
+2. Auf dem Owner unter `/etc/celestia-owner/secrets/celestia/` die Serverkette `server-enrollment.crt`, den Schlüssel `server-enrollment.key` und die eigene Client-CA `server-enrollment-ca.pem` bereitstellen. Diese CA muss von der Gateway-CA getrennt sein. Alle drei Dateien müssen reguläre Dateien mit Modus `0600` und demselben Eigentümer wie `dashboard-owner.json` sein. Die Kette muss zum internen Namen der Primary passen.
+3. Erst danach im selben Verzeichnis `server-enrollment.json` mit `{"enabled":true}` und denselben Dateirechten anlegen. Den Owner-Container `cn-owner-celestia` kontrolliert neu starten. Ohne diese Datei bleibt der Listener aus. Zur Rücknahme `{"enabled":false}` setzen und neu starten. Ungültige TLS-Dateien verhindern den Start bei aktivierter Anmeldung.
+4. Ausschließlich im vorab eingerichteten privaten Verwaltungsnetz eine TLS-durchgängige Verbindung zur internen Primary-Adresse auf TCP 19443 erlauben. Im Standardnetz ist das `172.30.241.13:19443`. Die Installation öffnet keinen öffentlichen Port und richtet keine entfernte Netzwerkverbindung ein. Ohne diesen privaten Weg bleibt der Eintrag vorgemerkt.
+
+Auf dem zusätzlichen Host den folgenden Aufruf mit den tatsächlichen Namen und Werten aus dem Dashboard ausführen. Der Beispielname zeigt auf die private Verbindung. `primary-ca.pem` dient der Prüfung der Serverkette.
+
+```bash
+curl -q --fail --silent --show-error --noproxy '*' --max-time 10 --tlsv1.3 \
+  --cacert primary-ca.pem --cert host.crt --key host.key \
+  --header 'Content-Type: application/json' \
+  --data-binary '{"host":"west-one","site":"west","environment":"production","deployment":"release"}' \
+  https://registry.example.test:19443/v1/server-registry/enroll
+```
+
+Nach erfolgreicher Prüfung meldet die Primary `status=verified` und `valid_until` als Unix-Zeitpunkt. Den Aufruf auf dem Host beispielsweise jede Minute wiederholen. Nach fünf Minuten ohne gültigen Kontakt, bei Zertifikatsablauf, bei neuem Fingerabdruck oder einer anderen Client-CA wechselt **Verified** zurück zu **Pending**. Bei Verlust eines Schlüssels sofort die Freigabe entfernen.
+
+`Registry.approved_host(host, site, ring)` prüft die aktuelle Freigabe für eine spätere Platzierung. Der bestehende Placement-Worker benötigt weiterhin eigene freigegebene Angebote, Rollen und Kapazitätsdaten. Änderungen an Ringen und das Entfernen eines Servers beeinflussen die Freigabe im Verzeichnis. Sie stoppen keine bestehenden Dienste. Diese Owner-Einträge gehören ausschließlich zum ursprünglichen Owner und seiner Umgebung und werden nicht als Mesh-Snapshot an andere Knoten verteilt.
+
+### Eine Rolle für einen verifizierten Server freigeben
+
+1. In Fleet die Rolle diesem Host zuweisen und das signierte Paket im Nova Package Service bereitstellen. Die Werte für `role`, `packageId`, `version`, `sha256` und `target` aus demselben aktuellen Fleet-Plan übernehmen. `target` bindet den Host, die Rolle, das Paket, den Kanal, die Version und den Paket-Hash.
+2. Unter **Servers → Verified → Approve recipe** den erlaubten Ring, die Paketdaten und die vorbereitete Laufzeit `systemd` oder `docker` wählen. Die Vorschau prüfen und bestätigen. Die Primary prüft die Zielkennung für die unterstützten Kanäle `stable`, `beta` und `canary`. Der Worker muss die tatsächliche Zuweisung und die Paketsignatur separat bestätigen.
+3. Der nächste gültige mTLS-Aufruf liefert zusätzlich `recipe` mit Host, Standort, Umgebung, Deployment, Ring, Rolle, Paketdaten, Laufzeit, aktuellem Primary-Term und Freigaberevision. Ohne Freigabe fehlt das Feld. Ausführbare Befehle und Download-Adressen sind ausgeschlossen.
+4. Nach erfolgreicher lokaler Gesundheitsprüfung kann der Worker beim nächsten Aufruf `applied` mit der exakten Zielkennung als Zeichenkette mitsenden. Nur eine passende Meldung innerhalb der letzten fünf Minuten bei weiterhin gültiger Identität ergibt **Reported healthy**. Die Anzeige bestätigt weder öffentliche Erreichbarkeit noch Routing.
+
+**Clear recipe** entfernt die Freigabe. Ein Wechsel der erlaubten Ringe, des Zertifikat-Fingerabdrucks oder der Client-CA verwirft sie ebenfalls. Das Entfernen eines Eintrags stoppt keine bereits laufenden Dienste.
+
+## Aktivierung der verteilten Registry
 
 Ohne `CELESTIA_SERVER_REGISTRY_CONFIG` bleibt der vorhandene lokale Probe-Betrieb aktiv. Mit gesetztem Pfad sperren fehlende oder ungültige Wahldaten, abgelaufene Kopien und widersprüchliche Revisionen die Freigabe. Dann liefert die Bridge für die betroffene Abfrage HTTP 503. Eine gültige, aber leere Liste liefert HTTP 200 mit `instances: []`. Damit kann der Gateway die bisherige Auswahl verwerfen.
 

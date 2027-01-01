@@ -87,6 +87,7 @@ def approve(specs):
                 for ref in choices:
                     builder.resolve(ref, packs, spec['packages'])
         result[extension] = dict(spec, **meta)
+    builder.check(sum(len(builder.rings(spec)) for spec in result.values()) <= 32)
     builder.check(len(json.dumps(result).encode()) <= 65536)
     return result
 

@@ -45,7 +45,7 @@
       "additionalProperties": false,
       "required": ["source"],
       "properties": {
-        "source": {"enum": ["mesh", "ops", "key", "onboarding", "site", "managed", "dns", "build"]},
+        "source": {"enum": ["mesh", "ops", "key", "onboarding", "site", "managed", "dns", "build", "server", "storage"]},
         "mode": {"enum": ["review", "download"], "default": "review"},
         "danger": {"type": "boolean", "default": false},
         "fields": {"$ref": "#/$defs/inputs"},

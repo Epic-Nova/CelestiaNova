@@ -1,8 +1,10 @@
 # Owner-Portal und Zugänge aktualisieren
 
+**Aktuelles Paket für den Mac** · [Owner-Update 2.0.1 mit Verbindungsassistent und Servereinrichtung](OWNER-UPDATE-2.0.1.md). Bei Verwendung des Pakets entfällt der manuelle Updateablauf unten.
+
 Für eine bestehende Ubuntu-22.04-Installation von Epic Nova. **Zuerst das Portal aktualisieren, dann Auth.** Das alte Portal fragt 50 Operationen pro Seite ab. Mit dem erweiterten Menü kann die erste Antwort das Gateway-Limit von 64 KiB überschreiten. Das neue Portal fragt 20 ab.
 
-## Update auf dem Mac
+## Manueller Ablauf für einzelne Komponenten
 
 Verbinde das ursprüngliche Owner-VPN, stecke den registrierten YubiKey ein und halte die Provider-Konsole bereit. Verwende den bisherigen Arbeitsordner `~/.celestia-owner` und Git-Lesezugriff auf die festgelegten Revisionen. Plane ein Wartungsfenster ein. Pausiere Schreibzugriffe und Inbox-Jobs und prüfe eine gemeinsame, wiederherstellbare Sicherung von MariaDB, Owner-Verzeichnis, Client-Zugangsdaten, KeyForge- und Laravel-Schlüsseln.
 

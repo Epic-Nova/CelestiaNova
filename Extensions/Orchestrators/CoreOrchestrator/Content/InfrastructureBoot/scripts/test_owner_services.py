@@ -95,6 +95,24 @@ class ServiceImages(unittest.TestCase):
         (self.root/'catalog.json').unlink()
         self.assertEqual(builder.view('owner'), [])
 
+    def test_approval_is_specific_to_the_ring(self):
+        for network in ([], ['second','second'], ['first','unlisted']):
+            with self.assertRaises(ValueError):
+                builder.options(dict(self.spec,network=network))
+        self.spec['network']=['internal','first','second','third']
+        self.approve()
+        rows=builder.view('owner')
+        self.assertEqual([r['network'] for r in rows],self.spec['network'])
+        self.assertEqual(len({r['id'] for r in rows}),4)
+        with patch.object(builder.subprocess,'run'):
+            builder.apply('owner',rows[3]['id'],'build.image',self.fields)
+        self.assertEqual(builder.current()['network'],'third')
+        with patch.object(builder,'build',return_value='sha256:'+'1'*64):
+            builder.worker()
+        status=[r['attributes'][-1]['value'] for r in builder.view('owner')]
+        self.assertEqual(status[:3],['Ready']*3)
+        self.assertIn('Built',status[3])
+
     def test_only_approved_public_inputs(self):
         for changed in [dict(name='../image'), dict(binary='/bin/sh'), dict(binary='contentforge://other/path'),
                         dict(env='{"MATCH_TOKEN":"raw secret"}'), dict(env='{"LD_PRELOAD":"contentforge://game/map"}'),

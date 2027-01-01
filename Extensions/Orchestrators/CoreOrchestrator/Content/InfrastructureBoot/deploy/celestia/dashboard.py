@@ -603,17 +603,43 @@ class Dashboard:
         manages = ("internal" in networks and access.get("management") is True
                    and access.get("packages") is True)
         manages_mail = manages and access.get("mail") is True and "stalwart" in cfg.get("packages", {})
+        # These are private state on the stock, single-owner Primary. Menu
+        # presence, mesh traffic grants and management sockets confer no access.
+        inventories = {}
+        if ("internal" in networks and access.get("packages") is True
+                and (access.get("servers") is True or access.get("storage") is True)
+                and control.registry.config.get("owner_account") == account):
+            if access.get("servers") is True:
+                import dashboard_servers
+                inventories["server"] = ("servers", dashboard_servers, {})
+            if access.get("storage") is True:
+                import dashboard_storage
+                inventories["storage"] = ("storage", dashboard_storage, dict(catalog=cfg.get("catalog", {})))
         if op == "confirm":
             with self.lock:
                 record = self.pending.get(msg["ticket"])
                 if not record or record[1] != binding or time.monotonic() >= record[0]:
                     raise Conflict
-                _, _, rid, command, state = self.pending.pop(msg["ticket"])
+                deadline, _, rid, command, state = self.pending.pop(msg["ticket"])
             audit(account, command, rid, "requested")
             try:
                 if rid.startswith("mesh:"):
                     result = traffic(dict(action="confirm", ticket=state))
                     message = result["id"] + " · " + result["state"] + " · weight " + str(result["weight"])
+                elif rid.startswith(("server:", "storage:")):
+                    prefix = rid.partition(":")[0]
+                    if prefix not in inventories or not command.startswith(prefix + "."):
+                        raise PermissionError
+                    _, module, options = inventories[prefix]
+                    def check_owner():
+                        if (time.monotonic() >= deadline or time.time() >= expiry
+                                or control.registry.config.get("owner_account") != account
+                                or primary_snapshot(control)["term"] != binding[2]
+                                or ops.digest(private_json(self.path)) != binding[3]):
+                            raise Conflict
+                    with control.registry.lock:
+                        check_owner()
+                        message = module.confirm(control.registry, account, networks, state, check_owner, **options)
                 elif rid.startswith(VPN_PREFIX):
                     if command != "vpn.revoke" or access.get("vpn") is not True or "internal" not in networks:
                         raise PermissionError
@@ -666,6 +692,21 @@ class Dashboard:
                 else:
                     vpn_issue = "This account has no VPN provisioning grant. Contact the network owner."
         rid = msg.get("id", "")
+        for prefix, (section, module, options) in inventories.items():
+            if rid and not rid.startswith(prefix + ":"):
+                continue
+            requested.add(section)
+            try:
+                with control.registry.lock:
+                    inventory = list(module.view(control.registry, account, networks, **options))
+                    require(len(inventory) <= 256 and all(item["section"] == section
+                            and item["network"] == "internal" and item["id"].startswith(prefix + ":")
+                            and ID.fullmatch(item["id"]) for item in inventory))
+                    resources.extend(inventory)
+            except (OSError, ValueError, KeyError, TypeError, ops.Conflict):
+                if rid:
+                    raise Conflict
+                unavailable.add(section)
         if (not rid or rid.startswith(VPN_PREFIX)) and access.get("vpn") is True and "internal" in networks:
             requested.add("vpn")
             try:
@@ -797,6 +838,8 @@ class Dashboard:
         if (rid == VPN_PREFIX + "new" and command == "vpn.create" and "target" not in fields
                 and any(f["id"] == "target" and not f["required"] for f in action["fields"])):
             fields = dict(fields, target="")  # Personal request from a pre-assignment portal.
+        if rid == "server:new" and command == "server.add" and "fingerprint" not in fields:
+            fields = dict(fields, fingerprint="")
         allowed_inputs(action, fields)
         if op == "download":
             if not rid.startswith("key:"):
@@ -811,7 +854,14 @@ class Dashboard:
             audit(account, command, rid, "released")
             return dict(filename=name, data=base64.b64encode(content).decode())
         try:
-            if rid.startswith("mesh:"):
+            if rid.startswith(("server:", "storage:")):
+                prefix = rid.partition(":")[0]
+                if prefix not in inventories or not command.startswith(prefix + "."):
+                    raise PermissionError
+                _, module, options = inventories[prefix]
+                with control.registry.lock:
+                    preview, state = module.prepare(control.registry, account, networks, rid, command, fields, **options)
+            elif rid.startswith("mesh:"):
                 _, service, instance = rid.split(":")
                 target = next(r for r in snapshot["instances"] if identity(r) == (service, instance))
                 change = dict(action="prepare", operation=command, service=service, id=instance,

@@ -319,7 +319,7 @@ def program(release, apply, team, include_owner=False):
     ).encode()
 
 
-def send(workspace, apply=False, checkout=None, team=None, include_owner=False):
+def send(workspace, apply=False, checkout=None, team=None, include_owner=False, *, package=None):
     import owner
     import owner_receiver
     import upgrade_portal
@@ -327,16 +327,12 @@ def send(workspace, apply=False, checkout=None, team=None, include_owner=False):
     check(all(site.stock(name, release[name]) for name in (ROLE, AUTH)), 'Check the bundled website pins.')
     helper = program(release, apply, team, include_owner)
     if apply:
-        return upgrade_portal.upload(workspace, ROLE, release[ROLE], helper, 'NovaVerse', checkout)
-    cfg = json.loads(owner.private(workspace, 'owner.json'))
-    identity = Path(cfg['identity']).expanduser()
-    check(identity.is_absolute(), 'Check the owner identity path.')
-    pin = workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
-    code = ("import types\nreceiver = types.ModuleType('receiver')\n"
+        return upgrade_portal.upload(workspace, ROLE, release[ROLE], helper, 'NovaVerse', checkout, package=package)
+    code = ("import sys, types\nreceiver = types.ModuleType('receiver')\nsys.modules['receiver'] = receiver\n"
             f"exec({Path(owner_receiver.__file__).read_bytes()!r}, receiver.__dict__)\n").encode() + helper
-    with owner.bootstrap.owner_connection(identity, pin) as ssh:
+    with upgrade_portal.connection(workspace, package) as ssh:
         result = subprocess.run([*ssh, 'sudo -n /usr/bin/python3 -I -'], input=code,
-                                env=owner.bootstrap.fido_env(), check=False)
+                                env=owner.bootstrap.fido_env(), **(package.output if package else {}), check=False)
         check(result.returncode == 0, 'NovaVerse checks did not pass. See the last owner message.')
 
 

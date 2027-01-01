@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Install one reviewed owner bundle from the native Plan window."""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import enable_vpn
+import owner
+import owner_canvas
+from owner_language import tr
+import owner_release as release
+import upgrade_auth
+import upgrade_controls
+import upgrade_novaverse
+import upgrade_portal
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Stopped(Exception):
+    """Only explicitly safe, local text is passed to the UI."""
+
+
+def select_package(ui):
+    if sys.platform == 'darwin':
+        # The path is returned as data, never interpolated into a shell or AppleScript.
+        script = '''try
+        return POSIX path of (choose file with prompt "Celestia Nova  ·  Select .cnupdate")
+        on error number -128
+        return ""
+        end try'''
+        value = subprocess.check_output(['/usr/bin/osascript', '-e', script], text=True).rstrip('\n')
+    else:
+        value = ui.field('Package · .cnupdate')
+    if not value:
+        raise Cancelled
+    return Path(value).expanduser()
+
+
+def prompt_network(ui):
+    while True:
+        options = [('connect', tr('Connect to owner network', 'Mit Owner-Netz verbinden'))]
+        if sys.platform == 'darwin':
+            options.append(('open', tr('Open WireGuard', 'WireGuard öffnen')))
+        choice = ui.choose(tr('Activate the owner tunnel on this Mac. Connect with your registered security key.',
+                              'Aktiviere auf diesem Mac den Owner-Tunnel. Verbinde dich mit deinem registrierten Sicherheitsschlüssel.')
+                           + '\n\nWireGuard   ·   10.77.240.2 → 10.77.240.1\nSSH   ·   celestia-admin', options)
+        if choice == 'open':
+            subprocess.run(['/usr/bin/open', '-a', 'WireGuard'], check=False)
+            continue
+        try:
+            with socket.create_connection((owner.bootstrap.TUNNEL, 22), timeout=5,
+                                          source_address=(owner.bootstrap.SOURCE, 0)):
+                return
+        except OSError:
+            ui.choose(tr('Owner VPN is unreachable. Enable the tunnel and check the route to 10.77.240.1.',
+                         'Das Owner-VPN ist nicht erreichbar. Aktiviere den Tunnel und prüfe die Route zu 10.77.240.1.'),
+                      [('retry', tr('Try again', 'Erneut versuchen'))])
+
+
+@contextlib.contextmanager
+def installation_lock(workspace):
+    info = workspace.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise Stopped(tr('Check the workspace owner and set directory permissions to 0700.',
+                         'Prüfe den Eigentümer des Arbeitsordners und die Ordnerrechte 0700.'))
+    with os.fdopen(os.open(workspace/'.owner-update.lock', os.O_WRONLY | os.O_CREAT |
+                           os.O_NOFOLLOW | os.O_NONBLOCK, 0o600), 'wb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stopped(tr('An owner update is already running.', 'Ein Owner-Update läuft bereits.')) from None
+        yield
+
+
+class Update:
+    def __init__(self, workspace, digest, entries):
+        self.workspace = workspace
+        self.digest = digest
+        self.entries = entries
+        self.sources = release.sources()
+        self.ssh = None
+        self.output = {}
+        self.stage = 'owner'
+        self.reason = ''
+        self.admin = False
+        self.verified = False
+        cfg = json.loads(owner.private(workspace, 'owner.json'))
+        self.pin = workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
+        self.identity = Path(cfg['identity']).expanduser()
+        if not self.identity.is_absolute():
+            raise Stopped(tr('Check your owner identity path.', 'Prüfe den Pfad zur Owner-Identität.'))
+        self.host = owner.bootstrap.pin(self.pin)
+        self.receipt = workspace/('update-' + digest[:16] + '.json')
+        self.completed = {}
+        if os.path.lexists(self.receipt):
+            receipt = json.loads(owner.private(workspace, self.receipt.name))
+            if receipt['package'] == digest and receipt['host'] == release.sha(self.host.encode()):
+                self.completed = receipt['images']
+
+    def record(self, status):
+        # No identity, server output, secrets or raw exception messages in the local journal.
+        data = dict(package=self.digest, host=release.sha(self.host.encode()), images=self.completed,
+                    stage=self.stage, result=status, reason=self.reason, time=int(time.time()))
+        with tempfile.NamedTemporaryFile(dir=self.workspace, delete=False) as fresh:
+            fresh.write(json.dumps(data, sort_keys=True).encode()+b'\n')
+            fresh.flush()
+            os.fsync(fresh.fileno())
+        os.replace(fresh.name, self.receipt)
+
+    @contextlib.contextmanager
+    def connect(self):
+        if owner.bootstrap.pin(self.pin) != self.host:
+            raise Stopped(tr('Host identity changed.', 'Host-Identität hat sich geändert.'))
+        with owner.bootstrap.owner_connection(self.identity, self.pin) as ssh:
+            self.ssh = tuple(ssh)
+            try:
+                yield
+            finally:
+                self.ssh = None
+
+    def connection(self, workspace):
+        if not self.ssh or self.workspace != workspace or owner.bootstrap.pin(self.pin) != self.host:
+            raise Stopped(tr('Reconnect to the verified owner.', 'Verbinde dich erneut mit dem geprüften Owner.'))
+        return contextlib.nullcontext(self.ssh)
+
+    def archive(self, role, source, dest):
+        release.require(role in release.ROLES and source == self.sources[role])
+        with dest.open('xb') as archive:
+            archive.write(self.entries['images/'+role+'.tar.gz'])
+        return release.RECIPE
+
+    def module(self, path):
+        return self.entries[path.relative_to(release.BASE).as_posix()]
+
+    def read_target(self):
+        with self.connection(self.workspace) as ssh:
+            raw = subprocess.check_output([*ssh, 'sudo -n /usr/bin/python3 -IB -'],
+                input=self.entries['scripts/owner_update_remote.py'], env=owner.bootstrap.fido_env(),
+                stderr=subprocess.DEVNULL, timeout=210)
+        target = json.loads(raw)
+        versions = target['versions']
+        if (not all(re.fullmatch('[a-z0-9][a-z0-9.-]{0,62}', target[k]) for k in ('environment','deployment'))
+                or set(versions) != set(release.ROLES)
+                or not upgrade_portal.stock(versions['network-portal'])
+                or versions['network-portal']['domain'] != self.sources['network-portal']['domain']
+                or not all(upgrade_novaverse.site.stock(k, versions[k]) for k in ('auth-api', 'novaverse'))
+                or not all(re.fullmatch('sha256:[a-f0-9]{64}', v['image']) for v in versions.values())
+                or any(type(target[k]) is not bool for k in ('dns','vpn'))):
+            raise Stopped(tr('Unexpected application or domain. Check the installed owner plan.',
+                             'Unerwartete Anwendung oder Domain. Prüfe den installierten Owner-Plan.'))
+        return target
+
+    def observed(self, role, target):
+        version = target['versions'][role]
+        return version['ref'] == self.sources[role]['ref'] and self.completed.get(role) == version['image']
+
+    def check_version(self, role, target):
+        version = target['versions'][role]
+        if version['ref'] != self.sources[role]['ref']:
+            raise Stopped(tr('The installed revision does not match the update.',
+                             'Der installierte Stand weicht vom Paket ab.'))
+        return version['image']
+
+    @contextlib.contextmanager
+    def messages(self, emit):
+        # Drain SSH continuously. Only allowlisted signals may reach the renderer.
+        read, write = os.pipe()
+        def listen():
+            with os.fdopen(read, 'rb') as lines:
+                for raw in iter(lambda: lines.readline(8192), b''):
+                    line = raw.strip()
+                    label = owner_canvas.image_status(line, self.stage, None)
+                    if label:
+                        emit(label)
+                    elif line.startswith(b'Initial owner has '):
+                        self.admin = b'platform' in line.lower()
+                    elif line == b'Network administration only.':
+                        self.admin = False
+                    elif re.fullmatch(rb'NOVA_FAIL [a-z0-9-]{1,48} -?\d{1,4} [a-z0-9-]{1,48}',line):
+                        self.reason = line.decode('ascii')
+                    elif b'Unrecognized installed module' in line or b'Existing backup' in line:
+                        self.reason = 'review-installed-module'
+                    elif line.startswith(b'Stopping Auth for pending') or line.startswith(b'Stopping only NovaVerse'):
+                        emit(tr('Running database migrations', 'Datenbankmigrationen laufen'))
+        reader = threading.Thread(target=listen, daemon=True)
+        reader.start()
+        self.output = dict(stdout=write, stderr=subprocess.STDOUT)
+        try:
+            yield
+        finally:
+            self.output = {}
+            os.close(write)
+            reader.join()
+
+    def upgrade_role(self, role):
+        if role == 'network-portal':
+            upgrade_portal.send(self.workspace, package=self)
+        elif role == 'auth-api':
+            upgrade_auth.send(self.workspace, apply=True, package=self)
+        elif role == 'novaverse':
+            upgrade_novaverse.send(self.workspace, apply=True, package=self)
+        else:
+            raise ValueError('Unknown component')
+        self.completed[role] = self.check_version(role, self.read_target())
+
+    def worker(self, command, payload):
+        with self.connection(self.workspace) as ssh:
+            subprocess.run([*ssh, 'sudo -n ' + command], input=payload, check=True,
+                           env=owner.bootstrap.fido_env(), **self.output)
+
+    def vpn(self):
+        for check in (False, True):
+            self.worker('/usr/bin/python3 -IB -', enable_vpn.payload(check))
+
+    def dns(self):
+        packet = dict(upgrade=True, zones=None, read_only=False, replace=False, token='',
+                      program=self.entries['scripts/enable_dns.py'].decode().split('\ndef main(')[0],
+                      worker=self.entries['scripts/owner_dns_broker.py'].decode(),
+                      schema=self.entries['scripts/owner_dns_records.json'].decode())
+        loader = 'import sys,json; packet=json.load(sys.stdin); exec(packet.pop("program")); remote(packet)'
+        self.worker('/usr/bin/python3 -IBc ' + shlex.quote(loader), json.dumps(packet).encode())
+
+    def verify(self):
+        target = self.read_target()
+        if not all(self.observed(k, target) for k in release.ROLES):
+            raise Stopped(tr('An installed image changed. Check the owner before continuing.',
+                             'Ein installiertes Image wurde geändert. Prüfe den Owner vor dem Fortsetzen.'))
+        # check_services.sh is a diagnostic script. Explicitly require the gateway and discovery checks.
+        code = b'set -euo pipefail\nreport=$(\n' + self.entries['scripts/check_services.sh'] + b'''
+)
+grep -q '^/gateway/v1/status HTTP 200 JSON' <<<"$report"
+grep -q '^/api/v1/discovery/endpoints?page=1&per_page=10 HTTP 200 JSON' <<<"$report"
+'''
+        self.worker('/bin/bash -s',code)
+        self.verified = True
+
+    def plan(self, target, vpn):
+        jobs = []
+        for role in release.ROLES:
+            if not self.observed(role, target):
+                jobs.append((role, lambda role=role: self.upgrade_role(role)))
+            if role == 'auth-api':
+                jobs.append(('auth-menus', lambda: upgrade_auth.send(self.workspace, menus=True, package=self)))
+        jobs.extend([('novaverse-check', lambda: upgrade_novaverse.send(self.workspace, package=self)),
+                     ('primary', lambda: upgrade_controls.send(self.workspace, management=True, package=self))])
+        if target['vpn'] or vpn:
+            jobs.append(('wireguard', self.vpn))
+        if target['dns']:
+            jobs.append(('dns', self.dns))
+        jobs.append(('health', self.verify))
+        return jobs
+
+    def install(self, jobs, progress):
+        for index, (label, action) in enumerate(jobs):
+            self.stage, self.reason = label, ''
+            self.record('running')
+            def emit(line):
+                progress(line, f'{release.RELEASE}   /   {index+1} · {len(jobs)}', 100 * index // len(jobs))
+            emit('◆  ' + label)
+            with self.messages(emit):
+                action()
+            self.record('verified')
+        self.record('complete')
+
+
+def wizard(ui, path, workspace):
+    update = None
+    ui.step(1, tr('Update · Review package', 'Update · Paket prüfen'), 5)
+    try:
+        if path is None:
+            path = select_package(ui)
+        with ui.busy(tr('Verifying the complete package and client revision …',
+                        'Prüfe Paket und Client-Version …')):
+            digest, entries = release.read(path)
+        ui.step(2, tr('Update · Owner network', 'Update · Owner-Netz'), 5)
+        with installation_lock(workspace):
+            update = Update(workspace, digest, entries)
+            prompt_network(ui)
+            ui.step(3, tr('Update · Verify server', 'Update · Server prüfen'), 5)
+            with update.connect():
+                with ui.busy(tr('Checking the installed services and owner access …',
+                                'Prüfe installierte Dienste und Owner-Zugang …')):
+                    target = update.read_target()
+                    with update.messages(lambda _: None):
+                        upgrade_auth.send(workspace, package=update)
+                ui.step(4, tr('Update · Maintenance', 'Update · Wartung'), 5)
+                vpn = target['vpn']
+                if not vpn:
+                    vpn = ui.choose(tr(
+                        'The personal VPN worker is absent. Enabling it changes the host firewall and opens WireGuard UDP 51821. The owner tunnel stays separate.',
+                        'Der Worker für persönliche VPN-Profile fehlt. Die Aktivierung ändert die Firewall und öffnet WireGuard UDP 51821. Der Owner-Tunnel bleibt separat.'),
+                        [('keep', tr('Keep current VPN settings','Bestehende VPN-Einstellungen behalten')),
+                         ('enable', tr('Enable personal profiles','Persönliche Profile aktivieren'))]) == 'enable'
+                jobs = update.plan(target, vpn)
+                changes = [tr('Target', 'Ziel') + '   ·   ' + target['environment'].upper() + ' / ' +
+                           target['deployment'].upper() + '   ·   ' + target['versions']['network-portal']['domain'],
+                           release.RELEASE + '  ·  SHA-256 ' + digest[:16], '']
+                for role, src in update.sources.items():
+                    old = target['versions'][role]['ref'][:10]
+                    new = src['ref'][:10]
+                    changes.append(role + '   ' + old + ' → ' + new +
+                                   (tr('   ✓ verified','   ✓ geprüft') if update.observed(role, target) else ''))
+                changes.extend(['', '  ·  '.join(name for name, _ in jobs), '',
+                    tr('Pause writes and inbox jobs. Confirm a tested backup of MariaDB, owner files and keys. '
+                       'The server builds the images, applies migrations and updates Primary controls. '
+                       'Brief downtime is expected. A container rollback cannot undo database changes.',
+                       'Pausiere Schreibzugriffe und Inbox-Jobs. Bestätige eine geprüfte Sicherung von MariaDB, Owner-Dateien und Schlüsseln. '
+                       'Der Server baut Images, führt Migrationen aus und aktualisiert die Primary. '
+                       'Es kann kurze Ausfälle geben. Ein Container-Rollback macht Datenbankänderungen nicht rückgängig.')])
+                changes.extend(['', tr('Continue only after confirming the backup and downtime.',
+                                       'Fahre erst fort, wenn Sicherung und Wartungsfenster bestätigt sind.')])
+                ui.confirm('\n'.join(changes))
+                ui.step(5, tr('Update · Install and verify', 'Update · Installieren und prüfen'), 5)
+                with ui.busy(tr('Installing on the verified owner …','Installation auf dem geprüften Owner …'),
+                             terminal=True, percent=0, subtitle=release.RELEASE) as emit:
+                    if update.read_target() != target:
+                        raise Stopped(tr('Server state changed since review. Open the package again.',
+                                         'Der Serverstand hat sich geändert. Öffne das Paket erneut.'))
+                    update.install(jobs, emit)
+        summary = tr('Update verified. Resume jobs, then sign out and back in.',
+                     'Update geprüft. Starte die Jobs wieder und melde dich erneut an.')
+        if not update.admin:
+            summary += '\n' + tr('Platform permissions are separate. See OWNER-CONTROLS-UPDATE.md.',
+                                 'Plattformrechte separat prüfen. Siehe OWNER-CONTROLS-UPDATE.md.')
+        ui.finish(summary + '\n\nhttps://dashboard.network.epicnova.net/network/')
+        return 0
+    except Cancelled:
+        return 2
+    except Exception as exc:
+        if isinstance(exc, Stopped):
+            message = str(exc)
+        elif ui.stage == 1 or isinstance(exc, release.Invalid):
+            message = tr('Package mismatch. Check the download and update Celestia Nova from the same release.',
+                         'Paketprüfung fehlgeschlagen. Prüfe den Download und aktualisiere Celestia Nova auf denselben Stand.')
+        elif ui.stage <= 3:
+            message = tr('Check the private workspace, owner VPN, security key and the installed stock services.',
+                         'Prüfe den privaten Arbeitsordner, das Owner-VPN, den Sicherheitsschlüssel und die installierten Standarddienste.')
+        else:
+            message = tr('Check server state and the backup before reopening this file. Verified images are reused.',
+                         'Prüfe den Server und die Sicherung vor dem erneuten Öffnen. Geprüfte Images werden übernommen.')
+        if update and ui.stage == 5:
+            with contextlib.suppress(OSError):
+                update.record('failed')
+            message += '\n' + update.stage + '  ' + update.reason + '\n' + str(update.receipt)
+        ui.finish(message, error=True)
+        return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--package', type=Path)
+    parser.add_argument('--workspace', type=Path, default=Path(os.environ.get(
+        'INFRA_CELESTIA_WORKSPACE') or Path.home()/'.celestia-owner'))
+    parser.add_argument('--canvas', action='store_true', required=True)
+    parser.add_argument('--language', choices=('de','en'), default='en')
+    args = parser.parse_args()
+    os.umask(0o077)
+    os.environ.update(CELESTIA_UI_LANGUAGE=args.language, CELESTIA_OWNER_CANVAS='1')
+    ui = owner_canvas.Wizard(owner.bootstrap.canvas_tool(), Cancelled)
+    return wizard(ui, args.package, args.workspace.expanduser().resolve())
+
+
+if __name__ == '__main__':
+    sys.exit(main())

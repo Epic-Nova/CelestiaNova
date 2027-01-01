@@ -9,13 +9,11 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /state /var/lib/celestianova/content /var/lib/celestianova/status
 
 COPY --from=celestia_release / /opt/celestianova/
-COPY owner_runtime.py private_health.py /opt/infrastructureboot/
-COPY daemon.py /opt/infrastructureboot/daemon.py
+# The Primary runs as 10001 even if the owner staged the sources under umask 077.
+COPY --chmod=0644 owner_runtime.py private_health.py daemon.py /opt/infrastructureboot/
 COPY --chmod=0644 dashboard.py dashboard-menus.json dashboard-menus.schema.json dashboard_sites.py dashboard_dns.py dashboard_inject.py dashboard_origin.py dashboard_keys.py dashboard_ops.py dashboard_ops_worker.py owner_dashboard.py owner_dns.py /opt/infrastructureboot/
-COPY mesh_control.py /opt/infrastructureboot/mesh_control.py
-COPY server_registry.py /opt/infrastructureboot/server_registry.py
-COPY topology.py /opt/infrastructureboot/topology.py
-COPY websites.py /opt/infrastructureboot/websites.py
+COPY --chmod=0644 dashboard_servers.py dashboard_storage.py network_directory.py /opt/infrastructureboot/
+COPY --chmod=0644 mesh_control.py server_registry.py topology.py websites.py /opt/infrastructureboot/
 
 RUN test -x /opt/celestianova/bin/CelestiaNova \
     && test -d /opt/celestianova/Binaries \

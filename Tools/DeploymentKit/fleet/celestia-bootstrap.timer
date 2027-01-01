@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the signed Celestia role assignment
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+Unit=celestia-bootstrap.service
+
+[Install]
+WantedBy=timers.target

@@ -16,7 +16,8 @@ import dashboard_keys
 from server_registry import write_json
 
 
-MENUS = ("instances", "gateways", "sites", "dns", "mail", "vpn", "certificates", "fleet", "backups", "keyforge", "services")
+MENUS = ("instances", "gateways", "sites", "dns", "mail", "vpn", "certificates", "fleet", "backups",
+         "keyforge", "services", "servers", "storage")
 SNAPSHOT = dict(environment="development", deployment="lab", term=1, revision=2, instances=[])
 
 

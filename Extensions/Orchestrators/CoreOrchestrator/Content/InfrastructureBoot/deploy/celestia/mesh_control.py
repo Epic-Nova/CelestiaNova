@@ -1,6 +1,7 @@
 """Opt-in native operator control on the current Primary, isolated from the registry API."""
 from contextlib import contextmanager
 import dashboard
+import network_directory
 import hashlib
 import http.client
 import http.server
@@ -57,7 +58,10 @@ def command(raw):
     action = message.get("action")
     if action == "dashboard":
         require(len(raw) <= MAX_BODY or message.get("op") == "upload")
-        dashboard.validate(message)
+        if message.get("op") in ("networks", "network-check"):
+            require(set(message) == {"action", "op"})
+        else:
+            dashboard.validate(message)
     elif action == "list":
         require(set(message) == {"action"})
     elif action == "confirm":
@@ -81,7 +85,7 @@ def command(raw):
     return message
 
 
-def validate_bearer(origin, tls, bearer):
+def validated_claims(origin, tls, bearer):
     """The trusted Auth API verifies signature, revocation and live role membership."""
     if len(bearer) > 7800 or not re.fullmatch(r"Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", bearer):
         raise Denied
@@ -104,6 +108,11 @@ def validate_bearer(origin, tls, bearer):
     claims = document.get("payload")
     if document.get("valid") is not True or not isinstance(claims, dict):
         raise Denied
+    return claims
+
+
+def validate_bearer(origin, tls, bearer):
+    claims = validated_claims(origin, tls, bearer)
     subject = claims.get("sub")
     if not (claims.get("client_id") == "celestia-native" and claims.get("token_use") == "operator_account"
             and claims.get("aud") == ["com.epicnova.operator"] and claims.get("Scopes") == ["operator.network.access"]
@@ -182,6 +191,24 @@ class Control:
         require(all(config[k] == v for k, v in self.fixed.items()))
         if pin not in config["gateway_fingerprints"]:
             raise Denied
+        if request.get("action") == "dashboard" and request.get("op") in ("networks", "network-check"):
+            claims = validated_claims(self.origin, self.auth_tls, bearer)
+            subject = claims.get("sub")
+            if not (claims.get("token_use") == "portal_account" and claims.get("aud") == ["com.epicnova.portal"]
+                    and claims.get("Scopes") == ["portal.network.read"] and type(claims.get("exp")) is int
+                    and all(isinstance(claims.get(k), str) and ACCOUNT.fullmatch(claims[k]) for k in ("jti", "client_id"))
+                    and isinstance(subject, list) and len(subject) == 2 and isinstance(subject[1], str)
+                    and ACCOUNT.fullmatch(subject[1].removeprefix("account_id:"))
+                    and subject == ["authenticatable_id:" + subject[1][11:], "account_id:" + subject[1][11:]]
+                    and all(isinstance(claims.get(k), list) and all(isinstance(v, str) for v in claims[k])
+                            for k in ("Roles", "Permissions"))):
+                raise Denied
+            config = private_json(self.path)
+            require(all(config[k] == v for k, v in self.fixed.items()))
+            grants(config, self.registry)
+            if pin not in config["gateway_fingerprints"]:
+                raise Denied
+            return network_directory.directory(config, self.registry, claims, request["op"] == "network-check")
         account, jti, expiry = validate_bearer(self.origin, self.auth_tls, bearer)
         # Re-read after the network round trip, including for a confirmation.
         config = private_json(self.path)

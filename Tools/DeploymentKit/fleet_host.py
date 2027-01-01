@@ -1,5 +1,6 @@
 """Host-side signed rollout journal and term-fenced retirement."""
 import base64
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,18 @@ from fleet_updates import patch
 from fleet_runtime import Runtime
 from fleet_traffic import for_role
 from role_bundle import unpack
+
+
+@contextmanager
+def journal_lock(root):
+    """Serialize a bootstrap timer and regular host worker sharing one journal."""
+    import fcntl
+    fd = os.open(root / "journal", os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def save(path, state):
@@ -68,7 +81,7 @@ class Host:
         return call(self.cfg, origin, f"/v1/fleet/{action}/{name(self.cfg['host'])}/{name(role)}",
                     data or {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "host", "host_token_file"))
 
-    def stage(self, plan):
+    def stage(self, plan, *, verified=None):
         uid = uuid.uuid4().hex
         path = release_path(plan)
         origin = self.cfg["registry"]
@@ -80,6 +93,10 @@ class Host:
             self.verifier.verify(directory / "release.json", directory / "release.asc")
             acquire(self.cfg, plan, directory / "package.zip")
             ids = unpack(directory, plan, self.verifier)
+            if verified is not None:
+                # The signed release, payload and dependency closure have
+                # passed verification. Nothing has been installed yet.
+                verified()
             payload = directory / "runtime/payload"
             target = self.root / "instances" / uid
             for entry in [payload, *payload.rglob("*")]:
@@ -98,12 +115,12 @@ class Host:
             save(self.root / "journal" / (role + ".json"), state)
         return result
 
-    def execute(self, job, fence):
+    def execute(self, job, fence, *, validate_plan=None, prepare_runtime=None):
         check_job(job)
         role = job["role"]
         if job["host"] != self.cfg["host"] or job["action"] == "assign":
             raise ValueError("Wrong worker or action")
-        with self.lock:
+        with self.lock, journal_lock(self.root):
             fence()
             path = self.root / "journal" / (role + ".json")
             state = json.loads(path.read_bytes()) if path.exists() else {}
@@ -115,6 +132,8 @@ class Host:
 
             if "target" in job and job["target"] != plan["target"]:
                 raise RuntimeError("Assignment changed after primary approval")
+            if validate_plan is not None:
+                validate_plan(plan, state)
 
             def guard():
                 if self.registry("plan", role) != plan:
@@ -158,7 +177,12 @@ class Host:
                 if (old["packageId"] != plan["packageId"]
                         or version_tuple(plan["version"]) <= version_tuple(old["version"])):
                     raise ValueError("Non-monotonic role update")
-            candidate = self.stage(plan)
+            def prepare():
+                guard()
+                prepare_runtime(guard)
+                guard()
+
+            candidate = self.stage(plan, verified=prepare) if prepare_runtime is not None else self.stage(plan)
             try:
                 guard()
                 if traffic:

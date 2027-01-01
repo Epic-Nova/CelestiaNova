@@ -279,6 +279,7 @@ public:
             else if (id == "f3") Setup(Core::OwnerAction::PinGit);
             else if (id == "prepare") Setup(Core::OwnerAction::PrepareFiles);
             else if (id == "setup") Setup(Core::OwnerAction::SetupServer);
+            else if (id == "update") Setup(Core::OwnerAction::ApplyUpdate);
 #endif
             else return;
         }
@@ -300,7 +301,8 @@ private:
                 {"Workspace","Arbeitsordner"},{"Plan file","Plandatei"},{"Trusted catalog","Vertrauenswürdiger Katalog"},
                 {"Offerings for a new plan","Angebote für neuen Plan"},{"Create new plan","Plan erstellen"},
                 {"Validate plan","Plan prüfen"},{"Edit services","Dienste bearbeiten"},{"Import .infraboot",".infraboot importieren"},
-                {"Prepare files","Dateien vorbereiten"},{"Set up server","Server einrichten"},{"Back","Zurück"},
+                {"Prepare files","Dateien vorbereiten"},{"Set up server","Server einrichten"},
+                {"Apply update","Update anwenden"},{"Back","Zurück"},
                 {"Save draft","Entwurf speichern"},{"Discard","Verwerfen"},{"Enabled","Aktiv"},{"Service","Dienst"},
                 {"CPU shares","CPU-Anteile"},{"Restart policy","Neustartregel"},
                 {"Configuration depth","Konfigurationstiefe"},{"Assign existing key","Vorhandenen Schlüssel zuweisen"},
@@ -365,6 +367,7 @@ private:
 #ifndef _WIN32
             {{"id", "prepare"}, {"label", "Prepare files"}},
             {{"id", "setup"}, {"label", "Set up server"}},
+            {{"id", "update"}, {"label", "Apply update"}},
 #endif
             {{"id", "back"}, {"label", "Back"}}
         });
@@ -379,7 +382,8 @@ private:
             "Your workspace\nChoose an absolute folder you own with mode 0700. Import .infraboot copies the plan into a private draft.\n\n"
             "Edit services\nSupply the Git source and pinned revision, then review the build, domain and environment path.\n\n"
             "Pin Git\nSave the draft, then use F3 in Controls. GitHub tree URLs select a subfolder. Existing commits stay pinned.\n\n"
-            "Setup\nPrepare files creates local templates. Set up server asks for confirmation before contacting the host.";
+            "Setup\nPrepare files creates local templates. Set up server asks for confirmation before contacting the host.\n\n"
+            "Apply update\nChoose a .cnupdate package for the selected workspace. No plan import is required.";
 #ifdef __APPLE__
         const auto prompt = "Ubuntu 22.04 · Enter an absolute path or choose a file on import.";
 #else
@@ -605,7 +609,8 @@ private:
 
 #ifndef _WIN32
     void Setup(Core::OwnerAction action) {
-        if (!setup_ || catalog_ != "owner" || file_.empty()) {
+        const bool update = action == Core::OwnerAction::ApplyUpdate;
+        if (!setup_ || (!update && (catalog_ != "owner" || file_.empty()))) {
             notice_ = "Import an Ubuntu owner plan before setup. A compatible CoreOrchestrator is required.";
             return;
         }
@@ -613,6 +618,25 @@ private:
             workspace_ = OwnerPlan::SetupWorkspace(workspace_);
         } catch (const std::exception&) {
             notice_ = "Choose your own private workspace (0700), without symbolic links.";
+            return;
+        }
+        if (update) {
+            if (!local_()) return;
+            // The updater owns the package chooser. No value from the open
+            // plan or its catalogue becomes an update path or command.
+            const bool german = Core::CanvasGerman();
+            switch (setup_->RunOwnerAction(action, workspace_, {})) {
+                case Core::OwnerSetupResult::Completed:
+                    notice_ = german ? "Update abgeschlossen." : "Update completed.";
+                    break;
+                case Core::OwnerSetupResult::Cancelled:
+                    notice_ = german ? "Update abgebrochen." : "Update cancelled.";
+                    break;
+                default:
+                    notice_ = german ? "Update gestoppt. Prüfe den Hinweis im Assistenten."
+                                     : "Update stopped. Check the update wizard for details.";
+                    break;
+            }
             return;
         }
         try {

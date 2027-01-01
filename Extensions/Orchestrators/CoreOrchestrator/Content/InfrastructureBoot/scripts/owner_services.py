@@ -84,9 +84,23 @@ def content(ref, packages):
     return package, relative(member)
 
 
+def rings(spec):
+    choices = spec['network']
+    choices = [choices] if isinstance(choices, str) else choices
+    check(isinstance(choices, list) and 1 <= len(choices) <= 4
+          and all(item in ('internal', 'first', 'second', 'third') for item in choices)
+          and len(set(choices)) == len(choices))
+    return choices
+
+
+def variants(spec):
+    return [dict(spec, network=name) for name in rings(spec)]
+
+
 def options(spec):
     bins, packages = spec['binaries'], spec['packages']
-    check(spec['network'] in ('internal', 'second') and DIGEST.fullmatch(spec['release']))
+    rings(spec)
+    check(DIGEST.fullmatch(spec['release']))
     check(re.fullmatch('[a-z0-9][a-z0-9._:/-]{1,180}@sha256:[a-f0-9]{64}', spec['base']))
     check(isinstance(packages, dict) and len(packages) <= 16)
     for name, archive in packages.items():
@@ -161,10 +175,12 @@ def resource(extension, spec, job):
     packages = ','.join(spec['packages']) or 'none'
     building = busy(job)
     status = 'Ready'
-    last = ROOT/'queue'/(extension+'.receipt')
-    if job.get('extension') != extension and last.exists():
+    last = ROOT/'queue'/(extension+'.'+spec['network']+'.receipt')
+    def matches():
+        return job.get('extension') == extension and job.get('network') == spec['network']
+    if not matches() and last.exists():
         job = read(last)
-    if job.get('extension') == extension:
+    if matches():
         status = job['state']
         if status in ('Queued','Building') and not busy(job):
             status = 'Interrupted'
@@ -198,7 +214,8 @@ def view(account):
     if not specs:
         return placements
     job = current()
-    return [resource(extension, spec, job) for extension, spec in sorted(specs.items())] + placements
+    return [resource(extension, variant, job) for extension, spec in sorted(specs.items())
+            for variant in variants(spec)] + placements
 
 
 def apply(account, rid, command, fields):
@@ -208,11 +225,13 @@ def apply(account, rid, command, fields):
         check(command == 'placement.apply')
         return owner_placement.enqueue(account, rid, fields)
     _, extension, _ = rid.split(':')
-    spec = catalog(account)[extension]
+    policy = catalog(account)[extension]
     previous = current()
-    check(command == 'build.image' and not busy(previous) and resource(extension, spec, previous)['id'] == rid)
+    choices = [spec for spec in variants(policy) if resource(extension, spec, previous)['id'] == rid]
+    check(command == 'build.image' and not busy(previous) and len(choices) == 1)
+    spec = choices[0]
     parsed = plan(spec, fields)
-    job = dict(id=secrets.token_hex(12), extension=extension, policy=digest(spec), fields=fields,
+    job = dict(id=secrets.token_hex(12), extension=extension, network=spec['network'], policy=digest(policy), fields=fields,
                state='Queued', until=int(time.time())+60)
     job['tag'] = 'celestia-local/' + parsed['name'] + ':' + job['id']
     save(ROOT/'queue/job.json', job)
@@ -361,6 +380,8 @@ def build(job):
     spec = read(ROOT/'catalog.json')[extension]
     check(job['policy'] == digest(spec))
     options(spec)
+    check(job['network'] in rings(spec))
+    spec = dict(spec, network=job['network'])
     parsed = plan(spec, job['fields'])
     check(re.fullmatch('[a-f0-9]{24}', job['id']) and job['tag'] == 'celestia-local/' + parsed['name'] + ':' + job['id'])
     with tempfile.TemporaryDirectory(dir=ROOT/'work') as temporary:
@@ -393,8 +414,8 @@ def worker():
         except Exception:
             save(path, dict(job, state='Failed'))
             raise
-        receipt = dict(state='Built', id=job['id'], extension=job['extension'], tag=job['tag'], image=image)
-        save(ROOT/'queue'/(job['extension']+'.receipt'), receipt)
+        receipt = dict(state='Built', id=job['id'], extension=job['extension'], network=job['network'], tag=job['tag'], image=image)
+        save(ROOT/'queue'/(job['extension']+'.'+job['network']+'.receipt'), receipt)
         save(path, receipt)
 
 

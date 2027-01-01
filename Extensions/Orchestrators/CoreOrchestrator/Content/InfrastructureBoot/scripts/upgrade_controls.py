@@ -4,6 +4,7 @@ import base64
 import fcntl
 import hashlib
 import inspect
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -18,14 +19,21 @@ import time
 NAME = 'cn-owner-celestia'
 BASE = Path('/opt/infrastructureboot')
 ORIGINAL = {
+    'network_directory.py': [],
+    'mesh_control.py': ['eb766ab3491e52bb003ed97441cb94bdabb907f2c4c8cda37e98ff7c875712ee'],
+    'dashboard_servers.py': [],
+    'dashboard_storage.py': [],
     'dashboard_dns.py': [],
-    'server_registry.py': ['e9afe37f528ca6d81da1e2cca1682c9409faef066374b6af1603503d5ce01fdd'],
+    'server_registry.py': ['1efe11cce6f9b3909c5763539f2c5da37a55f6005b4572652094715ddce502f8',
+                           'e9afe37f528ca6d81da1e2cca1682c9409faef066374b6af1603503d5ce01fdd'],
     'dashboard_ops.py': ['66375c2cb095849f6927b0e18e5cf5bbe1f926f85d584dedf12f3dd005071e48'],
-    'dashboard-menus.schema.json': ['1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',
+    'dashboard-menus.schema.json': ['3e7949ddae435a0d02700313d67318b4f5776df3974c730ed29e4004b354146e',
+                                    '1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',
                                     '8584ab3a89de980dbcba67ff1756952f5420e3150a251f438265352eebeaea3f'],
     'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',
                           '73e6095626a01184236bf21daba65d05d041abd20b60f7f57d77c859d4d3761d'],
-    'dashboard.py': ['57fb882d94d019c6100fdc668ab80643d4c7dbf78d93ae926de1757bb60d2015',
+    'dashboard.py': ['1f4193820d4c52a0b1ffdd1a1d0f3a9960b8483f7febfba12318f602ab8357e2',
+                     '57fb882d94d019c6100fdc668ab80643d4c7dbf78d93ae926de1757bb60d2015',
                      'a7787f217e73832aae9d230b4d32655280cb2a9feace5270615175e723a21321',
                      'fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55','5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
                          '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
@@ -33,19 +41,22 @@ ORIGINAL = {
                      'caa8fed889152957cb08276dd9f977e73de9b7a5d88ee843e6be4fde83ce41d8',
                      '97d40ed2501fba68aaedee0b6e9d97ca178eb2900f9d4db9c3f28014c4dfc0b3',
                      '95c06baf699d795ab6116afdccfd522b7274215c79bc0dfff17e8e10a4da0547'],
-    'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
+    'dashboard_sites.py': ['6c32026868a6bb20156c2e4b1b9926d618cc5811823f1dac577a255b7949dd71',
+                           '8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
                            'c0bd7013f614b164c429a8093c32d029b85543edfdc92852722ff11367727363',
                            'c24c97adb568d88fba1084b960f275a2df74c3f7764388c5649dacc9de9db0f9'],
     'dashboard_ops_worker.py': ['b91ff50a39ee258888c35f496493e565107c5693770c319e6db9e27571bc6f1e',
                                 '362df852063254a0b45982413ba79dd024f2b3e7d10f2709f332e1686300c6fe'],
     # cb3f8da shipped with server builds. The inventory-only repair updated
     # dashboard.py independently, leaving this module at its original revision.
-    'owner_dashboard.py': ['3d8d32c17bfc4aebd8ed972f53b1e70d8db4e057de2e3f0a8d41f437d74bac8f','474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
+    'owner_dashboard.py': ['37e0319f59baf782901343a0368c68868c8dd3704a1c54cfd34a4b91ffe9c134',
+                           '3d8d32c17bfc4aebd8ed972f53b1e70d8db4e057de2e3f0a8d41f437d74bac8f','474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
                          'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0',
                            'f461028845b15097a4bdaebf0c975fd2f646b14e09170eea85cc39f2eed2fbb3',
                            'e1f5971f0e5d7154ad49927cc0b572522c7f5feeef9ada616c89fec2e4a1f95a'],
-    'dashboard-menus.json': ['5a0e3e2d1481d87c0a34bf84043796aaf2676ecb4044a2757b1cc16b5e6ffb2a','d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03',
+    'dashboard-menus.json': ['7695adeb3fbb27b63746d9a362a8aaf3cf47a485411e2af8a75a6fc6462c9d3e',
+                             '5a0e3e2d1481d87c0a34bf84043796aaf2676ecb4044a2757b1cc16b5e6ffb2a','d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03',
                              '0f3e65c84a19281bc395d0e5534f7b3858375c2a5eb4c9a402279064daea75ff',
                              '4c6b9488faa206696167e37d59b8d5140b65ea9ef0effdf038e548263492c71b'],
 }
@@ -67,7 +78,7 @@ def patch_modules(payload, restore=False, uid=0):
         if restore and restore is not True and name not in restore:
             continue
         path=BASE/name
-        if name=='dashboard_dns.py' and not os.path.lexists(path):
+        if not known and not os.path.lexists(path):
             if restore:
                 continue
             new=base64.b64decode(payload[name], validate=True)
@@ -80,7 +91,7 @@ def patch_modules(payload, restore=False, uid=0):
         old=path.read_bytes()
         new=base64.b64decode(payload[name], validate=True)
         backup=path.with_suffix(path.suffix+'.pre-'+hashlib.sha256(new).hexdigest()[:12])
-        if restore and name=='dashboard_dns.py' and old==new:
+        if restore and not known and old==new:
             changes.append((path,None,None,new))
             continue
         if restore:
@@ -322,7 +333,31 @@ def storage_inventory(cfg, previous, receipt=None):
                             delivery_access='public' if role=='cdn' else 'none')
 
 
-def upgrade(root, payload, program, worker=None, receipt=None):
+def add_zones(cfg, additions):
+    # A signed-in UI can create projects inside a zone. Only an explicit owner
+    # SSH operation may expand the list of zones trusted by the site worker.
+    validate_zones(additions)
+    existing = cfg['zones']
+    merged = dict(existing)
+    for name, zone in additions.items():
+        if name in existing:
+            if zone != existing[name]:
+                raise ValueError('Existing zone policy differs for '+name+'. Review it separately.')
+            continue
+        if any(name.endswith('.'+parent) and rule.get('subdomains',False)
+               and rule['network'] != zone['network'] for parent,rule in existing.items()):
+            raise ValueError('Review the existing parent zone before reassigning its subdomains.')
+        if zone['network']=='internal' and any(
+                not ipaddress.ip_address(address).is_private or ipaddress.ip_address(address).is_loopback
+                for address in zone['addresses']):
+            raise ValueError('Use private addresses for an internal site.')
+        merged[name]=zone
+    validate_zones(merged)
+    cfg['zones']=merged
+    print('Hosting zones checked:', ', '.join(sorted(additions)),flush=True)
+
+
+def upgrade(root, payload, program, worker=None, receipt=None, zones=None):
     path=root/'secrets/celestia/dashboard-owner.json'
     info=path.lstat()
     if path.resolve(strict=True)!=path or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode)!=0o600:
@@ -348,6 +383,8 @@ def upgrade(root, payload, program, worker=None, receipt=None):
     if (zone.get('network')=='first' and len(pair)==2 and 'cloudflare_nameservers' not in zone
             and all(re.fullmatch(r'[a-z0-9-]+\.ns\.cloudflare\.com',n) for n in pair)):
         zone.update(cloudflare_nameservers=pair,nameservers=['mirai.epicnova.net'])
+    if zones is not None:
+        add_zones(cfg,zones)
     def update(restore):
         command=program+"\npatch_modules("+repr(payload)+","+repr(restore)+")"
         return json.loads(docker('exec','-i','-u','0',NAME,'python3','-IB','-',data=command.encode()))
@@ -404,36 +441,42 @@ def upgrade(root, payload, program, worker=None, receipt=None):
         raise
 
 
-def send(workspace, management=False, receipt=None):
+def send(workspace, management=False, receipt=None, add_hosting_zones=False, *, package=None):
     import owner
     import owner_receiver
+    import upgrade_portal
     if receipt is not None:
         validate_storage_receipt(receipt)
     cfg=json.loads(owner.private(workspace,'owner.json'))
-    pin=workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
-    identity=Path(cfg['identity']).expanduser()
-    if not identity.is_absolute():
-        raise ValueError('Check owner identity')
+    zones=None
+    if add_hosting_zones:
+        zones=cfg.get('dashboard_zones')
+        owner.validate_zones(zones)
+        print('Adding approved hosting zones from owner.json:', ', '.join(sorted(zones)),flush=True)
     folder=Path(__file__).resolve().parents[1]/'deploy/celestia'
-    payload={name:base64.b64encode((folder/name).read_bytes()).decode() for name in ORIGINAL}
-    worker={name:base64.b64encode(Path(__file__).with_name(name).read_bytes()).decode()
+    def encoded(path):
+        data=path.read_bytes() if package is None else package.module(path)
+        return base64.b64encode(data).decode()
+    payload={name:encoded(folder/name) for name in ORIGINAL}
+    worker={name:encoded(Path(__file__).with_name(name))
             for name in ('owner_management.py', 'owner_mail.py')} if management else None
     program=Path(__file__).read_text().split('\ndef send(')[0]
-    remote=program+'\n'+inspect.getsource(owner_receiver.public_catalog)+"""
+    remote=program+'\n'+inspect.getsource(owner.validate_zones)+'\n'+inspect.getsource(owner_receiver.public_catalog)+"""
 root=Path('/etc/celestia-owner')
 with (root/'.deployment.lock').open('a') as lock, (root/'.dns-policy.lock').open('a') as dns:
     for f in (lock,dns):
         fcntl.flock(f,fcntl.LOCK_EX | fcntl.LOCK_NB)
-    upgrade(root, """+repr(payload)+","+repr(program)+","+repr(worker)+","+repr(receipt)+")"
-    with owner.bootstrap.owner_connection(identity,pin) as ssh:
+    upgrade(root, """+repr(payload)+","+repr(program)+","+repr(worker)+","+repr(receipt)+","+repr(zones)+")"
+    with upgrade_portal.connection(workspace,package) as ssh:
         subprocess.run([*ssh,'sudo -n /usr/bin/python3 -IB -'],input=remote.encode(),
-                       env=owner.bootstrap.fido_env(),check=True)
+                       env=owner.bootstrap.fido_env(), **(package.output if package else {}),check=True)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
     parser.add_argument('--management',action='store_true',help='Install owner-only Docker, KeyForge and Stalwart controls')
+    parser.add_argument('--add-hosting-zones',action='store_true',help='Add approved dashboard_zones from owner.json, retaining existing policies')
     parser.add_argument('--storage-receipt',type=Path,help='Link the checked cn-storage overlay to the dashboard')
     args=parser.parse_args()
     receipt=None
@@ -444,6 +487,6 @@ if __name__=='__main__':
         receipt=json.loads(path.read_bytes())
         validate_storage_receipt(receipt)
     try:
-        send(args.workspace.expanduser().resolve(), args.management, receipt)
+        send(args.workspace.expanduser().resolve(), args.management, receipt, args.add_hosting_zones)
     except subprocess.CalledProcessError as error:
         sys.exit(f'Controls upgrade failed (exit {error.returncode}). Check the server messages above.')

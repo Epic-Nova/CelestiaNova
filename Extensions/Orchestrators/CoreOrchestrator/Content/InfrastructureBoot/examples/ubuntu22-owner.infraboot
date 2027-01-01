@@ -60,7 +60,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Auth-API.git",
-        "ref": "f5bba7515eccf91bd2f997cdb79e06459c5e5039",
+        "ref": "5ea9955ff338a26997f2ddcc12efe1bc318e868c",
         "context": ".",
         "dockerfile": "@celestia/auth",
         "env_file": "env/auth-api.env",
@@ -106,7 +106,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
-        "ref": "bedfb358661a859ceab9ed9f25094a669ec77746",
+        "ref": "79860244ebc3ae0523811fa9c94789ba687676c8",
         "context": ".",
         "dockerfile": "@celestia/portal",
         "env_file": "env/network-portal.env",

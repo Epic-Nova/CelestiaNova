@@ -1,0 +1,18 @@
+[Unit]
+Description=Reconcile the approved Celestia role through the authenticated Primary
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/celestia-fleet/identity.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/celestia-fleet/fleet_bootstrap.py --config /etc/celestia-fleet/identity.json
+TimeoutStartSec=75min
+StateDirectory=celestia-fleet
+StateDirectoryMode=0755
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+UnsetEnvironment=DOCKER_CONTEXT DOCKER_CONFIG DOCKER_TLS_VERIFY DOCKER_CERT_PATH

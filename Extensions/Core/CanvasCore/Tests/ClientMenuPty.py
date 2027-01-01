@@ -321,7 +321,7 @@ def installed_shortcuts(root):
         see("› Plan", b"3")
         see("Ubuntu owner", ENTER)
         page = see("Service map", F2)
-        for action in ("Edit services", "Import .infraboot", "Prepare files", "Set up server"):
+        for action in ("Edit services", "Import .infraboot", "Prepare files", "Set up server", "Apply update"):
             assert action in page, action
         see("No file selected.", TAB * 7 + ENTER)
         see("› Plan", BACK)
@@ -334,6 +334,33 @@ def installed_shortcuts(root):
         see("Live progress")
         # Progress runs without loading extensions and has no shutdown log.
         see(None, BACK)
+
+
+def installed_update(root, folder):
+    """Run the actual Plan dispatcher against a recorder in our disposable install."""
+    private = folder / "update workspace"
+    private.mkdir(mode=0o700)
+    updater = root / "Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/owner_update.py"
+    original = updater.read_bytes()
+    try:
+        updater.write_text(
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "Path('update-args.json').write_text(json.dumps(sys.argv[1:]))\n"
+            "sys.exit(2)\n"
+        )
+        with client(root, installed=True, width=98, workspace=private) as see:
+            see("Connect to network")
+            see("Ubuntu owner example", DOWN * 2 + ENTER)
+            see("Apply update", F2)
+            see("Update cancelled.", TAB * 10 + ENTER)
+            see("Local workspace", BACK)
+            see("ShutdownModule", BACK)
+        assert json.loads((root / "update-args.json").read_text()) == [
+            "--canvas", "--language", "en", "--workspace", str(private)]
+        assert not list(private.iterdir())
+    finally:
+        updater.write_bytes(original)
 
 
 def installed_topology(root, folder):
@@ -604,7 +631,7 @@ def custom_owner_sources(root, folder):
         see("Connect to network")
         see("Ubuntu owner plan", DOWN * 2 + ENTER)
         see("Existing owner draft", F2)
-        see("6/11", TAB * 5)
+        see("6/12", TAB * 5)
         see("novaverse / Repository", ENTER)
         see("Back to Plan", TAB * 4 + ENTER, also="novaverse / Repository")
         see("Service map", ENTER)
@@ -674,7 +701,7 @@ def import_and_cancel(root, folder, *, installed=False):
             see("Ubuntu owner plan", DOWN * 2 + ENTER)
             see("Existing owner draft", F2)
             if installed and incomplete:
-                see("6/11", TAB * 5)
+                see("6/12", TAB * 5)
                 see("Plan validated.", ENTER)
             see("Local workspace", b"\x1b")
             see("ShutdownModule", b"\x1b")
@@ -770,6 +797,7 @@ if __name__ == "__main__":
             from OwnerTouchPty import check as check_touch
             check_touch(runtime)
             installed_shortcuts(runtime)
+            installed_update(runtime, folder)
             installed_topology(runtime, folder)
             installed_preferences(runtime)
             installed_language(runtime)

@@ -202,6 +202,46 @@ class ControlTests(unittest.TestCase):
         write_json(Path(registry.config["lease_file"]), {"primary": "p2", "term": 3, "expires_at": int(time.time()) + 60})
         self.call({"action": "list"}, 503)
 
+    def test_scoped_networks_never_authorize_operator_calls(self):
+        path = Path(self.acl["listener"]["cert"]).with_name("network-directory.json")
+        current = dict(id="dev", name="Dev", party="first", environment="development", deployment="testing",
+                       shard="infra.auth-api", gateway="https://dev.network.epicnova.net", permissions=["studio.read"])
+        partner = dict(current, id="partner", name="Studio", party="second", gateway="https://studio.network.epicnova.net")
+        third = dict(partner, id="agency", party="third", gateway="https://agency.network.epicnova.net", permissions=[])
+        doc = dict(local="dev", networks=[current, partner, third], schema=2)
+        write_json(path, doc)
+        listing = dict(action="dashboard", op="networks")
+        probe = dict(listing, op="network-check")
+        self.call(listing, 403)
+        self.call(dict(listing, gateway=partner["gateway"]), 400)
+        claims = self.auth.claims
+        claims.update(client_id=OWNER, token_use="portal_account", Scopes=["portal.network.read"],
+                      aud=["com.epicnova.portal"], Permissions=[], Roles=[])
+        self.assertEqual(len(self.call(listing)["networks"]), 1)
+        self.call({"action":"list"}, 403)
+        self.call(probe, 403)
+        claims["Permissions"] = ["studio.read", "com.epicnova.permissions.environments.development",
+                                 "com.epicnova.permissions.deployments.testing", "com.epicnova.permissions.shards.infra.auth-api"]
+        result = self.call(listing)
+        self.assertEqual([row["id"] for row in result["networks"]], ["dev","partner"])
+        self.assertNotIn("permissions", str(result))
+        claims["Roles"] = [ADMIN]
+        self.assertEqual(len(self.call(listing)["networks"]), 3)
+        self.call({"action":"list"}, 403)
+        claims.update(parent_jti=OWNER, Environment="development", Deployment="testing",
+                      Shard="infra.auth-api", Network="partner")
+        self.call(probe, 403)
+        claims["Network"] = "dev"
+        self.assertEqual(self.call(probe)["active"]["id"],"dev")
+        self.call(listing, 403)
+        claims["Roles"] = []
+        claims["Permissions"].remove("studio.read")
+        self.call(probe, 403)
+        claims["Roles"] = [ADMIN]
+        claims["Deployment"] = "release"
+        self.call(probe, 403)
+        write_json(path, dict(doc, networks=[current, dict(partner, gateway="https://outside.test")]))
+        self.call(probe, 503)
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--serve"]:

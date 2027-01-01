@@ -33,7 +33,7 @@
             {
               "id": "openPlan",
               "label": "Plan",
-              "description": "Import an .infraboot file, edit services and set up an Ubuntu server. You can also create a local plan.",
+              "description": "Create or import a plan, edit services, set up Ubuntu or apply a .cnupdate package.",
               "type": "ActionButton",
               "defaultValue": "plan",
               "valueStorage": "RuntimeOnly"

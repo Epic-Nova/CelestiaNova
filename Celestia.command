@@ -2,16 +2,32 @@
 # Keep compatible with the /bin/bash shipped by Apple.
 set -euo pipefail
 umask 077
+invocation_dir=$PWD
 root=$(cd -P -- "$(dirname -- "$0")" && pwd)
 cd "$root"
 build_only=0
 check_only=0
 test_client=0
+update=0
+package=
+update_usage() {
+  echo 'Use bash Celestia.command --update [PATH.cnupdate] or pass one regular .cnupdate file.' >&2
+  exit 2
+}
+check_package() {
+  case "$1" in
+    *[[:cntrl:]]*|*/.cnupdate) update_usage ;;
+    *.cnupdate) [ -f "$1" ] && [ -r "$1" ] && [ ! -L "$1" ] || update_usage ;;
+    *) update_usage ;;
+  esac
+}
 case "${1:-}" in
   --desktop) shift; exec /bin/bash "$root/Tools/DeploymentKit/workspace/desktop.sh" "$@" ;;
   --help|-h)
     echo 'bash Celestia.command                 Build and open the native client.'
     echo 'bash Celestia.command --desktop [profile.json]   Open the macOS development workspace.'
+    echo 'bash Celestia.command --update [PATH.cnupdate]   Review an owner update. Omit the file to choose it.'
+    echo 'bash Celestia.command PATH.cnupdate   Open one owner update package.'
     echo 'bash Celestia.command --check         Check the toolchain and link the TLS probe without launching.'
     echo 'bash Celestia.command --build-only    Build, install and validate the bundled plan without launching.'
     echo 'bash Celestia.command --test          Build and test the installed client in an isolated terminal.'
@@ -19,7 +35,18 @@ case "${1:-}" in
   --build-only) build_only=1; shift ;;
   --check) check_only=1; shift ;;
   --test) test_client=1; shift ;;
+  --update) update=1; shift ;;
+  *.cnupdate) update=1 ;;
 esac
+if [ "$update" = 1 ] && [ "$#" -gt 0 ]; then
+  [ "$#" -eq 1 ] || update_usage
+  case "$1" in
+    /*) package=$1 ;;
+    *) package="$invocation_dir/$1" ;;
+  esac
+  check_package "$package"
+  shift
+fi
 if [ "$#" -ne 0 ]; then
   echo 'Open Plan → Import .infraboot in Celestia Nova to select a plan.' >&2
   exit 2
@@ -151,5 +178,20 @@ case "$INFRA_CELESTIA_WORKSPACE" in /*) ;; *) die 'Use an absolute INFRA_CELESTI
 if [ ! -e "$INFRA_CELESTIA_WORKSPACE" ]; then mkdir -m 700 "$INFRA_CELESTIA_WORKSPACE"; fi
 if [ ! -d "$INFRA_CELESTIA_WORKSPACE" ] || [ -L "$INFRA_CELESTIA_WORKSPACE" ]; then
   die 'Select a private local folder for INFRA_CELESTIA_WORKSPACE.'
+fi
+if [ "$update" = 1 ]; then
+  updater="$prefix/Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/owner_update.py"
+  [ -f "$updater" ] && [ ! -L "$updater" ] || die 'Owner update tool missing. Rebuild the local client.'
+  language=en
+  case "${CELESTIA_UI_LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in
+    de|de_*|de-*|de.*) language=de ;;
+  esac
+  command=(python3 -B -E -s "$updater" --canvas --language "$language" --workspace "$INFRA_CELESTIA_WORKSPACE")
+  if [ -n "$package" ]; then
+    check_package "$package"
+    command+=(--package "$package")
+  fi
+  # With no package, the same native picker is used as in Plan → Apply update.
+  exec "${command[@]}"
 fi
 exec "$client"

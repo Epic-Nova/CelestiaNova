@@ -57,6 +57,27 @@ def sample(root):
     return cfg
 
 
+def owner_servers(cfg, registry):
+    """Opt-in owner ACL and pinned release fixtures. No server starts pre-approved."""
+    registry.config["owner_account"] = mesh.OWNER
+    grant = cfg["operators"][mesh.OWNER]
+    grant.update(servers=True, storage=True)
+    grant["menus"].extend(["servers", "storage"])
+    for ring in ("second", "third"):
+        cfg["networks"][ring] = dict(party=ring, label=ring.capitalize() + " party")
+        grant["networks"].append(ring)
+    catalog = cfg["catalog"]
+    for role, pin in (("cdn", "c"), ("package-service", "e")):
+        image = "sha256:" + pin * 64
+        cfg["packages"][role] = image
+        catalog["packages"][role] = dict(digest=image)
+    catalog["containers"] = {"novaverse": "cn-owner-novaverse", "cdn": "cn-storage-cdn-1",
+                              "package-service": "cn-owner-package-service"}
+    catalog["service_access"] = dict(cdn=dict(state="configured", tested=True, api_access="vpn",
+        delivery_access="public", public_urls=["https://cdn.epicnova.net"], vpn_urls=[],
+        vpn_profile="storage", vpn_scope="Shared", vpn_ip="10.77.242.1"))
+
+
 def observe(cfg):
     """Match the worker's full revision format and refresh interval for long browser tests."""
     now = int(time.time())
@@ -75,6 +96,18 @@ def serve():
         path = root / "dashboard.json"
         cfg = sample(root)
         with patch.dict(os.environ, CELESTIA_DASHBOARD_FILE=str(path)), mesh.fixture() as (env, server, auth, acl):
+            if os.environ.get("TEST_OWNER_SERVERS") == "1":
+                owner_servers(cfg, server.control.registry)
+                # Isolated fixture for the authenticated worker recipe form. The real TLS
+                # handshake and proof renewal are covered by test_dashboard_servers.
+                import dashboard_servers as hosts
+                registry = server.control.registry
+                registry.config["listener"] = dict(enrollment_ca="a"*64)
+                data = hosts.inventory(registry)
+                now = registry.now()
+                data["servers"]["edge-01"] = dict(site="fra-1", rings=["first", "third"], fingerprint="b"*64,
+                    proof=dict(at=now, until=now+900, authority="a"*64))
+                hosts.save(registry, data, registry.snapshot(primary=True)["term"])
             if os.environ.get("TEST_OWNER_MANAGEMENT"):
                 cfg["operators"][mesh.OWNER].update(management=True, vpn=True, mail=True)
                 cfg["packages"]["auth-api"]="sha256:"+64*"f"

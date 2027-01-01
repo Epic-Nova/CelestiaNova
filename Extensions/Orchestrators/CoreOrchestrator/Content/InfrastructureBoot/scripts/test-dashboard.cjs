@@ -14,6 +14,38 @@ const { setTimeout: delay } = require('node:timers/promises');
 const host='127.0.0.1';
 const nonce=()=>randomBytes(32).toString('base64url');
 
+async function checkStorageSources(page,origin,click){
+  await page.goto(origin+'/network/packages/');
+  await page.locator('.pkg-main').first().waitFor();
+  await page.getByLabel('Find a package').fill('novaverse');
+  assert.equal(await page.locator('.pkg-main').count(),1);
+  await page.getByRole('link',{name:'Inspect source'}).click();
+  await page.locator('.sx-preview').waitFor();
+  assert.match(await page.locator('.sx-preview').innerText(),/package:novaverse/);
+  await click('Add source');
+  await page.getByLabel('Source name').fill('Approved build');
+  await page.getByLabel('Approved source').selectOption('package:novaverse');
+  await click('Review change');
+  await page.locator('.sx-dialog pre').waitFor();
+  assert.match(await page.locator('.sx-dialog pre').innerText(),/Approved build/);
+  await click('Confirm change');
+  const alias=page.getByRole('button',{name:'Approved build',exact:true});
+  await alias.waitFor();
+  await page.reload();
+  await alias.click();
+  await page.locator('.sx-preview').waitFor();
+  assert.match(await page.locator('.sx-preview').innerText(),/package:novaverse/);
+  await click('Remove source');
+  await click('Review change');
+  await click('Confirm change');
+  await alias.waitFor({state:'detached'});
+  await page.locator('.sx-folder').filter({hasText:'Git revisions'}).click();
+  assert.match(await page.locator('.sx-list').innerText(),/novaverse/);
+  await page.locator('.sx-folder').filter({hasText:'Public CDN'}).click();
+  assert.match(await page.locator('.sx-list').innerText(),/cdn:public/);
+  console.log('Operator inspected the installed catalog, reviewed a new source, reloaded and removed it.');
+}
+
 async function run(){
  const dir=fs.mkdtempSync(join(tmpdir(),'portal-test-'));
  const web=resolve(process.argv[2], 'apps/network-portal');
@@ -149,6 +181,47 @@ async function run(){
      await page.locator('#nc-rows .nc-row').first().waitFor();
      assert.equal(await page.locator('#nc-layers button').count(),4);
      assert.ok(!(await page.content()).includes(token));
+     if(process.env.TEST_OWNER_SERVERS==='1'){
+       await page.goto(origin+'/network/servers/');
+       await click('Add server');
+       await page.getByPlaceholder('edge-02').fill('edge-02');
+       await page.getByPlaceholder('fra-1').fill('fra-1');
+       await page.getByLabel('Third party').check();
+       await click('Review change');
+       await click('Confirm change');
+       await page.locator('.mh-host[data-state="Pending"]').waitFor();
+       assert.match(await page.locator('.mh-host[data-state="Pending"]').innerText(),/edge-02/);
+       if(process.env.CELESTIA_SCREENSHOTS)
+         await page.screenshot({path:join(process.env.CELESTIA_SCREENSHOTS,'servers.png'),animations:'disabled'});
+       await page.reload();
+       await page.locator('.mh-host[data-state="Pending"]').click();
+       await click('Remove server approval');
+       await click('Review change');
+       await click('Confirm change');
+       await page.locator('.mh-host[data-state="Pending"]').waitFor({state:'detached'});
+       await page.locator('.mh-host[data-state="Local"]').waitFor();
+       await page.locator('.mh-host[data-state="Verified"]').click();
+       await click('Approve recipe');
+       await page.locator('[name=ring]').selectOption('third');
+       await page.locator('[name=role]').fill('site-web');
+       await page.locator('[name=packageId]').fill('net.example.role.web');
+       await page.locator('[name=channel]').selectOption('beta');
+       await page.locator('[name=version]').fill('1.0.0');
+       await page.locator('[name=sha256]').fill('c'.repeat(64));
+       if(process.env.CELESTIA_SCREENSHOTS)
+         await page.screenshot({path:join(process.env.CELESTIA_SCREENSHOTS,'recipe.png'),animations:'disabled',fullPage:true});
+       await click('Review change');
+       await click('Confirm change');
+       await page.getByText('Awaiting worker',{exact:true}).waitFor();
+       await click('Clear recipe');
+       await click('Review change');
+       await click('Confirm change');
+       await page.getByText('Awaiting worker',{exact:true}).waitFor({state:'detached'});
+       await checkStorageSources(page,origin,click);
+       assert.deepEqual(errs,[]);
+       console.log('Operator connected. Registered, refreshed and withdrew a pending host.');
+       return;
+     }
      const management=!!process.env.TEST_OWNER_MANAGEMENT;
      assert.equal(await page.locator('[data-depth="auto"]').getAttribute('aria-pressed'),'true');
      await page.locator('#portal-menu-toggle').click();
@@ -415,11 +488,12 @@ async function run(){
      const pem=await download;
      assert.equal(pem.suggestedFilename(),'root-ca.pem');
      assert.ok(fs.readFileSync(await pem.path(),'utf8').startsWith('-----BEGIN CERTIFICATE-----'));
-     await click('New site');await click('Continue');
+     await click('New website');await click('Continue');
      await page.locator('#nc-form [name=name]').fill('Demo project');
      await page.locator('#nc-form [name=domain]').fill('studio.customer.test');
      await click('Review');await click('Confirm change');
      await click('Check DNS');await click('Review');await click('Confirm change');
+     await page.locator('#nc-feedback').filter({hasText:'DNS verified.'}).waitFor();
      await click('Upload release');
      await page.locator('input[type=file]').setInputFiles({name:'index.html',mimeType:'text/html',
         buffer:Buffer.from('<html><body>'+' '.repeat(13000)+'<h1>Test</h1></body></html>')});
@@ -433,7 +507,7 @@ async function run(){
      await page.getByText(/Published release/).waitFor();
      assert.ok(limitedOnce);
      await page.locator('a[href="https://studio.customer.test/"]').waitFor();
-     await click('New site');await click('Browse packages and Git sources');
+     await click('New website');await click('Browse packages and Git sources');
      await click('Git sources');await click('Continue');
      assert.equal(await page.locator('#nc-form [name=domain]').inputValue(),'app.customer.test');
      await click('Review');await click('Confirm change');

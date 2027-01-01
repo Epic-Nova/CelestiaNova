@@ -1,0 +1,31 @@
+{
+  "host": "edge-01",
+  "runtime": "systemd",
+  "root": "/var/lib/celestia-fleet",
+  "ca_file": "/etc/celestia-fleet/trust.pem",
+  "cert": "/etc/celestia-fleet/node.pem",
+  "key": "/etc/celestia-fleet/node.key",
+  "keyring": "/etc/celestia-fleet/release.gpg",
+  "fingerprint": "REPLACE_WITH_SIGNING_KEY_FINGERPRINT",
+  "registry": "https://package-service.internal:8443",
+  "fleet_registry": "https://fleet-registry.internal:8444",
+  "host_token_file": "/etc/celestia-fleet/host.token",
+  "package_token_file": "/etc/celestia-fleet/package.token",
+  "bootstrap": {
+    "primary": "https://primary.internal:19443",
+    "tls": {
+      "ca_file": "/etc/celestia-fleet/enrollment-ca.pem",
+      "cert": "/etc/celestia-fleet/enrollment.pem",
+      "key": "/etc/celestia-fleet/enrollment.key"
+    },
+    "site": "edge",
+    "environment": "production",
+    "deployment": "release",
+    "rings": ["internal"],
+    "roles": {"dns": "net.epicnova.role.coredns"}
+  },
+  "prerequisites": {
+    "allow_docker_install": false,
+    "allow_image_pull": false
+  }
+}

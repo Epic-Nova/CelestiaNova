@@ -49,3 +49,11 @@ Load `novastorageservice` on Linux with `CELESTIA_STORAGE_API_ENABLED=1`. Set `S
 `STORAGE_AUTHORITY_ORIGIN` uses a verified HTTPS origin. With `STORAGE_ALLOW_INTERNAL_HTTP=true`, the development overlay accepts the exact private service origins `http://auth-api:8080` and `http://cdn:8091`. Storage defaults to `127.0.0.1:8075`. `STORAGE_ALLOW_PRIVATE_BIND=true` permits a private IPv4 bind, including the wildcard bind in an isolated container without a published port. Supply `STORAGE_TLS_CERT_FILE` and `STORAGE_TLS_KEY_FILE` to serve HTTPS. Keep the Storage routes on the private service network.
 
 Build and run `Tests/` with CMake against local SQLite development headers. Run `python3 Tests/smoke-linux.py /path/to/celestia-package` to exercise a native installed module with temporary SQLite state and HTTPS Auth and CDN fixtures.
+
+## File explorer and saved sources
+
+The service publishes the reviewed schema 2 explorer bindings in `optional.storageExplorer`. The Storage page combines two independent inventories. A network administrator can browse files in the approved package registry. A current operator session can inspect installed builds and Git revisions from the Primary. Package and Git references identify deployed versions, without exposing a filesystem or fetching repository contents. When configured and tested, the public CDN collection is also selectable.
+
+**Add source** saves a named reference from the current owner-approved list. Review the proposed change before confirming. The Primary rechecks ownership, the reference and the current catalog at confirmation. Removing a shortcut preserves the source and its files. Sources whose authorization or deployment has changed cannot supply a website build. The website picker only offers eligible registry ZIPs with a root `index.html` up to 16 MiB. It verifies the recorded SHA-256 before handing the selection to the normal upload and validation flow.
+
+The explorer does not require the native Storage daemon for deployment references or mounted registry files. The existing **Service & definitions** view still requires a published Storage dashboard. Run `python3 Tests/test_storage_explorer_contract.py` with Nova-Web-Foundation beside CelestiaNova or set `NOVA_WEB_FOUNDATION_CHECKOUT` to its root to compare the portal schema.

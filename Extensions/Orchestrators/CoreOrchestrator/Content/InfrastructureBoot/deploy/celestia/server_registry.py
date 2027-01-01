@@ -295,6 +295,14 @@ class Registry:
                 result["valid_until"] = self._fence(data)
             return result
 
+    def approved_host(self, host, site, ring):
+        """One prerequisite for future placement. Never authorizes a route or role."""
+        if not self.config.get("owner_account"):
+            return False
+        from dashboard_servers import approved
+        with self.lock:
+            return approved(self, host, site, ring)
+
     @staticmethod
     def _slot(data, key):
         for row in data["instances"]:
@@ -646,15 +654,22 @@ class RegistryHandler(http.server.BaseHTTPRequestHandler):
             if not peer or peer["kind"] != "replica" or not LABEL.fullmatch(peer["node"]):
                 raise PermissionError()
             return self.server.registry.snapshot(primary=True)
+        enrollment = self.path == API + "enroll"
+        if enrollment and (peer or not self.server.registry.config.get("listener", {}).get("enrollment_ca")):
+            raise PermissionError()
         capacity = self.path == API + "capacity"
         if capacity and self.command == "GET" and peer:
             return self.server.registry.capacity(peer)
-        if self.command != "POST" or (not capacity and self.path != API + "event"):
+        if self.command != "POST" or (not (capacity or enrollment) and self.path != API + "event"):
             raise PermissionError()
         require(self.headers.get_content_type() == "application/json" and
                 len(self.headers.get_all("Content-Length", [])) == 1 and not self.headers.get("Transfer-Encoding"))
         size = number(int(self.headers["Content-Length"]), 1, 2048)
         body = self.rfile.read(size)
+        if enrollment:
+            from dashboard_servers import enroll
+            certificate = self.connection.getpeercert()
+            return enroll(self.server.registry, fingerprint, int(ssl.cert_time_to_seconds(certificate["notAfter"])), body)
         if capacity and peer:
             change = json.loads(body)
             require(isinstance(change, dict))
@@ -727,7 +742,15 @@ class RegistryServer(BoundedHTTPServer):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.minimum_version = ssl.TLSVersion.TLSv1_3
         self.context.load_cert_chain(config["cert"], config["key"])
-        self.context.load_verify_locations(cafile=config["ca_file"])
+        if "enrollment_ca" in config:
+            # Enrollment-only listeners cannot authenticate traffic operators,
+            # replicas, DNS readers or hosts with service management privileges.
+            require(not self.peers and registry.config.get("owner_account") and registry.config["listener"] == config)
+            authority = Path(config["ca_file"]).read_bytes()
+            require(hashlib.sha256(authority).hexdigest() == config["enrollment_ca"])
+            self.context.load_verify_locations(cadata=authority.decode("ascii"))
+        else:
+            self.context.load_verify_locations(cafile=config["ca_file"])
         self.context.verify_mode = ssl.CERT_REQUIRED
         address = ipaddress.IPv4Address(config["address"])
         require(address.is_private and not address.is_unspecified and not address.is_multicast)

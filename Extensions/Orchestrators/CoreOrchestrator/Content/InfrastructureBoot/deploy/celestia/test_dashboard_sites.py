@@ -39,6 +39,59 @@ class SiteTests(unittest.TestCase):
         fake.start()
         self.addCleanup(fake.stop)
 
+    def test_four_networks_use_distinct_grants_and_the_longest_child_delegation(self):
+        grants = {"internal", "first", "second", "third"}
+        policy = self.cfg["zones"][ZONE]
+        zones = {"third": ZONE, "first": "private." + ZONE, "internal": "local.private." + ZONE,
+                 "second": "partner." + ZONE}
+        self.cfg["zones"] = {zone: dict(policy, network=network) for network, zone in zones.items()}
+        onboard = {r["id"]: r for r in sites.view(self.cfg, grants) if r["id"].startswith("onboarding:")}
+        self.assertEqual(set(onboard), {"onboarding:" + network for network in grants})
+        for network, zone in zones.items():
+            rid = "onboarding:" + network
+            self.assertEqual(onboard[rid]["network"], network)
+            self.assertEqual([a["id"] for a in onboard[rid]["actions"]], ["site.create"])
+            fields = {"domain": "www." + zone, "name": network}
+            with self.assertRaises(PermissionError):
+                sites.prepare(self.cfg, grants - {network}, ACCOUNT, rid, "site.create", fields)
+            with self.assertRaises(ValueError):
+                sites.prepare(self.cfg, grants, ACCOUNT, "onboarding:" + next(iter(grants - {network})),
+                              "site.create", fields)
+            _, state = sites.prepare(self.cfg, grants, ACCOUNT, rid, "site.create", fields)
+            with self.assertRaises(PermissionError):
+                sites.confirm(self.cfg, grants - {network}, ACCOUNT, state)
+            sites.confirm(self.cfg, grants, ACCOUNT, state)
+            project = next(r for r in sites.view(self.cfg, {network}) if r["id"] == "site:" + fields["domain"])
+            self.assertEqual(project["network"], network)
+        partner = sites.view(self.cfg, {"second"})
+        self.assertEqual({row["network"] for row in partner}, {"second"})
+        self.assertEqual(sites.view(self.cfg, {"other"}), [])
+
+    def test_new_source_bindings_do_not_cross_delegated_child_zones(self):
+        domain = "studio.private." + ZONE
+        app = dict(domain=domain, digest="sha256:" + 64*"a", ref=40*"b",
+                   repository="https://github.com/example/project.git")
+        self.cfg.update(browse=True, installed={"studio-web": app})
+        def bindings(grants):
+            return {r["network"]: a["value"] for r in sites.view(self.cfg, grants)
+                    for a in r["attributes"] if a["label"] == "Authorized sources"}
+        self.assertEqual(bindings({"third"}), {"third": ""})
+        self.assertEqual(bindings({"first", "third"}), {"first": "git:studio-web,package:studio-web", "third": ""})
+        self.cfg["browse"] = False
+        self.assertEqual(bindings({"first"}), {})
+        with self.assertRaises(PermissionError):
+            sites.prepare(self.cfg, {"first"}, ACCOUNT, "onboarding:first", "site.create",
+                          dict(domain=domain, name="Studio"))
+        self.cfg["browse"] = True
+        _, state = sites.prepare(self.cfg, {"first"}, ACCOUNT, "onboarding:first", "site.create",
+                                 dict(domain=domain, name="Studio"))
+        self.cfg["browse"] = False
+        with self.assertRaises(PermissionError):
+            sites.confirm(self.cfg, {"first"}, ACCOUNT, state)
+        self.cfg["browse"] = True
+        sites.confirm(self.cfg, {"first"}, ACCOUNT, state)
+        self.assertEqual(bindings({"first"}), {"first": ""})
+
     def test_installed_application(self):
         application = dict(domain=DOMAIN, digest="sha256:" + 64*"a", ref=40*"b",
                            repository="https://github.com/example/project.git")

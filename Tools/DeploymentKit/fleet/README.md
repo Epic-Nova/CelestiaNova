@@ -4,6 +4,43 @@
 
 Die folgenden Befehle laufen ab `Tools/DeploymentKit`. Die Rollen benötigen Linux amd64. Für die portable Batch-CLI genügt Python 3.10 oder neuer. Der Host benötigt zusätzlich `gpgv`. RabbitMQ-Prozesse verwenden die in [requirements.txt](requirements.txt) festgelegte Pika-Version. Beim Start sind alle Netzziele und Zertifikate bereits für die jeweilige Umgebung eingetragen. Die Beispielwerte sind Platzhalter.
 
+## Barebone mit ausgehender Anmeldung auf Ubuntu 22.04
+
+Auf einem frischen amd64-Host mit systemd die [Beispielidentität](identity.example.json) aus einer lokal geprüften Auslieferung anpassen. Hostname, Standort, Umgebung, Deployment, Ring und Zuordnung von Rolle zu Paket müssen zur Freigabe am Primary passen. Die drei privaten HTTPS-Ziele, die Zertifikatskette, den privaten mTLS-Schlüssel, den öffentlichen GPG-Schlüsselbund und den **echten** Signaturfingerabdruck vorab einrichten. Für Fleet Registry und NovaPackageService getrennte, auf den Host beschränkte Token-Dateien bereitstellen. Schlüssel, Token und JSON gehören root und benötigen Modus 0600. Die JSON-Datei darf kein Link sein. Die Zugangsdaten bleiben lokal.
+
+Das Beispiel verwendet `bootstrap.tls` für die gesonderte mTLS-Identität am Primary auf TCP 19443. Dessen privaten DNS-Namen auf den Zertifikatsnamen der eigenen Installation setzen. Ohne diesen Abschnitt wird dasselbe Zertifikat wie für Fleet verwendet. `fleet-registry.internal:8444` und `package-service.internal:8443` müssen über das private Verwaltungsnetz erreichbar sein.
+
+Ab `Tools/DeploymentKit` die bereits vorbereitete Identität installieren. Alternativ kann die Datei bereits unter `/etc/celestia-fleet/identity.json` liegen und direkt als Argument dienen.
+
+```bash
+sudo sh fleet/install-barebone.sh /root/identity.json
+sudo systemctl start celestia-bootstrap.service
+sudo journalctl -u celestia-bootstrap.service -n 20
+```
+
+Der Installer ergänzt fehlende Python-, TLS-, GPG- und Laufzeitpakete aus den konfigurierten Ubuntu-Quellen. Ohne mitgeliefertes `fleet/contentforge-bootstrap` baut er den Helfer aus den mitgelieferten ContentForge-Quellen und Headern. Nur dann benötigt er zusätzlich `g++` und `libssl-dev`. Der Timer prüft nach dem Boot und anschließend ungefähr alle zwei Minuten. Er öffnet keinen Serverport und kann den bisherigen Fleet-Daemon auf diesem Host ersetzen. Beide Varianten dürfen nicht parallel laufen.
+
+`awaiting_recipe` bedeutet, dass die Anmeldung bestätigt wurde und die Zuweisung noch aussteht. Der Primary gibt die Rolle und das genaue Paket frei. Erst nach Signatur-, Versions- und SHA-256-Prüfung darf die lokale Laufzeit vorbereitet werden. Mit dem Standard `systemd` startet die Rolle unter einer dynamischen Benutzerkennung ohne Docker. Ein bereits bestätigtes Ziel wird bei Folgeprüfungen wiederverwendet.
+
+### Docker gezielt erlauben
+
+Die folgenden Felder in der Identität ersetzen oder ergänzen. Den Beispielwert durch das **lokal freigegebene** Image mit echtem Manifest-Digest ersetzen. Der Primary muss ebenfalls `docker` für die Rolle ausweisen.
+
+```json
+{
+  "runtime": "docker",
+  "image": "registry.example.org/nova/role-base@sha256:REPLACE_WITH_64_LOWERCASE_HEX_DIGITS",
+  "prerequisites": {
+    "allow_docker_install": true,
+    "allow_image_pull": true
+  }
+}
+```
+
+Beide Freigaben sind standardmäßig aus. Die erste erlaubt ausschließlich das Ubuntu-Paket `docker.io` auf Ubuntu 22.04, sofern keine alten Daemon-Overrides vorliegen. Die zweite erlaubt das Abrufen genau des angegebenen Images. Für eine private Registry das Image bei Bedarf lokal vorladen und `allow_image_pull` auf `false` setzen. Ein lokales `sha256:<Image-ID>` funktioniert ebenfalls mit deaktiviertem Abruf. Der Agent prüft das lokale Image vor dem Start über den Unix-Socket. Bei entzogener Freigabe, fehlenden Abhängigkeiten oder falschem Digest bricht der Versuch ab. Beim nächsten Lauf prüft der Timer die Zuweisung erneut.
+
+Mit `sudo systemctl disable --now celestia-bootstrap.timer` künftige Prüfungen deaktivieren. Eine bereits gestartete Rolle läuft weiter.
+
 ## Getrennte private Dienste
 
 Für Neuinstallationen stehen [NovaFleetRegistryService](../../../Extensions/Services/Infrastructure/NovaFleetRegistryService/README.md) und [NovaPackageService](../../../Extensions/Services/Infrastructure/NovaPackageService/README.md) mit mTLS, CLI und CanvasCore bereit. Dort sind der Offline-Umzug und die Konfiguration der beiden URL-Felder beschrieben. Die folgenden Aufrufe mit nur `registry`, `release_server.py` und kombiniertem Publisher betreffen den Kompatibilitätsbetrieb aus einem vollständigen Checkout.

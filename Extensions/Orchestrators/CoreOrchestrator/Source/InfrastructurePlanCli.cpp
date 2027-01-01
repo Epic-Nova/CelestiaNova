@@ -313,22 +313,33 @@ Core::OwnerSetupResult CoreOrchestratorModule::RunOwnerAction(
         Core::OwnerAction action, const std::string& workspace, const std::string& planFile) {
     using Result = Core::OwnerSetupResult;
 #if !defined(_WIN32)
+    const bool update = action == Core::OwnerAction::ApplyUpdate;
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) ||
-        !SafeArgument(workspace, 4096) || !SafeArgument(planFile, 4096)) return Result::Failed;
+        !SafeArgument(workspace, 4096) || (update ? !planFile.empty() : !SafeArgument(planFile, 4096))) return Result::Failed;
     try {
         const auto folder = fs::u8path(workspace);
-        const auto plan = fs::u8path(planFile);
-        if (!folder.is_absolute() || !fs::is_directory(folder) || fs::canonical(folder) != folder ||
-            !plan.is_absolute() || plan.extension() != ".infraboot" || !fs::is_regular_file(plan) ||
-            fs::canonical(plan) != plan || fs::file_size(plan) > 262144) return Result::Failed;
+        if (!folder.is_absolute() || !fs::is_directory(folder) || fs::canonical(folder) != folder) return Result::Failed;
+        if (!update) {
+            const auto plan = fs::u8path(planFile);
+            if (!plan.is_absolute() || plan.extension() != ".infraboot" || !fs::is_regular_file(plan) ||
+                fs::canonical(plan) != plan || fs::file_size(plan) > 262144) return Result::Failed;
+        }
         const auto descriptor = fs::canonical(Core::ExtensionRegistry::Instance().GetExtensionDescriptorPath(std::string(Owner)));
-        const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts/owner_launcher.py";
+        const auto script = descriptor.parent_path() / "Content/InfrastructureBoot/scripts" /
+                            (update ? "owner_update.py" : "owner_launcher.py");
         if (!fs::is_regular_file(script) || fs::canonical(script) != script) return Result::Failed;
         // Inherit the restored terminal for OpenSSH/FIDO prompts. Neither a
         // shell nor a command from the imported document is involved.
-        const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" :
-                             action == Core::OwnerAction::PinGit ? "--pin-git" : "--prepare-files";
-        const int status = ExecuteChild({"python3", "-B", "-E", "-s", script.string(), workspace, "--canvas", "--language", Core::CanvasGerman() ? "de" : "en", option, planFile});
+        const auto* language = Core::CanvasGerman() ? "de" : "en";
+        std::vector<std::string> command{"python3", "-B", "-E", "-s", script.string()};
+        if (update) {
+            command.insert(command.end(), {"--canvas", "--language", language, "--workspace", workspace});
+        } else {
+            const auto* option = action == Core::OwnerAction::SetupServer ? "--setup" :
+                                 action == Core::OwnerAction::PinGit ? "--pin-git" : "--prepare-files";
+            command.insert(command.end(), {workspace, "--canvas", "--language", language, option, planFile});
+        }
+        const int status = ExecuteChild(std::move(command));
         if (status == 0) return Result::Completed;
         if (status == 2) return Result::Cancelled;
     } catch (const std::exception&) {
