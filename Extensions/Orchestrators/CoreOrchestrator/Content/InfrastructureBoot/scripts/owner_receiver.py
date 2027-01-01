@@ -554,7 +554,8 @@ def dashboard(req, public):
                auth_origin='https://'+services['auth-api']['domain'], public_ip=public,
                zones=zones, packages=req['images'], catalog=public_catalog(req))
     put(folder/'dashboard-owner.json', json.dumps(cfg))
-    return dict(initial_account=account, owner_email_hash=digest)
+    return dict(initial_account=account, owner_email_hash=digest,
+                mail_domains=sorted(name for name, policy in zones.items() if policy['network']=='first'))
 
 
 def launch_origin(image, req):
