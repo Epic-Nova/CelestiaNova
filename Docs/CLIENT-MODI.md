@@ -9,6 +9,10 @@
 | Mehrere zugewiesene Extensions | Responsibilities | Pro Aufgabe ein Menüeintrag |
 | Netzwerk ausgewählt, verbundener Mesh-Client oder `CELESTIA_LOCAL_UI_CLIENT=1` | Netzauswahl bzw. Nova-ID-Anmeldung | Geschützte Ansichten erst nach bestätigter Administratorrolle |
 
+## Desktop für die Entwicklung
+
+Mit `bash Celestia.command --desktop` öffnet sich die Menüleisten-App für macOS ab Version 13. Ein eingeschriebener Client braucht ein eigenes Entwicklungsprofil. Die [Anleitung](../Tools/DeploymentKit/workspace/README.md) beschreibt lokale Projekte, den privaten VPN-Zugang, Gastrechte und Datenbankzugriffe. Der [Freigabeweg](../Tools/DeploymentKit/PROMOTION.md) gilt pro Dienst.
+
 ## Navigation
 
 [CanvasCore mit Ratatui](FTXUI-RATATUI.md) setzt Rust ab 1.88 und Cargo zum Bauen voraus. Für die neue Schnittstelle Host und Extensions gemeinsam neu bauen. Anleitungen für [macOS](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md) und [Linux](../README.md#linux-production-package-vmstaging).

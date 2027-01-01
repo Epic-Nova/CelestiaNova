@@ -140,6 +140,17 @@ class Ladder:
 
     def request(self, peer, token, data):
         actor = self.principal(peer, token)
+        if data.get("action") == "intake":
+            require(
+                set(data) == {"action", "service"}
+                and data["service"] in actor["services"]
+            )
+            require(
+                self.step == 0
+                and STAGES[0] in actor["stages"]
+                and actor["role"] in ("developer", "trusted-developer")
+            )
+            return dict(stage=STAGES[0], service=data["service"])
         identity = identity_of(data)
         require(identity[0] in actor["services"])
         now = int(time.time())
@@ -153,13 +164,13 @@ class Ladder:
             require(row)
             step, uploader, published, approver = row
             action = data["action"]
+            require(STAGES[step] in actor["stages"])
             if action == "status":
                 require(set(data) == FIELDS - {"stage"})
             else:
                 require(
                     data["stage"] == STAGES[step] and step < 9 and published is not None
                 )
-                require(data["stage"] in actor["stages"])
             evidence = db.execute(
                 """SELECT stamp,passed,proof FROM promotion_events
                   WHERE service=? AND version=? AND sha=? AND step=? AND action='attest'

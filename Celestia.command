@@ -8,8 +8,10 @@ build_only=0
 check_only=0
 test_client=0
 case "${1:-}" in
+  --desktop) shift; exec /bin/bash "$root/Tools/DeploymentKit/workspace/desktop.sh" "$@" ;;
   --help|-h)
     echo 'bash Celestia.command                 Build and open the native client.'
+    echo 'bash Celestia.command --desktop [profile.json]   Open the macOS development workspace.'
     echo 'bash Celestia.command --check         Check the toolchain and link the TLS probe without launching.'
     echo 'bash Celestia.command --build-only    Build, install and validate the bundled plan without launching.'
     echo 'bash Celestia.command --test          Build and test the installed client in an isolated terminal.'

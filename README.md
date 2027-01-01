@@ -4,6 +4,8 @@ This repository contains the Celestia Nova host, its extensions, the `celest`
 command surface, and the Linux service-mode package. Build helpers generate
 extension CMake projects from JSON descriptors before compiling.
 
+For the [macOS developer workspace](Tools/DeploymentKit/workspace/README.md) run `bash Celestia.command --desktop` with an enrolled private profile. See [release gates](Tools/DeploymentKit/PROMOTION.md) and [host placement](Tools/DeploymentKit/PLACEMENT.md).
+
 For an initially empty Ubuntu daemon, see the [fleet runbook](Tools/DeploymentKit/fleet/README.md),
 [role and update flow](Docs/Zusammenfassung/13-Paketserver-und-Updates.md) and
 [registration diagram](Docs/Zusammenfassung/Diagramme/Paketfluss.svg).

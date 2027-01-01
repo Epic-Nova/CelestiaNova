@@ -92,6 +92,16 @@ class PromotionTests(unittest.TestCase):
             checks=dict.fromkeys(required(step), ok),
         )
 
+    def test_only_a_managed_private_registry_accepts_desktop_intake(self):
+        body = dict(action="intake", service=self.identity["service"])
+        self.assertEqual(
+            self.gate.request(b"dev", self.token("dev"), body)["stage"], STAGES[0]
+        )
+        with self.assertRaises(PermissionError):
+            Ladder(self.path, STAGES[-1]).request(b"dev", self.token("dev"), body)
+        with self.assertRaises(PermissionError):
+            self.gate.request(b"manager", self.token("manager"), body)
+
     def test_exactly_one_service_and_no_skips_or_changes(self):
         for target in (1, 4, 8, 9):
             with self.assertRaises(PermissionError):
