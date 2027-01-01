@@ -18,7 +18,10 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 ROLES = ('network-portal', 'auth-api', 'novaverse')
 MAX_PACKAGE = 128 * 1024 * 1024
-RELEASE = 'owner-2.0.2'
+RELEASE = 'owner-2.0.3'
+# Only the reviewed NovaVerse updater differs between the two releases.
+PREVIOUS_202 = '9495c5d5488b09a480941fd39f2371f82cf687293fb1726820b24a916157fc99'
+REPAIR_203 = '85ffa83f0377acecc0ae87a341291581cb2b812cc9ea55911bb28ccfa6d4e070'
 WORKER = 'Celestia-Worker-Ubuntu22-amd64-2.0.1.tar.gz'
 PULSE = 'PulseCore-Traefik-2.0.2.tar.gz'
 LOCK = HERE / 'owner_release.sha256'
@@ -131,7 +134,7 @@ def publish():
     return create(entries)
 
 
-def read(path):
+def read(path, *, resume=False):
     if path.suffix != '.cnupdate' or not stat.S_ISREG(path.lstat().st_mode):
         raise Invalid('Select a regular .cnupdate file.')
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as raw:
@@ -139,7 +142,18 @@ def read(path):
         require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_PACKAGE)
         data = raw.read(MAX_PACKAGE + 1)
     # No key or program supplied by the package gets to decide its own trust.
-    require(sha(data) == LOCK.read_text(encoding='ascii').strip())
+    approved = LOCK.read_text(encoding='ascii').strip()
+    digest = sha(data)
+    if resume and approved == REPAIR_203 and digest == PREVIOUS_202:
+        # Reconstruct the exact publisher artifact in memory. Never run the
+        # superseded helper, write over the original file or accept a local
+        # substitution without rechecking the complete current release pin.
+        with zipfile.ZipFile(io.BytesIO(data)) as previous:
+            parts = {k: previous.read(k) for k in previous.namelist() if k != 'manifest.json'}
+        parts['scripts/upgrade_novaverse.py'] = (HERE/'upgrade_novaverse.py').read_bytes()
+        data = create(parts)
+        digest = sha(data)
+    require(digest == approved)
     expected = {p.relative_to(BASE).as_posix(): p for p in modules()}
     names = set(expected) | {WORKER, PULSE} | {'images/'+role+'.tar.gz' for role in ROLES}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -150,7 +164,7 @@ def read(path):
         require(all(entries[name] == path.read_bytes() for name, path in expected.items()))
     with tarfile.open(fileobj=io.BytesIO(entries['images/network-portal.tar.gz']), mode='r:gz') as portal:
         owner_sources.check_portal_schemas(portal)
-    return sha(data), entries
+    return digest, entries
 
 
 if __name__ == '__main__':

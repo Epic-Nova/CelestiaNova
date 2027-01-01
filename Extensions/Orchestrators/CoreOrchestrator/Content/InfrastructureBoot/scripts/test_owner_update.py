@@ -82,6 +82,118 @@ class OwnerUpdate(unittest.TestCase):
         self.assertTrue(updater.build_hint(data['reason']))
         self.assertNotIn('secret', str(data))
 
+    def test_novaverse_export_is_not_an_activation_error_and_retry_observes_images(self):
+        target = self.target()
+        u = self.make()
+        u.completed = {role: target['versions'][role]['image'] for role in ('network-portal','auth-api')}
+        u.record('verified')
+        ui = Mock(stage=5)
+        ui.busy.side_effect = lambda *a, **kw: contextlib.nullcontext(Mock())
+        def fail(*args, package, **kw):
+            os.write(package.output['stdout'],
+                     b'NOVA_BUILD export 20 0 0 18 0\nNOVA_BUILD complete 0 0 0 19 0\n'
+                     b'Stopping only NovaVerse for the database migration and website upgrade.\n'
+                     b'Restoring previous NovaVerse settings and container.\n'
+                     b'Unexpected replacement settings.\n'
+                     b'Check Laravel startup in the website container. secret\n')
+            raise RuntimeError('secret')
+        with patch.object(updater, 'prompt_network'), patch.object(updater.Update, 'read_target', return_value=target), \
+                patch.object(updater.upgrade_auth, 'send') as auth, patch.object(upgrade_portal, 'send') as portal, \
+                patch.object(updater.upgrade_novaverse, 'send', side_effect=fail):
+            self.assertEqual(updater.wizard(ui, self.path, self.root), 1)
+            portal.assert_not_called()
+            self.assertTrue(all('apply' not in call.kwargs for call in auth.call_args_list))
+        data = json.loads(u.receipt.read_bytes())
+        self.assertEqual(data['reason'], 'novaverse-replacement-settings')
+        self.assertEqual(data['phase'], 'activation')
+        self.assertEqual(data['rollback'], 'started')
+        self.assertNotIn('build', data)
+        self.assertNotIn('secret', str(data) + str(ui.finish.call_args))
+        self.assertEqual(self.make().completed, u.completed)
+        self.assertEqual([k for k,_ in self.make().plan(target,False)][:2], ['auth-menus','novaverse'])
+
+    def test_only_bounded_migration_fields_survive_and_do_not_leak_into_next_job(self):
+        u = self.make()
+        u.stage = 'novaverse'
+        with u.messages(Mock()):
+            os.write(u.output['stdout'], b'Reusing novaverse\nNOVA_MIGRATION schema 2026_12_30_020000 42S01\n'
+                       b'NOVA_MIGRATION schema 2026_12_30_020000 SECRET\nNOVA_FAIL docker-wait 1 migration-exit\n')
+        u.record('failed')
+        data = json.loads(u.receipt.read_bytes())
+        self.assertEqual(data['migration'], dict(phase='schema', revision='2026_12_30_020000', sqlstate='42S01'))
+        self.assertEqual(data['reason'], 'NOVA_FAIL docker-wait 1 migration-exit')
+        u.install([('health', lambda: None)], Mock())
+        self.assertNotIn('migration', json.loads(u.receipt.read_bytes()))
+
+    def test_unknown_server_failure_never_writes_empty_reason_or_untrusted_text(self):
+        u = self.make()
+        u.stage = 'novaverse'
+        with u.messages(Mock()):
+            os.write(u.output['stdout'], b'NOVA_BUILD complete 0 0 0 19 0\nNovaVerse check stopped (secret)\n')
+        u.record('failed')
+        data = json.loads(u.receipt.read_bytes())
+        self.assertEqual(data['phase'], 'after-build')
+        self.assertEqual(data['reason'], 'step-incomplete')
+        self.assertNotIn('secret', str(data))
+        self.assertEqual(updater.failure_code(subprocess.CalledProcessError(255,['ssh','secret'])), 'connection-lost')
+
+    def test_website_reports_failed_phase_and_only_confirms_a_restarted_container(self):
+        u = self.make()
+        u.stage = 'novaverse'
+        with u.messages(Mock()):
+            os.write(u.output['stdout'], b'NOVA_STEP migration\nNOVA_STEP activation\nNOVA_STEP secret\n'
+                       b'Restoring previous NovaVerse settings and container.\nNOVA_STEP container-restored\n'
+                       b'Unexpected replacement CPU shares.\n')
+        u.record('failed')
+        data = json.loads(u.receipt.read_bytes())
+        self.assertEqual(data['phase'], 'activation')
+        self.assertEqual(data['rollback'], 'container-restored')
+        self.assertEqual(data['reason'], 'novaverse-cpu-mismatch')
+        self.assertNotIn('secret', str(data))
+
+    def test_repair_only_reconstructs_the_exact_current_release_from_the_exact_predecessor(self):
+        old = self.root/'old.cnupdate'
+        helper = 'scripts/upgrade_novaverse.py'
+        old.write_bytes(release.create({**self.files, helper:b'never execute the old helper'}))
+        original = old.read_bytes()
+        with patch.object(release, 'PREVIOUS_202', release.sha(original)), \
+                patch.object(release, 'REPAIR_203', release.sha(self.path.read_bytes())):
+            with self.assertRaises(release.Invalid):
+                release.read(old)  # strict verification remains strict
+            self.assertEqual(release.read(old, resume=True), release.read(self.path))
+            self.assertEqual(old.read_bytes(), original)
+            old.write_bytes(original + b'corrupt')
+            with patch.object(release.zipfile,'ZipFile',side_effect=AssertionError), self.assertRaises(release.Invalid):
+                release.read(old, resume=True)
+            # Even a separately approved input may not change any other bytes.
+            old.write_bytes(release.create({**self.files,helper:b'old','images/auth-api.tar.gz':b'changed'}))
+            with patch.object(release, 'PREVIOUS_202', release.sha(old.read_bytes())), self.assertRaises(release.Invalid):
+                release.read(old, resume=True)
+            self.login.assert_not_called()
+
+    def test_failed_202_novaverse_receipt_only_carries_confirmed_roles_on_same_host(self):
+        old = updater.Update(self.root,release.PREVIOUS_202,self.files)
+        old.stage = 'novaverse'
+        target = self.target()
+        old.completed = {k:v['image'] for k,v in target['versions'].items()}
+        old.record('failed')
+        original = old.receipt.read_bytes()
+        self.assertEqual(self.make().completed, {})  # no upgrade path for arbitrary other packages
+        with patch.object(release, 'REPAIR_203', release.sha(self.path.read_bytes())):
+            u = self.make()
+            self.assertEqual(set(u.completed), {'auth-api','network-portal'})
+            self.assertEqual([k for k,_ in u.plan(target,False)][:2], ['auth-menus','novaverse'])
+            target['versions']['auth-api']['ref'] = '0'*40
+            target['versions']['network-portal']['image'] = 'sha256:' + '3'*64
+            self.assertEqual([k for k,_ in u.plan(target,False)][:2], ['network-portal','auth-api'])
+            self.pin.return_value = 'another server'
+            self.assertEqual(self.make().completed, {})
+            self.pin.return_value = 'pinned'
+            u.completed = {}
+            u.record('running')
+            self.assertEqual(self.make().completed, {})  # new receipt takes precedence
+            self.assertEqual(old.receipt.read_bytes(), original)
+
     @staticmethod
     def target():
         return dict(environment='production', deployment='release', versions={k:dict(v,image='sha256:'+'1'*64) for k,v in release.sources().items()},

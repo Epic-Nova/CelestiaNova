@@ -1,3 +1,5 @@
+> **Aktuelle Anleitung für den Mac** · [Owner 2.0.3 und Fortsetzen nach dem NovaVerse-Abbruch](OWNER-UPDATE-2.0.3.md). Der aktuelle Assistent kann das unveränderte 2.0.2-Paket verwenden.
+
 # Celestia Nova · Owner-Update 2.0.2
 
 Dieses Update ist für einen bereits eingerichteten, gesperrten Ubuntu-22.04-Owner mit einem registrierten Mac. Für einen **weiteren** Server gibt es ein separates Worker-Archiv. Das Update enthält privaten Quellcode. Bewahre beide Downloads intern auf.

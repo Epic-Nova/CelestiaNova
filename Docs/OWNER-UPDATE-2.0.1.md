@@ -1,4 +1,4 @@
-> **Zurückgezogen.** Verwende [Owner-Update 2.0.2](OWNER-UPDATE-2.0.2.md). Das alte Portalarchiv enthält ein benötigtes Menüschema nicht.
+> **Zurückgezogen.** Verwende [Owner-Update 2.0.3](OWNER-UPDATE-2.0.3.md). Das alte Portalarchiv enthält ein benötigtes Menüschema nicht.
 
 # Celestia Nova · Owner-Update 2.0.1
 

@@ -69,17 +69,26 @@ def installed(r, marker, name):
     return item
 
 
+def cpu_shares(container):
+    # Owners installed before runtime profiles have Docker's unset value (0).
+    # Like the Auth and portal updaters, launch them with the plan default.
+    shares = container['HostConfig']['CpuShares']
+    check(type(shares) is int and (shares == 0 or 128 <= shares <= 8192),
+          'Review the installed NovaVerse CPU shares.')
+    return shares or 1024
+
+
 def expected(r, old, env, target):
     """Permit only the reviewed environment delta, private Auth mapping and read-only website secret."""
     config = settings(old)
     values = site.variables('\n'.join(config['env']))
     database = site.variables(site.private(r.ROOT/'db/novaverse.env'))
     current = site.variables(env)
+    cpu_shares(old)
     check(config['user'] == 'www-data' and old['Config']['Labels'].get('celestia.bootstrap')
           and config['NetworkMode'] == 'cn-data' and config['SecurityOpt'] in
           (['no-new-privileges'], ['no-new-privileges:true']) and not config['CapAdd']
           and config['RestartPolicy']['Name'] in ('always', 'unless-stopped')
-          and 128 <= (old['HostConfig']['CpuShares'] or 1024) <= 8192
           and all(values.get(k) == v for k, v in {**database, **current}.items())
           and values['DB_DATABASE'] == 'NovaverseApp' and values['DB_USERNAME'] == 'cn_novaverse'
           and values['APP_URL'] == 'https://' + site.HOST
@@ -184,7 +193,7 @@ def remove_attempt(r, attempt):
 def swap(r, old, image, marker, public, desired, env, target, original):
     previous = NAME + '-previous-' + secrets.token_hex(8)
     attempt = secrets.token_hex(16)
-    runtime = dict(cpu_shares=old['HostConfig']['CpuShares'] or 1024, restart=desired['RestartPolicy']['Name'])
+    runtime = dict(cpu_shares=cpu_shares(old), restart=desired['RestartPolicy']['Name'])
     req = dict(sources=marker['sources'], attempt=attempt, novaverse_login=True, native_roles=True,
                runtime={ROLE: runtime})
     path = r.ROOT/'env/novaverse.env'
@@ -200,12 +209,14 @@ def swap(r, old, image, marker, public, desired, env, target, original):
             r.run('docker', 'stop', old['Id'])
             r.put(path, target)
             cleanup.callback(remove_attempt, r, attempt)
+            print('NOVA_STEP migration', flush=True)
             r.launch(ROLE, image, public, req, migrate=True)
+            print('NOVA_STEP activation', flush=True)
             r.launch(ROLE, image, public, req)
             fresh = inspect(r, ROLE)
-            check(fresh['Image'] == image and settings(fresh) == desired
-                  and fresh['HostConfig']['CpuShares'] == old['HostConfig']['CpuShares'],
-                  'Unexpected replacement settings.')
+            check(fresh['Image'] == image and settings(fresh) == desired, 'Unexpected replacement settings.')
+            check(fresh['HostConfig']['CpuShares'] == runtime['cpu_shares'], 'Unexpected replacement CPU shares.')
+            print('NOVA_STEP login-probes', flush=True)
             site.verify(r, public)
             check(installation.read_bytes() == original, 'Installation changed during the probes.')
             r.put(installation, json.dumps(marker, indent=2))
@@ -220,6 +231,7 @@ def swap(r, old, image, marker, public, desired, env, target, original):
         r.run('docker', 'update', '--restart', runtime['restart'], old['Id'])
         r.run('docker', 'start', old['Id'])
         r.wait_service(NAME, ROLE, req)
+        print('NOVA_STEP container-restored', flush=True)
         raise
     print('NovaVerse upgraded. Previous stopped container retained as', previous)
 
@@ -290,15 +302,18 @@ def remote(r, release, apply, team, include_owner=False):
         check(site.private(r.ROOT/'nginx.conf') == nginx and (r.ROOT/'installed.json').read_bytes() == original,
               'Installation changed during the build.')
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        print('NOVA_STEP registration', flush=True)
         site.register(r, apply=True)
         site.mount(r, pair)
         site.provision_reporter(r, website=True)
+        print('NOVA_STEP private-routes', flush=True)
         stack.enter_context(site.bridge(r))
         stack.enter_context(publish(r, nginx, amended))
         marker['images'][ROLE] = image
         marker['sources'][ROLE]['ref'] = release[ROLE]['ref']
         if image == old['Image'] and settings(old) == desired and env == target:
             r.run('docker','exec','--user','www-data',NAME,'php','artisan','status:register-celestia','--gateway-feed','--no-interaction')
+            print('NOVA_STEP login-probes', flush=True)
             site.verify(r, public)
             if marker != json.loads(original):
                 r.put(r.ROOT/'installed.json', json.dumps(marker, indent=2))

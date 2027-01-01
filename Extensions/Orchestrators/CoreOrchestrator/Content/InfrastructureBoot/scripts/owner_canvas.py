@@ -295,15 +295,20 @@ def installation(wizard, stream, log=None):
                 hidden = True
 
 
+def migration_status(fields, receiver):
+    if (len(fields)==4 and fields[0]=='NOVA_MIGRATION' and fields[1] in receiver.MIGRATION_PHASES
+          and re.fullmatch(r'-|[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}',fields[2])
+          and re.fullmatch(r'-|[A-Z0-9]{5}',fields[3])):
+        return dict(phase=fields[1],revision=fields[2],sqlstate=fields[3])
+
+
 def diagnostic(log, line, stages, receiver):
     # The remote stream is untrusted. Only record known codes and bounded numbers.
     fields = line.decode('ascii',errors='replace').split()
     if len(fields)==2 and fields[0]=='NOVA_STAGE' and fields[1] in stages:
         log.stage(fields[1])
-    elif (len(fields)==4 and fields[0]=='NOVA_MIGRATION' and fields[1] in receiver.MIGRATION_PHASES
-          and re.fullmatch(r'-|[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}',fields[2])
-          and re.fullmatch(r'-|[A-Z0-9]{5}',fields[3])):
-        log.record('migration',phase=fields[1],revision=fields[2],sqlstate=fields[3])
+    elif migration := migration_status(fields, receiver):
+        log.record('migration',**migration)
     elif (len(fields)==4 and fields[0]=='NOVA_FAIL' and fields[1] in receiver.OPS | {'other'}
           and re.fullmatch(r'-?[0-9]{1,3}',fields[2]) and fields[3] in receiver.REASONS):
         log.failed(f'{fields[1]} exit={fields[2]} category={fields[3]}')

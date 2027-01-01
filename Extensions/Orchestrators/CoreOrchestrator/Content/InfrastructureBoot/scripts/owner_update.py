@@ -36,6 +36,71 @@ class Stopped(Exception):
     """Only explicitly safe, local text is passed to the UI."""
 
 
+# Legacy 2.0.2 helpers send these fixed checks separately from NOVA_FAIL. Never
+# copy arbitrary remote text, exception arguments or command output to the Mac.
+WEBSITE_CHECKS = {
+    b'Unexpected website image user.': 'image-user',
+    b'Installation changed during the build.': 'installation-changed',
+    b'Auth API rejected the website registration. Check for an existing client or grant.': 'oauth-registration',
+    b'NovaVerse OAuth registration unavailable. Review the Auth allowlist and client.': 'oauth-registration',
+    b'Unexpected NovaVerse secret directory.': 'secret-directory',
+    b'Restore the original NovaVerse secret.': 'website-credential',
+    b'Expected intact private owner files.': 'private-file',
+    b'Review status credential directory.': 'reporter-directory',
+    b'Restore the original status credential.': 'reporter-credential',
+    b'Invalid owner status credentials.': 'reporter-credential',
+    b'Restore the original status client. Credentials will not be rotated.': 'reporter-credential',
+    b'Unrecognized server enrollment helper. No firewall changes.': 'enrollment-helper',
+    b'Finish owner enrollment first.': 'enrollment',
+    b'NovaVerse check stopped (Refused)': 'control-plane',
+    b'NovaVerse check stopped (BlockingIOError)': 'lock-busy',
+    b'NovaVerse check stopped (FileNotFoundError)': 'missing-file',
+    b'NovaVerse check stopped (PermissionError)': 'permission',
+    b'Private Auth TLS or source restriction failed.': 'private-auth-acl',
+    b'Could not verify the NovaVerse maintenance window.': 'maintenance',
+    b'Unexpected change to the website maintenance route.': 'maintenance-drift',
+    b'Proxy changed during rollback. Inspect nginx.': 'proxy-drift',
+    b'The website changed during the upgrade.': 'website-drift',
+    b'Inspect the existing NovaVerse migration container.': 'migration-container',
+    b'Service failed: novaverse': 'startup',
+    b'Timed out waiting for novaverse': 'readiness-timeout',
+    b'Unexpected replacement settings.': 'replacement-settings',
+    b'Review the installed NovaVerse CPU shares.': 'cpu-configuration',
+    b'Unexpected replacement CPU shares.': 'cpu-mismatch',
+    b'Check Laravel startup in the website container.': 'laravel',
+    b'The website is missing the private Auth hostname mapping.': 'auth-mapping',
+    b'Check website settings, verified account provisioning and secure database sessions.': 'login-settings',
+    b'Check the private Auth listener, bridge firewall and certificate trust.': 'auth-transport',
+    b'Check Auth sign-in policy and the password provider contract.': 'auth-contracts',
+    b'The confidential Nova ID client failed the authorization code exchange probe.': 'auth-exchange',
+    b'The inbox read probe failed. Check migrations and the dedicated Auth allowlist.': 'inbox',
+    b'Website Nova ID configuration probe failed.': 'login-probe',
+    b'Unexpected website diagnostic result.': 'probe-response',
+    b'Run the reviewed NovaVerse upgrade.': 'website-outdated',
+}
+
+WEBSITE_STEPS = {
+    'registration': ('Checking NovaVerse credentials', 'NovaVerse-Zugang wird geprüft'),
+    'private-routes': ('Checking private Auth routes', 'Private Auth-Routen werden geprüft'),
+    'migration': ('Running database migrations', 'Datenbankmigrationen laufen'),
+    'activation': ('Checking the replacement container', 'Neuer Container wird geprüft'),
+    'login-probes': ('Testing Nova ID and inbox access', 'Nova ID und Inbox-Zugriff werden getestet'),
+}
+
+
+def failure_code(exc):
+    if isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+        return 'timeout'
+    if isinstance(exc, (BrokenPipeError, ConnectionError)) or (
+            isinstance(exc, subprocess.CalledProcessError) and exc.returncode == 255):
+        return 'connection-lost'
+    if isinstance(exc, Stopped):
+        return 'verification-stopped'
+    if isinstance(exc, OSError):
+        return 'client-io'
+    return 'step-incomplete'
+
+
 def build_hint(reason):
     match = re.fullmatch(r'NOVA_FAIL docker-build -?\d{1,3} ([a-z0-9-]+)', reason)
     if not match:
@@ -121,6 +186,9 @@ class Update:
         self.stage = 'owner'
         self.reason = ''
         self.activity = None
+        self.phase = 'preflight'
+        self.migration = None
+        self.rollback = None
         self.admin = False
         self.verified = False
         cfg = json.loads(owner.private(workspace, 'owner.json'))
@@ -131,17 +199,37 @@ class Update:
         self.host = owner.bootstrap.pin(self.pin)
         self.receipt = workspace/('update-' + digest[:16] + '.json')
         self.completed = {}
+        prior = workspace/('update-' + release.PREVIOUS_202[:16] + '.json')
+        # Only this pinned pair shares byte-identical input archives and
+        # unchanged Portal/Auth helpers. Never inherit a NovaVerse result.
         if os.path.lexists(self.receipt):
-            receipt = json.loads(owner.private(workspace, self.receipt.name))
-            if receipt['package'] == digest and receipt['host'] == release.sha(self.host.encode()):
-                self.completed = receipt['images']
+            self.completed = self.receipt_images(self.receipt, digest)
+        elif digest == release.REPAIR_203 and os.path.lexists(prior):
+            self.completed = self.receipt_images(prior, release.PREVIOUS_202, previous=True)
+
+    def receipt_images(self, path, digest, *, previous=False):
+        receipt = json.loads(owner.private(self.workspace, path.name))
+        if receipt['package'] != digest or receipt['host'] != release.sha(self.host.encode()):
+            return {}
+        if previous and (receipt.get('stage') != 'novaverse' or receipt.get('result') != 'failed'):
+            return {}
+        roles = ('network-portal','auth-api') if previous else release.ROLES
+        images = receipt['images']
+        return {k: v for k, v in images.items() if k in roles and isinstance(v, str)
+                and re.fullmatch('sha256:[a-f0-9]{64}', v)}
 
     def record(self, status):
         # No identity, server output, secrets or raw exception messages in the local journal.
         data = dict(package=self.digest, host=release.sha(self.host.encode()), images=self.completed,
                     stage=self.stage, result=status, reason=self.reason, time=int(time.time()))
-        if status == 'failed' and self.activity:
-            data['build'] = self.activity
+        if status == 'failed':
+            data.update(phase=self.phase, reason=self.reason or 'step-incomplete')
+            if self.activity:
+                data['build'] = self.activity
+            if self.migration:
+                data['migration'] = self.migration
+            if self.rollback:
+                data['rollback'] = self.rollback
         with tempfile.NamedTemporaryFile(dir=self.workspace, delete=False) as fresh:
             fresh.write(json.dumps(data, sort_keys=True).encode()+b'\n')
             fresh.flush()
@@ -214,9 +302,35 @@ class Update:
                     if label:
                         # The renderer has validated the category and bounded the counters.
                         _, kind, vertex, _, _, elapsed, _ = line.split()
-                        if kind not in (b'done', b'error', b'cached', b'complete'):
+                        self.phase = 'build'
+                        if kind == b'complete':
+                            self.activity = None
+                            self.phase = 'after-build'
+                        elif kind not in (b'done', b'error', b'cached'):
                             self.activity = dict(activity=kind.decode('ascii'), vertex=int(vertex), seconds=int(elapsed))
                         emit(label)
+                    elif line == b'Reusing ' + self.stage.encode('ascii') and self.stage in release.ROLES:
+                        self.phase = 'after-build'
+                        emit(tr('Reusing the verified local image', 'Geprüftes lokales Image wird übernommen'))
+                    elif line.startswith(b'NOVA_MIGRATION '):
+                        if info := owner_canvas.migration_status(line.decode('ascii', 'replace').split(), owner_receiver):
+                            self.migration = info
+                            self.phase = 'migration'
+                    elif self.stage in ('novaverse', 'novaverse-check') and line in WEBSITE_CHECKS:
+                        self.reason = 'novaverse-' + WEBSITE_CHECKS[line]
+                    elif self.stage == 'novaverse' and line.startswith(b'NOVA_STEP '):
+                        phase = line[10:].decode('ascii', 'replace')
+                        if phase in WEBSITE_STEPS:
+                            self.phase = phase
+                            emit(tr(*WEBSITE_STEPS[phase]))
+                        elif phase == 'container-restored' and self.rollback:
+                            self.rollback = 'container-restored'
+                    elif self.stage == 'novaverse' and line == b'Restoring previous NovaVerse settings and container.':
+                        self.rollback = 'started'
+                        emit(tr('Restoring previous NovaVerse container', 'Vorheriger NovaVerse-Container wird wiederhergestellt'))
+                    elif line == b'NovaVerse login checks passed.':
+                        self.phase = 'login-verified'
+                        emit(tr('NovaVerse login checks passed', 'NovaVerse-Anmeldung geprüft'))
                     elif line.startswith(b'Initial owner has '):
                         self.admin = b'platform' in line.lower()
                     elif line == b'Network administration only.':
@@ -228,7 +342,8 @@ class Update:
                     elif b'Unrecognized installed module' in line or b'Existing backup' in line:
                         self.reason = 'review-installed-module'
                     elif line.startswith(b'Stopping Auth for pending') or line.startswith(b'Stopping only NovaVerse'):
-                        emit(tr('Running database migrations', 'Datenbankmigrationen laufen'))
+                        self.phase = 'activation'
+                        emit(tr('Preparing migrations and activation', 'Migrationen und Aktivierung werden vorbereitet'))
         reader = threading.Thread(target=listen, daemon=True)
         reader.start()
         self.output = dict(stdout=write, stderr=subprocess.STDOUT)
@@ -300,6 +415,7 @@ grep -q '^/api/v1/discovery/endpoints?page=1&per_page=10 HTTP 200 JSON' <<<"$rep
     def install(self, jobs, progress):
         for index, (label, action) in enumerate(jobs):
             self.stage, self.reason, self.activity = label, '', None
+            self.phase, self.migration, self.rollback = 'start', None, None
             self.record('running')
             def emit(line):
                 progress(line, f'{release.RELEASE}   /   {index+1} · {len(jobs)}', 100 * index // len(jobs))
@@ -318,7 +434,7 @@ def wizard(ui, path, workspace):
             path = select_package(ui)
         with ui.busy(tr('Verifying the complete package and client revision …',
                         'Prüfe Paket und Client-Version …')):
-            digest, entries = release.read(path)
+            digest, entries = release.read(path, resume=True)
         ui.step(2, tr('Update · Owner network', 'Update · Owner-Netz'), 5)
         with installation_lock(workspace):
             update = Update(workspace, digest, entries)
@@ -388,11 +504,20 @@ def wizard(ui, path, workspace):
             message = tr('Check server state and the backup before reopening this file. Verified images are reused.',
                          'Prüfe den Server und die Sicherung vor dem erneuten Öffnen. Geprüfte Images werden übernommen.')
         if update and ui.stage == 5:
+            update.reason = update.reason or failure_code(exc)
             with contextlib.suppress(OSError):
                 update.record('failed')
-            message += '\n' + update.stage + '  ' + update.reason
+            message += '\n' + update.stage + '  ·  ' + update.phase + '  ·  ' + update.reason
             if update.activity:
                 message += '  ·  ' + tr(*owner_canvas.BUILD_LABELS[update.activity['activity']])
+            if update.migration:
+                message += '\n' + '  ·  '.join(update.migration.values())
+            if update.rollback == 'container-restored':
+                message += '\n' + tr('Previous container restarted. Check database migrations before retrying.',
+                                     'Vorheriger Container neu gestartet. Prüfe den Migrationsstand vor einem neuen Versuch.')
+            elif update.rollback:
+                message += '\n' + tr('Container recovery started. Check the site and migration state before retrying.',
+                                     'Container-Wiederherstellung gestartet. Prüfe Website und Migrationsstand vor einem neuen Versuch.')
             if hint := build_hint(update.reason):
                 message += '\n' + hint
             message += '\n' + str(update.receipt)

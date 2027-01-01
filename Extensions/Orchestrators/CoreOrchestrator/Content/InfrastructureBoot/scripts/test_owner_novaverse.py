@@ -325,12 +325,28 @@ def put(path, content, mode): path.write_text(content)
         self.assertEqual(self.r.launch.call_args.args[3]['runtime']['novaverse'], dict(cpu_shares=512, restart='always'))
 
     def test_cutover_holds_external_requests_until_both_probes_pass(self):
+        self.cutover(512, 512)
+
+    def test_pre_runtime_owner_receives_the_planned_default_cpu_shares(self):
+        self.cutover(0, 1024)
+        self.assertEqual(self.r.launch.call_args.args[3]['runtime']['novaverse']['cpu_shares'], 1024)
+
+    def test_cutover_rejects_unexpected_cpu_changes_before_login_probes(self):
+        for before, after in ((0, 512), (512, 1024)):
+            with self.subTest(before=before), self.assertRaisesRegex(RuntimeError, 'CPU shares'):
+                self.cutover(before, after)
+            self.r.run.assert_any_call('docker', 'start', self.old['Id'])
+            self.assertEqual(self.site.read_text(), self.base)
+
+    def cutover(self, before, after):
+        self.old['HostConfig']['CpuShares'] = before
         pair = site.client(self.r, create=True)
         target = site.configuration(self.base, pair)
         desired = upgrade.expected(self.r, self.old, self.base, target)
         original = self.marker.read_bytes()
         self.document['images'][site.ROLE] = self.image
         fresh = copy.deepcopy(self.old)
+        fresh['HostConfig']['CpuShares'] = after
         fresh['Image'] = self.image
         fresh['Config']['Env'] = desired['env']
         fresh['HostConfig']['ExtraHosts'] = desired['ExtraHosts']
