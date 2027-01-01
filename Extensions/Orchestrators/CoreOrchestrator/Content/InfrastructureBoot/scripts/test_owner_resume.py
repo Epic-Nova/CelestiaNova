@@ -108,12 +108,37 @@ class ResumeTests(unittest.TestCase):
         with tarfile.open(archive) as f:
             self.assertEqual(f.extractfile('Legal/CHANGELOG.md').read(),b'tracked')
             self.assertNotIn('CHANGELOG.md',f.getnames())
+            self.assertNotIn(b'gateway-status', f.extractfile('.celestia/supervisor.conf').read())
         output=b"[UNRESOLVED_IMPORT] Could not resolve '../../../../Legal/CHANGELOG.md?raw'"
         with patch.object(receiver,'stream_build',return_value=subprocess.CompletedProcess([],1,b'',output)), \
                 patch.object(receiver,'failure') as failure:
             with self.assertRaises(RuntimeError):
                 receiver.run('docker','build','--progress=plain')
             self.assertEqual(failure.call_args.args[-1],'asset-import')
+
+    def test_only_novaverse_with_its_probe_gets_the_supervised_reporter(self):
+        repo = self.root/'probe'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=repo).decode().strip()
+        git('init', '-q')
+        for name in ('composer.json', 'public/index.php', 'artisan', 'scripts/gateway-status.sh',
+                     'app/Console/Commands/ReportCelestiaGateway.php'):
+            (repo/name).parent.mkdir(parents=True, exist_ok=True)
+            (repo/name).write_text('tracked')
+        git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'probe')
+        commit = git('rev-parse', 'HEAD')
+        (repo/'.git/FETCH_HEAD').write_text(commit+'\n')
+        for name, count in [('Novaverse-Website', 1), ('Other', 0)]:
+            spec = dict(repository=f'https://github.com/Epic-Nova/{name}.git', ref=commit,
+                        context='.', dockerfile='@celestia/laravel')
+            archive = self.root/(name+'.tar.gz')
+            owner_sources.context(repo, spec, archive)
+            with tarfile.open(archive) as f:
+                config = f.extractfile('.celestia/supervisor.conf').read()
+                self.assertEqual(config.count(b'[program:gateway-status]'), count)
+                self.assertEqual(config.count(b'/bin/sh /srv/site/scripts/gateway-status.sh'), count)
 
     def test_portal_build_error_is_specific(self):
         for text,reason in [(b'[UNRESOLVED_IMPORT] Could not resolve "../schemas/auth.json" from "src/scripts/auth-workspace.ts"', 'portal-schema'),

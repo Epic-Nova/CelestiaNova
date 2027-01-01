@@ -171,6 +171,19 @@ def check_portal_schemas(archive):
                         "Im gefilterten Portal-Build fehlt ein Schema. Prüfe die Version und reservierte Dateinamen."))
 
 
+GATEWAY_REPORTER = b"""
+[program:gateway-status]
+directory=/srv/site
+command=/bin/sh /srv/site/scripts/gateway-status.sh
+autorestart=true
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true
+stdout_logfile=/dev/fd/1
+stdout_logfile_maxbytes=0
+"""
+
+
 def context(repository, source, result, *, api_domain=''):
     commit = source["ref"]
     if source["context"] != "." and not CONTEXT.fullmatch(source["context"]):
@@ -195,10 +208,12 @@ def context(repository, source, result, *, api_domain=''):
     # rule also hides the nested changelog. Restore only this regular Git blob.
     legal = "Legal/CHANGELOG.md"
     restore = False
+    novaverse = (source.get("repository") in ("https://github.com/Epic-Nova/Novaverse-Website.git",
+                                              "git@github.com:Epic-Nova/Novaverse-Website.git")
+                 and tree == commit and recipe == "@celestia/laravel")
+    reporter_files = {"scripts/gateway-status.sh", "app/Console/Commands/ReportCelestiaGateway.php"}
     for line in git("ls-tree","-r",tree,directory=repository).splitlines():
-        if (source.get("repository","").endswith("Epic-Nova/Novaverse-Website.git")
-                and tree == commit and recipe == "@celestia/laravel"
-                and line.startswith(b"100644 blob ") and line.endswith(b"\t"+legal.encode())):
+        if novaverse and line.startswith(b"100644 blob ") and line.endswith(b"\t"+legal.encode()):
             restore = True
         # This repository ships an optional operator-only gitlink. It must not
         # enter the Laravel image or cause a second remote to receive credentials.
@@ -223,6 +238,7 @@ def context(repository, source, result, *, api_domain=''):
                     restore = False
                 found |= item.name == recipe
                 required.discard(item.name)
+                reporter_files.discard(item.name)
                 # Git archives of a subtree otherwise carry the time of extraction.
                 if tree != commit:
                     item.mtime = 0
@@ -239,6 +255,8 @@ def context(repository, source, result, *, api_domain=''):
                 raise BuildInputError("Missing files in "+source["context"]+": "+", ".join(sorted(required)))
             if custom:
                 for name, data in recipes(recipe,api_domain):
+                    if novaverse and not reporter_files and name == "supervisor.conf":
+                        data += GATEWAY_REPORTER
                     found |= name=="Dockerfile"
                     entry = tarfile.TarInfo(".celestia/"+name)
                     entry.mode=0o755 if name.endswith(".sh") else 0o644

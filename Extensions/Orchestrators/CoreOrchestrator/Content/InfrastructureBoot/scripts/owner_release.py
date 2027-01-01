@@ -18,10 +18,12 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 ROLES = ('network-portal', 'auth-api', 'novaverse')
 MAX_PACKAGE = 128 * 1024 * 1024
-RELEASE = 'owner-2.0.3'
-# Only the reviewed NovaVerse updater differs between the two releases.
+RELEASE = 'owner-2.0.4'
+# 2.0.2 and 2.0.3 differed only in the NovaVerse updater. 2.0.4 needs
+# its own signed-off archive, including the new website build context.
 PREVIOUS_202 = '9495c5d5488b09a480941fd39f2371f82cf687293fb1726820b24a916157fc99'
 REPAIR_203 = '85ffa83f0377acecc0ae87a341291581cb2b812cc9ea55911bb28ccfa6d4e070'
+GATEWAY_204 = 'c684d2b0bacaa9c78ebd0453ed4bc1a39969174f1828de8407b95f925b3cbfe4'
 WORKER = 'Celestia-Worker-Ubuntu22-amd64-2.0.1.tar.gz'
 PULSE = 'PulseCore-Traefik-2.0.2.tar.gz'
 LOCK = HERE / 'owner_release.sha256'

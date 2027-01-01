@@ -128,7 +128,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Novaverse-Website.git",
-        "ref": "165515a8b8714082a6958adde81277f4606aa5da",
+        "ref": "9bfdb11b65aba4255f6a5afb2fb805a86a051fb6",
         "context": ".",
         "dockerfile": "@celestia/laravel",
         "env_file": "env/novaverse.env",

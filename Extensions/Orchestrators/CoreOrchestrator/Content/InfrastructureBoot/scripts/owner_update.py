@@ -199,19 +199,28 @@ class Update:
         self.host = owner.bootstrap.pin(self.pin)
         self.receipt = workspace/('update-' + digest[:16] + '.json')
         self.completed = {}
-        prior = workspace/('update-' + release.PREVIOUS_202[:16] + '.json')
-        # Only this pinned pair shares byte-identical input archives and
-        # unchanged Portal/Auth helpers. Never inherit a NovaVerse result.
+        # These releases have byte-identical Portal and Auth archives.
+        # observed() still requires the live source revision and image ID.
         if os.path.lexists(self.receipt):
             self.completed = self.receipt_images(self.receipt, digest)
-        elif digest == release.REPAIR_203 and os.path.lexists(prior):
-            self.completed = self.receipt_images(prior, release.PREVIOUS_202, previous=True)
+        else:
+            predecessors = {
+                release.REPAIR_203: (release.PREVIOUS_202,),
+                release.GATEWAY_204: (release.REPAIR_203, release.PREVIOUS_202),
+            }
+            for package in predecessors.get(digest, ()):
+                prior = workspace/('update-' + package[:16] + '.json')
+                if os.path.lexists(prior):
+                    self.completed = self.receipt_images(prior, package, previous=True)
+                    break
 
     def receipt_images(self, path, digest, *, previous=False):
         receipt = json.loads(owner.private(self.workspace, path.name))
         if receipt['package'] != digest or receipt['host'] != release.sha(self.host.encode()):
             return {}
-        if previous and (receipt.get('stage') != 'novaverse' or receipt.get('result') != 'failed'):
+        if previous and (receipt.get('stage'), receipt.get('result')) not in {
+            ('novaverse', 'failed'), ('health', 'complete'),
+        }:
             return {}
         roles = ('network-portal','auth-api') if previous else release.ROLES
         images = receipt['images']

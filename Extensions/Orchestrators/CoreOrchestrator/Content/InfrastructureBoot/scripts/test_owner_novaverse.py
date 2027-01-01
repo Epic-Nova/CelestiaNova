@@ -201,11 +201,39 @@ class Website(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             site.client(self.r, create=True)
 
+    def test_service_check_only_relays_public_gateway_diagnostics(self):
+        script = Path(__file__).with_name('check_services.sh').read_text()
+        # Stand-ins keep the health check offline, including older containers
+        # which have no reporter command.
+        commands = """
+docker() { :; }
+curl() { :; }
+timeout() {
+    test "$*" = "15s docker exec --user www-data cn-owner-novaverse php artisan status:report-gateway --check --no-interaction --no-ansi" || return 1
+    printf '%s\\n' "$DIAGNOSTIC"
+}
+"""
+        def run(report):
+            return subprocess.check_output(['bash', '-c', commands + script], text=True,
+                                           env=dict(os.environ, DIAGNOSTIC=report))
+        lines = ('Live Gateway HTTPS: ready (8 ms)\n'
+                 'Last saved Gateway report: 2027-01-01T17:30:51+00:00 (fresh)\n'
+                 'Recent history samples: 3\n')
+        self.assertEqual(run('untrusted\n' + lines + 'Live Gateway HTTPS: extra details'), lines)
+        self.assertIn('Gateway reports unavailable', run('unrecognized command'))
+
     def test_subjects_only_change_on_explicit_selection(self):
         pair = site.client(self.r, create=True)
         team = [str(uuid.uuid4()), str(uuid.uuid4())]
         env = site.configuration(self.base, pair, team)
         self.assertIn(site.SUBJECTS + '=' + ','.join(team), env)
+        settings = site.variables(env)
+        self.assertEqual(settings['STATUS_HISTORY_CONNECTION'], 'status')
+        self.assertEqual(settings['STATUS_GATEWAY_PROBE_HOST'], site.AUTH_HOST)
+        self.assertEqual(settings['STATUS_GATEWAY_PROBE_IP'], receiver.networks('gateway')[0][1])
+        self.assertNotIn(settings['STATUS_GATEWAY_PROBE_IP'], site.ALIAS)
+        with self.assertRaises(RuntimeError):
+            site.configuration(self.base + 'STATUS_GATEWAY_PROBE_IP=192.0.2.1\n', pair)
         self.assertEqual(site.configuration(env, pair), env)
         self.assertEqual(site.configuration(env, pair, team), env)
         self.assertEqual(site.configuration(env, pair, []), site.configuration(self.base, pair))

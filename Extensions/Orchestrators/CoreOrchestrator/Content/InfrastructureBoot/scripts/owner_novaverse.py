@@ -156,6 +156,8 @@ def subjects(values):
 def configuration(text, pair, team=None):
     values = variables(text)
     settings = dict(STATUS_AUTH_API_REPORTER_SECRET_FILE='/run/secrets/auth-status-reporter',
+                    STATUS_HISTORY_CONNECTION='status',
+                    STATUS_GATEWAY_PROBE_HOST=AUTH_HOST, STATUS_GATEWAY_PROBE_IP='172.30.240.17',
                     NOVA_ID_AUTH_API_URL='https://' + AUTH_HOST, NOVA_ID_CLIENT_ID=pair['id'],
                     NOVA_ID_CLIENT_SECRET_FILE='/run/secrets/' + SECRET,
                     NOVA_ID_AUTO_PROVISION='true', NOVA_ID_LEGACY_LOCAL_AUTH_ENABLED='false',

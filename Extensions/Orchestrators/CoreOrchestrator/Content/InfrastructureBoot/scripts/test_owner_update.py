@@ -194,6 +194,28 @@ class OwnerUpdate(unittest.TestCase):
             self.assertEqual(self.make().completed, {})  # new receipt takes precedence
             self.assertEqual(old.receipt.read_bytes(), original)
 
+    def test_gateway_update_uses_its_own_archive_and_only_reuses_verified_unchanged_roles(self):
+        target = self.target()
+        prior = updater.Update(self.root, release.REPAIR_203, self.files)
+        prior.completed = {k:v['image'] for k,v in target['versions'].items()}
+        prior.stage = 'health'
+        prior.record('complete')
+        with patch.object(release, 'GATEWAY_204', release.sha(self.path.read_bytes())):
+            update = self.make()
+            self.assertEqual(set(update.completed), {'auth-api', 'network-portal'})
+            self.assertEqual([k for k,_ in update.plan(target,False)][:2], ['auth-menus', 'novaverse'])
+            target['versions']['auth-api']['image'] = 'sha256:' + '0'*64
+            self.assertFalse(update.observed('auth-api',target))
+            self.pin.return_value = 'different owner'
+            self.assertEqual(self.make().completed, {})
+            self.pin.return_value = 'pinned'
+            prior.record('failed')
+            self.assertEqual(self.make().completed, {})
+            old = self.root/'old.cnupdate'
+            old.write_bytes(release.create({**self.files,'images/novaverse.tar.gz':b'old website'}))
+            with patch.object(release, 'REPAIR_203', release.sha(old.read_bytes())), self.assertRaises(release.Invalid):
+                release.read(old, resume=True)
+
     @staticmethod
     def target():
         return dict(environment='production', deployment='release', versions={k:dict(v,image='sha256:'+'1'*64) for k,v in release.sources().items()},
