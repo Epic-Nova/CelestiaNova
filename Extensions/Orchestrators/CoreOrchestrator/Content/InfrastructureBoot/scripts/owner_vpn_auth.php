@@ -12,6 +12,7 @@ use App\Models\Authentication\Profile;
 use App\Services\Authentication\LoginFactorPolicy;
 use App\Services\Authentication\LoginProfileSelection;
 use App\Services\Authentication\NativeOperatorAccess;
+use App\Services\Authentication\NovaVerseTeam;
 use App\Services\Authentication\PortalAccountAccess;
 use App\Services\Authentication\ProviderCredentialAttachments;
 use App\Services\Authentication\ProviderVerificationClient;
@@ -90,6 +91,19 @@ try {
         exit;
     }
     $id = $request['account'];
+    if ($request['command'] === 'vpn.pickup') {
+        $issuer = Account::query()->whereNull('ClosedAt')->find($id);
+        $client = config('services.novaverse_registration_client');
+        if (! $issuer || ! is_string($client) || $client === '' || BannedAuthenticatable::blocksGlobalAccess($id)
+            || ! in_array($role, app(PortalAccountAccess::class)->privileges($issuer->authenticatable)['Roles'], true)) {
+            exit(1);
+        }
+        $grant = NovaVerseTeam::check($client, $request['ticket'], $request['subject']);
+        if ($grant['dashboard'] && $grant['download'] && $grant['recent']) {
+            echo 'OK';
+        }
+        exit;
+    }
     $jti = $request['jti'];
     $token = IssuedToken::query()->where('TokenState', 'Active')->where('TokenType', 'Access')
         ->where('IssuedToAuthenticatable', $id)->whereNull('IssuedRefreshTokenJTI')->findOrFail($jti);
@@ -105,9 +119,18 @@ try {
         exit(1);
     }
     $reply = 'OK';
-    if ($request['command'] === 'vpn.create') {
+    if (in_array($request['command'], ['vpn.create', 'vpn.reserve', 'vpn.collect'], true)) {
         if (isset($request['target'])) {
-            $reply = json_encode(vpnRecipient($request['target']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            $recipient = vpnRecipient($request['target']);
+            if ($request['command'] === 'vpn.reserve') {
+                $owner = Account::query()->findOrFail($recipient['id']);
+                $grants = app(PortalAccountAccess::class)->privileges($owner->authenticatable)['Permissions'];
+                if (! in_array(NovaVerseTeam::DASHBOARD, $grants, true)
+                    || ! in_array(NovaVerseTeam::DOWNLOAD, $grants, true)) {
+                    exit(1);
+                }
+            }
+            $reply = json_encode($recipient, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         }
         $attachment = vpnAuthenticator($id)->sole();
         $store = app(ProviderCredentialAttachments::class);

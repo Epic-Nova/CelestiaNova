@@ -65,7 +65,7 @@ class Dashboard(unittest.TestCase):
             changed, ip = notice.config(text)
             self.assertEqual(ip, self.ip)
             self.assertEqual(notice.config(changed), (changed, ip))
-            self.assertEqual(changed.replace(notice.block(ip), ''), text)
+            self.assertEqual(changed.replace(notice.block(ip), '').replace(notice.PROBE, ''), text)
             self.assertEqual(changed.count('proxy_pass http://172.30.242.10:4321;'), 1)
             self.assertNotIn('proxy_pass', notice.block(ip))
             self.assertNotIn('network-portal', notice.block(ip))
@@ -139,7 +139,7 @@ class Dashboard(unittest.TestCase):
             run.reset_mock()
             notice.deploy(self.root, b'first', b'key', tls.put, run)
             run.assert_not_called()
-        self.assertEqual((self.public/'notice.html').read_bytes(), HTML)
+        self.assertEqual((self.public/'notice.html').read_bytes(), notice.waiting_page())
         self.assertEqual((self.public/'notice.html').stat().st_mode & 0o777, 0o644)
         self.assertEqual((self.tls/'site.key').stat().st_mode & 0o777, 0o600)
         with patch.object(notice, 'verify', side_effect=RuntimeError), self.assertRaises(RuntimeError):
@@ -171,6 +171,8 @@ class LiveNginx(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             html = Path(__file__).with_name('owner').joinpath('dashboard.html').read_bytes()
+            with patch.object(notice, 'HTML', html):
+                html = notice.waiting_page()
             (folder/'notice.html').write_bytes(html)
             subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-sha256', '-days', '1',
                             '-nodes', '-subj', '/CN=' + notice.HOST, '-addext', 'subjectAltName=DNS:' + notice.HOST,
@@ -198,7 +200,7 @@ scgi_temp_path {work}/scgi;
                     if p.poll() is not None:
                         self.fail(p.stderr.read().decode())
                     tls = ssl.create_default_context(cafile=str(folder/'site.crt'))
-                    with patch.object(ssl, 'create_default_context', return_value=tls), patch.object(notice, 'HTML', html):
+                    with patch.object(ssl, 'create_default_context', return_value=tls), patch.object(notice, 'HTML', HTML):
                         notice.verify('127.0.0.1', (folder/'site.crt').read_bytes(), port)
 
                     def ask(uri='/', method='GET', ip=2, header=notice.HOST):
@@ -228,3 +230,40 @@ scgi_temp_path {work}/scgi;
                 finally:
                     p.terminate()
                     p.wait(timeout=5)
+
+
+class RouteCheck(unittest.TestCase):
+    def test_only_private_marker_opens_original_url(self):
+        subprocess.run(['node', '-e', r"""
+const vm = require('node:vm'), assert = require('node:assert/strict');
+const script = process.argv[1];
+async function attempt(status, marker, recent = false) {
+  let reloads = 0, calls = 0;
+  const nodes = {h1:{textContent:'VPN', nextElementSibling:{textContent:'Help',after(){}}},dl:{},figure:{},'.status':{}};
+  nodes.h1.setAttribute=()=>{};
+  const ctx = {document:{querySelector:q=>nodes[q],createElement:()=>({style:{}})},
+    sessionStorage:{getItem:()=>recent ? Date.now() : null,setItem(){}},
+    AbortController, setTimeout:(f,n)=>{if(n===900 || status===0)f()},clearTimeout(){},
+    location:{reload:()=>reloads++},fetch:async(url,options)=>{
+      calls++;
+      assert.match(url,/^\/_nova\/vpn-ready\?t=\d+$/);
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.method,'HEAD');
+      if (status===0) {assert.equal(options.signal.aborted,true); throw new Error('timeout')}
+      return {status, headers:{get:()=>marker}};
+    }};
+  vm.runInNewContext(script,ctx);
+  if (!recent) assert.match(nodes.h1.textContent,/Verbindung/);
+  await new Promise(resolve=>setImmediate(resolve));
+  if(!reloads)assert.equal(nodes.h1.textContent,'VPN');
+  return [calls,reloads];
+}
+(async()=>{
+  assert.deepEqual(await attempt(200,'private'),[1,1]);
+  assert.deepEqual(await attempt(200,null),[3,0]);
+  assert.deepEqual(await attempt(403,null),[3,0]);
+  assert.deepEqual(await attempt(0,null),[3,0]);
+  assert.deepEqual(await attempt(429,null),[1,0]);
+  assert.deepEqual(await attempt(200,'private',true),[0,0]);
+})();
+""", notice.CONNECT], check=True)

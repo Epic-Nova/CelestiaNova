@@ -104,6 +104,8 @@
       "unavailable": "The VPN worker is unavailable. On the owner workstation run python3 enable_vpn.py --check.",
       "commands": {
         "vpn.create": {"source": "key", "mode": "download", "fields": {"device": "text", "otp": "secret"}, "optional": {"target": "text"}},
+        "vpn.reserve": {"source": "key", "mode": "review", "fields": {"device": "text", "otp": "secret"}, "optional": {"target": "text"}},
+        "vpn.collect": {"source": "key", "mode": "download", "fields": {"otp": "secret"}},
         "vpn.revoke": {"source": "key", "mode": "review", "danger": true},
         "download": {"source": "key", "mode": "download", "fields": {"otp": "secret"}}
       }

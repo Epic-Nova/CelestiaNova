@@ -91,6 +91,34 @@ class Devices(unittest.TestCase):
     def create(self, who=ALICE, name='My_iPad', otp='123456'):
         return dashboard_keys.vpn_create(who, JTI, dict(device=name, otp=otp))
 
+    def test_pending_team_pickup_once(self):
+        import team_vpn_worker as team
+        self.accounts([ALICE])
+        dashboard_keys.vpn_reserve(ALICE, JTI, dict(device='Phone', target=BOB, otp='123456'))
+        self.assertFalse(self.active)
+        with patch.multiple(team, OWNER_UID=os.getuid(), PEERS=self.peers, POLICY=self.policy):
+            self.assertEqual(team.profiles(ALICE), [])
+            row, = team.profiles(BOB)
+            public = self.wg('pubkey', data=self.wg('genkey')+'\n')
+            request = dict(command='vpn.pickup', subject=BOB, public=public,
+                           ticket='t'*64, reservation=row['reservation'])
+            with patch.object(service, 'authorize') as verify:
+                with self.assertRaises(PermissionError):
+                    service.handle(dict(request, subject=ALICE), pickup=True)
+                self.assertEqual(service.handle(request, pickup=True)['address'], row['address'])
+                verify.assert_called_once_with(dict(command='vpn.pickup', account=ALICE, subject=BOB, ticket='t'*64))
+                with self.assertRaises(PermissionError):
+                    service.handle(request, pickup=True)
+            self.assertEqual(self.active, {public: row['address']})
+            self.assertNotIn('reservation', team.profiles(BOB)[0])
+
+    def test_self_collection(self):
+        dashboard_keys.vpn_reserve(ALICE, JTI, dict(device='Phone', otp='123456'))
+        rid = dashboard_keys.vpn_view(ALICE)[1]['id']
+        _, conf = dashboard_keys.vpn_collect(ALICE, JTI, rid, dict(otp='234567'))
+        self.assertIn(b'DNS = 10.77.240.1', conf)
+        self.assertEqual(len(self.active), 1)
+
     def test_device_download_binding_reboot_and_revocation(self):
         name, file = self.create()
         self.assertRegex(name, r'^vpn-[0-9a-f]{11}\.conf$')
@@ -140,7 +168,7 @@ class Devices(unittest.TestCase):
         conn.getsockopt.return_value = struct.pack('iII', 1, 10001, 10001)
         conn.recv.return_value = json.dumps(dict(account=ALICE, before=time.monotonic()+10)).encode()
         service.respond(conn)
-        self.assertEqual(json.loads(conn.send.call_args.args[0]), dict(devices=[], available=True, assignment=True))
+        self.assertEqual(json.loads(conn.send.call_args.args[0]), dict(devices=[], available=True, assignment=True, reservation=True))
 
     def test_issue_to_account_without_grant_and_preserve_legacy_device(self):
         self.accounts([ALICE])
@@ -301,6 +329,15 @@ class Devices(unittest.TestCase):
                 self.assertNotIn(part, logs.getvalue())
         self.assertFalse(self.active)
 
+        cmd = dict(id='key:vpn:new', command='vpn.reserve', inputs=dict(device='Phone', target='', otp='345678'))
+        review = call('prepare', **cmd)
+        self.assertNotIn('345678', review['preview'])
+        call('confirm', ticket=review['ticket'])
+        self.assertFalse(self.active)
+        rid = call()['resources'][1]['id']
+        call('download', id=rid, command='vpn.collect', inputs=dict(otp='456789'))
+        self.assertEqual(len(self.active), 1)
+
 
 class Setup(unittest.TestCase):
     def owner_tree(self):
@@ -381,6 +418,12 @@ def put(path, data, mode): path.write_text(data)
         cfg = dict(wan='eth0',address='192.0.2.1',port=51820)
         normal = ns['firewall'](cfg, True)
         enabled = ns['firewall'](dict(cfg, dashboard_vpn=True), True)
+        mobile = ns['firewall'](dict(cfg, dashboard_vpn=True, dashboard_dns=True), True)
+        for proto in ('tcp','udp'):
+            rule = f'iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 {proto} dport 53 accept'
+            self.assertEqual(mobile.count(rule), 2)
+            self.assertNotIn(rule, enabled)
+        self.assertIn('--listen-address=10.77.240.1', installer.DNS_UNIT)
         self.assertNotIn('wg-cn-vpn', normal)
         self.assertEqual(enabled.count('iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 tcp dport 443 accept'), 2)
         self.assertEqual(enabled.count('iifname "wg-cn-vpn" drop'), 3)

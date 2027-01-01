@@ -106,7 +106,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
-        "ref": "cc210b14616fea2d0ee03463947cec22f4ca4f12",
+        "ref": "3033c7c68a2030d6172fb217abac0420331a7c3a",
         "context": ".",
         "dockerfile": "@celestia/portal",
         "env_file": "env/network-portal.env",
@@ -128,7 +128,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Novaverse-Website.git",
-        "ref": "269d596a2ce08a5bccbc9dc3a2add43aa929c46e",
+        "ref": "ee08d0fd5d4ca39b3bf76f0079ecdf5b42a0d715",
         "context": ".",
         "dockerfile": "@celestia/laravel",
         "env_file": "env/novaverse.env",

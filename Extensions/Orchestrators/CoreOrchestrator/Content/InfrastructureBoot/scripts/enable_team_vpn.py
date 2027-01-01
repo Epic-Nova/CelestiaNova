@@ -168,7 +168,14 @@ def install_locked(source, blob):
     directory(SERVICE)
     directory(SYSTEM)
     seed(blob)
-    write_once(SERVICE/'team_vpn_worker.py', source, 0o600)
+    path = SERVICE/'team_vpn_worker.py'
+    if os.path.lexists(path) and hashlib.sha256(worker.read(path, 65536, True)).hexdigest() == '213bb8373b5b3bf49d49cf1c90591283b301c99d42b45f706b55c5c0c9abc970':
+        write_once(SERVICE/'worker-2.0.7.bak', path.read_bytes(), 0o600)
+        staged = SERVICE/'worker.new'
+        write_once(staged, source, 0o600)
+        os.replace(staged, path)
+    else:
+        write_once(path, source, 0o600)
     for name, body in UNITS.items():
         write_once(SYSTEM/name, body.encode(), 0o644)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)

@@ -1,6 +1,6 @@
 # Public VPN notice for the owner dashboard
 
-On the public IPv4 address, HTTPS requests for `dashboard.network.epicnova.net` get an Epic Nova **403** page. It directs visitors to the operator of the Epic Nova network for a personal VPN profile. The page has no links, forms, scripts or third-party assets. nginx serves the [Rust Gateway export](owner/dashboard.html) locally. This works with the installed Gateway image.
+On the public IPv4 address, HTTPS requests for `dashboard.network.epicnova.net` get an Epic Nova **403** page. It directs visitors to the operator of the Epic Nova network for a personal VPN profile. The public page checks the private listener up to three times using a hash-approved script and credential-free, same-origin HEAD requests to `/_nova/vpn-ready`. Only a private HTTP 200 response carrying `X-Nova-Route: private` triggers a reload of the original URL. The public listener has no upstream. The VPN instructions remain available without JavaScript. nginx serves the [Rust Gateway export](owner/dashboard.html) locally. This works with the installed Gateway image.
 
 The real dashboard remains on `10.77.240.1:443` through WireGuard. Preserve its private KeyForge certificate, owner DNS mapping and existing peer access rules. Keep the Stalwart admin mapping separate. **A public DNS answer while connected to WireGuard still leads to the 403 notice.** Use VPN-scoped DNS or the existing private hosts entry for the dashboard. A permanent hosts override also applies when disconnected.
 

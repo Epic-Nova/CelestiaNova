@@ -314,11 +314,21 @@ def vpn_view(account):
                      and target["name"].isprintable() and len(target["name"].encode()) <= 96)
             attrs = [dict(label="Account", value=target["name"] or "Nova ID"),
                      dict(label="Email", value=target["email"]), dict(label="Account ID", value=target["id"])]
+        pending = item.get("pending") is True
+        personal = target is None or target["id"] == account
+        actions = [dict(id="vpn.revoke", label="Cancel profile" if pending else "Revoke device", danger=True, fields=[])]
+        if pending and personal:
+            actions.insert(0, dict(id="vpn.collect", label="Download .conf", download=True, fields=[
+                dict(id="otp", label="Fresh Nova ID authenticator code", type="secret", required=True)]))
+        delivery = "Issued once · revoke to replace"
+        if pending:
+            delivery = "Ready here or in NovaVerse" if personal else "Ready in the recipient’s NovaVerse Team Dashboard"
         rows.append(dict(id=VPN_PREFIX + item["id"], section="vpn", network="internal",
-                         name=device, kind="WireGuard", status="healthy", detail="Dashboard HTTPS only",
+                         name=device, kind="WireGuard", status="healthy",
+                         detail="Awaiting pickup · no active tunnel" if pending else "Dashboard HTTPS and VPN DNS",
                          attributes=[*attrs, dict(label="Address", value=item["address"]),
-                                     dict(label="Download", value="Issued once · revoke to replace")],
-                         actions=[dict(id="vpn.revoke", label="Revoke device", danger=True, fields=[])]))
+                                     dict(label="Delivery", value="Pending" if pending else "Issued"),
+                                     dict(label="Download", value=delivery)], actions=actions))
     if result["available"] is True:
         action = dict(id="vpn.create", label="Create and download .conf", download=True, fields=[
             dict(id="device", label="Device name (letters, digits, - or _)", type="text", required=True, max=32),
@@ -326,14 +336,17 @@ def vpn_view(account):
         if result.get("assignment") is True:
             action["fields"].insert(1, dict(id="target", label="Account email or UUID (blank for yourself)",
                                              type="text", required=False, max=254))
+        actions = [action]
+        if result.get("reservation") is True:
+            actions.append(dict(id="vpn.reserve", label="Create profile", fields=[f.copy() for f in action["fields"]]))
         rows.insert(0, dict(id=VPN_PREFIX + "new", section="vpn", network="internal", status="healthy",
                             kind="WireGuard", name="New VPN profile",
-                            detail="One download per device. Deliver the private file securely to its recipient.",
-                            attributes=[dict(label="Access", value="Dashboard HTTPS only")], actions=[action]))
+                            detail="One download per device.",
+                            attributes=[dict(label="Access", value="Dashboard HTTPS and VPN DNS")], actions=actions))
     return rows
 
 
-def vpn_create(account, jti, inputs):
+def vpn_inputs(inputs):
     if (set(inputs) - {"target"} != {"device", "otp"} or not re.fullmatch("[a-zA-Z0-9_-]{1,32}", inputs["device"])
             or not re.fullmatch("[0-9]{6}", inputs["otp"])):
         raise PermissionError
@@ -343,7 +356,28 @@ def vpn_create(account, jti, inputs):
     fields = dict(device=inputs["device"], otp=inputs["otp"])
     if target:
         fields["target"] = target
-    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.create", **fields)
+    return fields
+
+
+def vpn_reserve(account, jti, fields):
+    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.reserve", **vpn_inputs(fields))
+    _require(reply == {"reserved": True})
+    return ("Profile created. The recipient can download it in NovaVerse → Team Dashboard → Network access."
+            if fields.get("target") else "Profile created. Choose Download .conf here or get the profile in NovaVerse.")
+
+
+def vpn_create(account, jti, inputs):
+    return vpn_file(_vpn_request(account, jti=_identifier(jti), command="vpn.create", **vpn_inputs(inputs)))
+
+
+def vpn_collect(account, jti, rid, inputs):
+    _require(rid.startswith(VPN_PREFIX) and re.fullmatch("[a-f0-9]{64}", rid[len(VPN_PREFIX):])
+             and set(inputs) == {"otp"} and re.fullmatch("[0-9]{6}", inputs["otp"]))
+    return vpn_file(_vpn_request(account, jti=_identifier(jti), command="vpn.collect",
+                                 id=rid[len(VPN_PREFIX):], otp=inputs["otp"]))
+
+
+def vpn_file(reply):
     _require(re.fullmatch(r"vpn-[0-9a-f]{11}\.conf", reply["filename"]))
     data = base64.b64decode(reply["data"], validate=True)
     _require(data.startswith(b"[Interface]") and 0 < len(data) <= 1024)

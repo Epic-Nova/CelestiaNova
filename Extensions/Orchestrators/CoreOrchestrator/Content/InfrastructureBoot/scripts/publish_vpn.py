@@ -35,7 +35,7 @@ def command(*args, data=b''):
 def recipient(profile, policy, peers, live):
     # Reconstruct the only supported configuration, including endpoint and routes.
     # A pasted PostUp hook, owner/admin profile or stale interface must never ship.
-    found = re.fullmatch(r'\[Interface\]\nPrivateKey = ([a-zA-Z0-9+/]{43}=)\nAddress = (10\.77\.241\.\d{1,3}/32)\n\n'
+    found = re.fullmatch(r'\[Interface\]\nPrivateKey = ([a-zA-Z0-9+/]{43}=)\nAddress = (10\.77\.241\.\d{1,3}/32)\n(?:DNS = 10\.77\.240\.1\n)?\n'
                          r'\[Peer\]\nPublicKey = ([a-zA-Z0-9+/]{43}=)\nEndpoint = ([0-9.]+):51821\n'
                          r'AllowedIPs = 10\.77\.240\.1/32\nPersistentKeepalive = 25\n', profile)
     require(found, 'Choose an unmodified team .conf generated in VPN access.')

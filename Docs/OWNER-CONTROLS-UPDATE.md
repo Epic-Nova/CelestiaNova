@@ -1,6 +1,6 @@
 # Owner-Portal und Zugänge aktualisieren
 
-**Aktuelles Paket für den Mac** · [Owner-Update 2.0.7 mit VPN-Geräteliste und Installationsskripten im Team-Dashboard](OWNER-UPDATE-2.0.7.md). Bei Verwendung des Pakets entfällt der manuelle Updateablauf unten.
+**Aktuelles Paket für den Mac** · [Owner-Update 2.0.8 mit privatem VPN-DNS und Profilabholung](OWNER-UPDATE-2.0.8.md). Bei Verwendung des Pakets entfällt der manuelle Updateablauf unten.
 
 Für eine bestehende Ubuntu-22.04-Installation von Epic Nova. **Zuerst das Portal aktualisieren, dann Auth.** Das alte Portal fragt 50 Operationen pro Seite ab. Mit dem erweiterten Menü kann die erste Antwort das Gateway-Limit von 64 KiB überschreiten. Das neue Portal fragt 20 ab.
 

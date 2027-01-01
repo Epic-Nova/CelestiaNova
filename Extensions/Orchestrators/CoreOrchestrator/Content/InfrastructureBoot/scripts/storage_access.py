@@ -19,8 +19,9 @@ STORAGE = "storage.api.epicnova.net"
 CDN = "cdn.epicnova.net"
 TUNNEL = "10.77.242.1"
 ROOT = "/etc/celestia-owner/storage"
-HELPER_DIGEST = "f69c42506cd39b1e0a0d926d8830fb0a85ce6d42b68e3f7e8c487d25221cf7c8"
-OLD_HELPERS = {"5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e",
+HELPER_DIGEST = "b87599c9d95dbbd735a8059c277e7b768f2e13ba997ad8fa15830a433fec90ca"
+OLD_HELPERS = {"f69c42506cd39b1e0a0d926d8830fb0a85ce6d42b68e3f7e8c487d25221cf7c8",
+               "5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e",
                "2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a",
                "92d558483ac75009d81a88e0498d2fbb250d2c8cce51f7ad8b14115093d545fd"}
 OBJECT = r"^/v1/cdn/assets/[0-9a-f]{64}$"

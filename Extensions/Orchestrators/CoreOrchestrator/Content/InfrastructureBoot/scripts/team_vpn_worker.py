@@ -1,4 +1,4 @@
-"""Read-only, socket-activated view for the NovaVerse Team Dashboard."""
+"""Socket-activated view for the NovaVerse Team Dashboard."""
 import hashlib
 import json
 import os
@@ -8,16 +8,18 @@ import socket
 import stat
 import struct
 import sys
+import ssl
+import time
 
 ROOT = Path('/etc/celestia-owner')
 POLICY = ROOT/'vpn/policy.json'
 PEERS = Path('/var/lib/celestia-vpn/peers.json')
 RUNTIME = ROOT/'storage/work/.runtime'
-VERSION = '2.0.7'
+VERSION = '2.0.8'
 OWNER_UID = 0
 WEBSITE_UID = 82
 REFERENCE = 'cdn:Protected/novaverse/team/vpn/setup.zip'
-DIGEST = '6803f51a9d628d4bad3bac3b0d65dc967f3f68d1637d216b50a1ed7c64f63ba4'
+DIGEST = '43d38a1f78c745f49c180c4b63c207700c659af7ed889caa35a45a2e832e7dfa'
 UUID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 POOL = frozenset(f'10.77.241.{i}/32' for i in range(2, 255))
 
@@ -42,7 +44,7 @@ def profiles(subject):
             or not isinstance(ledger, dict) or len(ledger) > len(POOL)):
         raise ValueError('Invalid VPN state')
     devices = []
-    for row in ledger.values():
+    for identity, row in ledger.items():
         # account is the issuer, not necessarily the device owner. Never
         # fall back to the issuer on an invalid or incomplete assignment.
         if row['account'] not in issuers:
@@ -55,7 +57,10 @@ def profiles(subject):
         device, address = row['device'], row['address']
         if not re.fullmatch('[A-Za-z0-9_-]{1,32}', device) or address not in POOL:
             raise ValueError('Invalid device')
-        devices.append(dict(device=device, address=address))
+        item = dict(device=device, address=address)
+        if re.fullmatch('pending:[0-9a-f]{64}', identity):
+            item['reservation'] = identity[8:]
+        devices.append(item)
     return sorted(devices, key=lambda row: row['device'].lower())
 
 
@@ -85,7 +90,28 @@ def serve(conn):
         return
     conn.settimeout(1)
     with conn.makefile('rb') as stream:
-        request = stream.readline(64)
+        request = stream.readline(300)
+    if request == b'certificate\n':
+        pem = read(ROOT/'trust/keyforge.crt', 32768).decode('ascii')
+        der = ssl.PEM_cert_to_DER_cert(pem)
+        if ssl.DER_cert_to_PEM_cert(der).strip() == pem.strip():
+            conn.sendall(pem.encode())
+        return
+    match = re.fullmatch(r'pickup (' + UUID.pattern + r') ([a-f0-9]{64}) ([A-Za-z0-9+/]{43}=) ([A-Za-z0-9]{64})\n',
+                         request.decode('ascii'))
+    if match:
+        subject, reservation, public, ticket = match.groups()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as peer:
+            peer.settimeout(3)
+            peer.connect('/run/celestia-vpn-pickup.sock')
+            if struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1] != 0:
+                return
+            peer.send(json.dumps(dict(command='vpn.pickup', subject=subject, reservation=reservation,
+                                      public=public, ticket=ticket, before=time.monotonic()+.5)).encode())
+            result = json.loads(peer.recv(1024))
+            if set(result) == {'address','server','endpoint'}:
+                conn.sendall(json.dumps(result).encode())
+        return
     if request == b'scripts\n':
         conn.sendall(scripts())
     elif request.startswith(b'profiles ') and request.endswith(b'\n'):

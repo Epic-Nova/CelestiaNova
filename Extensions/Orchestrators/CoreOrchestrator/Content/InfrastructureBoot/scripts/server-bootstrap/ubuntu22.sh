@@ -200,6 +200,9 @@ def firewall(cfg, locked):
         check(cfg["port"] != 51821)
         guard = ('iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 tcp dport 443 accept\n'
                  '        iifname "wg-cn-vpn" drop\n        ip saddr 10.77.241.0/24 drop\n        ')
+        if cfg.get("dashboard_dns") is True:
+            guard = ''.join(f'iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 {proto} dport 53 accept\n        '
+                            for proto in ('tcp','udp')) + guard
         isolation = 'iifname "wg-cn-vpn" drop\n        oifname "wg-cn-vpn" drop\n        '
         listener = f'{public} udp dport 51821 accept\n        '
     return f"""table inet {TABLE}

@@ -644,9 +644,14 @@ class Dashboard:
                         check_owner()
                         message = module.confirm(control.registry, account, networks, state, check_owner, **options)
                 elif rid.startswith(VPN_PREFIX):
-                    if command != "vpn.revoke" or access.get("vpn") is not True or "internal" not in networks:
+                    if access.get("vpn") is not True or "internal" not in networks:
                         raise PermissionError
-                    message = keys.vpn_revoke(account, jti, rid)
+                    if command == "vpn.reserve" and rid == VPN_PREFIX + "new":
+                        message = keys.vpn_reserve(account, jti, state)
+                    elif command == "vpn.revoke":
+                        message = keys.vpn_revoke(account, jti, rid)
+                    else:
+                        raise PermissionError
                 elif rid.startswith("dns:"):
                     import dashboard_dns as dns
                     message = dns.confirm(operations, account, state, expiry)
@@ -850,6 +855,8 @@ class Dashboard:
             audit(account, command, rid, "requested")
             if rid == VPN_PREFIX + "new" and command == "vpn.create":
                 name, content = keys.vpn_create(account, jti, fields)
+            elif rid.startswith(VPN_PREFIX) and command == "vpn.collect":
+                name, content = keys.vpn_collect(account, jti, rid, fields)
             else:
                 name, content = keys.download(cfg["keys"], account, rid, command, fields, jti)
             require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,112}\.(conf|pem)", name)
@@ -875,6 +882,10 @@ class Dashboard:
                 preview = action["label"] + " · " + service + " / " + instance
                 if command == "weight":
                     preview += " · " + str(target["weight"]) + " → " + fields["weight"]
+            elif rid == VPN_PREFIX + "new" and command == "vpn.reserve":
+                state = keys.vpn_inputs(fields)
+                preview = ("Reserve " + state["device"] + " for " + state.get("target", "your account")
+                           + ". The VPN is activated on pickup.")
             elif rid.startswith(VPN_PREFIX) and command == "vpn.revoke":
                 owner = " · ".join(a["value"] for a in row["attributes"] if a["label"] in ("Account", "Email", "Account ID"))
                 preview, state = "Revoke WireGuard profile " + row["name"] + " for " + owner, None

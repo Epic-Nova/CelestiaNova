@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import select
 import socket
 import struct
 import subprocess
@@ -18,6 +20,8 @@ INTERFACE = 'wg-cn-vpn'
 ROOT = Path('/var/lib/celestia-vpn')
 POLICY = Path('/etc/celestia-owner/vpn/policy.json')
 AUTH = '/run/celestia-vpn-auth.sock'
+PICKUP = '/run/celestia-vpn-pickup.sock'
+PENDING = re.compile('pending:[a-f0-9]{64}')
 UUID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
 DEVICE = re.compile(r'[A-Za-z0-9_-]{1,32}')
 POOL = [f'10.77.241.{i}/32' for i in range(2, 255)]
@@ -99,7 +103,8 @@ def validate(peers):
     check(isinstance(peers, dict) and len(peers) <= len(POOL))
     seen = set()
     for public, row in peers.items():
-        key(public)
+        if not PENDING.fullmatch(public):
+            key(public)
         check(set(row) - {'target'} == {'account', 'device', 'address'} and UUID.fullmatch(row['account'])
               and ('target' not in row or recipient(row['target']))
               and DEVICE.fullmatch(row['device']) and row['address'] in POOL
@@ -112,7 +117,7 @@ def reconcile(peers, *, verify_only=False):
     # This interface belongs exclusively to this worker. Synchronize only peer
     # public keys and /32s. Never open the server configuration or bootstrap WG.
     validate(peers)
-    expected = {public: row['address'] for public, row in peers.items()}
+    expected = {public: row['address'] for public, row in peers.items() if not PENDING.fullmatch(public)}
 
     def current():
         return dict(line.split(None, 1) for line in wg('show', INTERFACE, 'allowed-ips').splitlines())
@@ -150,13 +155,13 @@ def identifier(account, public, target=None):
     return hashlib.sha256(binding.encode()).hexdigest()
 
 
-def handle(req, sync=False):
+def handle(req, sync=False, *, pickup=False):
     probe = not sync and set(req) == {'account', 'command'} and req['command'] == 'vpn.status'
     with (ROOT / 'lock').open('rb' if probe else 'ab') as lock:
         fcntl.flock(lock, fcntl.LOCK_NB | fcntl.LOCK_EX)
         policy = json.loads(POLICY.read_bytes())
         check(isinstance(policy['accounts'], list) and all(UUID.fullmatch(a) for a in policy['accounts']))
-        if not sync:
+        if not sync and not pickup:
             allowed(req['account'] in policy['accounts'])
         address = str(ipaddress.IPv4Address(policy['endpoint']))
         check(key(policy['public']) == wg('show', INTERFACE, 'public-key')
@@ -176,13 +181,36 @@ def handle(req, sync=False):
         if sync:
             return
 
+        if pickup:
+            # Only the dedicated root-owned listener accepts a website pickup.
+            # The website cannot select an issuer, routes, or an arbitrary address.
+            allowed(set(req) == {'command','subject','ticket','reservation','public'}
+                    and req['command'] == 'vpn.pickup' and UUID.fullmatch(req['subject'])
+                    and re.fullmatch('[A-Za-z0-9]{64}', req['ticket'])
+                    and re.fullmatch('[a-f0-9]{64}', req['reservation']))
+            pending = 'pending:' + req['reservation']
+            allowed(pending in peers and assigned(peers[pending]) == req['subject'])
+            public = key(req['public'])
+            decoded = base64.b64decode(public, validate=True)
+            allowed(public == base64.b64encode(decoded).decode() and any(decoded)
+                    and public not in peers and public != policy['public'])
+            row = peers[pending]
+            authorize(dict(command='vpn.pickup', account=row['account'],
+                           subject=req['subject'], ticket=req['ticket']))
+            updated = dict(peers)
+            del updated[pending]
+            updated[public] = row
+            replace(peers, updated)
+            return dict(address=row['address'], server=policy['public'], endpoint=address)
+
         account = req['account']
         own = {identifier(account, public, row.get('target')): public
                for public, row in peers.items() if row['account'] == account}
         available = len(own) < 16 and len(peers) < len(POOL)
         if set(req) == {'account'}:
-            return dict(available=available, assignment=True, devices=[
+            return dict(available=available, assignment=True, reservation=True, devices=[
                 dict(id=i, device=peers[k]['device'], address=peers[k]['address'],
+                     pending=bool(PENDING.fullmatch(k)),
                      target=peers[k].get('target')) for i, k in own.items()])
         allowed(UUID.fullmatch(req['jti']))
         if req['command'] == 'vpn.revoke':
@@ -190,15 +218,23 @@ def handle(req, sync=False):
             authorize(req)
             replace(peers, {k: v for k, v in peers.items() if k != own[req['id']]})
             return dict(revoked=True)
-        allowed(set(req) - {'target'} == {'command', 'account', 'jti', 'device', 'otp'} and req['command'] == 'vpn.create'
-                and available and DEVICE.fullmatch(req['device']) and re.fullmatch('[0-9]{6}', req['otp'])
-                and ('target' not in req or isinstance(req['target'], str) and req['target'].isprintable()
-                     and 0 < len(req['target'].encode()) <= 254 and not re.search(r'\s', req['target'])))
+        collecting = req['command'] == 'vpn.collect'
+        if collecting:
+            allowed(set(req) == {'command', 'account', 'jti', 'id', 'otp'} and req['id'] in own)
+            pending = own[req['id']]
+            allowed(PENDING.fullmatch(pending) and assigned(peers[pending]) == account)
+        else:
+            allowed(set(req) - {'target'} == {'command', 'account', 'jti', 'device', 'otp'}
+                    and req['command'] in ('vpn.create', 'vpn.reserve')
+                    and available and DEVICE.fullmatch(req['device'])
+                    and ('target' not in req or isinstance(req['target'], str) and req['target'].isprintable()
+                         and 0 < len(req['target'].encode()) <= 254 and not re.search(r'\s', req['target'])))
+        allowed(re.fullmatch('[0-9]{6}', req['otp']))
         def capacity(target_id):
             assigned_peers = [row for row in peers.values() if assigned(row) == target_id]
             allowed(len(assigned_peers) < 16 and
                     all(req['device'].lower() != row['device'].lower() for row in assigned_peers))
-        if 'target' not in req:
+        if not collecting and 'target' not in req:
             capacity(account)
         # Persist only attempt timestamps. A restart cannot reset the throttle.
         limiter = ROOT / (account + '.attempts')
@@ -210,14 +246,29 @@ def handle(req, sync=False):
         if 'target' in req:
             allowed(recipient(target))
             capacity(target['id'])
+        updated = dict(peers)
+        if collecting:
+            row = updated.pop(pending)
+            ip = row['address']
+        else:
+            occupied = {row['address'] for row in peers.values()}
+            ip = next(ip for ip in POOL if ip not in occupied)
+            row = dict(account=account, device=req['device'], address=ip)
+            if 'target' in req:
+                row['target'] = target
+            if req['command'] == 'vpn.reserve':
+                pending = 'pending:' + secrets.token_hex(32)
+                check(pending not in peers)
+                replace(peers, {**peers, pending: row})
+                return dict(reserved=True)
+
         private = key(wg('genkey'))
         public = key(wg('pubkey', data=private + '\n'))
         check(public not in peers and public != policy['public'])
-        occupied = {row['address'] for row in peers.values()}
-        ip = next(ip for ip in POOL if ip not in occupied)
         content = f"""[Interface]
 PrivateKey = {private}
 Address = {ip}
+DNS = 10.77.240.1
 
 [Peer]
 PublicKey = {policy['public']}
@@ -225,24 +276,21 @@ Endpoint = {address}:51821
 AllowedIPs = 10.77.240.1/32
 PersistentKeepalive = 25
 """
-        row = dict(account=account, device=req['device'], address=ip)
-        if 'target' in req:
-            row['target'] = target
-        replace(peers, {**peers, public: row})
-        return dict(filename='vpn-' + identifier(account, public, target)[:11] + '.conf',
+        replace(peers, {**updated, public: row})
+        return dict(filename='vpn-' + identifier(account, public, row.get('target'))[:11] + '.conf',
                     data=base64.b64encode(content.encode()).decode())
 
 
-def respond(conn):
+def respond(conn, *, pickup=False):
     conn.settimeout(.5)
     _, uid, _ = struct.unpack('iII', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('iII')))
-    allowed(uid == 10001)
+    allowed(uid == (0 if pickup else 10001))
     packet = conn.recv(2049)
     allowed(0 < len(packet) <= 2048)
     req = json.loads(packet)
     allowed(time.monotonic() < req.pop('before'))
     try:
-        result = handle(req)
+        result = handle(req, pickup=True) if pickup else handle(req)
     except PermissionError:
         result = {'denied': True}
     conn.send(json.dumps(result).encode())
@@ -259,15 +307,18 @@ def main():
     if sys.argv[1:] == ['--sync']:
         handle(None, sync=True)
         return
-    check(sys.argv[1:] == ['--serve'] and os.environ.get('LISTEN_FDS') == '1'
+    check(sys.argv[1:] == ['--serve'] and os.environ.get('LISTEN_FDS') == '2'
           and os.environ.get('LISTEN_PID') == str(os.getpid()))
-    with socket.socket(fileno=3) as listener:
+    with socket.socket(fileno=3) as first, socket.socket(fileno=4) as second:
+        check({first.getsockname(), second.getsockname()} ==
+              {PICKUP, '/etc/celestia-owner/secrets/celestia/vpn.sock'})
         while True:
+            listener = select.select([first, second], [], [])[0][0]
             conn, _ = listener.accept()
             with conn:
                 try:
-                    respond(conn)
-                except (ValueError, KeyError, TypeError, RecursionError, AttributeError, OSError, subprocess.SubprocessError):
+                    respond(conn, pickup=listener.getsockname() == PICKUP)
+                except (ValueError, KeyError, TypeError, PermissionError, RecursionError, AttributeError, OSError, subprocess.SubprocessError):
                     # Never echo exception strings or request data into the journal.
                     continue
 

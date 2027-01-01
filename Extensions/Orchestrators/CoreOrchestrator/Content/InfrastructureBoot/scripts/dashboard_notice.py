@@ -32,6 +32,73 @@ location / { proxy_pass http://172.30.242.10:4321; }
 """
 
 
+import hashlib
+
+# The public vhost always denies requests. Only the private listener serves
+# the marker. Never proxy to the dashboard or carry cookies on a probe.
+PROBE = """location = /_nova/vpn-ready {
+    empty_gif;
+    add_header Cache-Control no-store;
+    add_header X-Nova-Route private; }
+"""
+CONNECT = r"""(() => {
+  const title = document.querySelector('h1'), copy = title.nextElementSibling;
+  const details = document.querySelector('dl'), figure = document.querySelector('figure');
+  const badge = document.querySelector('.status');
+  const original = [title.textContent, copy.textContent, document.title];
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = 'Erneut verbinden';
+  retry.style.cssText = 'background:#ceb7ff;color:#211634;border:0;border-radius:10px;padding:14px 20px;font:bold 16px system-ui;cursor:pointer;margin-top:1rem';
+  title.setAttribute('role','status');
+  copy.after(retry);
+  const guard = 'nova.vpn.lastRedirect';
+  function failed() {
+    document.title = original[2];
+    badge.textContent = 'HTTP 403';
+    title.textContent = original[0];
+    copy.textContent = original[1] + ' Wenn WireGuard aktiv ist, prüfe den letzten Handshake, den VPN-DNS-Server und das Vertrauen in die interne CA.';
+    retry.hidden = details.hidden = figure.hidden = false;
+  }
+  async function connect() {
+    retry.hidden = details.hidden = figure.hidden = true;
+    badge.textContent = 'WireGuard';
+    document.title = 'Verbindung wird hergestellt … · Epic Nova';
+    title.textContent = 'Verbindung wird hergestellt …';
+    copy.textContent = 'Bitte warte einen Moment. Wir prüfen den Zugang zum Dashboard über dein VPN.';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      try {
+        const response = await fetch('/_nova/vpn-ready?t=' + Date.now(), {
+          method:'HEAD', credentials:'omit', cache:'no-store', redirect:'error',
+          referrerPolicy:'no-referrer', signal:controller.signal
+        });
+        if (response.status === 200 && response.headers.get('X-Nova-Route') === 'private') {
+          try { sessionStorage.setItem(guard, String(Date.now())); }
+          catch { retry.hidden = false; title.textContent = 'VPN verbunden'; copy.textContent = 'Du kannst das Dashboard jetzt öffnen.'; retry.textContent = 'Dashboard öffnen'; retry.onclick = () => location.reload(); return; }
+          location.reload();
+          return;
+        }
+        if (response.status === 429) break;
+      } catch {} finally { clearTimeout(timer); }
+    }
+    failed();
+  }
+  retry.onclick = connect;
+  let recent = false;
+  try { recent = Date.now() - Number(sessionStorage.getItem(guard)) < 15000; } catch {}
+  if (recent) failed(); else connect();
+})();"""
+HASH = base64.b64encode(hashlib.sha256(CONNECT.encode()).digest()).decode()
+
+
+def waiting_page():
+    return HTML.replace(b'</body>', b'<style>[hidden]{display:none!important}</style><script>' +
+                        CONNECT.encode() + b'</script></body>')
+
+
 def bundle():
     here = Path(__file__).resolve()
     page = (here.parent/'owner/dashboard.html').read_bytes()
@@ -55,10 +122,10 @@ def collect(request, settings):
     request['public_dashboard'] = {ext: request['files'].pop(name) for ext, name in INPUTS.items()}
 
 
-def block(ip):
+def block(ip, legacy=False):
     # deny runs in the access phase AFTER limit_req. A rewrite-phase "return 403"
     # would silently bypass both budgets. The named location has no upstream.
-    return f"""limit_req_zone $binary_remote_addr zone=dashboard_peer:1m rate=3r/s;
+    text = f"""limit_req_zone $binary_remote_addr zone=dashboard_peer:1m rate=3r/s;
 limit_req_zone $server_name zone=dashboard_all:1m rate=30r/s;
 map $status $dashboard_error {{ default ""; 403 vpn_profile_required; 429 rate_limited; }}
 map $status $dashboard_wait {{ default ""; 429 1; }}
@@ -99,6 +166,11 @@ location @dashboard_notice {{
 }}
 """
 
+    if legacy:
+        return text
+    return text.replace('access_log off;', 'keepalive_timeout 0;\naccess_log off;').replace(
+        "default-src 'none';", f"default-src 'none'; connect-src 'self'; script-src 'sha256-{HASH}';")
+
 
 def config(text):
     sockets = re.findall(r'listen ([0-9.]+):443 ssl default_server;', text)
@@ -106,6 +178,10 @@ def config(text):
         raise ValueError('Expected the public and owner VPN sockets.')
     ip = str(ipaddress.IPv4Address(sockets[0]))
     notice = block(ip)
+    text = text.replace(block(ip, legacy=True), notice)
+    if text.count(PROBE) > 1:
+        raise ValueError('Duplicate private route')
+    text = text.replace(PROBE, '')
     existing = text.count(notice)
     baseline = text.replace(notice, '')
     direct = PRIVATE.replace('allow 10.77.240.2;', 'allow 10.77.241.0/24;\nallow 10.77.240.2;')
@@ -114,6 +190,8 @@ def config(text):
             or baseline.lower().count(HOST) != 2 or baseline.count('172.30.242.10:4321') != 1
             or re.search(r'dashboard_(?:peer|all|notice)|real_ip_header|set_real_ip_from|proxy_protocol', baseline)):
         raise ValueError('Review the custom dashboard or source address policy.')
+    anchor = 'location / { proxy_pass http://172.30.242.10:4321; }'
+    text = text.replace(anchor, PROBE + anchor)
     return (text if existing else text[:-2] + notice + '}\n'), ip
 
 
@@ -134,7 +212,7 @@ def verify(ip, cert, port=443):
                     with conn.getresponse() as reply:
                         if (leaf == expected and reply.status == 403
                                 and reply.getheader('X-Nova-Error') == 'vpn_profile_required'
-                                and reply.read(65537) == HTML):
+                                and reply.read(65537) == waiting_page()):
                             break
             except (OSError, http.client.HTTPException):
                 pass
@@ -200,7 +278,7 @@ def deploy(root, cert, key, put, run):
         raise ValueError('Unexpected public notice directory.')
     PUBLIC.chmod(0o755)
     page = PUBLIC/'notice.html'
-    files = {TLS/'site.crt': cert, TLS/'site.key': key, page: HTML, path: text.encode()}
+    files = {TLS/'site.crt': cert, TLS/'site.key': key, page: waiting_page(), path: text.encode()}
     previous = {p: p.read_bytes() if p.exists() else None for p in files}
 
     def write(p, data):

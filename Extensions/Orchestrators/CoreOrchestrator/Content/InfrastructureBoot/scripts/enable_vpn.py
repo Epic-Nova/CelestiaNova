@@ -28,11 +28,15 @@ CONF = Path('/etc/wireguard/wg-cn-vpn.conf')
 SYSTEM = Path('/etc/systemd/system')
 WG = 'wg-quick@wg-cn-vpn.service'
 PRIMARY = 'cn-owner-celestia'
-OLD_HELPERS = ('5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
+OLD_HELPERS = ('f69c42506cd39b1e0a0d926d8830fb0a85ce6d42b68e3f7e8c487d25221cf7c8',
+               '5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
                '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a',
                '92d558483ac75009d81a88e0498d2fbb250d2c8cce51f7ad8b14115093d545fd')
 OLD_WORKERS = {'owner_vpn.py': '6525f3cd7f862c3dd9249540c5373eff7a2e4c93307fbade33439cbc18329cb0',
                'owner_vpn_auth.php': '723deb5a94dfcc9b6f5d460d40db6837a0b73ec147dc840384a82c7f05159896'}
+PRE_PICKUP = {'owner_vpn.py': '3e755d1d09de1647a9550beffe165e367d0b37c45678549053536b9305ff99c8',
+              'owner_vpn_auth.php': 'd584de0761df782c2fbfb3718f5d110d63c987b423a69a3b286017cc92f36dc0',
+              'celestia-vpn.socket': '2900abb731b4691b5f1920b3d50eef576c5568cba735722ee3f5a5b7a78ba606'}
 PHP = ['docker', 'exec', '-i', '--user', 'www-data', '--workdir', '/srv/auth', 'cn-owner-auth-api', 'php']
 UNITS = {
     'celestia-vpn-auth.socket': """[Socket]
@@ -59,6 +63,7 @@ ExecStart=/usr/bin/python3 -IB {APP}/owner_vpn.py --authorize
 """,
     'celestia-vpn.socket': f"""[Socket]
 ListenSequentialPacket={SECRETS}/vpn.sock
+ListenSequentialPacket=/run/celestia-vpn-pickup.sock
 SocketMode=0660
 ExecStartPost=/usr/bin/chgrp -h +10001 {SECRETS}/vpn.sock
 RemoveOnStop=yes
@@ -194,8 +199,9 @@ def existing(account, worker, verifier, check_only):
         if old == new:
             continue
         legacy = (path.name == 'celestia-vpn.socket' and old == new.replace(
+            'ListenSequentialPacket=/run/celestia-vpn-pickup.sock\n', '').replace(
             'ExecStartPost=/usr/bin/chgrp -h +10001 ' + str(SECRETS/'vpn.sock'), 'SocketGroup=10001'))
-        check(legacy or hashlib.sha256(old.encode()).hexdigest() == OLD_WORKERS.get(path.name),
+        check(legacy or hashlib.sha256(old.encode()).hexdigest() in (OLD_WORKERS.get(path.name), PRE_PICKUP.get(path.name)),
               'Unrecognized VPN module or unit. Preserve the installation for review.')
         changes[path] = (old, new, stat.S_IMODE(info.st_mode))
     if not changes:
@@ -363,7 +369,121 @@ PostUp = /usr/bin/python3 -IB {APP}/owner_vpn.py --sync
         if configured:
             restart()
         raise
-    print('VPN enabled for dashboard HTTPS only. Allow inbound UDP 51821 at the provider.')
+    print('VPN enabled for dashboard access. Allow inbound UDP 51821 at the provider.')
+
+
+DNS_UNIT = """[Unit]
+Description=Celestia private dashboard DNS
+After=wg-quick@wg-celestia.service wg-quick@wg-cn-vpn.service
+Requires=wg-quick@wg-celestia.service wg-quick@wg-cn-vpn.service
+
+[Service]
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --no-hosts --bind-interfaces --listen-address=10.77.240.1 --local=/dashboard.network.epicnova.net/ --host-record=dashboard.network.epicnova.net,10.77.240.1 --cache-size=0
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def mobile_dns(helper, check_only):
+    boot = {'__name__': 'bootstrap'}
+    exec(compile(helper, 'bootstrap', 'exec'), boot)
+    paths = [boot[k] for k in ('HELPER','RULES','STATE')]
+    original = [p.read_text() for p in paths]
+    state = json.loads(original[2])
+    boot['verify_control_plane'](state)
+    cfg = state['config']
+    check(cfg['dashboard_vpn'] is True)
+    unit = SYSTEM/'celestia-vpn-dns.service'
+    fresh = not os.path.lexists(unit)
+    check(fresh or (unit.resolve(strict=True) == unit and unit.stat().st_uid == 0
+                    and not unit.stat().st_mode & 0o022 and unit.read_text() == DNS_UNIT),
+          'Review the existing private DNS service.')
+    if check_only:
+        check(not fresh and cfg.get('dashboard_dns') is True, 'Install private VPN DNS first.')
+    elif not Path('/usr/sbin/dnsmasq').exists():
+        run('apt-get','install','-y','--no-install-recommends','dnsmasq-base', timeout=180)
+    rules = boot['firewall'](dict(cfg, dashboard_dns=True), True)
+    run('nft','-c','-f','-', data=rules)
+    changed = False
+    try:
+        if not check_only:
+            if fresh:
+                put(unit, DNS_UNIT, 0o644)
+                run('systemctl','daemon-reload')
+            run('systemctl','enable','--now',unit.name)
+        run('systemctl','is-active','--quiet',unit.name)
+        query = os.urandom(2) + bytes.fromhex('01000001000000000000') + b'\x09dashboard\x07network\x08epicnova\x03net\0\0\1\0\1'
+        for _ in range(10):
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.settimeout(.4)
+                    sock.connect(('10.77.240.1',53))
+                    sock.send(query)
+                    answer = sock.recv(512)
+                if answer[:2] == query[:2] and answer.endswith(socket.inet_aton('10.77.240.1')):
+                    break
+            except OSError:
+                pass
+            time.sleep(.2)
+        else:
+            raise RuntimeError('Private DNS did not return the VPN dashboard address.')
+        if not check_only and original[:2] != [helper, rules]:
+            boot['verify_control_plane'](state)
+            changed = True
+            run('nft','-f','-',data=rules)
+            cfg['dashboard_dns'] = True
+            state['firewall'] = boot['verified_rules']()
+            for path, body, mode in zip(paths,[helper,rules,json.dumps(state)+'\n'],[0o700,0o600,0o600]):
+                boot['put'](path,body,mode)
+            boot['verify_control_plane'](state)
+    except BaseException:
+        if changed:
+            run('nft','-f','-',data=original[1])
+            for path, body, mode in zip(paths,original,[0o700,0o600,0o600]):
+                boot['put'](path,body,mode)
+        if fresh and unit.exists():
+            run('systemctl','disable','--now',unit.name)
+            unit.unlink()
+            run('systemctl','daemon-reload')
+        raise
+
+
+def upgrade_notice(check_only):
+    nginx = ROOT/'nginx.conf'
+    if 'zone=dashboard_peer:' not in nginx.read_text():
+        return
+    notice = _dashboard_notice
+    renewal = notice.TLS/'renew.py'
+    old = None
+    if os.path.lexists(renewal):
+        check(renewal.resolve(strict=True) == renewal and renewal.stat().st_uid == 0 and not renewal.stat().st_mode & 0o077)
+        old = renewal.read_text()
+        check(old == renewal_code or hashlib.sha256(old.encode()).hexdigest() ==
+              '65c99c951568d7f147784cd8fd84fd8da50a6f2c7730f8fd5fefbebe54bf27ea',
+              'Review custom renewal. Run cloudflare_tls.py --dashboard to refresh the public VPN notice.')
+    if check_only:
+        check(notice.config(nginx.read_text())[0] == nginx.read_text() and
+              (notice.PUBLIC/'notice.html').read_bytes() == notice.waiting_page())
+        return
+    notice.preflight(ROOT)
+    if old and old != renewal_code:
+        put(renewal, renewal_code)
+    try:
+        notice.deploy(ROOT,(notice.TLS/'site.crt').read_bytes(),(notice.TLS/'site.key').read_bytes(),
+                      lambda p,b: put(p,b.decode()),run)
+    except BaseException:
+        if old and old != renewal_code:
+            put(renewal,old)
+        raise
 
 
 def execute(helper, worker, verifier, check_only):
@@ -375,6 +495,8 @@ def execute(helper, worker, verifier, check_only):
             mode = fcntl.LOCK_SH if check_only else fcntl.LOCK_EX
             fcntl.flock(lock, mode | fcntl.LOCK_NB)
         install(helper, worker, verifier, check_only)
+        mobile_dns(helper, check_only)
+        upgrade_notice(check_only)
 
 
 def payload(check_only=False):
@@ -384,6 +506,8 @@ def payload(check_only=False):
     verifier = (folder/'owner_vpn_auth.php').read_text()
     compile(worker, 'worker', 'exec')
     program = Path(__file__).read_text().split('\ndef payload(')[0]
+    import dashboard_notice, cloudflare_tls
+    program += "\n" + dashboard_notice.bundle() + "renewal_code=" + repr(cloudflare_tls.bundle(True)) + "\n"
     return (program + f"""
 try:
     execute({helper!r}, {worker!r}, {verifier!r}, {check_only!r})

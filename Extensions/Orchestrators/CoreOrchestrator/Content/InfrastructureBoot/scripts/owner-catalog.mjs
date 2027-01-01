@@ -25,8 +25,8 @@ const git = (repo, ref, dockerfile, domain, port, name, context='.') => ({
 });
 const sources = {
     'auth-api':git('Auth-API','7bf1a1c82fba9758ef8f829fe176c72d8acca8ad','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
-    'network-portal':git('Nova-Web-Foundation','cc210b14616fea2d0ee03463947cec22f4ca4f12','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
-    novaverse:git('Novaverse-Website','269d596a2ce08a5bccbc9dc3a2add43aa929c46e','@celestia/laravel','epicnova.net','8080','novaverse'),
+    'network-portal':git('Nova-Web-Foundation','3033c7c68a2030d6172fb217abac0420331a7c3a','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
+    novaverse:git('Novaverse-Website','ee08d0fd5d4ca39b3bf76f0079ecdf5b42a0d715','@celestia/laravel','epicnova.net','8080','novaverse'),
     'document-center':git('Nova-Document-Center','69ac612fc234012694524b67f111f8c32a332341','docker/Dockerfile','docs.epicnova.net','3001','document-center'),
     'everything-gorgeous-api':git('Everything-Gorgeous','170e7985f0180094b5bc45246ad18db71f68a157','@celestia/laravel','','8080','everything-gorgeous-api'),
     'portfolio-api':git('Epgenix/Portfolio','','@celestia/laravel','','8080','portfolio-api','Backend'),

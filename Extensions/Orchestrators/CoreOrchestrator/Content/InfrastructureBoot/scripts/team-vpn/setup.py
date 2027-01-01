@@ -45,12 +45,12 @@ def validated(raw):
     # No shell hooks, DNS overrides, extra peers, forwarded ports or default routes.
     key = r'[A-Za-z0-9+/]{43}='
     data = raw.decode('ascii').replace('\r\n','\n')
-    found = re.fullmatch(r'\[Interface\]\nPrivateKey = '+key+r'\nAddress = (10\.77\.241\.[0-9]{1,3})/32\n\n'
+    found = re.fullmatch(r'\[Interface\]\nPrivateKey = '+key+r'\nAddress = (10\.77\.241\.[0-9]{1,3})/32\n(?:DNS = 10\.77\.240\.1\n)?\n'
                          r'\[Peer\]\nPublicKey = '+key+r'\nEndpoint = ([0-9.]+):51821\n'
                          r'AllowedIPs = 10\.77\.240\.1/32\nPersistentKeepalive = 25\n', data)
     check(found and 2 <= ipaddress.IPv4Address(found[1]).packed[-1] <= 254
           and ipaddress.IPv4Address(found[2]).is_global, 'Invalid dashboard-only profile.')
-    return data.encode('ascii')
+    return data.replace('DNS = 10.77.240.1\n', '').encode('ascii')
 
 
 def certificate(raw):
