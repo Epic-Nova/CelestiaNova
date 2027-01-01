@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import tempfile
@@ -347,7 +348,9 @@ def settings(req):
     for sub in ('env','secrets','keyforge'):
         (ROOT/sub).mkdir(mode=0o700,parents=True,exist_ok=True)
     for name,data in req['env'].items():
-        put(ROOT/'env'/(name+'.env'),data)
+        # Keep the previous runtime value until KeyForge verifies a retry.
+        if name not in req.get('app_keys',{}):
+            put(ROOT/'env'/(name+'.env'),data)
     # Keep read-only mounts exact, including when a failed installation is retried.
     inputs={'provider-input':{'provider-contracts.json','auth-gateway.token','mesh-reader-id','mesh-reader-secret',
                               'mesh-writer-id','mesh-writer-secret'}, 'provider-packages':set()}
@@ -666,6 +669,69 @@ def role_args(name, args, req):
     return ['--service-mode','--load-extension',extension,'--status-file','/tmp/runtime/status.json',*flags]
 
 
+KEYFORGE_UID=10001
+
+
+def resolve_app_keys(req):
+    """Project service-bound Laravel credentials after the offline KeyForge job."""
+    assignments=req.get('app_keys',{})
+    if not assignments:
+        return
+    vault=ROOT/'native/vault'
+    require(req.get('native_roles') and vault.resolve()==vault and vault.is_dir() and
+            vault.stat().st_uid==KEYFORGE_UID and stat.S_IMODE(vault.stat().st_mode)==0o700,'Private KeyForge vault required')
+
+    def credential(path):
+        with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+            info=os.fstat(f.fileno())
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600 and
+                    info.st_uid==KEYFORGE_UID and info.st_size==51,'Invalid Laravel credential file')
+            return f.read(52).decode('ascii')
+
+    def app_key(env):
+        values=[line[8:] for line in env.splitlines() if line.startswith('APP_KEY=')]
+        require(len(values)==1,'Expected a single APP_KEY')
+        return values[0]
+
+    for name,assignment in assignments.items():
+        require(name in ('auth-api','novaverse','portfolio-api','everything-gorgeous-api') and
+                req['sources'][name]['dockerfile'] in ('@celestia/auth','@celestia/laravel') and
+                assignment['ref']=='keyforge://'+name+'/APP_KEY' and
+                assignment['policy'] in ('existing','create'),'Invalid KeyForge assignment')
+        env=ROOT/'env'/(name+'.env')
+        path=vault/('keyforge_content-'+name+'-owner-app-key')
+        # Refuse to rotate a value from a supplied environment or previous attempt.
+        values={app_key(req['env'][name])}
+        if os.path.lexists(env):
+            require(env.resolve()==env and env.is_file() and env.stat().st_mode & 0o077==0,'Unsafe environment')
+            values.add(app_key(env.read_text()))
+        exists=os.path.lexists(path)
+        if exists:
+            values.add(credential(path))
+        else:
+            require(assignment['policy']=='create','Restore the original KeyForge credential')
+        values.discard('')
+        require(len(values)<=1,'Conflicting Laravel credentials')
+        value=values.pop() if values else 'base64:'+base64.b64encode(secrets.token_bytes(32)).decode()
+        require(re.fullmatch(r'base64:[A-Za-z0-9+/]{43}=',value) and
+                base64.b64encode(base64.b64decode(value[7:])).decode()==value[7:],'Invalid Laravel credential')
+        if not exists:
+            # Atomically publish without replacing even a concurrently created key.
+            with tempfile.NamedTemporaryFile(dir=vault,delete=False) as out:
+                temporary=Path(out.name)
+                try:
+                    out.write(value.encode('ascii'))
+                    out.flush()
+                    os.fchmod(out.fileno(),0o600)
+                    os.fchown(out.fileno(),KEYFORGE_UID,KEYFORGE_UID)
+                    os.fsync(out.fileno())
+                    os.link(temporary,path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        put(env,'\n'.join('APP_KEY='+value if line.startswith('APP_KEY=') else line
+                           for line in req['env'][name].splitlines())+'\n')
+
+
 def generated_services(req):
     # Credentials are added only after Docker finished building all contexts.
     secrets_dir=ROOT/'secrets'
@@ -909,7 +975,12 @@ def launch(name,image,public,req,migrate=False):
         if name=='coredns':
             args.extend(('-p',f'{public}:53:53/udp'))
     if not migrate:
-        args.extend(('--restart','unless-stopped'))
+        runtime=req.get('runtime',{}).get(name,{})
+        shares=runtime.get('cpu_shares',1024)
+        restart=runtime.get('restart','unless-stopped')
+        require(type(shares) is int and 128<=shares<=8192 and restart in ('always','unless-stopped'),
+                'Invalid container runtime settings')
+        args.extend(('--cpu-shares',str(shares),'--restart',restart))
     command=[]
     if req.get('native_roles') and name in ROLES:
         command=role_args(name,args,req)
@@ -1099,6 +1170,7 @@ def main():
             provision_native(req)
             if req.get("internal_tls"):
                 verify_edge(req)
+        resolve_app_keys(req)
         if 'server_build' in req:
             generated_services(req)
         print('NOVA_STAGE dashboard',flush=True)
@@ -1132,6 +1204,9 @@ def main():
             await_providers()
             if 'server_build' in req:
                 binding.update(server_build=req['server_build'],builds=req['builds'])
+            for key in ('configuration_depths','runtime','app_keys'):
+                if key in req:
+                    binding[key]=req[key]
             put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)

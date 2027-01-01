@@ -148,6 +148,25 @@ int main() {
     device["actions"][0]["download"] = true;
     device["section"] = "gateways";
     Reject([&] { Inventory{}.Append(secure); });
+    device["section"] = "vpn";
+    device["id"] = "key:vpn:new";
+    device["actions"] = ParseJson(R"([{"id":"vpn.create","label":"Create","download":true,"fields":[
+        {"id":"device","type":"text","label":"Device","required":true,"max":32},
+        {"id":"otp","type":"secret","label":"Code","required":true}]}])");
+    Inventory personal;
+    personal.Append(secure);
+    const auto& create = personal.resources[0];
+    Check(Submission(create, create.actions[0], {"tablet","123456"})["op"] == "download");
+    device["actions"][0]["fields"].erase(1);
+    Reject([&] { Inventory{}.Append(secure); });
+    device["id"] = "key:vpn:" + std::string(64, 'a');
+    device["actions"] = ParseJson(R"([{"id":"vpn.revoke","label":"Revoke","danger":true,"fields":[]}])");
+    Inventory enrolled;
+    enrolled.Append(secure);
+    const auto& revoke = enrolled.resources[0];
+    Check(Submission(revoke, revoke.actions[0], {})["op"] == "prepare");
+    device["actions"][0]["danger"] = false;
+    Reject([&] { Inventory{}.Append(secure); });
     const auto& item = snapshot.resources[0];
     const auto& action = item.actions[0];
     const auto body = Submission(item, action, {"25", "blue", "test"});

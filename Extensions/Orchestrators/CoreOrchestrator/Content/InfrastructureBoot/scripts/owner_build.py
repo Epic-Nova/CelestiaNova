@@ -77,7 +77,8 @@ def prepare(root, plan, private):
                 with os.fdopen(os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'wb') as out:
                     out.write(file.read_bytes())
     for name in ['auth-api','novaverse','portfolio-api','everything-gorgeous-api']:
-        src=next((x.get('source') for x in plan['nodes'] if x['id']==name),None)
+        node=next((x for x in plan['nodes'] if x['id']==name),{})
+        src=node.get('source')
         if not src or not src['enabled']:
             continue
         path=root/src['env_file']
@@ -86,7 +87,9 @@ def prepare(root, plan, private):
             previous_template=b'APP_KEY=\n'
         else:
             previous_template=previous
-        value=re.sub(rb'(?m)^APP_KEY=$',lambda _:b'APP_KEY=base64:'+base64.b64encode(secrets.token_bytes(32)),previous_template)
+        value=previous_template
+        if 'app_key_ref' not in node:
+            value=re.sub(rb'(?m)^APP_KEY=$',lambda _:b'APP_KEY=base64:'+base64.b64encode(secrets.token_bytes(32)),value)
         if name=='auth-api':
             value=re.sub(rb'(?m)^REDIS_PASSWORD=$',lambda _:b'REDIS_PASSWORD='+secrets.token_urlsafe(32).encode(),value)
         if value!=previous:

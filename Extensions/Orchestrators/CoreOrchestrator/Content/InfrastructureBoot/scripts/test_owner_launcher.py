@@ -47,6 +47,19 @@ class SetupTests(unittest.TestCase):
         self.fetch = mocked.start()
         self.addCleanup(mocked.stop)
 
+    def test_profile_defaults_apply_without_rewriting_draft(self):
+        node=next(row for row in self.plan['nodes'] if row['id']=='auth-api')
+        node['source'].update(context='',env_file='',port='')
+        self.path.write_text(json.dumps(self.plan))
+        raw,plan=app.selected(self.root,self.path)
+        self.assertEqual(self.path.read_bytes(),raw)
+        auth=app.enabled(plan)['auth-api']
+        self.assertEqual((auth['context'],auth['env_file'],auth['port']),('.', 'env/auth-api.env','8080'))
+        node['configuration_depth']='advanced'
+        self.path.write_text(json.dumps(self.plan))
+        with self.assertRaisesRegex(app.SetupError,'auth-api.app_key_ref'):
+            app.selected(self.root,self.path)
+
     def test_review_legacy_portfolio(self):
         owner.init(self.root)
         path=self.root/'owner.infraboot'

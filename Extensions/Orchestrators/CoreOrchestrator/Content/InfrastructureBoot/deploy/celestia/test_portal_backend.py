@@ -14,7 +14,9 @@ import time
 from unittest.mock import patch
 
 import test_mesh_control as mesh
+import dashboard
 import dashboard_ops
+import dashboard_keys
 import dashboard_sites
 from server_registry import write_json
 
@@ -73,6 +75,59 @@ def serve():
         path = root / "dashboard.json"
         cfg = sample(root)
         with patch.dict(os.environ, CELESTIA_DASHBOARD_FILE=str(path)), mesh.fixture() as (env, server, auth, acl):
+            if os.environ.get("TEST_OWNER_MANAGEMENT"):
+                cfg["operators"][mesh.OWNER].update(management=True, vpn=True)
+                cfg["packages"]["auth-api"]="sha256:"+64*"f"
+                # Exercise the actual DNS schema, prepare, one-use approval and readback
+                # with an isolated upstream in place of a Cloudflare account.
+                sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
+                import dashboard_dns
+                from test_owner_dns import SCHEMA, POLICY, FakeApi, dns
+                broker=dns.Broker(SCHEMA,dict(POLICY,account=mesh.OWNER),FakeApi())
+                cfg['operators'][mesh.OWNER]['sites'].append('first')
+                cfg['operators'][mesh.OWNER]['dns']=['first']
+                cleanup.enter_context(patch.object(dashboard_dns,'rpc',lambda ops, account, **command:
+                    broker.handle(dict(networks=ops['dns'],account=account,**command))))
+                devices = []
+                def vpn(account, **change):
+                    assert account == mesh.OWNER
+                    if not change:
+                        return dict(available=True,devices=devices)
+                    assert change["jti"] == auth.claims["jti"]
+                    if change["command"]=="vpn.create":
+                        assert change["device"]=="lab" and change["otp"]=="000000"
+                        devices.append(dict(device="lab",id="b"*64,address="10.77.241.2/32"))
+                        return dict(filename="vpn-123456789ab.conf",data=base64.b64encode(b"[Interface]\n# lab").decode())
+                    assert change["command"]=="vpn.revoke" and change["id"]=="b"*64
+                    devices.clear()
+                    return dict(revoked=True)
+                cleanup.enter_context(patch.object(dashboard_keys, "_vpn_request",vpn))
+                def services(account, **change):
+                    assert account == mesh.OWNER
+                    if change.get("services")=="view":
+                        from owner_services import resource
+                        spec = dict(network='internal',name='Test service',dependencies=['KeyForge','ContentForge'],
+                                    binaries=['Built-in'],packages={'game':'local'},env={'TOKEN':['keyforge://test/token']})
+                        return [resource('test',spec,{})]
+                    if change.get("action")=="build.image":
+                        assert change["fields"]==dict(name='sample',args='[]',binary='Built-in',packages='game',
+                                                      env='{"TOKEN":"keyforge://test/token"}')
+                        return "Test image built."
+                    if change:
+                        if change["role"]=="auth-api":
+                            assert change["action"]=="rotation.run" and change["fields"]=={"backup":"On"}
+                            return "Rotation approved in test vault."
+                        assert change["role"] == "novaverse" and change["action"] == "forge.create"
+                        assert change["fields"] == {"alias":"rotation-2"}
+                        return "Version created in test vault."
+                    return {"novaverse": dict(weight=1024, supports_weight=True, restart="unless-stopped", status="running",
+                             health="healthy", versions={"current":"0000111122223333", "next":"1111222233334444"},
+                             candidate="", revision="c"*64),
+                            "auth-api":dict(weight=1024, supports_weight=True, restart="unless-stopped", status="running",
+                             health="healthy", versions={"current":"0000111122223333", "next":"1111222233334444"},
+                             candidate="next", revision="d"*64,
+                             rotation=dict(status="Checked",busy=False,enabled=True,ready=True,count=17))}
+                cleanup.enter_context(patch.object(dashboard, "management", services))
             verification = {}
             if os.environ.get("CELESTIA_TEST_RUNTIME"):
                 from test_dashboard_keys import KeyForgeLab

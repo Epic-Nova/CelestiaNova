@@ -2,6 +2,15 @@
 
 [Aktueller Umfang und Installation](CONTROL-CENTER.md) · [Betriebsaktionen](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/deploy/celestia/dashboard_ops.md) · [Testgrenzen](CONTROL-CENTER.md#abnahmegrenzen)
 
+## Verwaltung einer bestehenden Installation
+
+- [x] [Kontrollstufen und Menü](CONTROL-CENTER.md#navigation-und-control-depth), OAuth-Formulare nach veröffentlichter Berechtigung und getrennte Bereiche für Partner und Netzadministration.
+- [x] [Cloudflare-Records](CONTROL-CENTER.md#öffentliches-dns-mit-cloudflare) mit beschränkten Zonen, Vorschau und Versionsprüfung verwalten.
+- [x] Persönliche WireGuard-Geräte des Betreibers mit erneuter 2FA anlegen und widerrufen.
+- [x] Laravel-Schlüssel übernehmen, Versionen vorbereiten und die Auth-Rotation im Wartungsfenster steuern.
+- [ ] Die Rotation auf einer Kopie der Installation mit vollständigem Docker-Wechsel und Wiederherstellung abnehmen. Weitere Anwendungen brauchen jeweils ein geprüftes Schema für die verschlüsselten Daten.
+- [ ] Gebaute Service-Images pro Zielnetz ausrollen und die Verkehrsumschaltung separat freigeben.
+
 ## Hosting und Freigabe
 
 - [x] Netz auswählen, Domain oder Subdomain registrieren, DNS prüfen, statische Inhalte als ZIP oder HTML bereitstellen. Optional einen Rechtshinweis und den Zugang zu den Nova-Kontoeinstellungen einbauen.

@@ -573,7 +573,7 @@ def discard_service_changes(see, plan, copy):
     missing = next(n for n, src in enumerate(sources) if src["enabled"] and not src["domain"])
     see("Build in the selected folder", REVERSE_TAB + ENTER)
     assert "Domain" in see("Missing", DOWN * missing)
-    see("draft.example.test", ENTER + TAB * 6 + b"draft.example.test")
+    see("draft.example.test", ENTER + TAB * 7 + b"draft.example.test")
     see("Draft discarded.", TAB * 3 + ENTER)
     assert copy.read_bytes() == original
     see("Build in the selected folder", ENTER)
@@ -660,8 +660,9 @@ def import_and_cancel(root, folder, *, installed=False):
                 see("Setup cancelled.", BACK)
                 assert list(private.iterdir()) == [copy]
                 see("Create missing local", ENTER)
+                see("WireGuard only", TAB + ENTER)
                 see("Use existing PIV 9a", TAB + ENTER)
-                see("Choose a local handle", DOWN*2)
+                see("Choose a local handle", DOWN*3)
                 see("Absolute path", ENTER)
                 see("Refresh USB status", BACK)
                 see("Setup cancelled.", BACK)
@@ -725,12 +726,22 @@ def planner(root, binaries):
         choice = next(i for i, row in enumerate(sources) if not row["source"]["domain"])
         see("Build in the selected folder", b"\t\t\r")
         see("Missing Domain", b"\x1b[B" * choice)
-        see("app-demo.example.test", b"\r" + b"\t" * 6 + b"app-demo.example.test")
+        see("app-demo.example.test", b"\r" + b"\t" * 7 + b"app-demo.example.test")
         see("Draft saved.", b"\t\t\r")
         sources[choice]["source"]["domain"] = "app-demo.example.test"
         assert json.loads(owner.read_text()) == before
         assert owner.stat().st_mode & 0o777 == 0o600
         see("Plan validated.", b"\x1b[D\r")
+        see("Build in the selected folder", TAB + ENTER)
+        see("Advanced", ENTER + UP)
+        see("KeyForge · APP_KEY", REVERSE_TAB * 4 + ENTER)
+        see("Create if missing", DOWN)
+        see("Edit services", ENTER)
+        see("Draft saved.", TAB + ENTER)
+        auth = next(n for n in json.loads(owner.read_bytes())["nodes"] if n["id"] == "auth-api")
+        assert auth["configuration_depth"] == "advanced"
+        assert auth["app_key_ref"] == "keyforge://auth-api/APP_KEY" and auth["app_key_policy"] == "create"
+        see("Plan validated.", REVERSE_TAB + ENTER)
         see("Local workspace", b"\x1b")
         see("ShutdownModule", b"\x1b")
 

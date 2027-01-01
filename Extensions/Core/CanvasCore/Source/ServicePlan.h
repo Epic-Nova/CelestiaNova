@@ -44,23 +44,124 @@ inline constexpr std::array<Field, 7> Fields{{
     {"port", "Container port", "8080"}
 }};
 
+inline void Check(bool success) {
+    if (!success) throw std::invalid_argument("Invalid owner plan.");
+}
+
+inline const std::array<std::string, 5> Depths{"auto", "minimal", "normal", "intermediate", "advanced"};
+
+inline std::string DepthLabel(std::string depth) {
+    Check(std::find(Depths.begin(), Depths.end(), depth) != Depths.end());
+    depth[0] += 'A' - 'a';
+    return depth;
+}
+
+namespace Import { inline std::string ReadSource(const fs::path& source); }
+
+// Use the same shipped rules and service presets as the Node validator.
+// No path, requirement or default comes from the user's imported file.
+inline const Json& ProfileRules() {
+    static const auto rules = [] {
+        const auto root = fs::current_path() / "Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot";
+        auto result = Json::parse(Import::ReadSource(root / "scripts/owner-profiles.json"));
+        const auto example = Json::parse(Import::ReadSource(root / "examples/ubuntu22-owner.infraboot"));
+        for (const auto& node : example.at("nodes"))
+            if (node.contains("source")) result["presets"][node.at("id").get<std::string>()] = node.at("source");
+        return result;
+    }();
+    return rules;
+}
+
 struct Service {
     std::string id;
     std::size_t node;
     bool enabled;
     std::array<std::string, Fields.size()> values;
+    bool source = true;
+    std::string depth = "auto";
+    std::string keyPolicy;
+    std::string install;
+    std::string target;
+    bool containerSettings = false;
+    std::string cpuShares;
+    std::string restart;
+
+    bool Laravel() const {
+        return source && ((id == "auth-api" && values[3] == "@celestia/auth") ||
+            ((id == "novaverse" || id == "portfolio-api" || id == "everything-gorgeous-api") &&
+             values[3] == "@celestia/laravel"));
+    }
+
+    std::string KeyReference() const { return "keyforge://" + id + "/APP_KEY"; }
+
+    Json Profile() const {
+        const auto& rules = ProfileRules();
+        auto profile = rules.at("depths").at(depth);
+        if (containerSettings) profile["runtime"] = rules.at("containers").at(depth);
+        const auto& services = rules.at("services");
+        if (services.contains(id) && services.at(id).contains(depth)) {
+            const auto& extra = services.at(id).at(depth);
+            if (extra.contains("defaults")) profile["defaults"] = extra.at("defaults");
+            if (extra.contains("runtime")) profile.at("runtime").update(extra.at("runtime"));
+            if (extra.contains("required")) for (const auto& k : extra.at("required")) profile["required"].push_back(k);
+        }
+        return profile;
+    }
+
+    bool Required(const std::string& field) const {
+        const auto required = Profile().at("required");
+        return std::find(required.begin(),required.end(),field) != required.end();
+    }
+
+    Json Runtime() const {
+        Json runtime = Json::object();
+        if (!cpuShares.empty()) {
+            Check(containerSettings && cpuShares.size() <= 4 && cpuShares.front() != '0' &&
+                  cpuShares.find_first_not_of("0123456789") == cpuShares.npos);
+            const int shares = std::stoi(cpuShares);
+            Check(shares >= 128 && shares <= 8192);
+            runtime["cpu_shares"] = shares;
+        }
+        if (!restart.empty()) {
+            Check(containerSettings && (restart == "unless-stopped" || restart == "always"));
+            runtime["restart"] = restart;
+        }
+        return runtime;
+    }
+
+    std::string Default(std::string_view key) const {
+        if (!source) return {};
+        const auto& presets = ProfileRules().at("presets");
+        if (!presets.contains(id)) return {};
+        const auto& preset = presets.at(id);
+        const auto profile = Profile();
+        const auto includes = [&](const Json& list) { return std::find(list.begin(),list.end(),key) != list.end(); };
+        if (!includes(profile.at("defaults")) || includes(profile.at("required")) ||
+            (key == "port" && values[3] != preset.at("dockerfile"))) return {};
+        return preset.at(std::string(key)).get<std::string>();
+    }
+
+    void FillDefaults() {
+        for (std::size_t n = 0; n < values.size(); ++n)
+            if (values[n].empty()) values[n] = Default(Fields[n].key);
+    }
 
     std::string Missing() const {
+        if (!enabled) return {};
         std::string missing;
-        if (enabled) for (std::size_t i = 0; i < values.size(); ++i)
-            if (values[i].empty()) missing += (missing.empty() ? "" : ", ") + std::string(Fields[i].label);
+        if (containerSettings) {
+            if (cpuShares.empty() && Required("cpu_shares")) missing = "CPU shares";
+            if (restart.empty() && Required("restart")) missing += missing.empty() ? "Restart policy" : ", Restart policy";
+        }
+        if (!source) return missing;
+        for (std::size_t i = 0; i < values.size(); ++i)
+            if (values[i].empty() && Default(Fields[i].key).empty())
+                missing += (missing.empty() ? "" : ", ") + std::string(Fields[i].label);
+        if (Laravel() && keyPolicy.empty() && Required("app_key_ref"))
+            missing += missing.empty() ? "APP_KEY (KeyForge)" : ", APP_KEY (KeyForge)";
         return missing;
     }
 };
-
-inline void Check(bool success) {
-    if (!success) throw std::invalid_argument("Invalid owner plan.");
-}
 
 // Only references belong in a plan. The editor never opens an environment
 // file. Full repository, topology and deployment validation stays in control.mjs.
@@ -115,14 +216,50 @@ inline std::string CanonicalField(std::string_view key, std::string value) {
     return value;
 }
 
+inline Service ReadService(const Json& node, std::size_t index, bool owner = true) {
+    Service service{node.at("id").get<std::string>(), index, true, {}};
+    service.install = node.at("install").get<std::string>();
+    service.target = node.at("target").get<std::string>();
+    service.containerSettings = owner && service.install == "container";
+    if (node.contains("runtime")) {
+        const auto& runtime = node.at("runtime");
+        Check(service.containerSettings && runtime.is_object());
+        if (runtime.contains("cpu_shares")) {
+            Check(runtime.at("cpu_shares").is_number_integer());
+            service.cpuShares = runtime.at("cpu_shares").dump();
+        }
+        service.restart = runtime.value("restart", "");
+        Check(service.Runtime() == runtime);
+    }
+    service.depth = node.value("configuration_depth", "auto");
+    DepthLabel(service.depth);
+    service.source = node.contains("source");
+    if (service.source) {
+        const auto& source = node.at("source");
+        Check(source.is_object() && source.size() == Fields.size() + 1);
+        service.enabled = source.at("enabled").get<bool>();
+        for (std::size_t n = 0; n < Fields.size(); ++n) {
+            service.values[n] = source.at(Fields[n].key).get<std::string>();
+            CheckField(Fields[n].key, service.values[n]);
+        }
+        service.FillDefaults();
+    }
+    if (node.contains("app_key_ref") || node.contains("app_key_policy")) {
+        Check(service.Laravel() && node.at("app_key_ref") == service.KeyReference());
+        service.keyPolicy = node.value("app_key_policy", "existing");
+        Check(service.keyPolicy == "existing" || service.keyPolicy == "create");
+    }
+    return service;
+}
+
 inline constexpr std::size_t Limit = 262144;
 
 class Draft {
 public:
     std::vector<Service> services;
 
-    explicit Draft(const fs::path& file)
-        : path_(file), original_(Read()), document_(Parse(original_, services)) {}
+    explicit Draft(const fs::path& file, bool local = false)
+        : path_(file), original_(Read()), document_(Parse(original_, services, local)) {}
 
     static void ValidateImport(const std::string& bytes) {
         std::vector<Service> entries;
@@ -130,7 +267,7 @@ public:
     }
 
 private:
-    static Json Parse(const std::string& bytes, std::vector<Service>& services) {
+    static Json Parse(const std::string& bytes, std::vector<Service>& services, bool local = false) {
         Check(!bytes.empty() && bytes.size() <= Limit && bytes.find('\0') == bytes.npos);
         std::vector<std::set<std::string>> keys;
         const auto document = Json::parse(bytes, [&](int depth, Json::parse_event_t event, Json& item) {
@@ -143,12 +280,13 @@ private:
         Check(document.is_object() && document.size() == (document.contains("owner_email") ? 5u : 4u) &&
               document.at("version").is_number_integer() && document.at("version") == 2);
         if (document.contains("owner_email")) {
+            Check(!local);
             const auto email = document.at("owner_email").get<std::string>();
             Check(email.size() <= 254 && std::count(email.begin(), email.end(), '@') == 1 &&
                   email.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-@") == email.npos);
         }
         const auto& catalog = document.at("catalog");
-        Check(catalog.is_object() && catalog.size() == 2 && catalog.at("base_url") == "https://owner.invalid");
+        Check(catalog.is_object() && catalog.size() == 2 && catalog.at("base_url") == (local ? "https://localhost:8443" : "https://owner.invalid"));
         const auto pin = catalog.at("fingerprint").get<std::string>();
         Check(pin.size() == 64 && pin.find_first_not_of("0123456789abcdef") == pin.npos);
         const auto& nodes = document.at("nodes");
@@ -156,23 +294,20 @@ private:
         std::set<std::string> ids;
         for (std::size_t i = 0; i < nodes.size(); ++i) {
             const auto& node = nodes.at(i);
-            Check(node.is_object() && node.size() == (node.contains("source") ? 4u : 3u) &&
+            const auto extras = local ? node.count("credential_ref") + node.count("configuration")
+                                      : node.count("source") + node.count("app_key_ref") + node.count("app_key_policy") + node.count("runtime");
+            Check(node.is_object() && node.size() == 3u + extras + node.count("configuration_depth") &&
                   (node.at("install") == "container" || node.at("install") == "native") &&
-                  node.at("target") == "10.77.240.1");
+                  (local || node.at("target") == "10.77.240.1"));
             const auto id = node.at("id").get<std::string>();
             Check(!id.empty() && id.size() <= 48 && ids.insert(id).second &&
                   id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == id.npos);
-            if (!node.contains("source")) continue;
-            const auto& source = node.at("source");
-            Check(source.is_object() && source.size() == Fields.size() + 1);
-            Service service{id, i, source.at("enabled").get<bool>(), {}};
-            for (std::size_t n = 0; n < Fields.size(); ++n) {
-                service.values[n] = source.at(Fields[n].key).get<std::string>();
-                CheckField(Fields[n].key, service.values[n]);
-            }
-            services.push_back(std::move(service));
+            services.push_back(ReadService(node, i, !local));
         }
-        Check(!services.empty());
+        Check(!services.empty() && (local || std::any_of(services.begin(), services.end(),
+              [](const auto& service) { return service.source; })));
+        // Keep the original application navigation order, followed by infrastructure.
+        std::stable_partition(services.begin(), services.end(), [](const auto& service) { return service.source; });
         const auto& edges = document.at("edges");
         Check(edges.is_array() && edges.size() <= 1024);
         std::set<std::pair<std::string, std::string>> links;
@@ -196,7 +331,25 @@ public:
         auto normalized = services;
         bool changed = false;
         for (auto& entry : normalized) {
-            auto& target = document_.at("nodes").at(entry.node).at("source");
+            auto& node = document_.at("nodes").at(entry.node);
+            DepthLabel(entry.depth);
+            if (entry.depth != "auto" || node.contains("configuration_depth")) node["configuration_depth"] = entry.depth;
+            if (entry.containerSettings) {
+                const auto runtime = entry.Runtime();
+                if (runtime.empty()) node.erase("runtime");
+                else node["runtime"] = runtime;
+            }
+            if (!entry.source) continue;
+            entry.FillDefaults();
+            if (entry.keyPolicy.empty()) {
+                node.erase("app_key_ref");
+                node.erase("app_key_policy");
+            } else {
+                Check(entry.Laravel() && (entry.keyPolicy == "existing" || entry.keyPolicy == "create"));
+                node["app_key_ref"] = entry.KeyReference();
+                node["app_key_policy"] = entry.keyPolicy;
+            }
+            auto& target = node.at("source");
             target.at("enabled") = entry.enabled;
             for (std::size_t n = 0; n < Fields.size(); ++n) {
                 auto value = CanonicalField(Fields[n].key, entry.values[n]);

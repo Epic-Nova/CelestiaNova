@@ -48,7 +48,7 @@ void testImport(const fs::path& example, const fs::path& root) {
     assert((fs::status(target).permissions() & fs::perms::all) == static_cast<fs::perms>(0600));
     assert((fs::status(workspace).permissions() & fs::perms::all) == static_cast<fs::perms>(0700));
 #endif
-    editor.services.back().enabled = !editor.services.back().enabled;
+    editor.services.at(7).enabled = !editor.services.at(7).enabled;
     editor.Save();
     const auto edited = bytes(target);
     assert(edited != original);
@@ -93,6 +93,11 @@ void testImport(const fs::path& example, const fs::path& root) {
     changed([](Json& plan) { plan["catalog"]["fingerprint"] = "broken"; });
     changed([](Json& plan) { plan["nodes"][0]["target"] = "external.invalid"; });
     changed([](Json& plan) { plan["nodes"][0]["secret"] = "secret"; });
+    changed([](Json& plan) { plan["nodes"][0]["configuration_depth"] = "custom"; });
+    changed([](Json& plan) { plan["nodes"][0]["runtime"] = {{"cpu_shares", 256}}; });
+    changed([](Json& plan) { plan["nodes"][8]["app_key_ref"] = "base64:example"; });
+    changed([](Json& plan) { plan["nodes"][8]["app_key_ref"] = "keyforge://novaverse/APP_KEY"; });
+    changed([](Json& plan) { plan["nodes"][8]["app_key_policy"] = "create"; });
     changed([](Json& plan) { plan["nodes"].back()["source"]["env_file"] = "env/../../data.env"; });
     changed([](Json& plan) { plan["edges"][0]["to"] = "missing"; });
     changed([](Json& plan) { plan["edges"].push_back(plan["edges"][0]); });
@@ -154,9 +159,28 @@ int main(int argc, char** argv) {
     fs::copy_file(argv[1], plan);
     fs::permissions(plan, fs::perms::owner_read | fs::perms::owner_write);
     Draft editor(plan), other(plan);
-    assert(!editor.services.empty() && editor.Incomplete() > 0);
+    assert(editor.services.size() == 22 && editor.Incomplete() > 0);
+    for (const auto& entry : editor.services) assert(entry.depth == "auto");
+    auto& auth = editor.services.front();
+    assert(auth.id == "auth-api" && auth.Laravel());
+    auth.values[2].clear();
+    auth.FillDefaults();
+    assert(auth.values[2] == ".");
+    auth.depth = "advanced";
+    assert(auth.Missing() == "APP_KEY (KeyForge)");
+    auth.keyPolicy = "create";
+    assert(auth.Missing().empty());
+    auto& gateway = *std::find_if(editor.services.begin(),editor.services.end(),
+                                 [](const auto& e) { return e.id == "gateway"; });
+    gateway.depth = "advanced";
+    assert(!gateway.source && gateway.Missing() == "CPU shares");
+    gateway.cpuShares = "0";
+    reject([&] { editor.Save(); });
+    gateway.cpuShares = "4096";
+    gateway.restart = "always";
+    assert(gateway.Missing().empty());
     const auto before = Json::parse(std::ifstream(plan));
-    auto& service = editor.services.back();
+    auto& service = editor.services.at(7);
     service.enabled = true;
     service.values = {"git@github.com:example/site.git", std::string(40, 'b'), ".",
                       "Dockerfile", "env/website.env", "web.example.test", "3000"};
@@ -164,7 +188,12 @@ int main(int argc, char** argv) {
     editor.Save();
     const auto after = Json::parse(std::ifstream(plan));
     assert(before.at("edges") == after.at("edges") && before.at("catalog") == after.at("catalog"));
-    assert(Draft(plan).services.back().values == service.values);
+    assert(Draft(plan).services.at(7).values == service.values);
+    assert(after.at("nodes").at(gateway.node).at("runtime").at("cpu_shares") == 4096);
+    assert(after.at("nodes").at(gateway.node).at("runtime").at("restart") == "always");
+    assert(after.at("nodes").at(auth.node).at("app_key_ref") == "keyforge://auth-api/APP_KEY");
+    assert(Draft(plan).services.front().keyPolicy == "create");
+    assert(Draft(plan).services.front().depth == "advanced");
     assert(!fs::exists(root / "env"));
     reject([&] { other.Save(); });
     service.values[4] = "env/../../data.env";
@@ -177,7 +206,7 @@ int main(int argc, char** argv) {
     service.enabled = false;
     assert(service.Missing().empty());
     editor.Save();
-    assert(!Draft(plan).services.back().enabled);
+    assert(!Draft(plan).services.at(7).enabled);
 #ifndef _WIN32
     assert((fs::status(plan).permissions() & fs::perms::all) ==
            (fs::perms::owner_read | fs::perms::owner_write));

@@ -28,6 +28,7 @@ class Conflict(Exception):
     pass
 
 
+VPN_PREFIX = "key:vpn:"
 PARTIES = {"internal": "Internal", "first": "First party", "second": "Second party", "third": "Third party"}
 ID = re.compile("[a-zA-Z0-9._:-]{1,160}")
 
@@ -146,6 +147,98 @@ def deployment_rows(cfg, access, networks, site_networks):
                    name=zone, status="healthy" if matched else "degraded",
                    detail="Resolver sees expected NS" if matched else "Awaiting delegation or propagation",
                    attributes=[dict(label=k, value=v) for k, v in attrs], actions=[])
+
+
+def management(account, **payload):
+    import socket
+    import struct
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(4)
+        sock.connect('/run/secrets/manage.sock')
+        _, uid, _ = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        require(uid == 0)
+        sock.sendall(json.dumps(dict(account=account, **payload)).encode() + b'\n')
+        line = sock.makefile('rb').readline(65537)
+        require(len(line) <= 65536 and line.endswith(b'\n'))
+        response = json.loads(line)
+        if response is None:
+            raise Conflict
+        return response
+
+
+def managed_rows(cfg, account, revisions):
+    for role, data in management(account).items():
+        if role not in cfg["packages"] or not re.fullmatch('[a-z0-9][a-z0-9-]{0,62}', role):
+            continue
+        revisions[role] = data['revision']
+        weight = str(data['weight'] or 1024)
+        restart = data['restart']
+        state = data['status']
+        status = ('offline' if state != 'running' else
+                  {'unhealthy':'degraded', 'healthy':'healthy', 'starting':'degraded'}.get(data['health'], 'unknown'))
+        attrs = [dict(label='Container', value=state), dict(label='Restart policy', value=restart),
+                 dict(label='Plan depth', value=data.get('depth','auto').capitalize()),
+                 dict(label='CPU shares', value=weight if data.get('supports_weight') else 'Unsupported on host', depth='intermediate')]
+        row = dict(id='managed:'+role, section='instances', name=role, kind='Container', network='internal',
+                   detail=state.capitalize()+' · '+('No health probe' if data['health']=='unknown' else data['health']),
+                   status=status, attributes=attrs, actions=[])
+        if restart in ('unless-stopped', 'always') and 128 <= int(weight) <= 8192:
+            row['actions'].append(dict(id='service.resources', label='Tune container', depth='intermediate',
+                fields=[dict(id='weight', label='CPU shares (relative priority)', type='number',
+                             value=weight, min=128, max=8192, required=True),
+                        dict(id='restart', label='Restart policy', type='select', required=True,
+                             value=restart, options=['unless-stopped', 'always'])]))
+            if not data.get('supports_weight'):
+                row['actions'][0]['fields'].pop(0)
+        if data.get('invalid_binding'):
+            attrs.append(dict(label='APP_KEY', value='Check vault permissions or version metadata', depth='advanced'))
+        if 'versions' in data:
+            versions, candidate = data['versions'], data['candidate']
+            current = versions.get('current')
+            attrs.append(dict(label='APP_KEY', value='keyforge://'+role+'/APP_KEY' if current else 'Runtime only',
+                              depth='advanced'))
+            if candidate:
+                attrs.append(dict(label='Staged version', value=candidate, depth='advanced'))
+            actions = []
+            if not current:
+                actions.append(dict(id='forge.adopt', label='Save running key in KeyForge', fields=[]))
+            if len(versions.keys()-{'current'}) < 24:
+                actions.append(dict(id='forge.create', label='Create key version', fields=[
+                    dict(id='alias', type='text', label='Version name', required=True, min=1, max=31)]))
+            if current and len(versions) > 1:
+                actions.append(dict(id='forge.assign', label='Assign version', danger=True, fields=[
+                    dict(id='alias', type='select', label='APP_KEY version', required=True,
+                         value=candidate or 'current', options=['current', *sorted(versions.keys()-{'current'})])]))
+            rotation = []
+            if role == 'auth-api':
+                job = data.get('rotation')
+                if not job:
+                    rotation.append(dict(label='Rotation', value='Install the rotation worker first', depth='advanced'))
+                else:
+                    rotation.append(dict(label='Rotation', value=job['status'], depth='advanced'))
+                    if job.get('count') is not None:
+                        rotation.append(dict(label='Encrypted records', value=str(job['count']), depth='advanced'))
+                    if job['busy']:
+                        actions.clear()
+                        row['actions'].clear()
+                    elif current:
+                        actions.append(dict(id='rotation.policy', label='Rotation settings', depth='advanced', fields=[
+                            dict(id='enabled', label='Enable Auth key rotation', type='select', required=True,
+                                 value='On' if job['enabled'] else 'Off', options=['Off','On'])]))
+                        if job['enabled'] and candidate and versions[candidate]!=current:
+                            actions.append(dict(id='rotation.inspect', label='Check encrypted records', depth='advanced', fields=[]))
+                            if job['ready']:
+                                actions.append(dict(id='rotation.run', label='Rotate Auth key', depth='advanced', danger=True,
+                                    fields=[dict(id='backup', label='I verified a restorable database and key backup',
+                                                 type='select', required=True, value='Off', options=['Off','On'])]))
+            yield dict(id='managed:key:'+role, section='keyforge', name=role, network='internal',
+                       kind='Laravel · APP_KEY', status='healthy' if current else 'unknown',
+                       detail='Rotation staged' if candidate else 'In KeyForge' if current else 'Runtime only',
+                       attributes=[dict(label='Purpose', value='Laravel · 256-bit application key'),
+                                   dict(label='Assigned to', value=role), dict(label='Export', value='Disabled'),
+                                   dict(label='Staged version', value=candidate or 'None'),
+                                   *rotation, *[dict(label=a, value=v) for a, v in versions.items()]], actions=actions)
+        yield row
 
 
 def menu_sections(resources, requested, unavailable):
@@ -305,7 +398,8 @@ class Dashboard:
             if spec["network"] in networks:
                 enabled = identifiers(spec["commands"])
                 profiles[name] = dict(spec, commands=sorted(identifiers(commands) & enabled))
-        operations = dict(profiles=profiles, sites=sorted(site_networks))
+        operations = dict(profiles=profiles, sites=sorted(site_networks),
+                          dns=sorted(site_networks.intersection(identifiers(access.get('dns', [])))))
         snapshot = primary_snapshot(control)
         binding = (account, jti, snapshot["term"], ops.digest(cfg))
         # Keep the original file digest for reauthorization after the DNS lookup.
@@ -330,6 +424,8 @@ class Dashboard:
             except ValueError as exc:
                 raise BadInput from exc
 
+        manages = ("internal" in networks and access.get("management") is True
+                   and access.get("packages") is True)
         if op == "confirm":
             with self.lock:
                 record = self.pending.get(msg["ticket"])
@@ -341,6 +437,21 @@ class Dashboard:
                 if rid.startswith("mesh:"):
                     result = traffic(dict(action="confirm", ticket=state))
                     message = result["id"] + " · " + result["state"] + " · weight " + str(result["weight"])
+                elif rid.startswith(VPN_PREFIX):
+                    if command != "vpn.revoke" or access.get("vpn") is not True or "internal" not in networks:
+                        raise PermissionError
+                    message = keys.vpn_revoke(account, jti, rid)
+                elif rid.startswith("dns:"):
+                    import dashboard_dns as dns
+                    message = dns.confirm(operations, account, state, expiry)
+                elif rid.startswith("build:"):
+                    if not manages or time.time() >= expiry:
+                        raise PermissionError
+                    message = management(account, **state)
+                elif rid.startswith("managed:"):
+                    if not manages or time.time() >= expiry:
+                        raise PermissionError
+                    message = management(account, **state)
                 elif rid.startswith("ops:"):
                     message = ops.confirm(operations, account, state)
                 else:
@@ -360,8 +471,49 @@ class Dashboard:
         warnings = []
         resources = list(deployment_rows(cfg, access, networks, site_networks)) if op == "view" else []
         if "vpn" in requested and access.get("keys") is False:
-            unavailable.update(("vpn", "certificates"))
+            unavailable.add("certificates")
+            if access.get("vpn") is not True or "internal" not in networks:
+                unavailable.add("vpn")
         rid = msg.get("id", "")
+        if (not rid or rid.startswith(VPN_PREFIX)) and access.get("vpn") is True and "internal" in networks:
+            requested.add("vpn")
+            try:
+                resources.extend(keys.vpn_view(account))
+            except (OSError, ValueError, KeyError, TypeError):
+                if rid:
+                    raise
+                unavailable.add("vpn")
+                warnings.append("WireGuard device management is unavailable.")
+        if operations['dns'] and (not rid or rid.startswith('dns:')):
+            import dashboard_dns as dns
+            try:
+                resources.extend(dns.view(operations,account))
+            except (OSError,ValueError,TypeError,KeyError,PermissionError,ops.Conflict):
+                if rid:
+                    raise Conflict
+                warnings.append("External DNS records unavailable. Check zone access and the DNS worker.")
+        if manages and (not rid or rid.startswith("build:")):
+            requested.add("services")
+            try:
+                builds=management(account,services='view')
+                require(isinstance(builds,list) and len(builds)<=64)
+                for build in builds:
+                    require(build["section"]=="services" and ID.fullmatch(build["id"]) and build["id"].startswith("build:")
+                            and build["network"] in networks)
+                    ops.checked_projection(build)
+                resources.extend(builds)
+            except (OSError,ValueError,KeyError,TypeError,Conflict):
+                if rid:
+                    raise Conflict
+                unavailable.add("services")
+        revisions = {}
+        if manages and (not rid or rid.startswith("managed:")):
+            try:
+                resources.extend(list(managed_rows(cfg, account, revisions)))
+            except (OSError, ValueError, KeyError, Conflict):
+                if rid:
+                    raise Conflict
+                warnings.append("Service controls unavailable. Check the owner management socket.")
         if not rid or rid.startswith("mesh:"):
             with control.registry.lock:
                 snapshot = primary_snapshot(control)
@@ -379,7 +531,7 @@ class Dashboard:
                     raise
                 unavailable.add("sites")
                 warnings.append("The release store is unavailable.")
-        if (not rid or rid.startswith("key:")) and networks and access.get("keys") is True:
+        if (not rid or rid.startswith("key:") and not rid.startswith(VPN_PREFIX)) and networks and access.get("keys") is True:
             requested.add("vpn")
             try:
                 require(cfg["keys"])
@@ -392,9 +544,35 @@ class Dashboard:
                     raise
                 unavailable.update(("vpn", "certificates"))
                 warnings.append("KeyForge is unavailable.")
+        if any(r["section"] == "vpn" and r["actions"] for r in resources):
+            unavailable.discard("vpn")
         for row in resources:
             row["actions"] = [action for action in row["actions"] if declared(row, action)]
         if op == "view":
+            # Depth is presentational. Always authorize against the original
+            # command and revalidate the complete submission on the Primary.
+            for row in resources:
+                for action in row["actions"]:
+                    if action["id"]=="build.image":
+                        action.update(depth='auto',steps=[
+                            dict(label='Runtime', hint='Choose the service name and executable.',fields=['name','binary']),
+                            dict(label='Content', hint='Mount approved packages. Include the package that supplies your binary.',fields=['packages','args']),
+                            dict(label='Environment', hint='Only references are accepted. KeyForge secrets stay outside image layers.',fields=['env'])])
+                        attrs={item['label']:item['value'] for item in row['attributes']}
+                        fields={item['id']:item for item in action['fields']}
+                        fields['args'].update(widget='arguments')
+                        fields['packages'].update(widget='checklist',options=[s for s in attrs['Packages'].split(',') if s!='none'])
+                        fields['env'].update(widget='references',bindings=json.loads(attrs['KeyForge']))
+                    if action["id"].startswith("dns.record.") and not action.get('danger'):
+                        action["depth"]='auto'
+                    if action["id"] in {"dns.zone", "gateway.propose", "fleet.assign"}:
+                        action["depth"] = "intermediate"
+                    elif action["id"] in {"dns.edit", "mail.user-quota", "site.publish", "backup.watch"}:
+                        action["depth"] = "normal"
+                    if action["id"].startswith("dns."):
+                        for field in action["fields"]:
+                            if field["id"] in {"ttl", "refresh", "retry", "expire", "minimum"} and field.get("value"):
+                                field["depth"] = "advanced" if field["id"] != "ttl" else "intermediate"
             return page(snapshot, exposed, resources, msg.get("cursor", 0), warnings, requested, unavailable)
         row = next((r for r in resources if r["id"] == rid), None)
         if row is None:
@@ -408,7 +586,10 @@ class Dashboard:
             if not rid.startswith("key:"):
                 raise PermissionError
             audit(account, command, rid, "requested")
-            name, content = keys.download(cfg["keys"], account, rid, command, fields, jti)
+            if rid == VPN_PREFIX + "new" and command == "vpn.create":
+                name, content = keys.vpn_create(account, jti, fields)
+            else:
+                name, content = keys.download(cfg["keys"], account, rid, command, fields, jti)
             require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,112}\.(conf|pem)", name)
                     and 0 < len(content) <= 48000)
             audit(account, command, rid, "released")
@@ -425,6 +606,31 @@ class Dashboard:
                 preview = action["label"] + " · " + service + " / " + instance
                 if command == "weight":
                     preview += " · " + str(target["weight"]) + " → " + fields["weight"]
+            elif rid.startswith(VPN_PREFIX) and command == "vpn.revoke":
+                preview, state = "Disconnect " + row["name"] + " and revoke its WireGuard profile", None
+            elif rid.startswith("dns:"):
+                import dashboard_dns as dns
+                preview, state = dns.prepare(operations, account, rid, command, fields)
+            elif rid.startswith("build:"):
+                if not manages or command!='build.image':
+                    raise PermissionError
+                preview = "Build "+fields["name"]+" with "+row["name"]+" on "+networks[row["network"]]["label"]+"."
+                state = dict(rid=rid,action=command,fields=fields,until=min(time.time()+30,expiry))
+            elif rid.startswith("managed:"):
+                role = rid.split(":")[-1]
+                if command.startswith("forge.") and "alias" in fields and not re.fullmatch("[a-z][a-z0-9-]{0,30}",fields["alias"]):
+                    raise BadInput
+                preview = action["label"] + " · " + role
+                for field in action["fields"]:
+                    preview += " · " + field["label"] + " " + fields[field["id"]]
+                if command.startswith("forge."):
+                    preview += " · Running APP_KEY stays unchanged."
+                if command == 'rotation.run':
+                    if fields.get('backup') != 'On':
+                        raise BadInput
+                    preview = 'Pause Auth, re-encrypt stored records and activate ' + next(a['value'] for a in row['attributes'] if a['label']=='Staged version') + '. Users may need to sign in again.'
+                state = dict(role=role, action=command, fields=fields,
+                             revision=revisions[role], until=min(time.time()+30, expiry))
             elif rid.startswith("ops:"):
                 preview, state = ops.prepare(operations, account, rid, command, fields)
             else:

@@ -76,3 +76,65 @@ test('private first owner address is optional and activation secrets are outside
     }
     assert.throws(()=>validatePlan({...plan,owner_code:'0123456789'},undefined,ownerCatalog()));
 });
+
+test('every owner service exposes five depths and only trusted defaults resolve',()=>{
+    const catalog=ownerCatalog();
+    const legacy=ownerPlan();
+    assert.ok(legacy.nodes.every(n=>n.configuration_depth==='auto'));
+    for (const node of legacy.nodes) delete node.configuration_depth;
+    validatePlan(legacy,undefined,catalog);
+    for (const {id,configuration_profiles:profiles} of catalog.data.offerings) {
+        assert.deepEqual(Object.keys(profiles),['auto','minimal','normal','intermediate','advanced']);
+        assert.equal(profiles.auto.defaults.target,'10.77.240.1');
+        assert.ok(profiles.auto.required.includes('install'));
+        const plan=ownerPlan();
+        for (const depth of Object.keys(profiles)) {
+            plan.nodes.find(n=>n.id===id).configuration_depth=depth;
+            validatePlan(plan,undefined,catalog);
+        }
+    }
+    const plan=ownerPlan();
+    const app=plan.nodes.find(n=>n.id==='portfolio-api');
+    Object.assign(app.source,{context:'',dockerfile:'',port:'',env_file:''});
+    validatePlan(plan,undefined,catalog);
+    assert.deepEqual(app.source,source(ownerPlan(),'portfolio-api'));
+    app.configuration_depth='normal';
+    Object.assign(app.source,{context:'',env_file:'env/custom.env'});
+    assert.ok(validateOwner(plan).includes('portfolio-api.context'));
+    assert.equal(app.source.env_file,'env/custom.env');
+    const gateway=plan.nodes.find(n=>n.id==='gateway');
+    gateway.configuration_depth='advanced';
+    assert.ok(validateOwner(plan).includes('gateway.cpu_shares'));
+    gateway.runtime={cpu_shares:4096,restart:'always'};
+    assert.ok(!validateOwner(plan).includes('gateway.cpu_shares'));
+    for (const patch of [{configuration_depth:'user'}, {configuration_depth:null}, {runtime:{cpu_shares:127}},
+        {runtime:{cpu_shares:8193}}, {runtime:{cpu_shares:true}}, {runtime:{restart:'bad'}},
+        {runtime:{APP_KEY:'unsafe'}}, {runtime:null}]) {
+        const bad=structuredClone(plan);
+        Object.assign(bad.nodes.find(n=>n.id==='gateway'),patch);
+        assert.throws(()=>validatePlan(bad,undefined,catalog));
+    }
+    plan.nodes[0].runtime={cpu_shares:512};
+    assert.throws(()=>validatePlan(plan,undefined,catalog));
+});
+
+test('Advanced Laravel requires a service-bound KeyForge reference and forbids plaintext',()=>{
+    const plan=ownerPlan();
+    const auth=plan.nodes.find(n=>n.id==='auth-api');
+    auth.configuration_depth='advanced';
+    assert.ok(validateOwner(plan).includes('auth-api.app_key_ref'));
+    auth.app_key_ref='keyforge://auth-api/APP_KEY';
+    assert.ok(!validateOwner(plan).includes('auth-api.app_key_ref'));
+    for (const policy of ['existing','create']) {
+        auth.app_key_policy=policy;
+        validatePlan(plan,undefined,ownerCatalog());
+    }
+    for (const patch of [{app_key_ref:'base64:never-display'}, {app_key_ref:'keyforge://novaverse/APP_KEY'},
+        {app_key_ref:null}, {app_key_policy:'rotate'}, {app_key_policy:null}]) {
+        const invalid=structuredClone(plan);
+        Object.assign(invalid.nodes.find(n=>n.id==='auth-api'),patch);
+        assert.throws(()=>validatePlan(invalid,undefined,ownerCatalog()),e=>!e.message.includes('never-display'));
+    }
+    plan.nodes.find(n=>n.id==='redis').app_key_ref='keyforge://redis/APP_KEY';
+    assert.throws(()=>validatePlan(plan,undefined,ownerCatalog()));
+});

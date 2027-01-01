@@ -151,7 +151,7 @@ inline void CheckLocal(const Placements& nodes, const Links& links) {
         }
         ++selected;
         const auto& node = *placement->second;
-        Check(node.size() == 3u + node.count("credential_ref") + node.count("configuration"));
+        Check(node.size() == 3u + node.count("credential_ref") + node.count("configuration") + node.count("configuration_depth"));
         if (node.contains("credential_ref")) {
             const auto ref = node.at("credential_ref").get<std::string>();
             Check(ref.size() <= 1024 && ref.rfind("keyforge://", 0) == 0);
@@ -211,16 +211,14 @@ inline ::Utils::Topology::Model Build(const std::string& bytes, bool preview) {
         node.host = placement.at("target").get<std::string>();
         node.detail = service.description;
         node.status = "Planned";
-        if (placement.contains("source")) {
-            const auto& source = placement.at("source");
-            OwnerPlan::Service entry{node.id, 0, source.at("enabled").get<bool>(), {}};
-            for (std::size_t i = 0; i < OwnerPlan::Fields.size(); ++i)
-                entry.values[i] = source.at(OwnerPlan::Fields[i].key).get<std::string>();
-            const auto missing = entry.Missing();
+        const auto entry = OwnerPlan::ReadService(placement, 0, owner);
+        const auto missing = entry.Missing();
+        if (entry.source || !missing.empty()) {
             node.status = !entry.enabled ? "Disabled" : missing.empty() ? "Configured" : "Missing";
             if (!missing.empty()) node.detail = "Missing " + missing;
-            node.action = "Edit service";
         }
+        if (entry.depth != "auto") node.detail += " · " + OwnerPlan::DepthLabel(entry.depth);
+        node.action = "Edit service";
         if (preview) node.action = "Import example";
         for (const auto& link : links) if (link.first == node.id) node.links.push_back(link.second);
         model.nodes.push_back(std::move(node));

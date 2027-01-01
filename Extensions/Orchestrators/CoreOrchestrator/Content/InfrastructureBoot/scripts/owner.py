@@ -156,7 +156,7 @@ def private(root, name, maximum=131072):
         return f.read(maximum+1)
 
 
-def environment(raw, service, recipe=None):
+def environment(raw, service, recipe=None, *, vault_key=False):
     # Docker reads literal values. Do not evaluate shell substitutions or inherit host keys.
     text=raw.decode('utf-8')
     result={}
@@ -164,9 +164,15 @@ def environment(raw, service, recipe=None):
         if not line.strip() or line.startswith("#"):
             continue
         key, sep, value=line.partition("=")
-        if not sep or not re.fullmatch("[A-Z_][A-Z_0-9]*",key) or key in result or not value or not value.isprintable():
+        blank_key = vault_key and key == "APP_KEY" and value == ""
+        if not sep or not re.fullmatch("[A-Z_][A-Z_0-9]*",key) or key in result or (not value and not blank_key) or not value.isprintable():
+            raise ValueError("Incomplete or invalid environment for "+service)
+        if vault_key and key == "APP_KEY" and value and not re.fullmatch(r"base64:[A-Za-z0-9+/]{43}=",value):
             raise ValueError("Incomplete or invalid environment for "+service)
         result[key]=value
+    if vault_key and "APP_KEY" not in result:
+        result["APP_KEY"] = ""
+        text += "\nAPP_KEY=\n"
     for line in env_template(service,recipe).splitlines():
         if line.partition('=')[0] not in result:
             raise ValueError("Required environment missing for "+service)
@@ -227,11 +233,13 @@ def collect(root,plan):
     if not pin.is_absolute():
         pin=root/pin
     sources={r["id"]:r["source"] for r in plan["nodes"] if r.get("source",{}).get("enabled")}
+    app_keys={row['id']:dict(ref=row['app_key_ref'],policy=row.get('app_key_policy','existing'))
+              for row in plan['nodes'] if row['id'] in sources and 'app_key_ref' in row}
     env={}
     files={}
     for k in [*images,*sources]:
         filename=sources[k]["env_file"] if k in sources else 'env/'+k+'.env'
-        env[k]=environment(private(root,filename),k,sources.get(k,{}).get('dockerfile'))
+        env[k]=environment(private(root,filename),k,sources.get(k,{}).get('dockerfile'),vault_key=k in app_keys)
     for k in [*env,'edge','database']:
         folder=root/'secrets'/k
         if folder.is_symlink() or folder.resolve()!=folder or folder.stat().st_mode & 0o077:
@@ -248,6 +256,8 @@ def collect(root,plan):
                 raise ValueError("Empty file in "+k)
             files[k+'/'+path.name]=base64.b64encode(data).decode()
     shared=all(images[name]==images['celestia'] for name in NATIVE)
+    if app_keys and not shared:
+        raise ValueError('KeyForge APP_KEY references require the native owner runtime')
     required=set(AUTH_FILES)
     mesh={'gateway/ca.pem','gateway/client.pem','gateway/client-key.pem'}
     if shared:
@@ -301,6 +311,18 @@ def collect(root,plan):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
     owner_providers.configure(root,private,env,files,expected,client,auto_tls='server_build' in settings)
     result=dict(images=images,sources=sources,env=env,files=files)
+    if app_keys:
+        result['app_keys']=app_keys
+    profiles=json.loads((HERE/'owner-profiles.json').read_bytes())
+    depths={}
+    runtime={}
+    for node in plan['nodes']:
+        name=node['id']
+        depth=depths[name]=node.get('configuration_depth','auto')
+        if name in env and node['install']=='container':
+            extra=profiles['services'].get(name,{}).get(depth,{})
+            runtime[name]={**profiles['containers'][depth], **extra.get('runtime',{}), **node.get('runtime',{})}
+    result.update(configuration_depths=depths,runtime=runtime)
     if 'server_build' in settings:
         result['server_build']=settings['server_build']
     if shared:
@@ -355,9 +377,14 @@ const p=JSON.parse(fs.readFileSync(0,'utf-8'));
 if(p.version!==2)throw new Error('Expected owner plan v2');
 validatePlan(p,undefined,ownerCatalog());
 const missing=validateOwner(p,process.argv[1]==='deploy');
-if(missing.length)console.log('Incomplete fields:',missing.join(', '));"""
-    subprocess.run(["node","--input-type=module","-e",validator,"deploy" if ready else "draft"],
-                   cwd=HERE,input=json.dumps(plan).encode(),check=True)
+process.stdout.write(JSON.stringify({nodes:p.nodes,missing}));"""
+    validated=subprocess.run(["node","--input-type=module","-e",validator,"deploy" if ready else "draft"],
+                             cwd=HERE,input=json.dumps(plan).encode(),stdout=subprocess.PIPE,check=True,timeout=30)
+    # The catalog fills only empty preset fields. Use exactly this resolved
+    # snapshot for provisioning, without rewriting the reviewed draft on disk.
+    result=json.loads(validated.stdout)
+    plan['nodes']=result['nodes']
+    return result['missing']
 
 
 @contextlib.contextmanager

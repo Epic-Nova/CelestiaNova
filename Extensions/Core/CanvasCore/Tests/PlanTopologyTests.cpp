@@ -108,7 +108,7 @@ void owner(Workspace& workspace) {
     require(find(model, "studio-web").status == "Disabled");
     require(find(model, "studio-web").action == "Edit service");
     require(find(model, "mariadb").status == "Planned");
-    require(find(model, "mariadb").action.empty());
+    require(find(model, "mariadb").action == "Edit service");
     require(find(model, "auth-api").action == "Edit service");
     require(find(model, "portfolio-api").action == "Edit service");
     require(find(model, "gateway").host == "10.77.240.1");
@@ -185,7 +185,7 @@ void local(Workspace& workspace, const std::string& optionalGeneratedPlan) {
     const auto result = model(plan);
     checkDisplay(result);
     require(result.nodes.size() == 8);
-    for (const auto& node : result.nodes) require(node.status == "Planned" && node.action.empty());
+    for (const auto& node : result.nodes) require(node.status == "Planned" && node.action == "Edit service");
     require(find(result, "keyforge").host == "node-01.example.test");
     require(find(result, "gateway").host == "local");
     require(find(result, "gateway").links == std::vector<std::string>{"auth-api"});

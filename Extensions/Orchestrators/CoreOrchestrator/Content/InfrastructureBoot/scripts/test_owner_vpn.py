@@ -1,0 +1,277 @@
+"""Offline VPN policy, device lifecycle, pinned setup and Dashboard boundary."""
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+import enable_vpn as installer
+import owner_vpn as service
+
+HOME = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HOME/'deploy/celestia'))
+import dashboard
+import dashboard_keys
+from server_registry import write_json
+
+ALICE = '10000000-0000-0000-0000-000000000001'
+BOB = '20000000-0000-0000-0000-000000000002'
+JTI = '30000000-0000-0000-0000-000000000003'
+SERVER = base64.b64encode(b'a'*32).decode()
+
+
+class Devices(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.policy = self.root/'policy.json'
+        self.accounts([ALICE, BOB])
+        self.peers = self.root/'peers.json'
+        service.write(self.peers, {})
+        self.active = {}
+        self.used = set()
+        self.real = shutil.which('wg')
+        self.patches = [
+            patch.multiple(service, ROOT=self.root, POLICY=self.policy, wg=self.wg, authorize=self.auth),
+            patch.object(dashboard_keys, '_vpn_request', side_effect=lambda account, **f: service.handle(dict(account=account, **f)))
+        ]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def accounts(self, ids):
+        service.write(self.policy, dict(public=SERVER, endpoint='192.0.2.1', accounts=ids))
+
+    def auth(self, req):
+        service.allowed(req['jti'] == JTI)
+        if 'otp' in req:
+            service.allowed(req['otp'] != '000000' and req['otp'] not in self.used)
+            self.used.add(req['otp'])
+
+    def wg(self, *args, data=''):
+        if args[0] in ('genkey', 'pubkey'):
+            if self.real:
+                return subprocess.check_output([self.real, *args], input=data, text=True).strip()
+            raw = os.urandom(32) if args[0] == 'genkey' else hashlib.sha256(data.encode()).digest()
+            return base64.b64encode(raw).decode()
+        self.assertEqual(args[1], 'wg-cn-vpn')
+        if args[0] == 'show':
+            return {'public-key': SERVER, 'listen-port': '51821',
+                    'allowed-ips': '\n'.join(k+'\t'+a for k, a in self.active.items())}[args[2]]
+        self.assertEqual(args[0], 'set')
+        args = list(args[2:])
+        while args:
+            self.assertEqual(args.pop(0), 'peer')
+            public, operation = args.pop(0), args.pop(0)
+            if operation == 'remove':
+                self.active.pop(public)
+            else:
+                self.assertEqual(operation, 'allowed-ips')
+                self.active[public] = args.pop(0)
+        return ''
+
+    def create(self, who=ALICE, name='My_iPad', otp='123456'):
+        return dashboard_keys.vpn_create(who, JTI, dict(device=name, otp=otp))
+
+    def test_device_download_binding_reboot_and_revocation(self):
+        name, file = self.create()
+        self.assertRegex(name, r'^vpn-[0-9a-f]{11}\.conf$')
+        text = file.decode()
+        private = re.search('PrivateKey = (.*)', text)[1]
+        self.assertIn('Address = 10.77.241.2/32', text)
+        self.assertIn('Endpoint = 192.0.2.1:51821', text)
+        self.assertIn('AllowedIPs = 10.77.240.1/32', text)
+        self.assertNotIn('10.77.240.2', text)
+        self.assertNotIn('PostUp', text)
+        public = self.wg('pubkey', data=private+'\n')
+        self.assertEqual(self.active, {public:'10.77.241.2/32'})
+        self.assertEqual(self.peers.stat().st_mode & 0o777, 0o600)
+        for path in self.root.iterdir():
+            self.assertNotIn(private, path.read_text())
+            self.assertNotIn('123456', path.read_text())
+        rows = dashboard_keys.vpn_view(ALICE)
+        self.assertEqual([r['actions'][0]['id'] for r in rows], ['vpn.create','vpn.revoke'])
+        self.assertNotIn(private, json.dumps(rows))
+        self.assertNotIn(public, json.dumps(rows))
+        self.assertEqual(len(dashboard_keys.vpn_view(BOB)), 1)
+        self.assertNotEqual(self.create(BOB, otp='234567')[1], file)
+        rid = rows[1]['id']
+        with self.assertRaises(PermissionError):
+            dashboard_keys.vpn_revoke(BOB, JTI, rid)
+        self.active.clear()
+        service.handle(None, sync=True)
+        self.assertEqual(set(self.active.values()), {'10.77.241.2/32', '10.77.241.3/32'})
+        dashboard_keys.vpn_revoke(ALICE, JTI, rid)
+        self.assertEqual(list(self.active.values()), ['10.77.241.3/32'])
+        self.create(otp='345678')
+        with self.assertRaises(PermissionError):
+            dashboard_keys.vpn_revoke(ALICE, JTI, rid)
+        self.accounts([BOB])
+        service.handle(None, sync=True)
+        self.assertEqual(list(self.active.values()), ['10.77.241.3/32'])
+
+    def test_worker_rejects_non_primary_and_expired_messages(self):
+        for uid, delay in [(10001, -1), (10002, 10)]:
+            conn = Mock()
+            conn.getsockopt.return_value = struct.pack('iII', 1, uid, uid)
+            conn.recv.return_value = json.dumps(dict(account=ALICE, before=time.monotonic()+delay)).encode()
+            with self.assertRaises(PermissionError):
+                service.respond(conn)
+            conn.send.assert_not_called()
+        conn = Mock()
+        conn.getsockopt.return_value = struct.pack('iII', 1, 10001, 10001)
+        conn.recv.return_value = json.dumps(dict(account=ALICE, before=time.monotonic()+10)).encode()
+        service.respond(conn)
+        self.assertEqual(json.loads(conn.send.call_args.args[0]), dict(devices=[], available=True))
+
+    def test_bad_code_throttle_unlisted_duplicate_and_replay(self):
+        for bad in ['bad/name', 'a\nPostUp=echo', 'x'*33, '', '../x']:
+            with self.assertRaises(PermissionError):
+                self.create(name=bad)
+        with self.assertRaises(PermissionError):
+            self.create(who=JTI)
+        with self.assertRaises(PermissionError):
+            service.handle(dict(account=ALICE, command='vpn.create', device='A', otp='123456', jti=JTI, role='admin'))
+        self.create()
+        with self.assertRaises(PermissionError):
+            self.create(name='my_ipad', otp='654321')
+        with self.assertRaises(PermissionError):
+            self.create(name='A')
+        for _ in range(3):
+            with self.assertRaises(PermissionError):
+                self.create(name='A', otp='000000')
+        with self.assertRaises(PermissionError):
+            self.create(name='A', otp='444444')
+        self.assertEqual(len(self.active), 1)
+        self.assertEqual(self.used, {'123456'})
+
+    def test_partial_apply_is_rolled_back(self):
+        apply = service.reconcile
+
+        def fail(peers):
+            apply(peers)
+            if peers:
+                raise ValueError
+        with patch.object(service, 'reconcile', side_effect=fail), self.assertRaises(ValueError):
+            self.create()
+        self.assertFalse(self.active)
+        self.assertEqual(json.loads(self.peers.read_bytes()), {})
+
+    def test_dashboard_current_acl_confirmation_no_secret_audit(self):
+        config = self.root/'dashboard.json'
+        grant = dict(networks=['internal'], keys=False, menus=['vpn'])
+        backend = dashboard.Dashboard(config)
+        controller = Mock()
+        controller.registry.lock = threading.RLock()
+        controller.registry.snapshot.return_value = dict(environment='test', deployment='lab', term=1,
+                                                         revision=2, instances=[])
+        controller.traffic.return_value = dict(targets=[])
+
+        def call(op='view', **kw):
+            write_json(config, dict(schema_version=1, networks=dict(internal=dict(label='Internal', party='internal')),
+                                    operators={ALICE: grant}))
+            msg = dict(action='dashboard', op=op, **kw)
+            dashboard.validate(msg)
+            return backend.execute(controller, {}, ALICE, JTI, time.time()+30, msg)
+        cmd = dict(id='key:vpn:new', command='vpn.create', inputs=dict(device='Pad', otp='123456'))
+        with self.assertRaises(dashboard.Conflict):
+            call('download', **cmd)
+        grant['vpn'] = True
+        with self.assertRaises(PermissionError):
+            call('prepare', **cmd)
+        with self.assertRaises(dashboard.BadInput):
+            call('download', **dict(cmd, inputs=dict(cmd['inputs'], account=BOB)))
+        with patch('sys.stderr', new_callable=io.StringIO) as logs:
+            reply = call('download', **cmd)
+            self.assertNotIn('123456', logs.getvalue())
+            self.assertNotIn(reply['data'], logs.getvalue())
+        rows = call()['resources']
+        self.assertEqual(rows[1]['name'], 'Pad')
+        args = dict(id=rows[1]['id'], command='vpn.revoke', inputs={})
+        with self.assertRaises(PermissionError):
+            call('download', **args)
+        ticket = call('prepare', **args)['ticket']
+        grant['vpn'] = False
+        with self.assertRaises(dashboard.Conflict):
+            call('confirm', ticket=ticket)
+        self.assertEqual(len(self.active), 1)
+        grant['vpn'] = True
+        call('confirm', ticket=call('prepare', **args)['ticket'])
+        self.assertFalse(self.active)
+
+
+class Setup(unittest.TestCase):
+    def test_payload_and_unchanged_default_bootstrap(self):
+        code = installer.payload()
+        compile(code, 'remote', 'exec')
+        self.assertNotIn(b'--enroll', code)
+        src = (HOME/'scripts/server-bootstrap/ubuntu22.sh').read_text().split("<<'PYTHON'\n",1)[1].split('\nPYTHON\n')[0]
+        ns = dict(__name__='fixture')
+        exec(src, ns)
+        cfg = dict(wan='eth0',address='192.0.2.1',port=51820)
+        normal = ns['firewall'](cfg, True)
+        enabled = ns['firewall'](dict(cfg, dashboard_vpn=True), True)
+        self.assertNotIn('wg-cn-vpn', normal)
+        self.assertEqual(enabled.count('iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 tcp dport 443 accept'), 2)
+        self.assertEqual(enabled.count('iifname "wg-cn-vpn" drop'), 3)
+        self.assertIn('oifname "wg-cn-vpn" drop', enabled)
+        self.assertEqual(enabled.count('udp dport 51821 accept'), 1)
+        self.assertEqual(''.join(line for line in enabled.splitlines(True)
+                                 if not any(x in line for x in ('wg-cn-vpn', '51821', '10.77.241.0'))), normal)
+        self.assertIn('-/run/docker.sock', installer.UNITS['celestia-vpn.service'])
+
+    def test_approval_socket_and_qr_bounds(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+            # Linux abstract namespace avoids leftover credential endpoints.
+            name = b'\0vpn-test-' + os.urandom(8)
+            server.bind(name)
+            server.listen()
+            incoming = []
+            def accept():
+                for reply in [b'NO', b'OK']:
+                    conn, _ = server.accept()
+                    with conn:
+                        incoming.append(json.loads(conn.recv(2049)))
+                        conn.sendall(reply)
+            thread = threading.Thread(target=accept, daemon=True)
+            thread.start()
+            with patch.object(service, 'AUTH', name):
+                with self.assertRaises(PermissionError):
+                    service.authorize({'otp':'000000'})
+                service.authorize({'otp':'123456'})
+            thread.join(2)
+            self.assertEqual(incoming, [{'otp':'000000'}, {'otp':'123456'}])
+        with self.assertRaises(RuntimeError):
+            list(installer.qr_lines(dict(size=21, modules='1'*440+'!')))
+        lines = list(installer.qr_lines(dict(size=21, modules='1'*441)))
+        self.assertEqual(lines[0], ' '*29)
+        self.assertEqual(lines[2], ' '*4+'█'*21+' '*4)
+
+    def test_only_dashboard_proxy_changes(self):
+        block = ('server {\nlisten 10.77.240.1:443 ssl;\nserver_name dashboard.test;\nssl_protocols TLSv1.3;\n'
+                 'allow 10.77.240.2;\ndeny all;\nlocation = / { return 302 /network/control/; }\n'
+                 'location / { proxy_pass http://172.30.242.10:8080; }\n}\n')
+        mail = block.replace('dashboard.test', 'mail.test').replace('242.10', '240.14')
+        result = installer.proxy(mail+block, 'dashboard.test')
+        self.assertTrue(result.startswith(mail))
+        self.assertEqual(result.count('allow 10.77.241.0/24;'), 1)
+        for unsupported in (mail, block+block, block.replace('deny all;', ''), block.replace('242.10', '240.14')):
+            with self.assertRaises(RuntimeError):
+                installer.proxy(unsupported, 'dashboard.test')
+
+
+if __name__ == '__main__':
+    unittest.main()

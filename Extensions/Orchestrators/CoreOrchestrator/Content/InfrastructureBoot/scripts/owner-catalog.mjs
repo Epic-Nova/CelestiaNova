@@ -1,4 +1,8 @@
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+
+const profiles = JSON.parse(readFileSync(new URL('./owner-profiles.json',import.meta.url)));
+export const configurationDepths = Object.freeze(Object.keys(profiles.depths));
 
 // A separate pinned topology. It can never enter the local development Compose path.
 const native = new Set(['wireguard','mariadb','postgresql','portal-tls']);
@@ -20,8 +24,8 @@ const git = (repo, ref, dockerfile, domain, port, name, context='.') => ({
     ref, context, dockerfile, env_file:'env/'+name+'.env', domain, port, enabled:true,
 });
 const sources = {
-    'auth-api':git('Auth-API','d5b8e5fb82f8ca427a2e9d49c1567a889eb4f624','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
-    'network-portal':git('Nova-Web-Foundation','4af151b62a17795683ae9f9707ba02cc50c77e1e','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
+    'auth-api':git('Auth-API','f6d265dbb6bf90adad523d71d3be22c5ef4f6827','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
+    'network-portal':git('Nova-Web-Foundation','83ea16a1ef394f343b9b44c9f471854557c18230','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
     novaverse:git('Novaverse-Website','e673a6b8ce471f2f2c9e786529a02b0dbccc963d','@celestia/laravel','epicnova.net','8080','novaverse'),
     'document-center':git('Nova-Document-Center','69ac612fc234012694524b67f111f8c32a332341','docker/Dockerfile','docs.epicnova.net','3001','document-center'),
     'everything-gorgeous-api':git('Everything-Gorgeous','170e7985f0180094b5bc45246ad18db71f68a157','@celestia/laravel','','8080','everything-gorgeous-api'),
@@ -34,11 +38,36 @@ const placements = Object.entries(graph).map(([id,requires])=>({
     id,requires,availability:'planning',target:host,install:native.has(id)?'native':'container',
 }));
 const fingerprint = createHash('sha256').update(JSON.stringify({profile:'ubuntu22-1',placements})).digest('hex');
+// Profiles come only from the shipped catalog. The plan selects a depth and
+// supplies field values. It cannot change the rules governing those values.
+export function ownerProfile(id, depth='auto') {
+    const placement = placements.find(o => o.id === id);
+    if (!placement || !configurationDepths.includes(depth)) throw new OwnerIssue('Choose a valid configuration depth.');
+    const {target,install} = placement;
+    const defaults = {target,install};
+    const required = ['target','install'];
+    const extra = profiles.services[id]?.[depth] ?? {};
+    required.push(...(extra.required ?? []));
+    if (install === 'container') {
+        Object.assign(defaults, profiles.containers[depth], extra.runtime);
+        for (const k of extra.required ?? []) delete defaults[k];
+    }
+    if (sources[id]) {
+        const base = profiles.depths[depth];
+        required.push(...base.required);
+        for (const k of extra.defaults ?? base.defaults) {
+            if (sources[id][k] && !required.includes(k)) defaults[k] = sources[id][k];
+        }
+    }
+    return {defaults,required};
+}
+
 export const ownerCatalog=()=>({base_url:'https://owner.invalid',schema_version:2,fingerprint,
-    data:{offerings:structuredClone(placements),minimum_groups:placements.map(({id})=>({label:id,options:[id]}))}});
+    data:{offerings:structuredClone(placements).map(o=>({...o,
+        configuration_profiles:Object.fromEntries(configurationDepths.map(d=>[d,ownerProfile(o.id,d)]))})),minimum_groups:placements.map(({id})=>({label:id,options:[id]}))}});
 export const ownerPlan=()=>({
     version:2, catalog:{base_url:'https://owner.invalid',fingerprint},
-    nodes:placements.map(({id,install,target})=>({id,install,target,...(sources[id]?{source:structuredClone(sources[id])}:{})})),
+    nodes:placements.map(({id,install,target})=>({id,install,target,configuration_depth:'auto',...(sources[id]?{source:structuredClone(sources[id])}:{})})),
     edges:placements.flatMap(({id,requires})=>requires.map(to=>({from:id,to}))),
 });
 const path = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -60,15 +89,31 @@ export function validateOwner(plan, ready=false) {
     const enabled = new Set();
     const envFiles = new Map();
     const pending = [];
-    for (const {id, source:s, ...node} of plan.nodes) {
+    for (const {id, source:s, configuration_depth:depth, app_key_ref:ref, app_key_policy:policy, runtime, ...node} of plan.nodes) {
         const expected = placements.find(o => o.id === id);
         if (!expected) throw new OwnerIssue('Unknown service. Import the current Ubuntu example.');
         const invalid = hint => { throw new OwnerIssue(id + ' / ' + hint); };
+        const profile = ownerProfile(id, depth);
         if (node.install !== expected.install || node.target !== host ||
                 Object.keys(node).some(k => !['target','install'].includes(k))) {
             invalid('Placement must match the Ubuntu catalog.');
         }
+        if (runtime !== undefined) {
+            if (node.install !== 'container' || !runtime || typeof runtime !== 'object' || Array.isArray(runtime) ||
+                    Object.keys(runtime).some(k => !['cpu_shares','restart'].includes(k))) {
+                invalid('Unexpected runtime settings.');
+            }
+            if (Object.hasOwn(runtime,'cpu_shares') && (!Number.isInteger(runtime.cpu_shares) ||
+                    runtime.cpu_shares < 128 || runtime.cpu_shares > 8192)) invalid('CPU shares must be 128 to 8192.');
+            if (Object.hasOwn(runtime,'restart') && !['always','unless-stopped'].includes(runtime.restart))
+                invalid('Choose a supported restart policy.');
+        }
+        for (const key of ['cpu_shares','restart']) {
+            if (profile.required.includes(key) && !Object.hasOwn(runtime ?? {},key) && s?.enabled !== false)
+                pending.push(id+'.'+key);
+        }
         if (!sources[id]) {
+            if (ref !== undefined || policy !== undefined) invalid('APP_KEY requires a Laravel service.');
             if (s !== undefined) invalid('This service cannot have a Git source.');
             enabled.add(id);
             continue;
@@ -81,6 +126,19 @@ export function validateOwner(plan, ready=false) {
                 invalid(key + ' must be printable ASCII text up to 256 characters.');
             }
         }
+        // Resolve blank preset fields before both validation and deployment.
+        // Never infer a Git revision, change a custom recipe or overwrite an edit.
+        for (const [k,v] of Object.entries(profile.defaults)) {
+            if (s[k] === '' && (k !== 'port' || s.dockerfile === sources[id].dockerfile)) s[k] = v;
+        }
+        const laravel = ['@celestia/laravel','@celestia/auth'].includes(s.dockerfile);
+        if (ref !== undefined || policy !== undefined) {
+            if (!laravel || ref !== 'keyforge://'+id+'/APP_KEY' ||
+                    (policy !== undefined && !['existing','create'].includes(policy))) {
+                invalid('Select the service APP_KEY in KeyForge.');
+            }
+        }
+        if (s.enabled && laravel && profile.required.includes('app_key_ref') && !ref) pending.push(id+'.app_key_ref');
         const tree = s.repository.match(treeLink);
         if (tree) {
             if (!path.test(tree[2]) || tree[1].includes('..') || tree[1].endsWith('.') || tree[1].endsWith('.lock')) {

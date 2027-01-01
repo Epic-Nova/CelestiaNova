@@ -173,13 +173,22 @@ def firewall(cfg, locked):
             for port in allowed:
                 forward.append(f'{match} {proto} dport {port} ct original proto-dst {port} accept')
     routes = "\n        ".join(forward)
+    # The optional dashboard tunnel has its own server key and peer table.
+    # No extra rule on initial enrollment or for the owner SSH interface.
+    guard = isolation = listener = ""
+    if locked and cfg.get("dashboard_vpn") is True:
+        check(cfg["port"] != 51821)
+        guard = ('iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 tcp dport 443 accept\n'
+                 '        iifname "wg-cn-vpn" drop\n        ip saddr 10.77.241.0/24 drop\n        ')
+        isolation = 'iifname "wg-cn-vpn" drop\n        oifname "wg-cn-vpn" drop\n        '
+        listener = f'{public} udp dport 51821 accept\n        '
     return f"""table inet {TABLE}
 delete table inet {TABLE}
 table inet {TABLE} {{
     chain before_nat {{
         type filter hook prerouting priority raw; policy accept;
         iifname "lo" accept
-        iifname "{WG}" ip saddr {CLIENT} ip daddr {SERVER} tcp dport {{ 22, 443 }} accept
+        {guard}iifname "{WG}" ip saddr {CLIENT} ip daddr {SERVER} tcp dport {{ 22, 443 }} accept
         iifname "{WG}" drop
         ip daddr {SERVER} drop
         ip saddr {CLIENT} drop
@@ -188,13 +197,13 @@ table inet {TABLE} {{
         type filter hook input priority -10; policy drop;
         iifname "lo" accept
         ct state invalid drop
-        iifname "{WG}" ip saddr {CLIENT} ip daddr {SERVER} tcp dport {{ 22, 443 }} accept
+        {guard}iifname "{WG}" ip saddr {CLIENT} ip daddr {SERVER} tcp dport {{ 22, 443 }} accept
         iifname "{WG}" drop
         ip daddr {SERVER} drop
         {public} tcp dport {{ {ports} }} accept
         tcp dport 22 drop
         ct direction reply ct state established,related accept
-        {public} udp dport {{ 53, {cfg['port']} }} accept
+        {listener}{public} udp dport {{ 53, {cfg['port']} }} accept
         iifname "br-cn-app" ip saddr {{ 172.30.241.13, 172.30.241.14 }} ip daddr 172.30.241.1 tcp dport 443 accept
         iifname "br-cn-portal" ip saddr 172.30.242.10 ip daddr {ip} tcp dport 443 accept
         iifname "br-cn-data" ip saddr 172.30.240.0/24 ip daddr 172.30.240.1 tcp dport {{ 3306, 5432 }} accept
@@ -204,7 +213,7 @@ table inet {TABLE} {{
     }}
     chain forward {{
         type filter hook forward priority -10; policy drop;
-        iifname "{WG}" drop
+        {isolation}iifname "{WG}" drop
         oifname "{WG}" drop
         ip daddr {SERVER} drop
         ct state invalid drop

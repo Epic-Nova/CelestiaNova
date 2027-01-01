@@ -175,13 +175,15 @@ def read_plan(path):
 def selected(workspace, path, *, draft=False):
     raw = read_plan(path)
     try:
-        owner.owner_sources.check_draft(workspace, path)
+        summary = owner.owner_sources.check_draft(workspace, path, summary=True)
     except owner.owner_sources.BuildInputError as exc:
         raise SetupError(str(exc)) from None
     require(raw == read_plan(path), tr('Plan changed during validation. Reopen the draft.', 'Plan während der Prüfung geändert. Öffne den Entwurf erneut.'))
     plan = json.loads(raw)
-    sources = enabled(plan)
-    missing = [app+'.'+field for app, source in sources.items() for field, value in source.items() if value == '']
+    for node in plan['nodes']:
+        if node['id'] in summary['defaults']:
+            node['source'].update(summary['defaults'][node['id']])
+    missing = summary['pending']
     require(draft or not missing, tr('Complete the missing fields in Edit services or disable unused applications. Missing fields · ', 'Im Plan fehlen Angaben. Ergänze sie in „Edit services“ oder deaktiviere ungenutzte '
             'Anwendungen. Offene Felder · ') + ', '.join(missing))
     return raw, plan
@@ -576,6 +578,9 @@ def preflight(workspace, plan, handle, host_key, review_tls=False):
             service = issue.split()[-1]
             filename = enabled(plan).get(service, {}).get('env_file', 'env/'+service+'.env')
             raise SetupError(tr(f'Fill in missing values in {filename}. See MAC-SETUP.md.', f'Ergänze leere oder fehlende Werte in {filename}. Hinweise stehen in MAC-SETUP.md.')) from None
+        if issue.startswith('KeyForge APP_KEY'):
+            raise SetupError(tr('KeyForge APP_KEY references require a shared native owner image or a server build.',
+                                'KeyForge für APP_KEY benötigt ein gemeinsames natives Owner-Image oder einen Server-Build.')) from None
         if issue.startswith('Match hostnames'):
             raise SetupError(tr('Match the local .env domains and ports to the plan.', 'Gleiche Domains und Ports in den lokalen .env-Dateien mit dem Plan ab.')) from None
         raise SetupError(tr('Check owner.json, env/ and secrets/ against MAC-SETUP.md. Private files require mode 0600.', 'Prüfe owner.json, env/ und secrets/ laut MAC-SETUP.md. Private Dateien benötigen Modus 0600.')) from None
@@ -715,7 +720,11 @@ def setup(workspace, path):
         nonlocal raw, plan
         import owner_menu
         try:
+            previous = raw
             raw, plan = owner_onboarding.email_draft(ui, workspace, path, raw, plan)
+            if raw != previous:
+                reviewed, plan = selected(workspace, path)
+                require(reviewed == raw, tr('Plan changed. Reopen setup.', 'Plan geändert. Setup neu öffnen.'))
         except owner_menu.Invalid as exc:
             raise SetupError(str(exc)) from None
     resumed = os.path.lexists(profile)

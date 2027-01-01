@@ -1,4 +1,4 @@
-import { ownerCatalog, ownerPlan, validateOwner, OwnerIssue } from './owner-catalog.mjs';
+import { configurationDepths, ownerCatalog, ownerPlan, validateOwner, OwnerIssue } from './owner-catalog.mjs';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, createPrivateKey, X509Certificate } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
@@ -252,7 +252,13 @@ export function validatePlan(plan, describe = describeParameters, catalog) {
             : isCanonicalDestination(node.target);
         if (!['container', 'native'].includes(node.install) || !validDestination) throw new Error('Invalid installation target.');
         if (node.credential_ref !== undefined && !(safeText(node.credential_ref, 1024) && keyforgeReference.test(node.credential_ref))) throw new Error('Invalid credential reference.');
-        if (Object.keys(node).some((key) => !(catalog?.base_url==='https://owner.invalid' && !legacy && key==='source') && !['id', 'target', 'install', 'credential_ref', 'configuration'].includes(key))) throw new Error('Unsupported node field.');
+        const owner = !legacy && catalog.base_url === 'https://owner.invalid';
+        const fields = owner ? ['id','target','install','source','app_key_ref','app_key_policy','runtime']
+                             : ['id','target','install','credential_ref','configuration'];
+        if (!legacy) fields.push('configuration_depth');
+        if (Object.keys(node).some(key => !fields.includes(key))) throw new Error('Unsupported node field.');
+        if (node.configuration_depth !== undefined && !configurationDepths.includes(node.configuration_depth))
+            throw new OwnerIssue('Choose a valid configuration depth.');
         if (node.configuration !== undefined) validateConfiguration(node, describe);
         ids.add(node.id);
     }
@@ -850,7 +856,7 @@ export async function currentPlanCatalog(plan, operatorBase, load = discoverCata
 
 // This private, local-only action is used by both the GUI and the setup
 // launcher. Keep diagnostics short and never relay raw exceptions to the UI.
-function checkOwnerFile(filename) {
+function checkOwnerFile(filename, summary) {
     let plan;
     try {
         plan = JSON.parse(readBoundedFile(filename, maximumPlanBytes).toString('utf8'));
@@ -867,8 +873,20 @@ function checkOwnerFile(filename) {
     if (!Array.isArray(plan.nodes) || plan.nodes.some(n => !isRecord(n) || Object.hasOwn(n, 'configuration'))) {
         throw new OwnerIssue('Restore the Ubuntu service list. No custom configuration fields are supported.');
     }
+    const before = summary && structuredClone(plan);
     validatePlan(plan, undefined, catalog);
     const pending = validateOwner(plan);
+    if (summary) {
+        // Only catalog defaults applied to empty fields and fixed missing-field names.
+        const defaults = {};
+        for (const [i,node] of plan.nodes.entries()) {
+            for (const [key,value] of Object.entries(node.source ?? {})) {
+                if (before.nodes[i].source[key] === '' && value !== '') (defaults[node.id] ??= {})[key] = value;
+            }
+        }
+        console.log(JSON.stringify({defaults,pending}));
+        return;
+    }
     const next = pending.length
         ? 'Missing ' + pending.slice(0, 4).join(', ') + (pending.length > 4 ? ' and ' + (pending.length-4) + ' more' : '') +
             '. Edit services or disable unused apps. F3 pins Git commits.'
@@ -885,10 +903,10 @@ async function main() {
     const action = canvasAction ?? requested;
     if (action === 'owner-check') {
         try {
-            if (!argument || !isAbsolute(argument) || operatorBase !== 'owner' || offeringId !== undefined || extra.length) {
+            if (!argument || !isAbsolute(argument) || operatorBase !== 'owner' || ![undefined,'profile-summary'].includes(offeringId) || extra.length) {
                 throw new OwnerIssue('Choose an absolute plan path and trusted catalog owner.');
             }
-            checkOwnerFile(argument);
+            checkOwnerFile(argument, offeringId === 'profile-summary');
             return 0;
         } catch (error) {
             console.log('Plan rejected. ' + (error instanceof OwnerIssue ? error.message :

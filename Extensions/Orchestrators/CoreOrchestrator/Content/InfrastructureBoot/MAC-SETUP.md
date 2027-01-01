@@ -40,11 +40,27 @@ Die [Karte in Plan](../../../../../Docs/CLIENT-MODI.md#karte-und-liste) zeigt be
 
 1. Im unverbundenen Client **Plan → F2 → Import .infraboot** wählen. Im Dateidialog [ubuntu22-owner.infraboot](examples/ubuntu22-owner.infraboot) oder einen eigenen Ubuntu-22.04-Plan mit Katalog `owner` wählen. Alternativ in **Plan file** einen neuen absoluten Quellpfad eintragen und importieren. So funktioniert der Import auch ohne Dateidialog und unter Linux. Der Dateipfad bleibt lokal.
 2. Celestia übernimmt den Plan als `~/.celestia-owner/owner.infraboot` mit Modus 0600. Bestehende Änderungen bleiben erhalten. Bei einem neuen Aufruf wird der Entwurf vorausgewählt. Für einen zweiten Server unter **Workspace** einen eigenen absoluten Pfad angeben. Ein leeres Verzeichnis mit Modus 0700 und ohne symbolische Links verwenden. Der Vorgabepfad lässt sich mit `INFRA_CELESTIA_WORKSPACE` ändern.
-3. **Edit services** öffnet die Git-Quellen. Unter **Service** mit den Pfeiltasten den Dienst wählen. **Missing** zeigt noch fehlende Pflichtangaben an. Mit Enter zu den Einstellungen und mit Tab zwischen Feldern wechseln. **Save draft** schreibt nur die private Kopie. **Validate plan** prüft Struktur, Version, Katalog und Abhängigkeiten. Ein gültiger Entwurf darf noch Lücken enthalten.
+3. **Edit services** öffnet die Einstellungen aller Dienste. Unter **Service** mit den Pfeiltasten den Dienst wählen. **Missing** zeigt noch fehlende Pflichtangaben an. Mit Enter zu den Einstellungen und mit Tab zwischen Feldern wechseln. **Save draft** schreibt nur die private Kopie. **Validate plan** prüft Struktur, Version, Katalog und Abhängigkeiten. Ein gültiger Entwurf darf noch Lücken enthalten.
 4. **F3 Pin Git** in **Controls** löst offene Git-Revisionen in der gespeicherten Arbeitskopie auf. Auf dem Mac kann **Fn + F3** nötig sein. Alternativ die Schaltfläche unten anklicken. Erst Quellen und Ordner prüfen, dann die angezeigten Commit-IDs bestätigen. Bereits gesetzte IDs bleiben erhalten.
 5. **Prepare files** legt die privaten Vorlagen an und öffnet den Ordner im Finder. Die Dateien in Abschnitt 2 vervollständigen. Bereits vorhandene Werte bleiben erhalten. Das Anlegen der Dateien benötigt weder SSH noch einen laufenden Server.
 6. **Set up server** öffnet den Assistenten aus Abschnitt 3. Tab wechselt die Auswahl, Enter bestätigt, Esc bricht den Dialog ab. Bereits bestätigte Änderungen bleiben erhalten. Strg + ↑/↓ scrollt lange Hinweise.
 
+
+### Konfigurationstiefe je Dienst
+
+Unter **Service** den Dienst wählen, mit Enter zur **Konfigurationstiefe** wechseln und mit den Pfeiltasten das Profil auswählen. Der Ubuntu-Plan speichert das Profil in `configuration_depth`. Bestehende Pläne ohne dieses Feld verwenden **Auto**. Eigene Werte bleiben beim Profilwechsel erhalten. Ziel und Installationsart sind durch den Katalog festgelegt.
+
+| Profil | Was zu prüfen ist |
+| --- | --- |
+| Auto | Git-Quelle, Commit und Domain. Der Katalog ergänzt leere Felder für Build-Ordner, Dockerfile, Umgebungspfad und Port, sofern eine passende Vorlage existiert. |
+| Minimal | Pflichtfelder und eigene Abweichungen. Die CPU-Anteile der Container sinken auf 512, bei Redis auf 256. Gateway und KeyForge bleiben bei 1024. |
+| Normal | Zusätzlich den Build-Ordner und bei Bedarf die CPU-Anteile von 128 bis 8192 wählen. |
+| Intermediate | Zusätzlich Dockerfile, Port und Neustartregel prüfen. Zur Wahl stehen `unless-stopped` und `always`. |
+| Advanced | Alle Angaben einschließlich Umgebungspfad. Beim Gateway sind die CPU-Anteile und bei Laravel-Vorlagen die KeyForge-Zuweisung erforderlich. |
+
+**APP_KEY · KeyForge** öffnet die Auswahl für die jeweilige Laravel-Anwendung. **Vorhandenen Schlüssel zuweisen** verlangt einen bestehenden Schlüssel im Server-Tresor. **Falls nötig neu erstellen** übernimmt einen vorhandenen passenden Schlüssel oder erzeugt ihn beim Setup. Die Zuweisung setzt ein gemeinsames natives Owner-Image oder einen Server-Build voraus. Bei einer Abweichung vom bisherigen Wert stoppt das Setup. Die Plandatei speichert ausschließlich die Referenz wie `keyforge://auth-api/APP_KEY` und die Auswahl. Das Feld `APP_KEY=` in der privaten Umgebungsvorlage darf bei einer Zuweisung leer bleiben.
+
+Die [Profilregeln](scripts/owner-profiles.json) legen die Vorgaben und Pflichtfelder pro Dienst fest. Ohne eigene Vorgabe verwenden Container 1024 CPU-Anteile und `unless-stopped`. Ein Commit wird ausschließlich über **Pin Git** oder durch manuelle Eingabe festgelegt.
 
 | Im Projekteditor | Ausgangswert |
 | --- | --- |

@@ -74,6 +74,9 @@ class Controls(unittest.TestCase):
             original={}
             payload={}
             for name in module.ORIGINAL:
+                if name=='dashboard_dns.py':
+                    payload[name]=base64.b64encode((folder/name).read_bytes()).decode()
+                    continue
                 ref='94e3267' if name=='dashboard.py' else revision
                 original[name]=subprocess.check_output(['git','show',ref+':./'+name],cwd=folder)
                 (root/name).write_bytes(original[name])
@@ -94,5 +97,6 @@ class Controls(unittest.TestCase):
                 for name in original:
                     self.assertEqual((root/name).read_bytes(),(folder/name).read_bytes())
                 apply(True)
+                self.assertFalse((root/'dashboard_dns.py').exists())
                 for name,data in original.items():
                     self.assertEqual((root/name).read_bytes(),data)

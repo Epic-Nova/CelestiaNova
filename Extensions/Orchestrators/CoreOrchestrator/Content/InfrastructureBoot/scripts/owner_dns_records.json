@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "provider": "cloudflare",
+  "fields": [
+    {"id":"type","type":"select","label":"Type","required":true,"value":"A"},
+    {"id":"name","type":"text","label":"Name (@ for the zone)","required":true,"max":253,"value":"@"},
+    {"id":"value","type":"text","label":"Value","required":true,"max":1024},
+    {"id":"ttl","type":"number","label":"TTL in seconds (1 = Auto, or 60–86400)","required":true,"min":1,"max":86400,"value":"1"},
+    {"id":"proxy","type":"select","label":"Proxy (A, AAAA and CNAME only)","required":true,"options":["DNS only","Proxied"],"value":"DNS only"},
+    {"id":"comment","type":"text","label":"Comment","required":false,"max":100}
+  ],
+  "types": {
+    "A": {"content":"ipv4","proxy":true,"hint":"IPv4 address"},
+    "AAAA": {"content":"ipv6","proxy":true,"hint":"IPv6 address"},
+    "CAA": {"data":{"flags":"byte","tag":"caa","value":"text"},"hint":"flags tag value, e.g. 0 issue letsencrypt.org"},
+    "CERT": {"data":{"type":"word","key_tag":"word","algorithm":"byte","certificate":"base64"},"hint":"type key-tag algorithm base64-certificate"},
+    "CNAME": {"content":"domain","proxy":true,"hint":"Canonical hostname"},
+    "DNSKEY": {"data":{"flags":"word","protocol":"protocol","algorithm":"byte","public_key":"base64"},"hint":"flags 3 algorithm base64-public-key"},
+    "DS": {"data":{"key_tag":"word","algorithm":"byte","digest_type":"byte","digest":"hex"},"hint":"key-tag algorithm digest-type hex-digest"},
+    "HTTPS": {"data":{"priority":"word","target":"target","value":"params"},"hint":"priority target [service parameters]"},
+    "LOC": {"data":{"lat_degrees":"lat","lat_minutes":"minute","lat_seconds":"second","lat_direction":"ns","long_degrees":"long","long_minutes":"minute","long_seconds":"second","long_direction":"ew","altitude":"alt","size":"metres","precision_horz":"metres","precision_vert":"metres"},"hint":"lat-deg min sec N/S long-deg min sec E/W altitude size horizontal vertical (m)"},
+    "MX": {"priority":true,"content":"target","hint":"priority mail-server, e.g. 10 mail.example.org"},
+    "NAPTR": {"data":{"order":"word","preference":"word","flags":"quoted","service":"quoted","regex":"quoted","replacement":"target"},"hint":"order preference \"flags\" \"service\" \"regexp\" replacement"},
+    "NS": {"content":"domain","hint":"Delegated child nameserver"},
+    "OPENPGPKEY": {"content":"base64","hint":"Base64 public key"},
+    "PTR": {"content":"domain","hint":"Target hostname"},
+    "SMIMEA": {"data":{"usage":"usage","selector":"selector","matching_type":"match","certificate":"hex"},"hint":"usage selector matching-type hex-certificate"},
+    "SRV": {"data":{"priority":"word","weight":"word","port":"word","target":"target"},"hint":"priority weight port target, name _service._proto"},
+    "SSHFP": {"data":{"algorithm":"byte","type":"byte","fingerprint":"hex"},"hint":"algorithm fingerprint-type hex-fingerprint"},
+    "SVCB": {"data":{"priority":"word","target":"target","value":"params"},"hint":"priority target [service parameters]"},
+    "TLSA": {"data":{"usage":"usage","selector":"selector","matching_type":"match","certificate":"hex"},"hint":"usage selector matching-type hex-certificate"},
+    "TXT": {"content":"txt","hint":"Text, or quoted DNS strings"},
+    "URI": {"priority":true,"data":{"weight":"word","target":"uri"},"hint":"priority weight absolute-uri"}
+  }
+}

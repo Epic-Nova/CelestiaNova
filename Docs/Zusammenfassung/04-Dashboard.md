@@ -1,10 +1,10 @@
 # Developer-Dashboard · Celestia über Schemas und Commands steuern
 
-🔐 [Erstanmeldung, Admin-Rolle und DNS-Umzug](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/FIRST-LOGIN.md) · Plan zeigt den Einmalcode nach der Installation. VPN-Downloads benötigen den separaten KeyForge-Dienst.
+🔐 [Erstanmeldung, Admin-Rolle und DNS-Umzug](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/FIRST-LOGIN.md) · Plan zeigt den Einmalcode nach der Installation. Für ein neues Gerät des Betreibers gibt es die [persönliche VPN-Ausgabe](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts/OWNER-VPN.md). Separat zugewiesene bestehende Profile benötigen den KeyForge-Download-Dienst.
 
 [Gesamtüberblick](README.md) · [Ausführliche Aufgabenliste](../DASHBOARD-BACKLOG.md) · [Weitere Portalideen](../Ideen/DASHBOARD-IDEEN.md)
 
-[**Heute nutzbar**](../CONTROL-CENTER.md) · [Weboberfläche](../Abbildungen/network-control.png) · [Upload mit Nova-Ergänzungen](../Abbildungen/network-onboarding.png) · [Aktueller Steuerweg](../CONTROL-CENTER.md#steuerweg)
+[**Heute nutzbar**](../CONTROL-CENTER.md) · [Weboberfläche](../Abbildungen/network-management.jpg) · [Upload mit Nova-Ergänzungen](../Abbildungen/network-onboarding.png) · [Aktueller Steuerweg](../CONTROL-CENTER.md#steuerweg)
 
 Web und Terminal erhalten das Schema vom Celestia-Primary. Im Labor sind Netzfilter, Dienststeuerung, Website-Releases, KeyForge und die Dienstprofile verfügbar. Der folgende Entwurf bleibt als Ziel für zusätzliche Komponenten, dynamisch entdeckte Extensions und die vollständige Anbindung der Auth-API erhalten. Diagramm 12 zeigt diesen Entwurf.
 

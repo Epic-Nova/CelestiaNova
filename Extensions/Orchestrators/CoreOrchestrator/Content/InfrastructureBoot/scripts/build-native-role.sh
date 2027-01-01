@@ -4,6 +4,13 @@ set -euo pipefail
 assets=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 role=${1:-}
 case "$role" in
+    service)
+        if [[ ! ${CELESTIA_SERVICE_EXTENSION:-} =~ ^[a-z][a-z0-9_-]{1,63}$ ]]; then
+            printf 'Set CELESTIA_SERVICE_EXTENSION to an installed service extension ID.\n' >&2
+            exit 2
+        fi
+        extensions=("$CELESTIA_SERVICE_EXTENSION" contentforge keyforge)
+        ;;
     owner) extensions=(keyforge novagatewayservice novafleetregistryservice novapackageservice novaapiservice novaauthenticationproviderservice corednsorchestrator) ;;
     gateway) extensions=(novagatewayservice) ;;
     ingress) extensions=(novaloadbalancerservice) ;;
@@ -16,7 +23,7 @@ case "$role" in
     coredns) extensions=(corednsorchestrator) ;;
     planner) extensions=(coreorchestrator novagatewayservice novaapiservice novaauthenticationproviderservice mariadborchestrator
         redisorchestrator rabbitmqorchestrator novacdnservice wireguardorchestrator) ;;
-    *) printf 'Usage: build-native-role.sh owner|gateway|ingress|fleet|packages|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
+    *) printf 'Usage: build-native-role.sh service|owner|gateway|ingress|fleet|packages|keyforge|primary|planner|storage|cdn|coredns <operator-workspace> [destination]\n' >&2; exit 2 ;;
 esac
 extension_roots=$(IFS=';'; printf '%s' "${extensions[*]}")
 
@@ -42,7 +49,7 @@ rsync -a --exclude=Binaries --exclude=Intermediate --exclude=.git --exclude='._*
     "$checkout/Utilities" "$checkout/Content" "$checkout/Docs" "$work/source/"
 
 declare -a cache_args=()
-if [[ "$role" == owner || "$role" == gateway || "$role" == ingress || "$role" == planner ]]; then
+if [[ "$role" == service || "$role" == owner || "$role" == gateway || "$role" == ingress || "$role" == planner ]]; then
     cache_args+=("-DNOVA_RUST_SERVICES=ON")
 fi
 if [[ -n "${NOVA_OPENSSL_RUNTIME_LICENSE:-}" ]]; then

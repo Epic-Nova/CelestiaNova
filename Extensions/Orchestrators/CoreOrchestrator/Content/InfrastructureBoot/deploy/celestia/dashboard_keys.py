@@ -1,4 +1,4 @@
-"""Private KeyForge adapter. Only approved downloads, no provisioning commands.
+"""Private KeyForge adapter and isolated owner device provisioning client.
 
 The Primary supplies the authenticated account and JTI. Never persist or log the
 input dictionary, the step-up response or the returned bytes in dashboard state.
@@ -289,10 +289,59 @@ def _peer(connection):
     return struct.unpack("iII", creds)[1]
 
 
-def _rpc(config, request):
+VPN_SOCKET = "/run/secrets/vpn.sock"
+VPN_PREFIX = "key:vpn:"
+
+
+def _vpn_request(account, **fields):
+    # A separate, systemd-owned socket. Never accept a path, UID or routing
+    # policy from an operator request. Keep the KeyForge worker UID non-root.
+    return _rpc(dict(socket=VPN_SOCKET, uid=0), dict(account=_identifier(account), **fields), vpn=True)
+
+
+def vpn_view(account):
+    result = _vpn_request(account)
+    rows = []
+    for item in result["devices"]:
+        device = _identifier(item["device"])
+        _require(re.fullmatch("[a-f0-9]{64}", item["id"]))
+        rows.append(dict(id=VPN_PREFIX + item["id"], section="vpn", network="internal",
+                         name=device, kind="WireGuard", status="healthy", detail="Dashboard HTTPS only",
+                         attributes=[dict(label="Address", value=item["address"]),
+                                     dict(label="Download", value="Issued once · revoke to replace")],
+                         actions=[dict(id="vpn.revoke", label="Revoke device", danger=True, fields=[])]))
+    if result["available"] is True:
+        action = dict(id="vpn.create", label="Create and download .conf", download=True, fields=[
+            dict(id="device", label="Device name (letters, digits, - or _)", type="text", required=True, max=32),
+            dict(id="otp", label="Fresh Nova ID authenticator code", type="secret", required=True)])
+        rows.insert(0, dict(id=VPN_PREFIX + "new", section="vpn", network="internal", status="healthy",
+                            kind="WireGuard", name="New VPN profile",
+                            detail="One private file per device. Revoke a lost profile before replacing it.",
+                            attributes=[dict(label="Access", value="Dashboard HTTPS only")], actions=[action]))
+    return rows
+
+
+def vpn_create(account, jti, inputs):
+    if not re.fullmatch("[a-zA-Z0-9_-]{1,32}", inputs["device"]) or not re.fullmatch("[0-9]{6}", inputs["otp"]):
+        raise PermissionError
+    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.create", **inputs)
+    _require(re.fullmatch(r"vpn-[0-9a-f]{11}\.conf", reply["filename"]))
+    data = base64.b64decode(reply["data"], validate=True)
+    _require(data.startswith(b"[Interface]") and 0 < len(data) <= 1024)
+    return reply["filename"], data
+
+
+def vpn_revoke(account, jti, rid):
+    _require(rid.startswith(VPN_PREFIX) and re.fullmatch("[a-f0-9]{64}", rid[len(VPN_PREFIX):]))
+    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.revoke", id=rid[len(VPN_PREFIX):])
+    _require(reply["revoked"] is True)
+    return "Device revoked"
+
+
+def _rpc(config, request, *, vpn=False):
     """Authenticated Linux IPC. No signing material or wrapping keys on the Primary."""
     _require(set(config) == {"socket", "uid"} and os.path.isabs(config["socket"])
-             and type(config["uid"]) is int and config["uid"] > 0)
+             and type(config["uid"]) is int and (config == dict(socket=VPN_SOCKET, uid=0) if vpn else config["uid"] > 0))
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as conn:
         conn.settimeout(2.95)
         conn.connect(config["socket"])

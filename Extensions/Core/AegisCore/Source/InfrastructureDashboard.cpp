@@ -94,13 +94,19 @@ Resource ReadResource(const Json& item) {
         command.download = def.value("download", false);
         command.danger = def.value("danger", false);
         const bool keyResource = row.section == "vpn" || row.section == "certificates";
-        Require(keyResource == command.download);
+        const bool personal = row.section == "vpn" && row.id.rfind("key:vpn:", 0) == 0;
+        const bool create = personal && row.id == "key:vpn:new" && command.id == "vpn.create";
+        const bool revoke = personal && IsDigest(row.id.substr(8)) && command.id == "vpn.revoke";
+        Require(keyResource == (command.download || revoke));
+        if (revoke) Require(command.danger && !command.download);
         if (command.download)
-            Require(command.id == "download" && row.id.rfind("key:", 0) == 0);
+            Require((command.id == "download" || create) && row.id.rfind("key:", 0) == 0);
         std::set<std::string> ids;
         for (const auto& input : List(def, "fields", 32)) {
             auto field = ReadInput(input);
-            if (command.download || field.type == "secret")
+            if (create && field.id == "device")
+                Require(field.type == "text" && field.required && field.value.empty());
+            else if (command.download || field.type == "secret")
                 Require(command.download && field.type == "secret" && field.id == "otp" && field.required);
             if (field.type == "archive") {
                 Require(field.id == "artifact" && command.id == "site.stage" && !command.download &&
@@ -109,7 +115,8 @@ Resource ReadResource(const Json& item) {
             Require(ids.insert(field.id).second);
             command.fields.push_back(std::move(field));
         }
-        if (row.section == "vpn") Require(command.fields.size() == 1);
+        if (row.section == "vpn")
+            Require(command.fields.size() == (create ? 2 : revoke ? 0 : 1));
         row.actions.push_back(std::move(command));
     }
     return row;

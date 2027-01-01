@@ -6,12 +6,22 @@ Use the Mac checkout on feature/mail-dns-keyforge. Connect WireGuard, insert the
 cd ~/Documents/CelestiaNova
 git pull --ff-only
 cd Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/scripts
-python3 upgrade_portal.py && python3 upgrade_controls.py
+python3 upgrade_portal.py && python3 upgrade_controls.py --management
 ```
 
 The first command fetches the reviewed portal commit with local Git credentials and builds it on the server. It checks the stock deployment settings and the Nova ID session endpoint, preserving the previous stopped container for recovery. The second updates known Primary dashboard module revisions, projects package and source metadata from the installed Plan and reloads the Primary. Existing Cloudflare delegation stays public. Legacy Epic Nova Cloudflare pairs move to the separate public delegation field with mirai as the staged target. Neither command changes registrar records.
 
 Each upgrade has separate recovery. If only the Primary update fails, the portal can remain upgraded. Check its output before retrying. The Primary module repair lives in its writable container layer. Reapply after recreation from the old image, or use the updated owner image. Do not copy dashboard-owner.json or installed.json into a public directory.
+
+## Owner controls
+
+The management option enables a host socket for the original owner. It validates the container and assigned image before changing a restart policy or CPU shares. Docker hosts without CPU shares only offer restart settings. Keep the Docker socket off the portal. The top-right menu contains **Control depth**, **Settings** and **Sign out**. **Auto** is the compact view. **Minimal**, **Normal**, **Intermediate** and **Advanced** progressively expose schema fields. The depth changes presentation only.
+
+* [Network management](https://dashboard.network.epicnova.net/network/management/) requires current network administrator rights. It includes internal and first-party services, first-party websites and infrastructure workspaces. The **Websites** and **Services** categories use second-party networks. The operator session and grants still apply.
+* [APIs](https://dashboard.network.epicnova.net/network/apis/) lists Auth API and Storage API under First Party. The CTO Employee API shows its operations when published by a second-party deployment.
+* [Settings](https://dashboard.network.epicnova.net/network/settings/) opens the general Nova ID dialog via **Epic Nova**. The Auth API must publish OAuth management for the signed-in platform administrator. Its schema supplies list, create, update and delete. Use a unique random 32–72 character client secret stored in a password manager. The API hashes the supplied secret. Scopes and audiences take JSON lists. A network administrator role alone does not grant platform administration.
+* [KeyForge](https://dashboard.network.epicnova.net/network/control/keyforge/) in Advanced lets you adopt the running Laravel APP_KEY, generate named versions and stage a version by reference. No active application key changes until a separate reviewed rotation. See [Auth rotation and recovery](OWNER-ROTATION.md).
+* [Personal VPN](OWNER-VPN.md), [public Cloudflare DNS](OWNER-DNS.md) and [service image builds](OWNER-SERVICES.md) each require their own opt-in host setup. Upgrade alone does not open a new port, switch DNS, build unapproved software or rotate credentials.
 
 ## Locate the controls
 
@@ -23,7 +33,7 @@ Each upgrade has separate recovery. If only the Primary update fails, the portal
 
 ## Services and private Mail dashboard
 
-**Services** includes the installed Plan inventory. Unreported means that no live probe is attached to that inventory row. Use the package details for pinned versions, the domain links for configured sites and the service links for available controls. An operator grant and a configured worker are still required for actions.
+**Live services** includes the installed Plan inventory. Unreported means that no live probe is attached to that inventory row. Use the package details for pinned versions, the domain links for configured sites and the service links for available controls. An operator grant and a configured worker are still required for actions.
 
 For the standard Epic Nova owner deployment, enable Stalwart from the same scripts directory with WireGuard active and your hardware key inserted. This is optional and can run after both upgrades.
 
@@ -45,7 +55,7 @@ Open [Mail](https://dashboard.network.epicnova.net/network/control/mail/), appro
 
 Run `python3 enable_mail.py --check` from the Mac for a read-only diagnosis. It compares system DNS with the VPN address, then independently tests HTTPS using the private IP and the original hostname for certificate verification. It sends no login data. If only DNS fails, correct the private mapping. If TLS fails, verify the mail listener and CA before entering credentials.
 
-The sidebar links to dedicated pages at `/network/control/{section}/` for instances, sites, dns, mail, vpn, certificates, gateways, fleet and backups. These views share the Primary's permission checks. Installed roles can appear before runtime telemetry. Empty sections do not grant any commands.
+Network management links to dedicated pages at `/network/control/{section}/` for instances, services, sites, dns, mail, vpn, certificates, keyforge, gateways, fleet and backups. These views share the Primary's permission checks. Installed roles can appear before runtime telemetry. Empty sections do not grant any commands.
 
 After the VPN listener is verified, use `python3 enable_mail.py --configure-mac` on your Mac to check private HTTPS and optionally append the missing hosts entry. The prompt from sudo is for the local Mac administrator password. The command refuses conflicting entries. Remove the line marked `# Celestia Mail` to undo the override. Skip this option if you use the public hostname for IMAP or SMTP.
 

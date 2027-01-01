@@ -1,0 +1,26 @@
+{
+  "depths": {
+    "auto":         {"defaults": ["context", "dockerfile", "env_file", "port"], "required": ["repository", "ref", "domain"]},
+    "minimal":      {"defaults": ["context", "dockerfile", "env_file", "port"], "required": ["repository", "ref", "domain"]},
+    "normal":       {"defaults": ["dockerfile", "env_file", "port"], "required": ["repository", "ref", "domain", "context"]},
+    "intermediate": {"defaults": ["env_file"], "required": ["repository", "ref", "domain", "context", "dockerfile", "port"]},
+    "advanced":     {"defaults": [], "required": ["repository", "ref", "domain", "context", "dockerfile", "port", "env_file"]}
+  },
+  "containers": {
+    "auto":         {"cpu_shares": 1024, "restart": "unless-stopped"},
+    "minimal":      {"cpu_shares": 512,  "restart": "unless-stopped"},
+    "normal":       {"cpu_shares": 1024, "restart": "unless-stopped"},
+    "intermediate": {"cpu_shares": 1024, "restart": "unless-stopped"},
+    "advanced":     {"cpu_shares": 1024, "restart": "unless-stopped"}
+  },
+  "services": {
+    "gateway":                 {"minimal": {"runtime": {"cpu_shares": 1024}}, "advanced": {"required": ["cpu_shares"]}},
+    "redis":                   {"minimal": {"runtime": {"cpu_shares": 256}}},
+    "keyforge":                {"minimal": {"runtime": {"cpu_shares": 1024}}},
+    "auth-api":                {"advanced": {"required": ["app_key_ref"]}},
+    "novaverse":               {"advanced": {"required": ["app_key_ref"]}},
+    "everything-gorgeous-api": {"advanced": {"required": ["app_key_ref"]}},
+    "portfolio-api":           {"advanced": {"required": ["app_key_ref"]}},
+    "studio-web":              {"minimal": {"required": ["port"]}}
+  }
+}

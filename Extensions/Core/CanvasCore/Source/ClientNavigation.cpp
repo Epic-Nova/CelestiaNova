@@ -302,6 +302,9 @@ private:
                 {"Validate plan","Plan prüfen"},{"Edit services","Dienste bearbeiten"},{"Import .infraboot",".infraboot importieren"},
                 {"Prepare files","Dateien vorbereiten"},{"Set up server","Server einrichten"},{"Back","Zurück"},
                 {"Save draft","Entwurf speichern"},{"Discard","Verwerfen"},{"Enabled","Aktiv"},{"Service","Dienst"},
+                {"CPU shares","CPU-Anteile"},{"Restart policy","Neustartregel"},
+                {"Configuration depth","Konfigurationstiefe"},{"Assign existing key","Vorhandenen Schlüssel zuweisen"},
+                {"Create if missing","Falls nötig neu erstellen"},{"Remove assignment","Zuweisung entfernen"},
                 {"Environment file","Umgebungsdatei"},{"Build context","Build-Kontext"},{"Container port","Container-Port"}
             };
             auto translate = [&](Json& text) {
@@ -425,15 +428,39 @@ private:
     }
 
     static void UpdateService(OwnerPlan::Service& row, const Json& values) {
+        const auto label = values.at("configuration_depth").get<std::string>();
+        const auto depth = std::find_if(OwnerPlan::Depths.begin(), OwnerPlan::Depths.end(),
+                [&](const auto& d) { return OwnerPlan::DepthLabel(d) == label; });
+        OwnerPlan::Check(depth != OwnerPlan::Depths.end());
+        const bool changed = row.depth != *depth;
+        row.depth = *depth;
+        if (values.contains("cpu_shares")) row.cpuShares = values.at("cpu_shares").get<std::string>();
+        if (values.contains("restart")) {
+            row.restart = values.at("restart").get<std::string>();
+            if (row.restart == "Default") row.restart.clear();
+        }
+        if (!row.source) return;
         const auto enabled = values.at("enabled").get<std::string>();
         OwnerPlan::Check(enabled == "true" || enabled == "false");
         row.enabled = enabled == "true";
         for (std::size_t n = 0; n < OwnerPlan::Fields.size(); ++n)
-            row.values[n] = values.at(OwnerPlan::Fields[n].key).get<std::string>();
+            if (values.contains(OwnerPlan::Fields[n].key))
+                row.values[n] = values.at(OwnerPlan::Fields[n].key).get<std::string>();
+        if (changed) row.FillDefaults();
     }
 
     static std::string ServiceSummary(const OwnerPlan::Service& row) {
         const auto missing = row.Missing();
+        if (!row.source) {
+            auto summary = row.id + "  /  " + OwnerPlan::DepthLabel(row.depth) + "\n" + row.install + " · " + row.target;
+            if (!missing.empty()) return summary + "\nMissing " + missing;
+            if (row.containerSettings) {
+                const auto runtime = row.Profile().at("runtime");
+                summary += "\nCPU shares · " + (row.cpuShares.empty() ? runtime.at("cpu_shares").dump() : row.cpuShares)
+                        + "\nRestart · " + (row.restart.empty() ? runtime.at("restart").get<std::string>() : row.restart);
+            }
+            return summary + "\nPlacement is fixed by the catalog.";
+        }
         const auto status = !row.enabled ? "Disabled" :
             missing.empty() ? "All fields entered" : "Missing " + missing;
         const auto& recipe = row.values[3];
@@ -448,14 +475,33 @@ private:
         return row.id + "  /  " + status + "\n" + guidance;
     }
 
+    void KeyForge(OwnerPlan::Service& row) const {
+        const auto response = Ask({
+            {"kind", "form"}, {"title", "KeyForge · APP_KEY"}, {"subtitle", row.KeyReference()}, {"mouse", mouse_},
+            {"notice", Core::CanvasGerman()
+                ? "Nur die Referenz wird gespeichert. Beim Setup bleibt ein vorhandener Schlüssel erhalten. Bei einem Konflikt bricht die Einrichtung ab."
+                : "Only the reference is saved. Setup keeps existing keys and stops on a conflict. Creation runs on the server during setup."},
+            {"items", Json::array({
+                {{"id", "existing"}, {"label", "Assign existing key"}},
+                {{"id", "create"}, {"label", "Create if missing"}},
+                {{"id", "clear"}, {"label", "Remove assignment"}},
+                {{"id", "back"}, {"label", "Back"}}
+            })}
+        });
+        const auto action = response.value("id", "");
+        if (action == "existing" || action == "create") row.keyPolicy = action;
+        if (action == "clear") row.keyPolicy.clear();
+    }
+
     void Edit(const std::string& selected) {
-        if (catalog_ != "owner" || file_.empty()) {
+        if ((catalog_ != "owner" && catalog_ != "local") || file_.empty()) {
             showMap_ = false;
-            notice_ = "Use trusted catalog owner and an absolute .infraboot path. Create the plan first.";
+            notice_ = "Use trusted catalog owner or local and an absolute .infraboot path. Create the plan first.";
             return;
         }
         try {
-            OwnerPlan::Draft draft(fs::u8path(file_));
+            if (catalog_ == "local") LoadPlanTopology(file_, false);
+            OwnerPlan::Draft draft(fs::u8path(file_), catalog_ == "local");
             auto& services = draft.services;
             auto current = std::find_if(services.begin(), services.end(),
                 [&](const auto& entry) { return entry.id == selected; });
@@ -463,26 +509,56 @@ private:
             OwnerPlan::Check(current != services.end());
             std::vector<std::string> ids;
             for (const auto& service : services) ids.push_back(service.id);
+            std::vector<std::string> depths;
+            for (const auto& depth : OwnerPlan::Depths) depths.push_back(OwnerPlan::DepthLabel(depth));
             int focus = 0;
             std::string error;
             while (local_()) {
                 Json fields = Json::array({
                     {{"type", "select"}, {"id", "service"}, {"label", "Service"}, {"notify", true},
                      {"value", current->id}, {"options", ids}},
-                    {{"type", "toggle"}, {"id", "enabled"}, {"label", "Enabled"}, {"notify", true},
-                     {"value", current->enabled ? "true" : "false"}}
+                    {{"type", "select"}, {"id", "configuration_depth"}, {"label", "Configuration depth"}, {"notify", true},
+                     {"value", OwnerPlan::DepthLabel(current->depth)}, {"options", depths},
+                     {"description", Core::CanvasGerman()
+                        ? "Auto ergänzt Katalogwerte. Minimal zeigt notwendige Angaben, Normal und Intermediate weitere Felder. Advanced zeigt alle Einstellungen."
+                        : "Auto fills catalog defaults. Minimal shows required fields, Normal and Intermediate reveal more. Advanced shows all settings."}}
                 });
-                for (std::size_t n = 0; n < OwnerPlan::Fields.size(); ++n) {
+                if (current->source) fields.push_back({{"type", "toggle"}, {"id", "enabled"}, {"label", "Enabled"},
+                     {"notify", true}, {"value", current->enabled ? "true" : "false"}});
+                for (std::size_t n = 0; current->source && n < OwnerPlan::Fields.size(); ++n) {
                     const auto& spec = OwnerPlan::Fields[n];
+                    const auto preset = current->Default(spec.key);
+                    if (current->depth != "auto" && !preset.empty() && preset == current->values[n]) continue;
                     auto input = Input(spec.key, spec.label, current->values[n], spec.hint);
                     input["group"] = n < 2 ? "Git" : n < 4 ? "Build" : n < 5 ? "Runtime" : "Network";
-                    input["description"] = spec.hint;
+                    input["description"] = preset.empty() ? spec.hint : "Default · " + preset;
                     fields.push_back(std::move(input));
+                }
+                if (current->containerSettings) {
+                    const auto runtime = current->Profile().at("runtime");
+                    const bool advanced = current->depth == "advanced" || current->depth == "intermediate";
+                    if (advanced || current->depth == "normal" || !current->cpuShares.empty() || current->Required("cpu_shares")) {
+                        auto input = Input("cpu_shares", "CPU shares", current->cpuShares,
+                            current->Required("cpu_shares") ? "Required" : "Default · " + runtime.at("cpu_shares").dump());
+                        input["group"] = "Runtime";
+                        input["description"] = "Relative CPU weight · 128–8192";
+                        fields.push_back(std::move(input));
+                    }
+                    if (advanced || !current->restart.empty() || current->Required("restart"))
+                        fields.push_back({{"type", "select"}, {"id", "restart"}, {"label", "Restart policy"},
+                            {"value", current->restart.empty() ? "Default" : current->restart},
+                            {"options", Json::array({"Default", "unless-stopped", "always"})},
+                            {"description", "Default · " + runtime.at("restart").get<std::string>()}});
+                }
+                if ((current->depth == "advanced" && current->Laravel()) || !current->keyPolicy.empty()) {
+                    fields.push_back({{"id", "keyforge"}, {"label", "APP_KEY · KeyForge"},
+                        {"description", current->keyPolicy.empty() ? "Select a KeyForge reference" :
+                           current->KeyReference() + (current->keyPolicy == "create" ? " · Create if missing" : " · Existing")}});
                 }
                 fields.push_back({{"id", "save"}, {"label", "Save draft"}});
                 fields.push_back({{"id", "discard"}, {"label", "Discard"}});
                 const auto response = Ask({
-                    {"kind", "form"}, {"title", "Edit services"}, {"subtitle", "Owner plan   /   " + current->id}, {"layout", "service"},
+                    {"kind", "form"}, {"title", "Edit services"}, {"subtitle", catalog_ + "   /   " + current->id}, {"layout", current->source ? "service" : "form"},
                     {"index", focus}, {"mouse", mouse_}, {"items", std::move(fields)},
                     {"notice", error + ServiceSummary(*current)},
                     {"help", "Select a service with the arrow keys. Enter moves to its settings. "
@@ -507,6 +583,8 @@ private:
                     current = std::find_if(services.begin(), services.end(),
                         [&](const auto& row) { return row.id == values.at("service"); });
                     OwnerPlan::Check(current != services.end());
+                } else if (action == "keyforge") {
+                    KeyForge(*current);
                 } else if (action == "save") {
                     try {
                         const bool normalized = draft.Save();
@@ -515,13 +593,13 @@ private:
                                   ". Select Validate plan to check the catalog and dependencies.";
                         return;
                     } catch (const std::exception&) {
-                        error = "Save failed. Check source values, permissions and external file changes.\n";
+                        error = "Save failed. Check CPU shares (128–8192), service settings, permissions and external edits.\n";
                     }
-                } else OwnerPlan::Check(action == "enabled");
+                } else OwnerPlan::Check(action == "enabled" || action == "configuration_depth");
             }
         } catch (const std::exception&) {
             showMap_ = false;
-            notice_ = "Cannot edit this file. Select an owner plan in your own folder with no symbolic links (chmod 600).";
+            notice_ = "Cannot edit this file. Select a plan in your own folder with no symbolic links (chmod 600).";
         }
     }
 

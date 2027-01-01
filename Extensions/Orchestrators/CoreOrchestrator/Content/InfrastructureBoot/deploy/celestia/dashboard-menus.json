@@ -9,6 +9,7 @@
       "empty": "No service instances match this view.",
       "unavailable": "Service observations are unavailable. Refresh before changing traffic.",
       "commands": {
+        "service.resources": {"source": "managed", "fields": {"restart": "select"}, "optional": {"weight": "number"}},
         "weight": {"source": "mesh", "fields": {"weight": "number"}},
         "offline": {"source": "mesh", "danger": true},
         "restore": {"source": "mesh"}
@@ -54,6 +55,9 @@
       "empty": "No delegated DNS zones match this view.",
       "unavailable": "The DNS worker has no current observation. Refresh before editing records.",
       "commands": {
+        "dns.record.add": {"source": "dns", "fields": {"name": "text", "type": "select", "value": "text", "ttl": "number", "proxy": "select", "comment": "text"}},
+        "dns.record.edit": {"source": "dns", "fields": {"name": "text", "type": "select", "value": "text", "ttl": "number", "proxy": "select", "comment": "text"}},
+        "dns.record.remove": {"source": "dns", "danger": true},
         "dns.zone": {
           "source": "ops",
           "fields": {
@@ -90,10 +94,12 @@
     {
       "id": "vpn",
       "label": "VPN profiles",
-      "description": "Download your device's WireGuard profile after personal two-factor verification. Keep the .conf file on that device.",
+      "description": "Create or revoke a personal WireGuard profile. Downloads require fresh two-factor verification. Keep the .conf file on its device.",
       "empty": "No personal WireGuard profiles match this view. Ask a network administrator to enroll your device.",
-      "unavailable": "WireGuard downloads are unavailable. Check the KeyForge worker and refresh.",
+      "unavailable": "WireGuard is unavailable. Check device provisioning or the KeyForge download worker.",
       "commands": {
+        "vpn.create": {"source": "key", "mode": "download", "fields": {"device": "text", "otp": "secret"}},
+        "vpn.revoke": {"source": "key", "mode": "review", "danger": true},
         "download": {"source": "key", "mode": "download", "fields": {"otp": "secret"}}
       }
     },
@@ -130,6 +136,31 @@
         "backup.watch": {"source": "ops"},
         "staging.sync": {"source": "ops", "danger": true},
         "staging.users": {"source": "ops", "danger": true}
+      }
+    },
+    {
+      "id": "keyforge",
+      "label": "KeyForge",
+      "description": "Review per-service application keys, save an existing binding or stage a new version. Values stay on the host.",
+      "empty": "No Laravel applications are managed here.",
+      "unavailable": "Check the owner management service.",
+      "commands": {
+        "forge.adopt": {"source": "managed"},
+        "forge.create": {"source": "managed", "fields": {"alias": "text"}},
+        "forge.assign": {"source": "managed", "danger": true, "fields": {"alias": "select"}},
+        "rotation.policy": {"source": "managed", "fields": {"enabled": "select"}},
+        "rotation.inspect": {"source": "managed"},
+        "rotation.run": {"source": "managed", "danger": true, "fields": {"backup": "select"}}
+      }
+    },
+    {
+      "id": "services",
+      "label": "Service builds",
+      "description": "Choose a Celestia extension, connect its ContentForge packages and review the image build.",
+      "empty": "No service extensions are approved for this network. Configure the service builder on the owner host.",
+      "unavailable": "Service builds are unavailable. Check the owner build worker.",
+      "commands": {
+        "build.image": {"source": "build", "fields": {"name": "text", "binary": "select", "args": "text", "env": "text", "packages": "text"}}
       }
     }
   ]

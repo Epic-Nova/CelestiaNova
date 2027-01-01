@@ -18,7 +18,10 @@ import time
 NAME = 'cn-owner-celestia'
 BASE = Path('/opt/infrastructureboot')
 ORIGINAL = {
-    'dashboard.py': ['1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
+    'dashboard_dns.py': [],
+    'dashboard-menus.schema.json': ['1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',],
+    'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',],
+    'dashboard.py': ['c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
                          '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb'],
     'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
@@ -27,10 +30,10 @@ ORIGINAL = {
                                 '362df852063254a0b45982413ba79dd024f2b3e7d10f2709f332e1686300c6fe'],
     # cb3f8da shipped with server builds. The inventory-only repair updated
     # dashboard.py independently, leaving this module at its original revision.
-    'owner_dashboard.py': ['ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
+    'owner_dashboard.py': ['474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
                          'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0'],
-    'dashboard-menus.json': ['45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
+    'dashboard-menus.json': ['d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
 }
 
 
@@ -50,12 +53,22 @@ def patch_modules(payload, restore=False, uid=0):
         if restore and restore is not True and name not in restore:
             continue
         path=BASE/name
+        if name=='dashboard_dns.py' and not os.path.lexists(path):
+            if restore:
+                continue
+            new=base64.b64decode(payload[name], validate=True)
+            compile(new,name,'exec')
+            changes.append((path,None,None,new))
+            continue
         info=path.lstat()
         if path.resolve(strict=True)!=path or info.st_uid!=uid or not stat.S_ISREG(info.st_mode):
             raise RuntimeError('Unexpected module location')
         old=path.read_bytes()
         new=base64.b64decode(payload[name], validate=True)
         backup=path.with_suffix(path.suffix+'.pre-'+hashlib.sha256(new).hexdigest()[:12])
+        if restore and name=='dashboard_dns.py' and old==new:
+            changes.append((path,None,None,new))
+            continue
         if restore:
             if old!=new or not backup.exists():
                 continue
@@ -76,7 +89,15 @@ def patch_modules(payload, restore=False, uid=0):
     saved=[]
     try:
         for path,backup,info,new in changes:
-            if restore:
+            if backup is None:
+                if restore:
+                    path.unlink()
+                else:
+                    with path.open('xb') as f:
+                        saved.append((path,None))
+                        f.write(new)
+                        os.fchmod(f.fileno(),0o644)
+            elif restore:
                 os.replace(backup,path)
             else:
                 os.link(path,backup)
@@ -84,7 +105,9 @@ def patch_modules(payload, restore=False, uid=0):
                 replace(path,new,info)
     except BaseException:
         for path,backup in reversed(saved):
-            if path.samefile(backup):
+            if backup is None:
+                path.unlink()
+            elif path.samefile(backup):
                 backup.unlink()
             else:
                 os.replace(backup,path)
@@ -105,7 +128,82 @@ def restart():
     raise RuntimeError('Primary health timeout')
 
 
-def upgrade(root, payload, program):
+SOCKET_UNIT = """[Unit]
+Description=Celestia owner service controls
+[Socket]
+ListenStream=/etc/celestia-owner/secrets/celestia/manage.sock
+Accept=yes
+SocketMode=0660
+SocketGroup=10001
+RemoveOnStop=yes
+MaxConnections=16
+[Install]
+WantedBy=sockets.target
+"""
+SERVICE_UNIT = """[Unit]
+Description=Celestia owner service request
+[Service]
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/celestia-owner/owner_management.py
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+RuntimeMaxSec=12
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/etc/celestia-owner/native/vault /etc/celestia-owner/.deployment.lock -/var/lib/celestia-owner-rotation -/var/lib/celestia-owner-builds/queue
+"""
+
+
+def install_management(root, worker, created):
+    vault=root/'native/vault'
+    if (vault.resolve(strict=True)!=vault or vault.stat().st_uid!=10001
+            or not vault.is_dir() or stat.S_IMODE(vault.stat().st_mode)!=0o700):
+        raise RuntimeError('Check the native owner vault before enabling management')
+    source = base64.b64decode(worker, validate=True)
+    compile(source, 'owner_management.py', 'exec')
+    folder = Path('/usr/local/lib/celestia-owner')
+    folder.mkdir(mode=0o755, exist_ok=True)
+    socket_path = root/'secrets/celestia/manage.sock'
+    if (socket_path.exists() or socket_path.is_symlink()) and (
+            socket_path.resolve() != socket_path or not socket_path.is_socket() or socket_path.stat().st_uid):
+        raise RuntimeError('Unexpected management socket')
+    unit = 'celestia-owner-management'
+    files = {folder/'owner_management.py': source,
+             Path('/etc/systemd/system/'+unit+'.socket'): SOCKET_UNIT.encode(),
+             Path('/etc/systemd/system/'+unit+'@.service'): SERVICE_UNIT.encode()}
+    for path, data in files.items():
+        parent=path.parent.stat()
+        if path.parent.resolve()!=path.parent or parent.st_uid or parent.st_mode & 0o022:
+            raise RuntimeError('Unsafe management installation directory')
+        if path.exists() or path.is_symlink():
+            if (path.is_symlink() or not path.is_file() or path.stat().st_uid or
+                    path.stat().st_mode & 0o022 or path.read_bytes()!=data):
+                raise RuntimeError('Unexpected management file: '+path.name)
+    existing=[p for p in files if p.exists()]
+    if existing:
+        if len(existing)!=len(files) or not socket_path.is_socket():
+            raise RuntimeError('Partial management installation. Review the existing service first.')
+        return
+    if socket_path.exists():
+        raise RuntimeError('Unrecognized management socket')
+    for path, data in files.items():
+        if not path.exists():
+            with path.open('xb') as out:
+                created.append(path)
+                out.write(data)
+                os.fchmod(out.fileno(),0o644)
+    subprocess.run(['systemctl','daemon-reload'],check=True)
+    subprocess.run(['systemctl','enable','--now',unit+'.socket'],check=True)
+    if not socket_path.is_socket() or socket_path.stat().st_gid!=10001:
+        raise RuntimeError('Management socket unavailable')
+
+
+def upgrade(root, payload, program, worker=None):
     path=root/'secrets/celestia/dashboard-owner.json'
     info=path.lstat()
     if path.resolve(strict=True)!=path or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode)!=0o600:
@@ -134,10 +232,13 @@ def upgrade(root, payload, program):
         return json.loads(docker('exec','-i','-u','0',NAME,'python3','-IB','-',data=command.encode()))
     signal.signal(signal.SIGHUP,signal.SIG_IGN)
     changes=update(False)
+    created=[]
     try:
+        if worker:
+            install_management(root, worker, created)
         if path.read_bytes()!=raw:
             raise RuntimeError('Owner configuration changed')
-        if changes or cfg!=json.loads(raw):
+        if changes or worker or cfg!=json.loads(raw):
             replace(path,json.dumps(cfg).encode(),info)
             print('Restarting the Primary. Existing websites remain online.',flush=True)
             restart()
@@ -146,9 +247,24 @@ def upgrade(root, payload, program):
                      "print(len(d['catalog']['packages']))")
         if int(count)!=len(cfg['packages']):
             raise RuntimeError('Catalog mismatch')
+        if worker:
+            probe = docker('exec', NAME,'python3','-IBc',
+                     "import sys,json; sys.path.insert(0,'/opt/infrastructureboot'); import dashboard; "
+                     "d=json.load(open('/state/dashboard/dashboard.json')); account=next(iter(d['operators'])); "
+                     "assert d['operators'][account]['management']; rows=dashboard.management(account); "
+                     "print(len(rows),sum('versions' in row for row in rows.values()))")
+            count_services, keysets=map(int,probe.split())
+            if not count_services:
+                raise RuntimeError('No matching installed containers')
+            print('Service controls verified:',count_services,'containers,',keysets,'Laravel key sets')
         print('Primary healthy. Installed package count:',count)
     except BaseException:
         print('Restoring previous controls.',file=sys.stderr)
+        if created:
+            subprocess.run(['systemctl','disable','--now','celestia-owner-management.socket'], check=False)
+            for created_file in reversed(created):
+                created_file.unlink(missing_ok=True)
+            subprocess.run(['systemctl','daemon-reload'],check=False)
         if path.read_bytes()==json.dumps(cfg).encode():
             replace(path,raw,info)
         if changes:
@@ -157,7 +273,7 @@ def upgrade(root, payload, program):
         raise
 
 
-def send(workspace):
+def send(workspace, management=False):
     import owner
     import owner_receiver
     cfg=json.loads(owner.private(workspace,'owner.json'))
@@ -167,13 +283,14 @@ def send(workspace):
         raise ValueError('Check owner identity')
     folder=Path(__file__).resolve().parents[1]/'deploy/celestia'
     payload={name:base64.b64encode((folder/name).read_bytes()).decode() for name in ORIGINAL}
+    worker=base64.b64encode(Path(__file__).with_name('owner_management.py').read_bytes()).decode() if management else None
     program=Path(__file__).read_text().split('\ndef send(')[0]
     remote=program+'\n'+inspect.getsource(owner_receiver.public_catalog)+"""
 root=Path('/etc/celestia-owner')
 with (root/'.deployment.lock').open('a') as lock, (root/'.dns-policy.lock').open('a') as dns:
     for f in (lock,dns):
         fcntl.flock(f,fcntl.LOCK_EX | fcntl.LOCK_NB)
-    upgrade(root, """+repr(payload)+","+repr(program)+")"
+    upgrade(root, """+repr(payload)+","+repr(program)+","+repr(worker)+")"
     with owner.bootstrap.owner_connection(identity,pin) as ssh:
         subprocess.run([*ssh,'sudo -n /usr/bin/python3 -IB -'],input=remote.encode(),
                        env=owner.bootstrap.fido_env(),check=True)
@@ -182,4 +299,6 @@ with (root/'.deployment.lock').open('a') as lock, (root/'.dns-policy.lock').open
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
-    send(parser.parse_args().workspace.expanduser().resolve())
+    parser.add_argument('--management',action='store_true',help='Install owner-only Docker tuning and KeyForge application key controls')
+    args=parser.parse_args()
+    send(args.workspace.expanduser().resolve(), args.management)

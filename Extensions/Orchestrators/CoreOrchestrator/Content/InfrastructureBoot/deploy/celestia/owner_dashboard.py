@@ -69,7 +69,8 @@ def configure(file, root):
     advanced = secrets / "dashboard-workers.json"
     workers = private_json(advanced) if advanced.exists() else {}
     profiles = workers.get("profiles", {})
-    require(set(workers) <= {"profiles", "keys", "integrations"} and len(profiles) <= 32)
+    require(set(workers) <= {"profiles", "keys", "integrations", "vpn"} and len(profiles) <= 32)
+    require(type(workers.get("vpn", False)) is bool)
     if "keys" in workers:
         require(set(workers["keys"]) == {"socket", "uid"})
     if "integrations" in workers:
@@ -93,7 +94,12 @@ def configure(file, root):
     access = dict(networks=list(networks), sites=sorted({rule["network"] for rule in rules.values()}),
                   menus=["instances", "gateways", "sites", "dns", "mail", "vpn", "certificates",
                          "fleet", "backups"], packages=True,
-                  keys="keys" in workers, profiles={k: p["commands"] for k, p in profiles.items()})
+                  keys="keys" in workers, vpn=workers.get("vpn", False), profiles={k: p["commands"] for k, p in profiles.items()})
+    if (secrets / "dns.sock").is_socket():
+        access.update(dns=access["sites"])
+    if (secrets / "manage.sock").is_socket():
+        access.update(management=True)
+        access["menus"].extend(["keyforge", "services"])
     write_json(root / "dashboard.json", dict(schema_version=1, networks=networks, operators={account: access},
                sites=sites, operations=dict(profiles=profiles), keys=workers.get("keys"), packages=packages, catalog=cfg.get("catalog", {}),
                delegation=str(root / "delegation.json")))

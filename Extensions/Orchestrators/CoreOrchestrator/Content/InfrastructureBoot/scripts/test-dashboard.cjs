@@ -58,6 +58,10 @@ async function run(){
      let data='';for await(const part of req)data+=part;
      const body=JSON.parse(data||'{}');
      const reply=(status,out)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(out))};
+     if(req.url==='/api/v1/authentication/validate' && req.headers.authorization==='Bearer '+bearer)
+       return reply(200,{valid:true,payload:{sub:['authenticatable_id:'+account,'account_id:'+account],
+         Roles:['com.epicnova.roles.network-administrator'],aud:['com.epicnova.portal'],token_use:'portal_account',
+         client_id:client,Scopes:['portal.network.read']}});
      if(req.url==='/api/v1/authentication/challenges' && body.client_id===client) return reply(201,{
        challenge_id:challenge,provider_id:'com.epicnova.authentication_provider.password',
        submission_nonce:submission,expires_in:300,step:{id:'password',type:'knowledge',label_key:'auth.step.password.label',
@@ -138,17 +142,43 @@ async function run(){
      assert.equal(stale,403);
      await click('Connect to Celestia');
      await click('Approve connection');
+     await page.locator('#nc-explore').waitFor();
+     assert.equal(await page.locator('#nc-workspace').isVisible(),false);
+     await click('Explore resources');
      await page.locator('#nc-rows .nc-row').first().waitFor();
      assert.equal(await page.locator('#nc-layers button').count(),4);
      assert.ok(!(await page.content()).includes(token));
+     const management=!!process.env.TEST_OWNER_MANAGEMENT;
+     assert.equal(await page.locator('[data-depth="auto"]').getAttribute('aria-pressed'),'true');
+     await page.locator('#portal-menu-toggle').click();
+     await click('Advanced');
+     assert.equal(await page.locator('[data-depth="advanced"]').getAttribute('aria-pressed'),'true');
      assert.deepEqual(await page.locator('#nc-tabs button').evaluateAll(tabs=>tabs.map(t=>t.dataset.section)),
-       ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups', 'packages']);
+       ['', 'instances', 'gateways', 'sites', 'dns', 'mail', 'vpn', 'certificates', 'fleet', 'backups', ...(management?['keyforge','services']:[]), 'packages']);
      for (const id of ['mail','vpn','certificates','sites','instances','dns','fleet','gateways','backups']) {
+       await page.goto(origin+'/network/management/');
        await page.locator('a[href="/network/control/'+id+'/"]').first().click();
        await page.locator('[data-control][data-section="'+id+'"] #nc-workspace').waitFor({timeout:6000});
        assert.equal(await page.locator('.nc-orbits').isVisible(),false);
        assert.equal(await page.locator('#nc-tabs').isVisible(),false);
        if(id!=='dns')assert.equal(await page.locator('#nc-guide').isVisible(),false);
+       if(id==='dns' && management){
+         await page.locator('#nc-record').click();
+         await click('Continue');
+         const proxy=page.locator('#nc-inputs [name=proxy]');
+         await proxy.selectOption('Proxied');
+         await page.locator('#nc-inputs [name=type]').selectOption('TXT');
+         assert.equal(await proxy.isDisabled(),true);
+         assert.equal(await proxy.inputValue(),'DNS only');
+         await page.locator('#nc-inputs [name=name]').fill('_portal');
+         await page.locator('#nc-inputs [name=value]').fill('operator-test');
+         await click('Review');
+         await click('Confirm change');
+         await page.getByText(/Cloudflare confirmed the record change/).waitFor();
+         await page.locator('#nc-record-type').selectOption('TXT');
+         assert.deepEqual(await page.locator('#nc-rows .nc-row b').allTextContents(),['_portal.example.net']);
+         await page.locator('#nc-record-type').selectOption('');
+       }
        if(id==='mail'){
          await page.locator('#nc-mail a[href="/network/control/vpn/"]').waitFor({timeout:3000});
          await page.locator('#nc-mail a[href="https://mlsrv1.epicnova.net/admin/"]').waitFor({timeout:3000});
@@ -158,7 +188,46 @@ async function run(){
        }
      }
      await page.goto(origin+'/network/control/');
-     await click('Services');
+     await page.locator('#nc-tabs [data-section=instances]').click();
+     if(management){
+       await page.locator('#nc-rows .nc-row').filter({hasText:'novaverse'}).click();
+       await page.locator('#portal-menu-toggle').click();
+       await click('Auto');
+       assert.equal(await page.locator('.nc-key-ref').count(),0);
+       await page.locator('#portal-menu-toggle').click();
+       await click('Advanced');
+       await page.locator('#nc-details button').filter({hasText:'KeyForge'}).click();
+       await click('Create key version');
+       await page.locator('[name=alias]').fill('rotation-2');
+       await click('Review');
+       await click('Confirm change');
+       await page.getByText('Version created in test vault.').waitFor();
+       await click('Tune container');
+       assert.equal(await page.locator('[name=weight]').inputValue(),'1024');
+       await click('Cancel');
+       await page.locator('#nc-tabs button[data-section=keyforge]').click();
+       await page.locator('#nc-rows .nc-row').filter({hasText:'auth-api'}).click();
+       await click('Rotate Auth key');
+       const backup=page.locator('[name=backup]');
+       assert.equal(await backup.isChecked(),false);
+       await backup.check();
+       await click('Review');
+       await page.getByText(/Pause Auth, re-encrypt/).waitFor();
+       await click('Confirm change');
+       await page.getByText('Rotation approved in test vault.').waitFor();
+       await page.locator('#nc-tabs [data-section=services]').click();
+       await click('New service');
+       await click('Continue');
+       await page.locator('[name=name]').fill('sample');
+       await click('Continue');
+       assert.equal(await page.locator('.en-reference-editor input[type=checkbox]').isChecked(),true);
+       await click('Continue');
+       await page.locator('.en-reference-editor select').selectOption('keyforge://test/token');
+       await click('Review');
+       await click('Confirm change');
+       await page.getByText('Test image built.').waitFor();
+       await page.locator('#nc-tabs [data-section=instances]').click();
+     }
      await screenshot('control');
      await click('VPN profiles');
      await page.locator('#nc-help').waitFor();
@@ -169,7 +238,22 @@ async function run(){
        await screenshot('mobile');
        await page.setViewportSize({width:1460,height:1000});
      };
-     if(otp){
+     if(management){
+       await click('Create and download .conf');
+       await page.locator('[name=device]').fill('lab');
+       await page.locator('[name=otp]').fill('000000');
+       const saving=page.waitForEvent('download');
+       await click('Download');
+       const file=await saving;
+       assert.equal(file.suggestedFilename(),'vpn-123456789ab.conf');
+       await file.delete();
+       const device=page.locator('#nc-rows .nc-row').filter({hasText:'lab'});
+       await device.click();
+       await click('Revoke device');
+       await click('Review');
+       await click('Confirm change');
+       await device.waitFor({state:'detached'});
+     }else if(otp){
        await page.getByRole('button',{name:'Download .conf'}).waitFor();
        await screenshot('vpn');
        await mobile();
@@ -188,13 +272,14 @@ async function run(){
      }else{
        await page.locator('#nc-rows .nc-empty').waitFor();
        assert.equal(await page.locator('#nc-details button').count(),0);
-       await click('Services');
+       await page.locator('#nc-tabs [data-section=instances]').click();
        await mobile();
      }
      await page.locator('#nc-layers .nc-third').click();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),2);
      await click('All layers');
-     await click('Services');
+     await page.locator('#nc-tabs [data-section=instances]').click();
+     await page.locator('#nc-rows .nc-row').filter({hasText:'blue'}).click();
      await click('Edit weight');
      await page.locator('[name=weight]').fill('33');
      await click('Review');
@@ -245,7 +330,7 @@ async function run(){
      await page.getByText('Sign in to Nova ID again to continue.').waitFor();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),0);
      assert.deepEqual(errs,[]);
-     console.log('PASS portal login, CSRF, approval, four networks, ten menus, Git source assignment, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
+     console.log('PASS portal login, CSRF, approval, four networks, owner menus, Git source assignment, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
    }catch(error){
      console.log('Feedback:',await page.locator('#nc-feedback').textContent().catch(()=>''),await page.locator('#nc-error').textContent().catch(()=>''),errs);
      throw error;

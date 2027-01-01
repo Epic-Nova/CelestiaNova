@@ -2,6 +2,7 @@
 import contextlib
 import gzip
 import io
+import json
 import os
 from owner_language import tr
 from pathlib import Path, PurePosixPath
@@ -25,16 +26,21 @@ class BuildInputError(ValueError):
     """Safe preflight diagnostics, restricted to validated paths and known filenames."""
 
 
-def check_draft(workspace, path):
+def check_draft(workspace, path, *, summary=False):
     """Use the same value-free diagnostics as Canvas. Never echo Node stderr."""
     try:
-        proc = subprocess.run(["node", HERE/"control.mjs", workspace, "owner-check", path, "owner"],
+        args = ["node", HERE/"control.mjs", workspace, "owner-check", path, "owner"]
+        if summary:
+            args.append("profile-summary")
+        proc = subprocess.run(args,
                               cwd=HERE, capture_output=True, stdin=subprocess.DEVNULL, timeout=30)
     except FileNotFoundError:
         raise BuildInputError(tr('Install Node.js 22+ and reopen the menu.', "Node.js fehlt. Installiere Node.js 22+ und öffne das Menü erneut.")) from None
     except subprocess.TimeoutExpired:
         raise BuildInputError(tr('Local plan validation timed out.', "Die lokale Planprüfung hat zu lange gedauert.")) from None
     line = proc.stdout.removesuffix(b"\n")
+    if summary and proc.returncode == 0 and len(line)<65536:
+        return json.loads(line)
     if len(line) < 1024 and all(32 <= ch <= 126 for ch in line):
         if proc.returncode == 0 and line.startswith(b"Plan validated. "):
             return

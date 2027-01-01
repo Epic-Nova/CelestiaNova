@@ -60,6 +60,66 @@ class TestOwner(unittest.TestCase):
                 owner.environment(raw,'fixture')
         self.assertEqual(owner.environment(b'VALUE=$(noop)','fixture'),'VALUE=$(noop)')
 
+    def test_laravel_keyforge_projection_never_rotates_on_retry(self):
+        with self.assertRaises(ValueError):
+            owner.environment(b'APP_KEY=bad','novaverse',vault_key=True)
+        vault=self.root/'native/vault'
+        vault.mkdir(mode=0o700,parents=True)
+        env=self.root/'env/novaverse.env'
+        env.parent.mkdir()
+        target=vault/'keyforge_content-novaverse-owner-app-key'
+        assignment=dict(ref='keyforge://novaverse/APP_KEY',policy='existing')
+        req=dict(native_roles=True,app_keys={'novaverse':assignment},
+                 env={'novaverse':owner.environment(b'APP_KEY=\n','novaverse',vault_key=True)},
+                 sources={'novaverse':{'dockerfile':'@celestia/laravel'}})
+        with patch.object(receiver,'ROOT',self.root), patch.object(receiver,'KEYFORGE_UID',os.geteuid()), \
+                patch.object(os,'fchown'):
+            with self.assertRaises(RuntimeError):
+                receiver.resolve_app_keys(req)
+            self.assertFalse(target.exists() or env.exists())
+            assignment['policy']='create'
+            receiver.resolve_app_keys(req)
+            key=target.read_bytes()
+            self.assertEqual(len(key),51)
+            self.assertEqual(len(base64.b64decode(key[7:],validate=True)),32)
+            self.assertEqual(target.stat().st_mode & 0o777,0o600)
+            self.assertEqual(env.read_bytes(),b'APP_KEY='+key+b'\n')
+            self.assertNotIn(key.decode(),json.dumps(req))
+            for policy in ('existing','create'):
+                assignment['policy']=policy
+                receiver.resolve_app_keys(req)
+                self.assertEqual(target.read_bytes(),key)
+            req['env']['novaverse']='APP_KEY=conflict\n'
+            with self.assertRaisesRegex(RuntimeError,'Conflicting'):
+                receiver.resolve_app_keys(req)
+            self.assertEqual(target.read_bytes(),key)
+            self.assertEqual(env.read_bytes(),b'APP_KEY='+key+b'\n')
+            req['env']['novaverse']='APP_KEY=\n'
+            target.chmod(0o644)
+            with self.assertRaises(RuntimeError):
+                receiver.resolve_app_keys(req)
+            target.unlink()
+            target.symlink_to(env)
+            with self.assertRaises(OSError):
+                receiver.resolve_app_keys(req)
+            self.assertEqual(env.read_bytes(),b'APP_KEY='+key+b'\n')
+
+    def test_runtime_settings_reach_the_container_only(self):
+        req=dict(attempt='test',sources={},runtime={'redis':dict(cpu_shares=256,restart='always')})
+        calls=[]
+        def run(*cmd,**kwargs):
+            calls.append(cmd)
+            return '0'
+        with patch.object(receiver,'ROOT',self.root),patch.object(receiver,'run',side_effect=run), \
+                patch.object(receiver,'wait_service'):
+            receiver.launch('redis','immutable','192.0.2.1',req)
+            create=next(c for c in calls if c[:2]==('docker','create'))
+            self.assertEqual(create[create.index('--cpu-shares')+1],'256')
+            self.assertEqual(create[create.index('--restart')+1],'always')
+            req['runtime']['redis']['cpu_shares']=True
+            with self.assertRaises(RuntimeError):
+                receiver.launch('redis','immutable','192.0.2.1',req)
+
     def test_no_secret_or_substitution_in_build_context(self):
         repo=self.root/'repo'
         repo.mkdir()
@@ -144,6 +204,23 @@ class TestOwner(unittest.TestCase):
         self.assertIn('INFRA_KEYFORGE_AUTHORITY_URL=https://keyforge.internal:8070',native['env']['auth-api'])
         self.assertNotIn('auth-api/infra_auth_jwk',native['files'])
         self.assertNotIn('gateway/client-key.pem',native['files'])
+        selected=json.loads(json.dumps(p))
+        nodes={n['id']:n for n in selected['nodes']}
+        nodes['novaverse'].update(configuration_depth='advanced',app_key_ref='keyforge://novaverse/APP_KEY',
+                                  app_key_policy='create')
+        nodes['gateway'].update(configuration_depth='advanced',runtime={'cpu_shares':2048})
+        nodes['redis']['configuration_depth']='minimal'
+        old=self.root/'env/novaverse.env'
+        old.write_text('APP_KEY=\n')
+        owner.validate(self.root,selected,True)
+        _,_,active=owner.collect(self.root,selected)
+        self.assertEqual(active['configuration_depths']['mariadb'],'auto')
+        self.assertEqual(active['configuration_depths']['gateway'],'advanced')
+        self.assertEqual(active['runtime']['redis'],dict(cpu_shares=256,restart='unless-stopped'))
+        self.assertEqual(active['runtime']['gateway']['cpu_shares'],2048)
+        self.assertEqual(active['app_keys']['novaverse'],dict(ref='keyforge://novaverse/APP_KEY',policy='create'))
+        self.assertEqual(active['env']['novaverse'],'APP_KEY=\n')
+        old.write_text('APP_KEY=synthetic\n')
         (self.root/'owner.json').write_text(json.dumps(settings))
         for name in owner.AUTH_FILES:
             (self.root/'secrets/auth-api'/name).write_text('test-only')

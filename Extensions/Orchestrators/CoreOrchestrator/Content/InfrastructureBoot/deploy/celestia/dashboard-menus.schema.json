@@ -44,14 +44,18 @@
       "additionalProperties": false,
       "required": ["source"],
       "properties": {
-        "source": {"enum": ["mesh", "ops", "key", "onboarding", "site"]},
+        "source": {"enum": ["mesh", "ops", "key", "onboarding", "site", "managed", "dns", "build"]},
         "mode": {"enum": ["review", "download"], "default": "review"},
         "danger": {"type": "boolean", "default": false},
         "fields": {"$ref": "#/$defs/inputs"},
         "optional": {"$ref": "#/$defs/inputs"}
       },
       "if": {"properties": {"source": {"const": "key"}}},
-      "then": {"required": ["mode"], "properties": {"mode": {"const": "download"}}},
+      "then": {"required": ["mode"], "oneOf": [
+        {"properties": {"mode": {"const": "download"}}},
+        {"required": ["danger"], "properties": {"mode": {"const": "review"}, "danger": {"const": true}},
+         "not": {"anyOf": [{"required": ["fields"]}, {"required": ["optional"]}]}}
+      ]},
       "else": {"properties": {"mode": {"const": "review"}}}
     }
   }

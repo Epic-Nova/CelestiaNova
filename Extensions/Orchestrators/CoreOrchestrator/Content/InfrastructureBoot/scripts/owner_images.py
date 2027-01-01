@@ -78,8 +78,8 @@ def review(ui, workspace, save):
         if action=='build':
             pinned=config.get('server_build') or dict(celestia=owner_build.revision(),providers=owner_build.PROVIDER_REV)
             owner_build.check(pinned)
-            ui.confirm(tr('Build six images for ten roles on Ubuntu? The server downloads upstream bases and dependencies. Missing app and Redis secrets are generated locally.',
-                          'Sechs Images für zehn Rollen auf Ubuntu bauen? Der Server lädt Basisimages und Abhängigkeiten. Fehlende App- und Redis-Schlüssel werden lokal erzeugt.')
+            ui.confirm(tr('Build six images for ten roles on Ubuntu? The server downloads upstream bases and dependencies. Assigned APP_KEY credentials are resolved by KeyForge on the host. Other missing app and Redis secrets are generated locally.',
+                          'Sechs Images für zehn Rollen auf Ubuntu bauen? Der Server lädt Basisimages und Abhängigkeiten. Zugewiesene APP_KEY-Werte kommen aus KeyForge auf dem Server. Andere fehlende App- und Redis-Schlüssel werden lokal erzeugt.')
                        +'\n\nCelestiaNova   '+pinned['celestia']+'\nNova-Authentication-Providers   '+pinned['providers'])
             config['server_build']=pinned
             config['images']=dict.fromkeys(owner.CORE,'')
