@@ -92,3 +92,8 @@ class Management(unittest.TestCase):
     def test_changed_image_excluded(self):
         self.info['image']='sha256:'+'2'*64
         self.assertEqual(broker.handle(self.request()),{})
+
+    def test_inventory_reports_the_observed_image_without_the_container_id(self):
+        response = broker.handle(self.request())[self.role]
+        self.assertEqual(response['image_id'], self.info['image'])
+        self.assertFalse(response.keys() & {'cid','reference','image'})

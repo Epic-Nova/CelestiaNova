@@ -191,6 +191,8 @@ def inventory(marker, containers):
                 data['invalid_binding'] = True
         data['revision'] = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         result[role] = {k: v for k, v in data.items() if k not in ('cid', 'image', 'reference')}
+        if re.fullmatch(r'sha256:[a-f0-9]{64}', info['image']):
+            result[role]['image_id'] = info['image']
     return result
 
 

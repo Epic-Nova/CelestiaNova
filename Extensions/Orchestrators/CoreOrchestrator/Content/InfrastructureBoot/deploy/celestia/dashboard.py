@@ -96,7 +96,13 @@ def deployment_rows(cfg, access, networks, site_networks):
         for role, image in sorted(cfg.get("packages", {}).items()):
             attrs = package_attributes(image)
             source = sources.get(role, {})
-            if (source.get("digest") == image.rsplit("@", 1)[-1] and role != "network-portal"
+            pin = image.rsplit("@", 1)[-1]
+            approved = source.get("digest") == pin
+            website = None
+            owner = access.get("owner_routes") is True
+            if approved and catalog.get("containers", {}).get(role) == "cn-owner-" + role:
+                attrs.append(dict(label="Container name", value="cn-owner-" + role))
+            if (approved and role not in ("network-portal", "stalwart")
                     and re.fullmatch(r"https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.git",
                                      source.get("repository", ""))
                     and re.fullmatch("[a-f0-9]{40}", source.get("ref", ""))
@@ -104,8 +110,20 @@ def deployment_rows(cfg, access, networks, site_networks):
                     and (source.get("context") == "." or all(re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*", part)
                         for part in source.get("context", "").split("/")))):
                 attrs.extend(dict(label=label, value=source[key]) for label, key in [
-                    ("Domain", "domain"), ("Git repository", "repository"),
-                    ("Commit", "ref"), ("Build context", "context")])
+                    ("Git repository", "repository"), ("Commit", "ref"), ("Build context", "context")])
+                # Legacy catalogs already contain the pinned public hostname.
+                route = dict(domain=source["domain"], digest=pin, access="public")
+                if "routes" not in catalog or catalog["routes"].get(role) == route:
+                    website = sites.plan_site(cfg.get("sites", {"zones": {}}), site_networks, role, source["domain"], pin, owner)
+            elif approved and owner and role == "network-portal":
+                route = catalog.get("routes", {}).get(role, {})
+                if route.get("access") == "vpn" and route.get("digest") == pin:
+                    website = sites.plan_site(cfg["sites"], site_networks, role, route["domain"], pin, owner)
+            elif approved and owner and role == "stalwart" and catalog.get("mail_admin") is True:
+                website = sites.plan_site(cfg["sites"], site_networks, role, "mlsrv1.epicnova.net", pin, owner)
+            if website:
+                attrs.extend(a for a in website["attributes"] if a["label"] not in ("Service", "Deployment", "Pinned revision"))
+                yield website
             yield dict(id="package:" + role, network="internal", section="fleet", kind="Pinned package",
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
                        attributes=attrs,
@@ -120,7 +138,7 @@ def deployment_rows(cfg, access, networks, site_networks):
                            detail="Installed by Plan · live observations reported separately",
                            attributes=package_attributes(cfg["packages"][role]), actions=[])
         if "stalwart" in cfg.get("packages", {}) and ("stalwart" in sources or "mail" in access.get("menus", [])):
-            available = catalog.get("mail_admin") is True
+            available = catalog.get("mail_admin") is True and access.get("owner_routes") is True
             yield dict(id="service:stalwart", network="internal", section="mail", kind="Mail server",
                        name="Stalwart", status="unknown", detail="Private administration · VPN required",
                        attributes=[dict(label="Admin access", value="VPN only" if available else "Setup required"),
@@ -179,8 +197,11 @@ def managed_rows(cfg, account, revisions):
         status = ('offline' if state != 'running' else
                   {'unhealthy':'degraded', 'healthy':'healthy', 'starting':'degraded'}.get(data['health'], 'unknown'))
         attrs = [dict(label='Container', value=state), dict(label='Restart policy', value=restart),
+                 dict(label='Container name', value='cn-owner-' + role), dict(label='Package role', value=role),
                  dict(label='Plan depth', value=data.get('depth','auto').capitalize()),
                  dict(label='CPU shares', value=weight if data.get('supports_weight') else 'Unsupported on host', depth='intermediate')]
+        if re.fullmatch('sha256:[a-f0-9]{64}', data.get('image_id', '')):
+            attrs.append(dict(label='Image ID', value=data['image_id']))
         row = dict(id='managed:'+role, section='instances', name=role, kind='Container', network='internal',
                    detail=state.capitalize()+' · '+('No health probe' if data['health']=='unknown' else data['health']),
                    status=status, attributes=attrs, actions=[])
@@ -243,6 +264,34 @@ def managed_rows(cfg, account, revisions):
         yield row
 
 
+def service_links(resources):
+    """Join only authorized rows. Never copy actions, secrets or host controls."""
+    packages = {r["id"][8:]: r for r in resources if r["id"].startswith("package:")}
+    registered = {(r["detail"], a["value"]) for r in resources if r["id"].startswith("site:")
+                  for a in r["attributes"] if a["label"] == "Service"}
+    # A registered project takes over the same endpoint. Keep a distinct ID
+    # for unregistered sites so existing onboarding and assignment keep working.
+    resources[:] = [r for r in resources if not (r["id"].startswith("plan-site:")
+                    and (r["detail"], r["id"].split(":", 1)[1]) in registered)]
+    # The optional device tunnel routes dashboard HTTPS only. The worker
+    # returned these peers for this issuer and uses their opaque IDs as file
+    # names. No device addresses, recipient details or keys cross into sites.
+    portal = packages.get("network-portal")
+    if portal and any(a["label"] == "VPN URL" for a in portal["attributes"]):
+        portal["attributes"].extend(
+            dict(label="VPN profile", value="vpn-" + r["id"].split(":")[-1][:11] + ".conf")
+            for r in resources if r["section"] == "vpn" and re.fullmatch("key:vpn:[a-f0-9]{64}", r["id"]))
+    for row in resources:
+        kind, _, role = row["id"].partition(":")
+        if kind != "managed" or role not in packages:
+            continue
+        attrs = packages[role]["attributes"]
+        # A Plan digest and the observed running image are independent facts.
+        linked = {"Domain", "Zone", "Public URL", "VPN URL", "VPN IP", "VPN profile", "VPN scope",
+                  "Git repository", "Build context", "Commit"}
+        row["attributes"].extend(attr for attr in attrs if attr["label"] in linked)
+
+
 def menu_sections(resources, requested, unavailable):
     # Compute once over the entire authorized result so pagination cannot
     # change the navigation order or leak counts for other accounts.
@@ -254,7 +303,7 @@ def menu_sections(resources, requested, unavailable):
         if key not in grouped and key not in requested:
             continue
         rows = [r for r in grouped.get(key, ()) if not r["id"].startswith("onboarding:")]
-        if key in unavailable or (rows and all(not r["id"].startswith("service:") and r["status"] in ("unknown", "offline") and
+        if key in unavailable or (rows and all(not r["id"].startswith(("service:", "plan-site:")) and r["status"] in ("unknown", "offline") and
                                                 not r["actions"] for r in rows)):
             state = "unavailable"
         else:
@@ -292,7 +341,7 @@ def identifiers(values):
     return set(values)
 
 
-def traffic_items(targets, snapshot, networks):
+def traffic_items(targets, snapshot, networks, packages=()):
     authorized = {identity(t): t for t in targets}
     for row in snapshot["instances"]:
         if row["network"] not in networks or identity(row) not in authorized:
@@ -311,6 +360,8 @@ def traffic_items(targets, snapshot, networks):
                       for label, key in [("Service", "service"), ("Host", "host_id"), ("Site", "site"),
                                          ("State", "state"), ("Health", "health"), ("Version", "version"),
                                          ("Weight", "weight"), ("Revision", "instance_revision")]]
+        if row.get("role") in packages:
+            attributes.append(dict(label="Package role", value=row["role"]))
         yield dict(id="mesh:" + service + ":" + name, name=name, kind=service, network=row["network"],
                    section="gateways" if "gateway" in service else "instances",
                    status=status, detail=row["host_id"] + " · " + row["site"], attributes=attributes, actions=actions)
@@ -531,7 +582,8 @@ class Dashboard:
                 snapshot = primary_snapshot(control)
                 if snapshot["term"] != binding[2]:
                     raise Conflict
-                resources.extend(traffic_items(traffic({"action": "list"})["targets"], snapshot, networks))
+                visible = cfg.get("packages", {}) if "internal" in networks and access.get("packages") is True else {}
+                resources.extend(traffic_items(traffic({"action": "list"})["targets"], snapshot, networks, visible))
         if not rid or rid.startswith("ops:"):
             resources.extend(ops.view(operations, account))
         if (not rid or rid.startswith("site:") or rid.startswith("onboarding:")) and site_networks:
@@ -561,6 +613,7 @@ class Dashboard:
         for row in resources:
             row["actions"] = [action for action in row["actions"] if declared(row, action)]
         if op == "view":
+            service_links(resources)
             # Depth is presentational. Always authorize against the original
             # command and revalidate the complete submission on the Primary.
             for row in resources:

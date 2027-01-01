@@ -502,8 +502,8 @@ def download_mount(keys, primary_uid):
 
 
 def public_catalog(req):
-    """Project immutable package references without credentials, recipes, or private paths."""
-    packages = {}
+    """Project installed packages and their fixed listeners for the owner dashboard."""
+    packages, routes, containers = {}, {}, {}
     for role, image in sorted(req['images'].items()):
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', role):
             continue
@@ -511,8 +511,9 @@ def public_catalog(req):
         if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
             continue
         row = packages[role] = dict(digest=digest)
+        containers[role] = 'cn-owner-' + role
         src = req['sources'].get(role)
-        if not src or role == 'network-portal':
+        if not src or src.get('enabled', True) is not True:
             continue
         repo = re.fullmatch(r'(?:https://github\.com/|git@github\.com:)([a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.git)',
                             src.get('repository',''))
@@ -522,8 +523,13 @@ def public_catalog(req):
                 and len(domain) <= 253 and re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', domain)
                 and len(context) <= 256 and (context == '.' or
                     all(re.fullmatch('[a-zA-Z0-9_][a-zA-Z0-9_.-]*', part) for part in context.split('/')))):
-            row.update(domain=domain, repository='https://github.com/'+repo[1], ref=src['ref'], context=context)
-    return dict(version=1, packages=packages)
+            # Only the portal listener binds to the bootstrap tunnel. Keep its
+            # hostname out of the public website picker and Git metadata.
+            private = role == 'network-portal'
+            routes[role] = dict(domain=domain, digest=digest, access='vpn' if private else 'public')
+            if not private:
+                row.update(domain=domain, repository='https://github.com/'+repo[1], ref=src['ref'], context=context)
+    return dict(version=1, packages=packages, routes=routes, containers=containers)
 
 
 def dashboard(req, public):

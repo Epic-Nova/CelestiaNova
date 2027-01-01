@@ -31,7 +31,7 @@ def sample(root):
     sites = root / "sites"
     sites.mkdir(mode=0o700)
     cfg = dict(schema_version=1, networks=networks, operators={mesh.OWNER: dict(
-        networks=list(networks), keys=True, packages=True, menus=["vpn", "certificates"], sites=["client"], profiles={})},
+        networks=list(networks), keys=True, packages=True, owner_routes=True, menus=["vpn", "certificates"], sites=["client"], profiles={})},
         sites=dict(root=str(sites), integrations={"legal_url": "https://legal.example.test/banner",
                   "account_url": "https://portal.example.test/network/?account-settings=open"},
                   zones={"customer.test": dict(network="client", subdomains=True,

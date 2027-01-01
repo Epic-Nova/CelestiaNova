@@ -189,6 +189,38 @@ def installed_sources(cfg, domain):
     return result
 
 
+def plan_site(cfg, networks, role, domain, pin, owner):
+    """Expose the installed listener without conferring release or DNS rights."""
+    private = role in ("network-portal", "stalwart")
+    if private and not owner or len(domain) > 253 or not DOMAIN.fullmatch(domain):
+        return None
+    rules = delegations(cfg)
+    attrs = [("Domain", domain), ("Service", role), ("Deployment", "Plan-managed container"),
+             ("Pinned revision", pin)]
+    network = "internal"
+    if any(domain == zone or domain.endswith("." + zone) for zone in rules):
+        # A child delegation or restricted subdomain must also hide the Plan
+        # route. Falling back to an accessible parent would bypass that grant.
+        try:
+            spec = _authorized(rules, networks, domain)
+        except (ValueError, PermissionError):
+            return None
+        if not private:
+            network = spec["network"]
+        attrs.append(("Zone", spec["zone"]))
+    elif not owner:
+        return None
+    if private:
+        path = "/admin/" if role == "stalwart" else "/network/control/"
+        attrs.extend([("VPN URL", "https://" + domain + path), ("VPN IP", "10.77.240.1"),
+                      ("VPN profile", "owner.conf"), ("VPN scope", "Private")])
+    else:
+        attrs.append(("Public URL", "https://" + domain + "/"))
+    return dict(id="plan-site:" + role, network=network, section="sites", kind="Plan website",
+                name=domain, status="unknown", detail=domain,
+                attributes=[dict(label=k, value=v) for k, v in attrs], actions=[])
+
+
 def view(cfg, networks):
     root = directory(cfg)
     rows = []
@@ -224,7 +256,7 @@ def view(cfg, networks):
                 dict(id="release", label="Previous release", type="select", required=True, options=previous)], True))
         if active:
             actions.append(action("suspend", "Suspend site", danger=True))
-        attrs = [("Domain", folder.name), ("Nameservers", ", ".join(spec["nameservers"])),
+        attrs = [("Domain", folder.name), ("Zone", spec["zone"]), ("Nameservers", ", ".join(spec["nameservers"])),
                  ("A / AAAA", ", ".join(spec["addresses"])), ("TXT _celestia", doc["challenge"]),
                  ("DNS checked", time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(doc["verified"]))
                   if doc["verified"] else "Pending"),
@@ -239,8 +271,13 @@ def view(cfg, networks):
             attrs = [(k,v) for k,v in attrs if k not in ("Staged", "Live release")]
             attrs.append(("Assigned source", source["source"] if linked else "Unassigned"))
             attrs.append(("Deployment", "Plan-managed container"))
+            # installed_sources checks the exact host and the immutable
+            # package digest. Assignment tracks the separate DNS verification.
+            attrs.append(("Service", next(iter(choices)).split(":", 1)[1]))
             if linked:
                 attrs.append(("Pinned revision", source["pin"]))
+        if (choices or active) and spec["network"] != "internal":
+            attrs.append(("Public URL", "https://" + folder.name + "/"))
         for event in doc.get("history", []):
             stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(event["timestamp"]))
             attrs.append((event["action"].capitalize() + " · " + event["release"][:12], stamp))
