@@ -30,6 +30,8 @@ The Auth upgrade prepares a private website client and allowlists it for the inb
 
 ## Grant team access
 
+To add only the original installation owner while keeping existing team subjects, use `python3 upgrade_novaverse.py --apply --include-owner`. This reads the initial account ID from the protected installation marker. Only grant it if that person should be able to read and reply to team correspondence. They still need a verified Nova ID session.
+
 A new verified Nova ID can create a regular member. Email alone cannot claim an existing local account. To set the team's full list of verified Nova ID account UUIDs, include one `--team-subject` per person. Use actual account identifiers in place of the variables below.
 
 ```sh
@@ -38,7 +40,7 @@ python3 upgrade_novaverse.py --apply --team-subject "$ACCOUNT_ONE" --team-subjec
 
 Omit those options to preserve the installed list. Use `--clear-team-subjects` with `--apply` to clear it. These changes do not grant portal, administrator or account-settings privileges. An ordinary new sign-in receives no team grant by default. On a fresh install an explicit comma-separated `EPICNOVA_TEAM_SUBJECTS` in the website environment is also supported.
 
-Check the team inbox as an approved member and as an ordinary account. Confirm that existing tickets and replies are readable. The migration copies existing correspondence into encrypted MariaDB attachments, retaining the original columns for recovery. New correspondence uses attachments. After verification and a fresh backup, an operator may explicitly clear the verified legacy plaintext using `php artisan inbox:purge-legacy` inside the running NovaVerse container. This separate cleanup is irreversible. SMTP configuration and delivery are separate steps in [the owner controls guide](OWNER-CONTROLS.md).
+Check the team inbox as an approved member and as an ordinary account. Confirm that existing tickets and replies are readable. The migration copies existing correspondence into encrypted MariaDB attachments, retaining the original columns for recovery. New correspondence uses attachments. After verification and a fresh backup, an operator may explicitly clear the verified legacy plaintext using `php artisan inbox:purge-legacy` inside the running NovaVerse container. This separate cleanup is irreversible. SMTP configuration and delivery are separate steps in [the Stalwart submission guide](OWNER-SUBMISSION.md).
 
 ## Boundaries and recovery
 

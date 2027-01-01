@@ -1,5 +1,7 @@
 # Upgrade an existing Ubuntu owner dashboard
 
+For the coordinated Auth API, NovaVerse, Portal and Stalwart steps, start with the [existing server update](../../../../../../Docs/OWNER-UPDATE.md). The commands here cover only the Portal and Primary.
+
 Use the Mac checkout on feature/mail-dns-keyforge. Connect WireGuard, insert the enrolled hardware key and ensure you have a current host backup. Schedule a short portal and control-plane interruption. No new installation or activation code is needed.
 
 ```sh
@@ -36,6 +38,10 @@ The management option enables a host socket for the original owner. It validates
 3. Choose **Packages** or **Git sources**. The choices represent the server's installed images and the exact Git revisions used to build them. A new hostname needs a registered zone and a matching Plan route. Registration issues a DNS challenge. For existing projects use **Websites → Assign source**. Verify the digest or commit and approve. A changed pin or DNS mismatch blocks the assignment.
 4. The link persists in the website record. Linking an already routed application preserves the running container. A different repository, new commit, or route change requires a deployment. Static websites keep the separate ZIP and HTML release workflow.
 5. [Auth API](https://dashboard.network.epicnova.net/network/auth/) reads the signed-in account's published schema. Network administrators get their permitted server profiles. Platform administration still requires platform grants. Other service workspaces require an advertised contract and a reachable service. VPN and certificate downloads require configured KeyForge workers.
+
+## Team correspondence
+
+Open the [NovaVerse inbox](https://epicnova.net/inbox) with an approved Nova ID. Review [inbox migration and team grants](OWNER-NOVAVERSE.md) and [outbound Stalwart mail](OWNER-SUBMISSION.md) before enabling real delivery. Stalwart administration remains on the owner VPN.
 
 ## Services and private Mail dashboard
 

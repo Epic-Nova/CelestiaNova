@@ -7,17 +7,26 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 | 1 Bestand | Controller, veröffentlichte Operationen, Rollen, Ansichten, Storage, Paketdienst und Fleet abgleichen | [geprüft](AUTH-ABGLEICH.md) |
 | 2 Auth | Katalog synchronisieren, Zugriffe auf Felder und Ressourcen prüfen, eigene OAuth-Clients verwalten | 26 Tests, 431 Prüfungen |
 | 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | 43 Portaltests bestanden |
-| 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | 5 lokale Repos und Isolation geprüft, GitHub-Anlage offen |
+| 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | 5 hochgeladene Repos erreichbar, Isolation lokal geprüft |
 | 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | CLI, Signatur und Transfer lokal geprüft |
 | 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | [38 lokale Tests](../Tools/DeploymentKit/PLACEMENT.md), Provider simuliert |
 | 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | lokal geprüft, Live-Abnahme offen |
 
 ## Kurzfassung
 
+- 🌐 [DNS-Zonen](https://dashboard.network.epicnova.net/network/control/dns/) haben eine eigene Seite mit Feldern je Record-Typ. Von Cloudflare verwaltete Einträge sind schreibgeschützt.
+- 🔐 [Kontoeinstellungen](https://dashboard.network.epicnova.net/network/settings/) nutzen die aktive Portal-Sitzung. [NovaVerse](https://epicnova.net/login) bekommt einen eigenen Nova-ID-Client.
+- 📬 Die [Team-Inbox](https://epicnova.net/inbox) speichert Nachrichten verschlüsselt als Attachable Data in MariaDB. Nach Freigabe versendet Stalwart Antworten und Benachrichtigungen.
+- 🟡 Lokal geprüft und auf GitHub veröffentlicht. Server-Update, Postfachfreigabe und echter Mailversand stehen aus.
+
+[Update auf einem bestehenden Server](OWNER-UPDATE.md) · [Prüfungen](#prüfungen-dieser-änderung)
+
+## Frühere Plattformetappen
+
 - ✅ Auth, Portal und Celestia sind auf den Feature-Branches. 222 Tests bestanden, 5 RabbitMQ-Tests übersprungen.
 - 🖥️ [Mac-Client](../Tools/DeploymentKit/workspace/README.md) mit `bash Celestia.command --desktop` starten. Entwicklungsprofil erforderlich. Pause nach 30 Minuten Inaktivität, neue Testdaten alle sieben Tage.
 - 🔐 [Freigabe](../Tools/DeploymentKit/PROMOTION.md) für genau einen Dienst pro Schritt. Nach einem gesunden Canary muss ein Release Manager zustimmen, der das Paket nicht hochgeladen hat.
-- 🟡 Offen sind der Mac-Test, das echte VPN, der vollständige Docker-Start, die Live-Anbindung der Anbieter und fünf private GitHub-Repos. Kein Produktions-Rollout.
+- 🟡 Offen sind der Mac-Test, das echte VPN, der vollständige Docker-Start, die Live-Anbindung der Anbieter und die Paketfreigabe. Kein Produktions-Rollout.
 
 ## Entscheidungen
 
@@ -35,7 +44,7 @@ Die [Anleitung für Entwicklerzugriff](https://github.com/Epic-Nova/Auth-API/blo
 
 ## Web-Erweiterungen
 
-Jede Erweiterung hat eine eigene Git-Historie. Die fünf Repos heißen Nova-Dashboard-Auth, Nova-Dashboard-DNS, Nova-Dashboard-VPN, Nova-Dashboard-Sites und Nova-Dashboard-Services. Das Archiv mit den Quellbundles enthält import_dashboard_repos.sh. Der Aufruf ohne Parameter stellt die Repos lokal wieder her. Mit --publish legt der Import die Repos privat in Epic-Nova an und prüft die Sichtbarkeit vor dem Push. Dem Cloud-GitHub-Zugang fehlt das Recht, Repos anzulegen.
+Jede Erweiterung hat eine eigene Git-Historie. Die fünf hochgeladenen Repos sind erreichbar. [Nova-Dashboard-Auth](https://github.com/Epic-Nova/Nova-Dashboard-Auth) · [Nova-Dashboard-DNS](https://github.com/Epic-Nova/Nova-Dashboard-DNS) · [Nova-Dashboard-VPN](https://github.com/Epic-Nova/Nova-Dashboard-VPN) · [Nova-Dashboard-Sites](https://github.com/Epic-Nova/Nova-Dashboard-Sites) · [Nova-Dashboard-Services](https://github.com/Epic-Nova/Nova-Dashboard-Services). Das Archiv mit den Quellbundles enthält import_dashboard_repos.sh. Der Aufruf ohne Parameter stellt die Repos lokal wieder her. Mit --publish legt der Import die Repos privat in Epic-Nova an und prüft die Sichtbarkeit vor dem Push. Dem Cloud-GitHub-Zugang fehlt das Recht, Repos anzulegen.
 
 Die Web Foundation stellt die Funktionen defineDashboard und runDashboardHook bereit. Ein Hook erhält ausschließlich IDs, Anzahlen und Auswahlzustände für seine Oberfläche. Er liefert Hinweise, Balken, Kennzahlen oder fokussierbare Verweise. Weder HTML noch frei ausführbare Aktionen werden übernommen. Die Browserprüfung läuft mit node scripts/check-dashboard-isolation.mjs. Verbindungsfehler lassen die Standardansicht bedienbar.
 
@@ -61,7 +70,19 @@ flowchart LR
   H -->|Nein| S["Veröffentlichung gesperrt"]
 ~~~
 
-## Abnahme und verbleibende Schritte
+## Prüfungen dieser Änderung
+
+| Bereich | Ergebnis |
+|---|---|
+| [NovaVerse](https://github.com/Epic-Nova/Novaverse-Website/commit/0b3c6ca61dee68dc5990f9b05133b3ed08aed69f) | 122 PHP-Tests und 83 Frontend-Tests. TypeScript, Produktionsbuild und npm-Audit der Laufzeitabhängigkeiten bestanden. Packagist lehnte die PHP-Sicherheitsabfrage mit HTTP 403 ab. |
+| [Auth API](https://github.com/Epic-Nova/Auth-API/commit/9a07d85bc4a6af5bd46d3d1d966d9789d79553cf) | Portal-Sitzung, Einstellungen und privater Zugriff auf Attachable Data geprüft. Die isolierte MariaDB-Migration übernahm zwei Tickets und eine Antwort. |
+| [Portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/7e2edc98eb571dc1f482592d068e4de4182b2679) | 53 Tests und Astro-Build mit 114 geprüften Dateien. Chromium hat den Zonen-Editor mit Testdaten und simulierter Cloudflare-Verbindung bedient. |
+| Celestia | 245 Skripttests, ein separater Starttest aus einem schreibgeschützten Installationspfad und 45 Tests für Primary und Dienste bestanden. Alle drei Git-Quellen für den Docker-Build wurden mit den festgelegten Commits abgerufen. |
+| Mail | Lokaler SMTP-Test mit TLS, Ablehnung bei falschem Passwort oder ungültiger Vertrauenskette und Zustellung eines Statushinweises bei zweimaliger Verarbeitung. Zusätzlich ein isolierter Test mit MariaDB, NovaVerse, Auth und simuliertem Mailserver. |
+
+Die Freigabe am echten Stalwart, der Mac mit YubiKey, ein neuer Docker-Build auf dem Zielserver und der externe Empfang stehen aus.
+
+## Frühere Plattformabnahme und verbleibende Schritte
 
 | Testauswahl | Bestanden | Übersprungen |
 |---|---:|---:|
@@ -77,6 +98,6 @@ Zusätzlich hat der Browser den Weg von der Anmeldung über die vier Netztypen, 
 - **Mac und VPN** – Swift-Syntax und Shell geprüft. Die native App benötigt noch einen Build auf macOS, ein eingeschriebenes Gerät und einen realen WireGuard-Test mit zwei Personen.
 - **Compute** – Docker Compose hat die Konfiguration mit null, einem und zwei lokalen Diensten akzeptiert. Der vollständige Containerstart scheiterte am Speicherplatz des Cloud-Rechners. Die Datenbanktests liefen deshalb direkt. Der Betreiber muss die freigegebenen Images, die anwendungsspezifischen Testdaten, die Verbindungsdaten und die Dienstkonfigurationen einsetzen. Das enthaltene Beispiel allein bildet keine ganze Firma ab.
 - **Veröffentlichung** – Die Broker-Tests brauchen eine isolierte RabbitMQ-Instanz mit den passenden Identitäten. Die CI muss Tests ausführen, der Monitor die Canary-Gesundheit melden und der Publisher freigegebene Pakete in das nächste isolierte Register übertragen. Die Richtlinie ist pro Paketdienst einzurichten. Das Desktop-Programm lehnt ungeschützte Upload-Ziele ab.
-- **Live-Betrieb** – Die fünf privaten GitHub-Repos, die Inventarquelle, die CDN-Domain, Zertifikate, Signaturfreigaben, Storage und produktiven Provider-Zugänge sind noch einzurichten. Automatische Skalierung bleibt deaktiviert. Für die spätere Paketfreigabe sind auch die Abhängigkeitswarnungen des Standardbranches zu prüfen.
+- **Live-Betrieb** – Die Inventarquelle, die CDN-Domain, Zertifikate, Signaturfreigaben, Storage und produktiven Provider-Zugänge sind noch einzurichten. Automatische Skalierung bleibt deaktiviert. Für die spätere Paketfreigabe sind auch die Abhängigkeitswarnungen des Standardbranches zu prüfen.
 
 Das gemeinsame Update-Paket und die Umstellung des laufenden Netzes warten weiterhin auf die Freigabe des Betreibers.

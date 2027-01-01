@@ -8,6 +8,10 @@
 
 ![Einstieg für Netzwerkadministratoren im Developer Portal](Abbildungen/network-management.jpg)
 
+## DNS, Nova ID und Posteingang
+
+Die [Update-Anleitung](OWNER-UPDATE.md) beschreibt den Wechsel für bestehende Installationen. Unter [DNS](https://dashboard.network.epicnova.net/network/control/dns/) lassen sich die Datensätze einer Zone nach Typ und Quelle durchsuchen. Bei der Bearbeitung zeigt das Portal alle für diesen Vorgang freigegebenen Felder. Cloudflare-verwaltete Einträge bleiben schreibgeschützt. Öffne [Settings](https://dashboard.network.epicnova.net/network/settings/) für die Kontoverwaltung aus der aktiven Sitzung. Die [Team-Inbox](https://epicnova.net/inbox) ist in NovaVerse mit eigener Berechtigung erreichbar.
+
 ## Navigation und Control depth
 
 Nach der Anmeldung findest du oben rechts im **Menu** (☰) die Auswahl **Control depth**, **Settings** und **Sign out**. Unter **Settings → Epic Nova** öffnest du die Nova-ID-Kontoverwaltung. Die Einstellungen zeigen auch die für dein Konto freigegebene OAuth-Clientverwaltung. Auf großen Bildschirmen stehen die Kategorien in der Kopfzeile, auf kleinen Bildschirmen im Menü unter den Kontoeinstellungen.

@@ -10,6 +10,8 @@ Connect the owner VPN and use the pinned owner workspace. Run from the Infrastru
 python3 scripts/upgrade_controls.py
 ```
 
+If a dedicated broker is already installed, use `python3 scripts/enable_dns.py --upgrade` to retain the host token, allowed zones and current read/write policy. The public TLS token and a delegation entry by themselves do not establish this broker. For first enrollment follow the steps below.
+
 The zone must be present in the dashboard policy, belong to a public network and have the exact active Cloudflare nameserver pair approved. For the standard epicnova.net deployment, if necessary, use `python3 scripts/repair_portal.py --cloudflare NS1 NS2` with the actual pair from the provider. This preserves the future CoreDNS delegation. A zone without `subdomains: true` permits only its apex.
 
 Create a dedicated Cloudflare API token scoped to the listed zones, with **Zone Read** and **DNS Read** for inspection or **Zone Read** and **DNS Edit** for changes. Never use a Global API key or the TLS renewal token. Copy the zone ID from the Cloudflare zone overview. Replace the example ID and repeat `--zone` for every approved zone.
@@ -30,7 +32,9 @@ The root-only token and policy live under `/etc/celestia-owner/dns`. Systemd loa
 
 ## Review and apply
 
-Select the **Cloudflare zone** to add a record, or select an existing record to edit or delete it. The zone shows the value formats from `scripts/owner_dns_records.json`. Use `@`, a relative owner name or the complete DNS name. Enter international names in ASCII Punycode. The editor keeps the record type fixed for replacements. Use `1` for automatic TTL or 60–86400 seconds. The proxy option applies to A, AAAA and CNAME and sets automatic TTL. Keep **DNS only** for hostnames requiring the actual address, including Nova Login and direct mail endpoints.
+Open [Network management → DNS](https://dashboard.network.epicnova.net/network/control/dns/). Select the zone and provider, then use the type list, search and proxy filters. Expand a name for all its values and comments. **Managed by Cloudflare** shows locked provider rows and authority information, including assigned or observed NS and a seven-field SOA when observed. Unsupported values and inaccessible operations remain read-only. Private or out-of-scope records stay excluded.
+
+Use **Add record** or **Edit** on the page. The editor expands the selected type into separate fields. For example, SRV has priority, weight, port and target. On CoreDNS, **Edit SOA** exposes the primary server, responsible mailbox, default TTL, refresh, retry, expiry and negative cache TTL. The serial follows the server revision. Review the inline preview before confirming. The table below describes how the field values appear in DNS text format. Use `@`, a relative owner name or the complete DNS name. Enter international names in ASCII Punycode. The editor keeps the record type fixed for replacements. Use `1` for automatic TTL or 60–86400 seconds. The proxy option applies to A, AAAA and CNAME and sets automatic TTL. Keep **DNS only** for hostnames requiring the actual address, including Nova Login and direct mail endpoints.
 
 | Type | Owner | Example value |
 | --- | --- | --- |
