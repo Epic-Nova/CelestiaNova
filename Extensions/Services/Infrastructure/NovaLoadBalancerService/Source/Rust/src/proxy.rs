@@ -372,6 +372,14 @@ pub async fn handle(
     remote: std::net::IpAddr,
 ) -> Result<Reply, Infallible> {
     use celestia_sdk::valve::{Denial, Endpoint};
+    if !app.portals.admit_dashboard(&host, remote) {
+        return Ok(Response::builder()
+            .status(Code::TOO_MANY_REQUESTS)
+            .header(header::RETRY_AFTER, "1")
+            .header(header::CACHE_CONTROL, "no-store")
+            .body(Full::default())
+            .unwrap());
+    }
     let mut route = Endpoint::classify(req.method().as_str(), req.uri().path());
     if route == Endpoint::Probe
         && (req.uri().query().is_some()

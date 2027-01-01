@@ -1,4 +1,4 @@
-"""Install and renew public NovaVerse TLS on the stock Ubuntu owner."""
+"""Install and renew public NovaVerse or dashboard notice TLS on the stock Ubuntu owner."""
 import argparse
 import getpass
 import json
@@ -11,10 +11,14 @@ import tempfile
 import time
 
 ROOT=Path('/etc/celestia-owner')
-STATE=ROOT/'public-tls'
+# Only the explicitly selected dashboard bundle defines this module. The
+# renewal timer runs that exact bundle, even after the Mac goes offline.
+DASHBOARD=globals().get('_dashboard_notice')
+PURPOSE='dashboard-tls' if DASHBOARD else 'public-tls'
+STATE=ROOT/PURPOSE
 EDGE=ROOT/'secrets/edge'
 DOMAIN='epicnova.net'
-NAME='celestia-novaverse'
+NAME='celestia-dashboard' if DASHBOARD else 'celestia-novaverse'
 IMPORT="""
 import sys,json,os,runpy,base64,tempfile
 os.umask(0o077)
@@ -43,6 +47,9 @@ UMask=0077
 TimeoutStartSec=20min
 ExecStart=/usr/bin/python3 -IB /etc/celestia-owner/public-tls/renew.py --renew
 """
+if DASHBOARD:
+    TIMER=TIMER.replace('NovaVerse','dashboard notice')
+    SERVICE=SERVICE.replace('/public-tls/','/dashboard-tls/').replace(' and KeyForge',' dashboard')
 
 
 def put(path,data):
@@ -123,8 +130,8 @@ def issue(email,token):
         put(ini,b'dns_cloudflare_api_token = '+credential+b'\n')
         args=['certbot','certonly','--non-interactive','--keep-until-expiring','--config-dir',STATE/'acme',
               '--work-dir',STATE/'work','--logs-dir',tmp,'--cert-name',NAME,'--dns-cloudflare',
-              '--dns-cloudflare-credentials',ini,'--dns-cloudflare-propagation-seconds','60',
-              '-d',DOMAIN,'-d','www.'+DOMAIN]
+              '--dns-cloudflare-credentials',ini,'--dns-cloudflare-propagation-seconds','60']
+        args.extend(['-d',DASHBOARD.HOST] if DASHBOARD else ['-d',DOMAIN,'-d','www.'+DOMAIN])
         if email:
             args.extend(['--email',email,'--agree-tos'])
             print('Validating token and DNS-01 with staging first. Allow several minutes.',flush=True)
@@ -134,6 +141,12 @@ def issue(email,token):
     live=STATE/'acme/live'/NAME
     cert=(live/'fullchain.pem').read_bytes()
     key=(live/'privkey.pem').read_bytes()
+    if DASHBOARD:
+        # A separate public lineage must never replace the portal's KeyForge identity.
+        DASHBOARD.deploy(ROOT,cert,key,put,run)
+        if token:
+            put(vault,box.encrypt(credential))
+        return
     if token or not (STATE/'site.crt').exists() or (STATE/'site.crt').read_bytes()!=cert:
         image=json.loads((ROOT/'installed.json').read_bytes())['images']['celestia']
         if not re.fullmatch('sha256:[a-f0-9]{64}',image):
@@ -156,10 +169,17 @@ def server(payload=None):
     with (ROOT/'.deployment.lock').open('a') as lock,(ROOT/'gateway-repair.lock').open('a') as proxy:
         for f in (lock,proxy):
             fcntl.flock(f,fcntl.LOCK_EX)
-        config((ROOT/'nginx.conf').read_text())
+        if DASHBOARD:
+            DASHBOARD.preflight(ROOT)
+        else:
+            config((ROOT/'nginx.conf').read_text())
         STATE.mkdir(mode=0o700,exist_ok=True)
         if STATE.resolve()!=STATE or STATE.stat().st_uid or STATE.stat().st_mode&0o077:
             raise ValueError('Unsafe public TLS directory')
+        if DASHBOARD and payload and 'pair' in payload:
+            DASHBOARD.supplied(ROOT,payload['pair'],put,run)
+            print('Verified the public dashboard notice. Renew this certificate externally.')
+            return
         if payload:
             print('Installing DNS-01 tools on Ubuntu.',flush=True)
             run('apt-get','update','-qq',stdin=subprocess.DEVNULL)
@@ -169,24 +189,56 @@ def server(payload=None):
         if payload:
             put(STATE/'renew.py',payload['code'].encode())
             for ext,data in [('service',SERVICE),('timer',TIMER)]:
-                put(Path('/etc/systemd/system/celestia-public-tls.'+ext),data.encode())
+                put(Path('/etc/systemd/system/celestia-'+PURPOSE+'.'+ext),data.encode())
             run('systemctl','daemon-reload')
-            run('systemctl','enable','--now','celestia-public-tls.timer')
+            run('systemctl','enable','--now','celestia-'+PURPOSE+'.timer')
+            run('systemctl','is-active','--quiet','celestia-'+PURPOSE+'.timer')
+        if DASHBOARD:
+            print('Verified the public 403 notice at '+DASHBOARD.HOST+'. Keep VPN DNS private.')
+            return
         print('Verified origin HTTPS for epicnova.net and www.epicnova.net.')
+
+
+def bundle(dashboard):
+    path=Path(__file__).resolve()
+    code=path.read_text()
+    if not dashboard:
+        return code
+    import dashboard_notice
+    return dashboard_notice.bundle()+code
 
 
 def client():
     import owner
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
-    workspace=parser.parse_args().workspace.expanduser().resolve()
+    parser.add_argument('--dashboard',action='store_true',
+                        help='issue a separate public TLS certificate for the static VPN notice only')
+    parser.add_argument('--certificate-files',action='store_true',
+                        help='with --dashboard, use an externally renewed dashboard-notice.crt and .key')
+    args=parser.parse_args()
+    workspace=args.workspace.expanduser().resolve()
     cfg=json.loads(owner.private(workspace,'owner.json'))
     pin=workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
     identity=Path(cfg['identity']).expanduser()
+    if not identity.is_absolute():
+        sys.exit('Check the absolute path of the owner SSH identity.')
+    command="""sudo -n /usr/bin/python3 -IB -c 'import json,sys; p=json.load(sys.stdin); exec(p["code"],{"__name__":"remote","payload":p})'"""
+    if args.certificate_files:
+        import base64
+        import dashboard_notice
+        if not args.dashboard:
+            parser.error('--certificate-files requires --dashboard')
+        pair={ext:base64.b64encode(owner.private(workspace,'secrets/'+name)).decode()
+              for ext,name in dashboard_notice.INPUTS.items()}
+        with owner.bootstrap.owner_connection(identity,pin) as ssh:
+            run(*ssh,command,input=json.dumps(dict(pair=pair,code=bundle(True))).encode(),env=owner.bootstrap.fido_env())
+        return
     email=input('Let’s Encrypt contact email: ').strip()
     if not re.fullmatch(r'[^@\s-][^@\s]*@[^@\s]+[.][^@\s]+',email):
         sys.exit('Invalid email')
-    if input('Accept https://letsencrypt.org/repository/ terms and issue for epicnova.net + www? [y/N] ').lower()!='y':
+    names='dashboard.network.epicnova.net (public VPN notice)' if args.dashboard else 'epicnova.net + www'
+    if input('Accept https://letsencrypt.org/repository/ terms and issue for '+names+'? [y/N] ').lower()!='y':
         return
     print('Checking owner key, WireGuard and SSH before requesting the Cloudflare token.')
     with owner.bootstrap.owner_connection(identity,pin) as ssh:
@@ -198,13 +250,12 @@ def client():
             token=getpass.getpass('Cloudflare DNS edit API token (hidden): ').strip()
         if not re.fullmatch('[A-Za-z0-9_-]{20,256}',token):
             sys.exit('Invalid API token format')
-        code=Path(__file__).read_text()
-        command="""sudo -n /usr/bin/python3 -IB -c 'import json,sys; p=json.load(sys.stdin); exec(p["code"],{"__name__":"remote","payload":p})'"""
+        code=bundle(args.dashboard)
         run(*ssh,command,input=json.dumps(dict(email=email,token=token,code=code)).encode(),env=owner.bootstrap.fido_env())
 
 
 if __name__=='remote':
-    server(payload)
+    server(globals()['payload'])
 elif __name__=='__main__':
     if sys.argv[1:]==['--renew'] and os.geteuid()==0:
         server()

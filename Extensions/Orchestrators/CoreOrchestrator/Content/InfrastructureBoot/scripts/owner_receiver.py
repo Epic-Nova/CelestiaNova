@@ -1244,6 +1244,8 @@ def main():
                 if req.get('novaverse_login'):
                     release.enter_context(owner_novaverse.bridge(sys.modules[__name__]))
                     owner_novaverse.verify(sys.modules[__name__],public)
+                if 'public_dashboard' in req:
+                    globals()['_dashboard_notice'].supplied(ROOT,req['public_dashboard'],put,run)
                 put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)
@@ -1252,6 +1254,10 @@ def main():
                 subprocess.run(['docker','rm','-f',container],capture_output=True)
             raise
         print('Installed. Use https://'+req['sources']['network-portal']['domain']+'/network/control/ through WireGuard.')
+        if 'public_dashboard' in req:
+            print('Public dashboard VPN notice verified. Renew its public certificate externally.')
+        elif req['sources']['network-portal']['domain']=='dashboard.network.epicnova.net':
+            print('Run cloudflare_tls.py --dashboard on the owner Mac to enable the optional public VPN notice.')
 
 
 if __name__=='__main__':

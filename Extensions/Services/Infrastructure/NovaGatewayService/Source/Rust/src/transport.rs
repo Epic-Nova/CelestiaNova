@@ -112,6 +112,16 @@ impl Handlers {
             return Err(StatusCode::URI_TOO_LONG);
         }
         let host = nova_gateway_pages::authority(&parts.headers);
+        if host
+            .as_deref()
+            .is_some_and(|name| !self.portals.admit_dashboard(name, peer))
+        {
+            let mut reply = error(StatusCode::TOO_MANY_REQUESTS);
+            reply
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return Ok(reply);
+        }
         let mut route = Endpoint::classify(parts.method.as_str(), parts.uri.path());
         // The ingress strips the probe marker from public requests. Only
         // exact, unauthenticated health reads can use the reserved budget.
@@ -394,6 +404,16 @@ impl Listener {
                 "A shared ValveCore budget requires a public listener with ValveCore".into(),
             );
         }
+        let portals = nova_gateway_pages::Portals::parse(
+            &std::env::var_os("GATEWAY_VPN_PORTALS")
+                .unwrap_or_default()
+                .into_string()
+                .map_err(|_| "Invalid VPN portals")?,
+        )?;
+        // A private pooled worker cannot see the original TCP peer.
+        if portals.link(nova_gateway_pages::DASHBOARD).is_some() && pooled {
+            return Err("The public dashboard requires a direct listener".into());
+        }
         let valve = valve.map(nova_valve_cluster::Meter::new).transpose()?;
         let tls = if cert.is_empty() && key.is_empty() {
             None
@@ -445,12 +465,7 @@ impl Listener {
                 .map_err(|_| "Keep alive")?,
             workers: Arc::new(Semaphore::new(workers)),
             worker_limit: workers,
-            portals: nova_gateway_pages::Portals::parse(
-                &std::env::var_os("GATEWAY_VPN_PORTALS")
-                    .unwrap_or_default()
-                    .into_string()
-                    .map_err(|_| "Invalid VPN portals")?,
-            )?,
+            portals,
             probes: Arc::new(Semaphore::new(2)),
             pressure: AtomicUsize::new(0),
             admission: admission.clone(),

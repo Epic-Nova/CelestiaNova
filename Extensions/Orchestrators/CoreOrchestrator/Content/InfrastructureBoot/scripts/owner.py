@@ -20,6 +20,7 @@ import owner_sources
 import owner_receiver
 import owner_databases
 import owner_providers
+import dashboard_notice
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE/'mac-bootstrap'))
@@ -312,6 +313,7 @@ def collect(root,plan):
             raise ValueError('Match hostnames and ports to the plan in '+service+'.env')
     owner_providers.configure(root,private,env,files,expected,client,auto_tls='server_build' in settings)
     result=dict(images=images,sources=sources,env=env,files=files)
+    dashboard_notice.collect(result,settings)
     if app_keys:
         result['app_keys']=app_keys
     profiles=json.loads((HERE/'owner-profiles.json').read_bytes())
@@ -455,6 +457,8 @@ def execute(root, action, plan, *, wizard=None):
         request['archives']=archives
         import owner_novaverse
         code=owner_novaverse.initial(Path(owner_receiver.__file__).read_bytes(),request)
+        if 'public_dashboard' in request:
+            code=dashboard_notice.bundle().encode()+code
         payload=json.dumps(request,separators=(',',':')).encode()+b'\n'
         if len(payload)>8*1024*1024:
             raise ValueError('Combined settings exceed 8 MiB')
