@@ -271,6 +271,12 @@ class SplitTests(unittest.TestCase):
                  policy=write(self.root / "catalog.json", {"roles": self.roles, "subscribers": ["mirai"]}),
                  fleet_registry=fleet, upload_token_file=self.tokens["upload_token_file"],
                  base_token_file=self.tokens["base_token_file"], **self.signed())
+        import hashlib
+        identity = hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(cert).read_text())).hexdigest()
+        operator = write(self.root / "dev-token", secrets.token_hex(32))
+        p.update(promotion_stage="development/testing", promotion_policy=write(self.root/"ladder.json", dict(
+            database=str(self.root/"promotions.db"),clients={identity:dict(id="alice",role="developer",
+            services=["net.epicnova.test"],stages=["development/testing","development/alpha"],token_file=operator)})))
         self.start(f, fleet_service, "fleet")
         self.start(p, package_service, "package")
         client = {**tls, **self.tokens, "fleet_registry": fleet, "origin": packages, "outbox": str(self.root)}
@@ -278,6 +284,13 @@ class SplitTests(unittest.TestCase):
             call(tls, fleet, "/healthz")
         result = self.admin(client, "package", operation="publish", bundle="sample")
         self.assertEqual(result["status"], "accepted")
+        from nova_promote import submit
+        state = submit(dict(client, promotion_token_file=operator),"status","net.epicnova.test","1.0.0",result["sha256"])
+        self.assertTrue(state["published"])
+        self.assertEqual(state["stage"], "development/testing")
+        with self.assertRaises(RuntimeError):
+            submit(dict(client, promotion_token_file=operator),"promote","net.epicnova.test","1.0.0",result["sha256"],
+                   "development/testing", "b"*64)
         self.assertEqual(self.admin(client, "package", operation="latest", role="dns")["release"]["version"], "1.0.0")
         def request(path, privilege, body=None, destination=fleet, **kwargs):
             return call(tls, destination, path, body, token=self.tokens[privilege + "_token_file"], mutual=True, **kwargs)

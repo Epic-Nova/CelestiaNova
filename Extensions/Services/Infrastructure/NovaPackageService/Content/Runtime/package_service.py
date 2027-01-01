@@ -84,6 +84,8 @@ class PackageHandler(ControlHandler, Handler):
         return Handler.do_PUT(self)
 
     def control(self, token, body):
+        if self.path == "/v1/promotions" and self.state.ladder is not None:
+            return self.state.ladder.request(self.connection.getpeercert(binary_form=True), token, body)
         if self.path != "/v1/internal/catalog" or set(body) != {"role"}:
             raise PermissionError()
         self.require("catalog_token_file", token)
@@ -136,6 +138,9 @@ def build(cfg):
     state = State(Path(cfg["storage"]), Path(cfg["database"]), secret(cfg["upload_token_file"]),
                   secret(cfg["base_token_file"]) if "base_token_file" in cfg else "",
                   verifier, cfg.get("max_upload", 512 * 1024 * 1024))
+    if "promotion_policy" in cfg or "promotion_stage" in cfg:
+        from promotion import Ladder
+        state.ladder = Ladder(cfg["promotion_policy"], cfg["promotion_stage"])
     state.fleet = Releases(cfg)
     service = PrivateServer(cfg, PackageHandler)
     service.state = state

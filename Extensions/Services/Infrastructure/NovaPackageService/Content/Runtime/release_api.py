@@ -43,6 +43,7 @@ class State:
         self.database = database
         self.token = token
         self.reader_token = reader_token
+        self.ladder = None
         self.fleet = None
         self.verifier = verifier
         self.max_upload = min(max_upload, MAX_UPLOAD)
@@ -231,6 +232,11 @@ class Handler(BaseHTTPRequestHandler):
                 from celestia_release import version_tuple
                 if latest and version_tuple(version) <= version_tuple(latest[0]): raise ReleaseError("Non-monotonic release rejected")
                 if destination.exists(): raise ReleaseError("Release already exists")
+                if self.state.ladder is not None:
+                    try:
+                        self.state.ladder.publication(connection, self.connection.getpeercert(binary_form=True), manifest)
+                    except (PermissionError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
+                        raise ReleaseError("Package promotion gate denied") from error
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(temporary, destination)
                 connection.execute("INSERT INTO releases(package_id,version,channel,sha256,accepted_at) VALUES(?,?,?,?,?)", (package_id, version, manifest["channel"], manifest["package"]["sha256"], dt.datetime.now(dt.timezone.utc).isoformat()))
