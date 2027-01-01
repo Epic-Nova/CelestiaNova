@@ -299,6 +299,7 @@ def collect(root,plan):
         raise ValueError('Invalid Nova ID portal client secret')
     files['network-portal/client-secret']=files['auth-api/infra_portal_client_secret']
     env['network-portal']+='\nEPIC_NOVA_NOVA_ID_CLIENT_ID='+client+'\n'
+    env['auth-api']=owner_receiver.settings_clients(env['auth-api'],client)
     expected=sources['auth-api']['domain']
     dashboard=sources['network-portal']['domain']
     bindings={'auth-api':{'NATIVE_DEVICE_VERIFICATION_URI':'https://'+dashboard+'/network/device/'},
@@ -452,10 +453,11 @@ def execute(root, action, plan, *, wizard=None):
         if builds:
             request['builds']=builds
         request['archives']=archives
+        import owner_novaverse
+        code=owner_novaverse.initial(Path(owner_receiver.__file__).read_bytes(),request)
         payload=json.dumps(request,separators=(',',':')).encode()+b'\n'
         if len(payload)>8*1024*1024:
             raise ValueError('Combined settings exceed 8 MiB')
-        code=Path(owner_receiver.__file__).read_bytes()
         remote="sudo -n /usr/bin/python3 -I -c 'import sys;exec(sys.stdin.buffer.read("+str(len(code))+"))'"
         # A single private SSH connection carries code, settings and archives in order.
         # No password, secret value or Git credential is placed on either command line.

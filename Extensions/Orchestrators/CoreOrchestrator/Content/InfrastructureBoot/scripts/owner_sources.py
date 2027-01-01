@@ -101,6 +101,17 @@ def recipes(recipe, api_domain=''):
                     if not data.rstrip().endswith(footer):
                         raise ValueError("Check Auth migration entrypoint")
                     data=data.rstrip()[:-len(footer)]+b'exit 0\n'
+                    # An upgrade may apply pending migrations, never repeat first-owner seeds.
+                    header=b'#!/bin/sh\nset -eu\n'
+                    if not data.startswith(header):
+                        raise ValueError("Check Auth migration header")
+                    data=header+b"""if [ "${CELESTIA_AUTH_REPLICA:-}" = migrate ]; then
+    for db in AuthConnection RestrictionsConnection; do
+        php artisan migrate --database="$db" --path="database/migrations/$db" --force --no-interaction
+    done
+    exit 0
+fi
+"""+data[len(header):]
                 yield name, data
                 fields=[f for f in fields if not f.startswith("--chmod=")]
                 fields[-2] = ".celestia/" + name
@@ -217,6 +228,17 @@ class Snapshots:
     def __init__(self, directory):
         self.directory = directory
         self.revisions = {}
+
+    def local(self, source, result, checkout):
+        """Use a reviewed commit from a local checkout, never its working tree or config."""
+        path = Path(checkout).expanduser().resolve(strict=True)
+        if not path.is_dir() or not REPO.fullmatch(source["repository"]) or not SHA.fullmatch(source["ref"]):
+            raise ValueError("Expected a local Git directory and pinned release")
+        bare = Path(tempfile.mkdtemp(dir=self.directory))
+        git("init", "-q", "--bare", directory=bare)
+        git("-c", "protocol.file.allow=always", "fetch", "--no-tags", "--depth=1", "--",
+            str(path), source["ref"], directory=bare)
+        return context(bare, source, result)
 
     def fetch(self, source, result, *, api_domain=''):
         repo, commit = source["repository"], source["ref"]

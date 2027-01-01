@@ -60,11 +60,17 @@ def swap(r, public, old, image, marker, original):
           'The installation changed during the build.')
     attempt = secrets.token_hex(16)
     previous = NAME+'-previous-'+attempt
-    req = dict(sources=marker['sources'], attempt=attempt,
+    host = old['HostConfig']
+    runtime = dict(cpu_shares=host.get('CpuShares') or 1024,
+                   restart=(host.get('RestartPolicy') or {}).get('Name','unless-stopped'))
+    check(runtime['restart'] in ('always','unless-stopped') and 128 <= runtime['cpu_shares'] <= 8192,
+          'Review the portal runtime settings.')
+    req = dict(sources=marker['sources'], attempt=attempt, runtime={ROLE: runtime},
                native_roles=any(m['Destination'] == '/etc/ssl/certs/ca-certificates.crt' for m in old['Mounts']))
     print('Restarting the portal. Other services remain running.', flush=True)
     r.run('docker', 'rename', old['Id'], previous)
     try:
+        r.run('docker','update','--restart','no',old['Id'])
         r.run('docker', 'stop', old['Id'])
         r.launch(ROLE, image, public, req)
         fresh = inspect(r, NAME)
@@ -80,6 +86,7 @@ def swap(r, public, old, image, marker, original):
             check(re.fullmatch('[0-9a-f]{64}', ids), 'Review replacement container manually.')
             r.run('docker', 'rm', '-f', ids)
         r.run('docker', 'rename', old['Id'], NAME)
+        r.run('docker','update','--restart',runtime['restart'],old['Id'])
         r.run('docker', 'start', old['Id'])
         r.wait_service(NAME, ROLE, req)
         print('Previous portal restored.', file=sys.stderr)
@@ -124,29 +131,34 @@ def remote(r):
 
 
 def send(workspace):
-    import owner
-    import owner_sources
-    import owner_receiver
     here = Path(__file__).resolve().parent
     example = json.loads((here.parent/'examples/ubuntu22-owner.infraboot').read_bytes())
     source = next(n['source'] for n in example['nodes'] if n['id'] == ROLE)
     check(stock(source), 'Check the bundled portal pin.')
+    upload(workspace, ROLE, source, Path(__file__).read_bytes(), 'Portal')
+
+
+def upload(workspace, role, source, helper, title, checkout=None):
+    '''Transfer a single pinned build and its local upgrade logic over owner SSH.'''
+    import owner
+    import owner_sources
+    import owner_receiver
     cfg = json.loads(owner.private(workspace, 'owner.json'))
     identity = Path(cfg['identity']).expanduser()
     check(identity.is_absolute(), 'Check the owner identity path.')
     pin = workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
-    print('Fetching reviewed portal revision', source['ref'], flush=True)
+    print('Fetching reviewed', title, 'revision', source['ref'], flush=True)
     with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp)/ROLE
-        recipe = owner_sources.Snapshots(Path(tmp)).fetch(source, archive)
+        archive = Path(tmp)/role
+        snapshots = owner_sources.Snapshots(Path(tmp))
+        recipe = snapshots.local(source, archive, checkout) if checkout else snapshots.fetch(source, archive)
         checksum = hashlib.sha256()
         with archive.open('rb') as stream:
             for block in iter(lambda: stream.read(1024*1024), b''):
                 checksum.update(block)
         meta = dict(recipe=recipe, length=archive.stat().st_size, digest=checksum.hexdigest())
-        request = dict(images={}, env={ROLE:''}, sources={ROLE:source}, archives={ROLE:meta})
+        request = dict(images={}, env={role:''}, sources={role:source}, archives={role:meta})
         code = Path(owner_receiver.__file__).read_bytes()
-        helper = Path(__file__).read_bytes()
         command = ("sudo -n /usr/bin/python3 -I -c 'import sys,types; r=types.ModuleType(\"receiver\");"
                    f"exec(sys.stdin.buffer.read({len(code)}),r.__dict__);"
                    f"exec(sys.stdin.buffer.read({len(helper)}),{{\"__name__\":\"upgrade\",\"receiver\":r}})'")
@@ -158,7 +170,7 @@ def send(workspace):
                 target.write(json.dumps(request).encode()+b'\n')
                 for block in iter(lambda:stream.read(1024*1024),b''):
                     target.write(block)
-            check(process.wait()==0, 'Portal upgrade did not complete. Check the last server message.')
+            check(process.wait()==0, title+' upgrade did not complete. Check the last server message.')
 
 
 if __name__ == 'upgrade':

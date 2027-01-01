@@ -1,0 +1,199 @@
+"""Upgrade the stock owner Auth API. Use --apply only with a current MariaDB backup."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import sys
+import tempfile
+
+import owner_novaverse as site
+
+ROLE = 'auth-api'
+NAME = 'cn-owner-' + ROLE
+SETTINGS = 'AUTH_ACCOUNT_SETTINGS_CLIENT_IDS'
+
+
+def check(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def configuration(r, text, client):
+    portal = site.private(r.ROOT/'secrets'/ROLE/'infra_portal_client_id').strip()
+    values = site.variables(text)
+    check(values.get('APP_KEY') and values.get('INFRA_PORTAL_NOVA_ID_CLIENT_ID_FILE') == '/run/auth/portal-client-id'
+          and values.get('INFRA_PORTAL_NOVA_ID_CLIENT_SECRET_FILE') == '/run/auth/portal-client-secret',
+          'Check the existing Auth key and portal credential mounts.')
+    text = r.settings_clients(text, portal)
+    if not client:
+        return text
+    check(client.lower() not in site.variables(text)[SETTINGS].lower().split(',')
+          and values.get(site.INBOX, client) == client, 'Review conflicting NovaVerse grants.')
+    return text if site.INBOX in values else text + site.INBOX + '=' + client + '\n'
+
+
+def inspect(r):
+    return json.loads(r.run('docker', 'inspect', '--type', 'container', NAME))[0]
+
+
+def validate(r, old, image, text):
+    conf, host = old['Config'], old['HostConfig']
+    values = dict(item.split('=', 1) for item in conf['Env'] if '=' in item)
+    networks = {'cn-'+name: addr for name, addr in r.networks(ROLE)}
+    check(old['State']['Running'] and old['Image'] == image and re.fullmatch('sha256:[a-f0-9]{64}', image)
+          and conf['Entrypoint'] == ['/usr/local/bin/auth-entrypoint'] and conf['WorkingDir'] == '/srv/auth'
+          and not conf.get('Cmd') and not host['Privileged'] and not host.get('PortBindings')
+          and not host.get('CapAdd') and host.get('SecurityOpt') in (['no-new-privileges'], ['no-new-privileges:true'])
+          and values.get('CELESTIA_AUTH_REPLICA') == '1'
+          and {k: v['IPAddress'] for k, v in old['NetworkSettings']['Networks'].items()} == networks,
+          'Expected the stock running Auth replica.')
+    check(all(values.get(k) == v for k, v in site.variables(text).items()),
+          'Auth configuration differs from the running container. Reconcile it before updating.')
+    check(all(not m.get('RW') and m['Type']=='bind' and m['Source'].startswith(str(r.ROOT)+'/')
+              for m in old['Mounts'] if m['Type']!='tmpfs'), 'Unexpected Auth mount.')
+    policy = host['RestartPolicy']['Name']
+    shares = host.get('CpuShares') or 1024
+    check(policy in ('unless-stopped', 'always') and 128 <= shares <= 8192, 'Unexpected Auth runtime policy.')
+    return dict(cpu_shares=shares, restart=policy)
+
+
+def probe(r, with_inbox):
+    # Exercise the actual Laravel boot, routes and migration result. No token or user data leaves the host.
+    code = """require "vendor/autoload.php";
+$app = require "bootstrap/app.php";
+$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+if (!in_array(trim(file_get_contents("/run/auth/portal-client-id")),
+   config("authentication-providers.account_settings.client_ids", []), true)) exit(2);
+if (!Illuminate\\Support\\Facades\\Schema::connection("AuthConnection")->hasColumn("AttachedData","ClientAttachmentSlot")) exit(3);
+"""
+    if with_inbox:
+        code += """if (!in_array("api/v1/internal/novaverse/inbox/attachments/{action}",
+    array_map(fn($route) => $route->uri(), app("router")->getRoutes()->getRoutes()), true)) exit(4);
+"""
+    r.run('docker','exec','--user','www-data',NAME,'php','-r',code,timeout=60)
+    check(r.run('curl','-q','--noproxy','*','--max-time','10','-fsS','-o','/dev/null','-w','%{http_code}',
+          '-H','Host: auth.api.epicnova.net','-H','X-Forwarded-Proto: https','-H','Accept: application/json',
+          'http://'+r.networks(ROLE)[0][1]+':8080/api/v1/discovery/endpoints?page=1&per_page=10')=='200', 'Auth discovery failed.')
+
+
+def remove_attempt(r, name, attempt):
+    found = r.run('docker','ps','-aq','--no-trunc','--filter','label=celestia.bootstrap='+attempt,
+                  '--filter','name=^/'+name+'$')
+    if found:
+        check(re.fullmatch('[a-f0-9]{64}', found), 'Review replacement container manually.')
+        r.run('docker','rm','-f',found)
+
+
+def swap(r, public, old, runtime, marker, original, before, after):
+    installed = r.ROOT/'installed.json'
+    env = r.ROOT/'env/auth-api.env'
+    check(installed.read_bytes()==original and env.read_text()==before and inspect(r)['Id']==old['Id'],
+          'The installation changed during the build.')
+    image = marker['images'][ROLE]
+    website = site.INBOX in site.variables(after)
+    if image == old['Image'] and before == after:
+        probe(r, website)
+        r.put(installed,json.dumps(marker,indent=2))
+        print('Auth API already current.')
+        return
+    attempt = secrets.token_hex(16)
+    previous = NAME+'-previous-'+attempt
+    req = dict(sources=marker['sources'], attempt=attempt, runtime={ROLE: runtime}, auth_upgrade=True,
+               native_roles=any(m['Destination']=='/etc/ssl/certs/ca-certificates.crt' for m in old['Mounts']))
+    print('Stopping Auth for pending migrations. No bootstrap seeds or key rotation.', flush=True)
+    r.run('docker','rename',old['Id'],previous)
+    try:
+        r.run('docker','update','--restart','no',old['Id'])
+        r.run('docker','stop',old['Id'])
+        r.put(env,after)
+        r.launch(ROLE,image,public,req,migrate=True)
+        r.launch(ROLE,image,public,req)
+        fresh = inspect(r)
+        check(validate(r,fresh,image,after)==runtime, 'Auth runtime changed.')
+        # In particular, keep the same app key and all SQL credentials.
+        new = set(fresh['Config']['Env'])
+        keep = ('APP_KEY=','DB_','AUTH_DB_','RESTRICTIONS_DB_','INFRA_','MYSQL_','REDIS_')
+        check(all(value in new for value in old['Config']['Env'] if value.startswith(keep)),
+              'Auth bindings changed during deployment.')
+        probe(r, website)
+        check(installed.read_bytes()==original,'Installation marker changed.')
+        r.put(installed,json.dumps(marker,indent=2))
+    except BaseException:
+        for name in (NAME+'-migration', NAME):
+            remove_attempt(r,name,attempt)
+        r.put(env,before)
+        r.run('docker','rename',old['Id'],NAME)
+        r.run('docker','update','--restart',runtime['restart'],old['Id'])
+        r.run('docker','start',old['Id'])
+        r.wait_service(NAME,ROLE,req)
+        print('Previous Auth replica restored. Review MariaDB migrations before retrying.',file=sys.stderr)
+        raise
+    print('Auth upgraded. Stopped previous container retained as',previous)
+
+
+def remote(r, apply):
+    os.umask(0o077)
+    public = r.host()
+    check(r.ROOT.resolve(strict=True)==r.ROOT and r.ROOT.stat().st_uid==0
+          and not r.ROOT.stat().st_mode & 0o077, 'Unsafe owner directory.')
+    with (r.ROOT/'.deployment.lock').open('a') as lock, tempfile.TemporaryDirectory() as folder:
+        fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        work = Path(folder)
+        incoming = r.receive(sys.stdin.buffer,work)
+        check(set(incoming['sources'])=={ROLE} and incoming['archives'][ROLE]['recipe']=='.celestia/Dockerfile'
+              and not incoming['images'], 'Expected a single Auth API snapshot.')
+        original = (r.ROOT/'installed.json').read_bytes()
+        marker = json.loads(original)
+        source = marker['sources'][ROLE]
+        update = incoming['sources'][ROLE]
+        check(site.stock(ROLE,source) and site.stock(ROLE,update),'Custom Auth source or host.')
+        before = site.private(r.ROOT/'env/auth-api.env')
+        old = inspect(r)
+        runtime = validate(r,old,marker['images'][ROLE],before)
+        check(not r.run('docker','ps','-aq','--filter','name=^/'+NAME+'-migration$'), 'Check the existing Auth migration job.')
+        pair = None
+        if site.stock(site.ROLE,marker['sources'].get(site.ROLE,{})):
+            if apply or os.path.lexists(r.ROOT/'novaverse-client.json'):
+                pair = site.client(r,create=apply)
+        after = configuration(r,before,pair and pair['id'])
+        if not apply:
+            print('Stock Auth replica checked. No changes. Back up MariaDB before --apply.')
+            return
+        source['ref'] = update['ref']
+        incoming['sources'][ROLE] = source
+        marker['images'][ROLE] = r.build(incoming,work)[ROLE]
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        swap(r,public,old,runtime,marker,original,before,after)
+
+
+def send(workspace,apply=False,checkout=None):
+    import upgrade_portal
+    source = site.pins()[ROLE]
+    check(site.stock(ROLE,source), 'Check the bundled Auth pin.')
+    code = ('import types,sys\nsite = types.ModuleType("owner_novaverse")\n'
+            'sys.modules["owner_novaverse"] = site\n'
+            f'exec({Path(site.__file__).read_bytes()!r},site.__dict__)\napply={apply!r}\n').encode()
+    upgrade_portal.upload(workspace,ROLE,source,code+Path(__file__).read_bytes(),'Auth API',checkout)
+
+
+if __name__ == 'upgrade':
+    try:
+        remote(receiver,apply)
+    except Exception as exc:
+        sys.exit(str(exc) if isinstance(exc,RuntimeError) else 'Auth upgrade stopped: '+type(exc).__name__)
+elif __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
+    parser.add_argument('--apply',action='store_true',help='Build, migrate MariaDB and replace the Auth replica')
+    parser.add_argument('--checkout',type=Path,help='Local repository containing the pinned revision')
+    args=parser.parse_args()
+    try:
+        send(args.workspace.expanduser().resolve(),args.apply,args.checkout)
+    except RuntimeError as exc:
+        sys.exit(str(exc))
+    except Exception as exc:
+        sys.exit('Check Git, WireGuard and the owner workspace. '+type(exc).__name__)

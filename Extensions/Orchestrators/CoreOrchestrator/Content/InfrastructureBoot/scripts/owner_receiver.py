@@ -1,5 +1,6 @@
 """One-host, first install receiver. Runs only after the hardware key handoff."""
 import base64
+import contextlib
 import fcntl
 import hashlib
 import http.client
@@ -39,6 +40,25 @@ MAIL=(25,110,143,465,587,993,995,4190)
 def require(ok, why):
     if not ok:
         raise RuntimeError(why)
+
+
+def settings_clients(text, portal):
+    """Allow only the private portal client and deliberately configured peers."""
+    key = 'AUTH_ACCOUNT_SETTINGS_CLIENT_IDS='
+    lines = text.splitlines()
+    current = [line[len(key):] for line in lines if line.startswith(key)]
+    require(len(current) <= 1, 'Duplicate account settings client list')
+    clients = [v.strip() for v in current[0].split(',') if v.strip()] if current else []
+    if portal not in clients:
+        clients.append(portal)
+    require(all(re.fullmatch(r'[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}', v)
+                for v in clients), 'Account settings requires Nova ID client UUIDs')
+    value = key+','.join(clients)
+    if current:
+        lines[lines.index(key+current[0])] = value
+    else:
+        lines.append(value)
+    return '\n'.join(lines)+'\n'
 
 
 # Only these category names and numeric metadata may cross the diagnostics channel.
@@ -943,8 +963,11 @@ def launch(name,image,public,req,migrate=False):
             if numeric:
                 os.chown(path,numeric,-1)
             args.extend(('-v',str(path)+':/run/gateway.'+ext+':ro','-e','GATEWAY_TLS_'+setting+'_FILE=/run/gateway.'+ext))
-    if name in ('celestia','provider-host'):
+    if name in ('celestia','provider-host') or (name=='novaverse' and req.get('novaverse_login')):
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':172.30.241.1'))
+    if name=='novaverse' and req.get('novaverse_login'):
+        import owner_novaverse
+        args.extend(('--add-host',owner_novaverse.MAIL_ALIAS))
     if name=='provider-host':
         require(numeric>0,'Expected unprivileged provider host')
         packages=ROOT/'secrets/provider-packages'
@@ -960,7 +983,7 @@ def launch(name,image,public,req,migrate=False):
     if name=='network-portal':
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':'+public))
     if name=='auth-api':
-        args.extend(('-e','CELESTIA_AUTH_REPLICA='+('0' if migrate else '1'),
+        args.extend(('-e','CELESTIA_AUTH_REPLICA='+('migrate' if migrate and req.get('auth_upgrade') else '0' if migrate else '1'),
                      '--add-host',req['sources']['auth-api']['domain']+':'+networks('gateway')[0][1],
                      '-v',str(ROOT/'secrets/provider-input')+':/run/provider-input:ro',
                      '--tmpfs','/run/auth:rw,noexec,nosuid,nodev,mode=0700'))
@@ -1057,8 +1080,11 @@ def proxy_config(req,public):
                   'location = /api/v1/authentication/validate { allow 172.30.241.13; deny all; proxy_pass http://172.30.240.10:8080; }',
                   'location = /api/v1/oauth/token { allow 172.30.241.13; allow 172.30.241.14; deny all; proxy_pass http://172.30.240.10:8080; }',
                   'location = /api/v1/celestia-instances { allow 172.30.241.13; deny all; proxy_pass http://172.30.240.10:8080; }',
-                  'location = /api/v1/celestia-instances/heartbeat { allow 172.30.241.14; deny all; proxy_pass http://172.30.240.10:8080; }',
-                  'location / { return 404; }', '}'])
+                  'location = /api/v1/celestia-instances/heartbeat { allow 172.30.241.14; deny all; proxy_pass http://172.30.240.10:8080; }'])
+    if req.get('novaverse_login'):
+        import owner_novaverse
+        lines.append(owner_novaverse.PRIVATE)
+    lines.extend(['location / { return 404; }', '}'])
     for name,domain,cert in tls_hosts(req):
         private=name=='network-portal'
         addr=ADMIN if private else public
@@ -1087,6 +1113,8 @@ def proxy_config(req,public):
         else:
             if name=='novaverse':
                 lines.append(NOVAVERSE_ERRORS)
+                if req.get('novaverse_login'):
+                    lines.append(owner_novaverse.API)
             lines.append('location / { proxy_pass http://'+networks(name)[0][1]+':'+req['sources'][name]['port']+'; }')
         lines.append('}')
     return '\n'.join(lines+['}'])+'\n'
@@ -1171,6 +1199,9 @@ def main():
             if req.get("internal_tls"):
                 verify_edge(req)
         resolve_app_keys(req)
+        if req.get('novaverse_login'):
+            import owner_novaverse
+            owner_novaverse.prepare(sys.modules[__name__])
         if 'server_build' in req:
             generated_services(req)
         print('NOVA_STAGE dashboard',flush=True)
@@ -1196,6 +1227,8 @@ def main():
                 if req['sources'].get(name,{}).get('dockerfile') in ('@celestia/laravel','@celestia/auth'):
                     launch(name,images[name],public,req,True)
                 launch(name,images[name],public,req)
+                if name=='auth-api' and req.get('novaverse_login'):
+                    owner_novaverse.register(sys.modules[__name__],apply=True)
             if binding:
                 launch_origin(images['celestia'],req)
             print('NOVA_STAGE publish',flush=True)
@@ -1207,7 +1240,11 @@ def main():
             for key in ('configuration_depths','runtime','app_keys'):
                 if key in req:
                     binding[key]=req[key]
-            put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
+            with contextlib.ExitStack() as release:
+                if req.get('novaverse_login'):
+                    release.enter_context(owner_novaverse.bridge(sys.modules[__name__]))
+                    owner_novaverse.verify(sys.modules[__name__],public)
+                put(ROOT/'installed.json',json.dumps({'images':images,'sources':req['sources'],**binding},indent=2))
         except BaseException:
             subprocess.run(['systemctl','disable','--now','celestia-portal.service'],capture_output=True)
             owned=run('docker','ps','-aq','--filter','label=celestia.bootstrap='+req['attempt'])
