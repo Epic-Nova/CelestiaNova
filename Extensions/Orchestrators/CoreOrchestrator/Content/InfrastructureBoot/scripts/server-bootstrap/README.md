@@ -29,6 +29,7 @@ If the second connection fails, allow two minutes plus service startup time. The
 | br-cn-portal 172.30.242.10 → public host IPv4 | HTTPS TCP 443 to reach Auth via the host listener. The WireGuard address remains blocked |
 | br-cn-data 172.30.240.0/24 → 172.30.240.1 | TCP 3306 and 5432, still subject to database authorization |
 | br-cn-app 172.30.241.13 and 172.30.241.14 → 172.30.241.1 | TCP 443 to the private Auth listener for Celestia Primary and the provider host |
+| br-cn-app 172.30.241.22 → 172.30.241.1 | TCP 443 only with [NovaVerse login](../OWNER-NOVAVERSE.md) enabled. nginx limits the website to sign-in and inbox routes. |
 | Docker networks | IPv4 egress, replies and same-bridge traffic within br-cn-app, br-cn-data or br-cn-portal |
 | Other ingress and forwarding | Default drop for IPv4 and IPv6 with loopback, return traffic, DHCP and limited ICMP control exceptions |
 

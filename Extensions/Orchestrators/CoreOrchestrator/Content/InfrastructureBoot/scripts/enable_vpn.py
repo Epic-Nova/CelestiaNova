@@ -27,7 +27,8 @@ CONF = Path('/etc/wireguard/wg-cn-vpn.conf')
 SYSTEM = Path('/etc/systemd/system')
 WG = 'wg-quick@wg-cn-vpn.service'
 PRIMARY = 'cn-owner-celestia'
-OLD_HELPER = '5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e'
+OLD_HELPERS = ('5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
+               '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a')
 PHP = ['docker', 'exec', '-i', '--user', 'www-data', '--workdir', '/srv/auth', 'cn-owner-auth-api', 'php']
 UNITS = {
     'celestia-vpn-auth.socket': """[Socket]
@@ -169,7 +170,7 @@ def install(helper, worker, verifier):
     paths = [boot[k] for k in ('HELPER', 'RULES', 'STATE')]
     check(all(p.resolve(strict=True) == p and p.stat().st_uid == 0 for p in paths))
     old, firewall, raw = [p.read_text() for p in paths]
-    check(old == helper or hashlib.sha256(old.encode()).hexdigest() == OLD_HELPER, 'Unrecognized bootstrap revision')
+    check(old == helper or hashlib.sha256(old.encode()).hexdigest() in OLD_HELPERS, 'Unrecognized bootstrap revision')
     state = json.loads(raw)
     check(state['phase'] == 'locked')
     boot['verify_control_plane'](state)

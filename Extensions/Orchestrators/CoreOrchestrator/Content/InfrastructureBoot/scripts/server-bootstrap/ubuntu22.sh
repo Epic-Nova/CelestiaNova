@@ -176,6 +176,10 @@ def firewall(cfg, locked):
     # The optional dashboard tunnel has its own server key and peer table.
     # No extra rule on initial enrollment or for the owner SSH interface.
     guard = isolation = listener = ""
+    website = ""
+    if locked and cfg.get("novaverse_login") is True:
+        website = ('iifname "br-cn-app" ip saddr 172.30.241.22 ip daddr 172.30.241.1 tcp dport 443 accept\n'
+                   '        ')
     if locked and cfg.get("dashboard_vpn") is True:
         check(cfg["port"] != 51821)
         guard = ('iifname "wg-cn-vpn" ip saddr 10.77.241.0/24 ip daddr 10.77.240.1 tcp dport 443 accept\n'
@@ -205,7 +209,7 @@ table inet {TABLE} {{
         ct direction reply ct state established,related accept
         {listener}{public} udp dport {{ 53, {cfg['port']} }} accept
         iifname "br-cn-app" ip saddr {{ 172.30.241.13, 172.30.241.14 }} ip daddr 172.30.241.1 tcp dport 443 accept
-        iifname "br-cn-portal" ip saddr 172.30.242.10 ip daddr {ip} tcp dport 443 accept
+        {website}iifname "br-cn-portal" ip saddr 172.30.242.10 ip daddr {ip} tcp dport 443 accept
         iifname "br-cn-data" ip saddr 172.30.240.0/24 ip daddr 172.30.240.1 tcp dport {{ 3306, 5432 }} accept
         iifname "{wan}" udp sport 67 udp dport 68 accept
         ip protocol icmp icmp type {{ destination-unreachable, time-exceeded, parameter-problem, echo-request }} accept
