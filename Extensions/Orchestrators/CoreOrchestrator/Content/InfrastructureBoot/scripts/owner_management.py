@@ -16,6 +16,7 @@ import tempfile
 import time
 
 ROOT = Path('/etc/celestia-owner')
+MAIL_MODULE = Path('/usr/local/lib/celestia-owner/owner_mail.py')
 UID = 10001
 RESTART = ('unless-stopped', 'always')
 ALIAS = re.compile('[a-z][a-z0-9-]{0,30}')
@@ -235,9 +236,36 @@ def apply(role, info, current, action, fields):
             'Staged ' + alias + ' for ' + role + '. The running key is unchanged. Plan a separate rotation.')
 
 
+def mail_request(marker, request):
+    policy = ROOT/'secrets/celestia/dashboard-owner.json'
+    check(policy.resolve(strict=True) == policy and policy.is_file() and stat.S_IMODE(policy.stat().st_mode) == 0o600)
+    cfg = json.loads(policy.read_bytes())
+    check('stalwart' in marker['images'] and cfg['account'] == marker['initial_account']
+          and cfg.get('mail_controls') is True)
+    view = request == {'account': request['account'], 'mail': 'view'}
+    if not view:
+        check(set(request) == {'account', 'mail', 'domain', 'revision', 'action', 'fields', 'until'}
+              and request['mail'] == 'apply' and time.time() < request['until'] <= time.time()+31
+              and re.fullmatch('[a-f0-9]{64}', request['revision']) and isinstance(request['fields'], dict))
+        inputs = {'mail.domain-create': set(), 'mail.user-create': {'name'}, 'mail.user-password': {'user'}}
+        check(set(request['fields']) == inputs.get(request['action']))
+    for path in (MAIL_MODULE.parent, MAIL_MODULE):
+        info = path.lstat()
+        check(path.resolve(strict=True) == path and info.st_uid == 0 and not info.st_mode & 0o022)
+    check(MAIL_MODULE.is_file())
+    sys.path.insert(0, str(MAIL_MODULE.parent))
+    import owner_mail
+    if view:
+        return owner_mail.inventory(marker)
+    return owner_mail.apply(marker, request['domain'], request['revision'], request['action'],
+                            request['fields'], request['until'])
+
+
 def handle(request):
     marker = json.loads((ROOT/'installed.json').read_bytes())
     check(request['account'] == marker['initial_account'] and request['account'])
+    if 'mail' in request:
+        return mail_request(marker, request)
     if 'services' in request or 'rid' in request:
         view = request == {'account':request['account'], 'services':'view'}
         path = Path('/usr/local/lib/celestia-owner/owner_services.py')
@@ -272,7 +300,7 @@ def serve(conn):
     raw = conn.makefile('rb').readline(16385)
     check(len(raw) <= 16384 and raw.endswith(b'\n'))
     request = json.loads(raw)
-    if set(request) in ({'account'}, {'account','services'}):
+    if set(request) in ({'account'}, {'account','services'}, {'account','mail'}):
         result = handle(request)
     else:
         with (ROOT/'.deployment.lock').open('a') as lock:

@@ -1,5 +1,7 @@
 """Contract checks shared by the connected terminal and the web portal."""
+from contextlib import redirect_stderr
 from importlib.util import find_spec
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -51,7 +53,7 @@ class MenuTests(unittest.TestCase):
         definitions = dashboard.menu_definitions()
         self.assertEqual(tuple(definitions), MENUS)
         for menu in definitions.values():
-            for contract in menu["commands"].values():
+            for contract in (*menu["commands"].values(), *menu.get("owner_commands", {}).values()):
                 fields = contract.get("fields", {})
                 optional = contract.get("optional", {})
                 self.assertFalse(fields.keys() & optional.keys())
@@ -76,6 +78,106 @@ class MenuTests(unittest.TestCase):
             self.call("download", id="key:denied", command="download", inputs={})
         self.grant["networks"] = []
         self.assertEqual(self.call()["sections"], [])
+
+    def owner_mail(self):
+        self.cfg["networks"]["internal"] = dict(party="internal", label="Core")
+        self.cfg["packages"] = {"stalwart": "sha256:" + "d"*64}
+        self.grant.update(networks=["internal"], packages=True, management=True, mail=True, owner_routes=True,
+                          menus=["mail"])
+        self.domains = {"new.test": dict(present=False, users=[], revision="a"*64),
+                        "live.test": dict(present=True, users=["alice"], revision="b"*64)}
+        self.apply = Mock()
+        def worker(account, **change):
+            self.assertEqual(account, "account")
+            if change == {"mail": "view"}:
+                return self.domains
+            if change.get("mail") == "apply":
+                return self.apply(**change)
+            return [] if change else {}
+        stub = patch.object(dashboard, "management", side_effect=worker)
+        self.addCleanup(stub.stop)
+        return stub.start()
+
+    def test_owner_mail_grants_are_separate_from_profiles_and_the_stalwart_service(self):
+        worker = self.owner_mail()
+        rows = {r["id"]: r for r in self.call()["resources"]}
+        self.assertFalse(rows["service:stalwart"]["actions"])
+        create, reset = rows["managed:mail:live.test"]["actions"]
+        self.assertEqual(create["fields"][0]["type"], "text")
+        self.assertEqual(reset["fields"][0]["options"], ["alice"])
+        self.assertTrue(reset["danger"])
+        self.assertEqual([a["id"] for a in rows["managed:mail:new.test"]["actions"]], ["mail.domain-create"])
+        profile = dict(id="ops:mail", section="mail")
+        self.assertFalse(dashboard.declared(profile, create))
+        self.assertFalse(dashboard.declared(profile, reset))
+        self.assertTrue(dashboard.declared(profile, dict(create, fields=[dict(id="name", type="select")])))
+        for key in ("management", "mail", "packages"):
+            self.grant[key] = False
+            worker.reset_mock()
+            self.assertNotIn("live.test", json.dumps(self.call()))
+            with self.assertRaises(dashboard.Conflict):
+                self.call("prepare", id="managed:mail:new.test", command="mail.domain-create", inputs={})
+            self.assertFalse(any("mail" in c.kwargs for c in worker.call_args_list))
+            self.grant[key] = True
+        self.domains["live.test"]["users"] = ["admin"]
+        page = self.call()
+        self.assertIn("service:stalwart", {r["id"] for r in page["resources"]})
+        self.assertFalse(any(r["id"].startswith("managed:mail:") for r in page["resources"]))
+        self.assertTrue(page["warnings"])
+
+    def test_mail_approval_returns_a_password_once_and_never_through_messages_or_audit(self):
+        self.owner_mail()
+        secret = "Z"*43
+        audit = io.StringIO()
+        for domain, operation, inputs, success in (
+                ("new.test", "mail.domain-create", {}, "Created mail domain."),
+                ("live.test", "mail.user-create", {"name": "new.box"}, "Created mailbox."),
+                ("live.test", "mail.user-password", {"user": "alice"}, "Changed mailbox password.")):
+            expected = dict(message=success)
+            if inputs:
+                expected.update(credential=secret)
+            self.apply.reset_mock()
+            self.apply.return_value = dict(expected)
+            proposal = self.call("prepare", id="managed:mail:"+domain, command=operation, inputs=inputs)
+            self.assertIn(next(iter(inputs.values()))+"@"+domain if inputs else domain, proposal["preview"])
+            self.assertNotIn(secret, repr((proposal, self.dashboard.pending, self.call())))
+            self.apply.assert_not_called()
+            with redirect_stderr(audit):
+                self.assertEqual(self.call("confirm", ticket=proposal["ticket"]), expected)
+                with self.assertRaises(dashboard.Conflict):
+                    self.call("confirm", ticket=proposal["ticket"])
+            self.apply.assert_called_once()
+            payload = self.apply.call_args.kwargs
+            self.assertEqual(payload["domain"], domain)
+            self.assertEqual(payload["revision"], self.domains[domain]["revision"])
+            self.assertEqual(payload["fields"], inputs)
+            self.assertTrue(time.time() < payload["until"] <= time.time()+30)
+            self.assertNotIn(secret, repr((audit.getvalue(), self.dashboard.pending, self.call())))
+        for bad in (dict(message=secret, credential=secret), dict(message=success, credential="unsafe\n")):
+            self.apply.return_value = bad
+            proposal = self.call("prepare", id="managed:mail:live.test", command="mail.user-password", inputs={"user":"alice"})
+            with redirect_stderr(audit), self.assertRaises(dashboard.Conflict):
+                self.call("confirm", ticket=proposal["ticket"])
+        self.assertNotIn(secret, audit.getvalue())
+
+    def test_mail_rejects_bad_names_unlisted_users_and_expired_permissions(self):
+        self.owner_mail()
+        def prepare(command="mail.user-create", **inputs):
+            return self.call("prepare", id="managed:mail:live.test", command=command, inputs=inputs)
+        for name in ("", "admin", "alice", "x"*65, "A", ".first", "x.", "a..b", "alice@else.test", "a\n"):
+            with self.subTest(name=name), self.assertRaises(dashboard.BadInput):
+                prepare(name=name)
+        with self.assertRaises(dashboard.BadInput):
+            prepare("mail.user-password", user="other")
+        with self.assertRaises(dashboard.BadInput):
+            prepare(name="ok", password="forbidden")
+        with self.assertRaises(PermissionError):
+            prepare("mail.domain-create")
+        proposal = prepare(name="new")
+        self.grant["mail"] = False
+        with self.assertRaises(dashboard.Conflict):
+            self.call("confirm", ticket=proposal["ticket"])
+        self.apply.assert_not_called()
 
     def test_malformed_pins_fail_closed(self):
         for invalid in ("vpn", {"vpn": False}, ["unknown"], ["vpn", False]):

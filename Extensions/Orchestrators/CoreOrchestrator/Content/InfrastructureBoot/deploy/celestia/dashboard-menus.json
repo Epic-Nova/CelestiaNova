@@ -80,6 +80,11 @@
       "description": "Manage the assigned Stalwart domains, mailboxes, aliases, login access and quotas.",
       "empty": "No mail domains match this view.",
       "unavailable": "The mail worker has no current observation. Check the private Stalwart connection.",
+      "owner_commands": {
+        "mail.domain-create": {"source": "managed"},
+        "mail.user-create": {"source": "managed", "fields": {"name": "text"}},
+        "mail.user-password": {"source": "managed", "fields": {"user": "select"}, "danger": true}
+      },
       "commands": {
         "mail.domain-create": {"source": "ops"},
         "mail.domain-enable": {"source": "ops"},

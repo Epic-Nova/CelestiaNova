@@ -24,6 +24,7 @@
         "description": {"$ref": "#/$defs/text"},
         "empty": {"$ref": "#/$defs/text"},
         "unavailable": {"$ref": "#/$defs/text"},
+        "owner_commands": {"$ref": "#/$defs/menu/properties/commands"},
         "commands": {
           "type": "object",
           "minProperties": 1,

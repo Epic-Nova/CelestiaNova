@@ -2,6 +2,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import os
 import stat
 import subprocess
 from types import SimpleNamespace
@@ -99,6 +100,74 @@ class Controls(unittest.TestCase):
                 path.write_bytes(b'custom')
                 with self.assertRaises(RuntimeError):
                     apply(payload)
+
+    def test_management_payload_and_upgrade_from_pre_mail_worker(self):
+        scripts = Path(__file__).resolve().parent
+        worker = {name:base64.b64encode((scripts/name).read_bytes()).decode()
+                  for name in ('owner_management.py', 'owner_mail.py')}
+        with patch.object(owner,'private',return_value=b'{"identity":"/fake"}'), \
+                patch.object(owner.bootstrap,'owner_connection',return_value=contextlib.nullcontext(['ssh'])), \
+                patch.object(module.subprocess,'run') as command:
+            module.send(Path('/fake'), management=True)
+        code = command.call_args.kwargs['input'].decode()
+        compile(code, 'remote', 'exec')
+        self.assertIn(repr(worker), code)
+        revision = 'f654de1'
+        if subprocess.run(['git','cat-file','-e',revision+'^{commit}'],cwd=scripts,
+                          stderr=subprocess.DEVNULL).returncode:
+            self.skipTest('Historical owner build unavailable in shallow checkout')
+        old = subprocess.check_output(['git', 'show', revision+':./owner_management.py'], cwd=scripts)
+        for name in ('dashboard.py','owner_dashboard.py','dashboard-menus.json','dashboard-menus.schema.json'):
+            data = subprocess.check_output(['git','show',revision+':./'+name],cwd=scripts.parent/'deploy/celestia')
+            self.assertIn(hashlib.sha256(data).hexdigest(), module.ORIGINAL[name])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            vault = root/'native/vault'
+            vault.mkdir(parents=True, mode=0o700)
+            lib = root/'usr/local/lib/celestia-owner'
+            lib.parent.mkdir(parents=True)
+            (root/'etc/systemd/system').mkdir(parents=True)
+            cfg = root/'secrets/celestia/dashboard-owner.json'
+            cfg.parent.mkdir(parents=True)
+            raw = b'{"account":"owner","zones":{}}'
+            cfg.write_bytes(raw)
+            cfg.chmod(0o600)
+            marker = dict(initial_account='owner', images={'stalwart':'sha256:'+'1'*64},sources={})
+            (root/'installed.json').write_text(json.dumps(marker))
+            original_stat = Path.stat
+            def host_stat(path, *args, **kwargs):
+                result = list(original_stat(path, *args, **kwargs))
+                result[4] = 10001 if path == vault else 0
+                return os.stat_result(result)
+            with patch.object(module, 'Path', lambda absolute: root/absolute.lstrip('/')), \
+                    patch.object(Path, 'stat', host_stat), patch.object(os, 'fchown'), \
+                    patch.object(module, 'start_management'), patch.object(module.subprocess, 'run') as systemctl, \
+                    patch.object(module, 'public_catalog', owner_receiver.public_catalog, create=True), \
+                    patch.object(module, 'docker') as docker, patch.object(module.signal, 'signal'), \
+                    patch.object(module, 'restart'):
+                created = []
+                module.install_management(root, worker, created, {})
+                self.assertEqual(len(created), 4)
+                self.assertEqual((lib/'owner_mail.py').read_bytes(), base64.b64decode(worker['owner_mail.py']))
+                (lib/'owner_management.py').write_bytes(old)
+                (lib/'owner_mail.py').unlink()
+                # A failed verification must keep the original socket running.
+                docker.side_effect = ['healthy','[]','0']
+                with self.assertRaisesRegex(RuntimeError,'Catalog mismatch'):
+                    module.upgrade(root, {}, '', worker)
+                self.assertEqual(cfg.read_bytes(), raw)
+                self.assertFalse((lib/'owner_mail.py').exists())
+                self.assertEqual((lib/'owner_management.py').read_bytes(), old)
+                self.assertFalse(any('disable' in c.args[0] for c in systemctl.call_args_list))
+                docker.side_effect = ['healthy','[]','1','1 0']
+                module.upgrade(root, {}, '', worker)
+                self.assertIs(json.loads(cfg.read_bytes())['mail_controls'], True)
+                for name in worker:
+                    self.assertEqual((lib/name).read_bytes(), base64.b64decode(worker[name]))
+                module.install_management(root, worker, [], {})
+                (lib/'owner_mail.py').write_bytes(b'custom')
+                with self.assertRaisesRegex(RuntimeError,'Unexpected management file'):
+                    module.install_management(root, worker, [], {})
 
     def test_server_build_with_inventory_only_repair(self):
         import os

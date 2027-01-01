@@ -78,6 +78,21 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertEqual(services["service:stalwart"]["attributes"][0]["value"], "Setup required")
         self.assertFalse(list(dashboard.deployment_rows(cfg, dict(access, packages=False), {"internal"}, set())))
 
+    def test_owner_mail_requires_explicit_grant_and_installed_worker(self):
+        self.state.mkdir(mode=0o700)
+        for granted, socket, installed in [(False, True, True), (True, False, True),
+                                           (True, True, False), (True, True, True)]:
+            if installed:
+                self.spec["packages"]["stalwart"] = "sha256:" + "d"*64
+            else:
+                self.spec["packages"].pop("stalwart", None)
+            write_json(self.file, dict(self.spec, mail_controls=granted))
+            with patch.object(Path, "is_socket", lambda p: socket and p.name == "manage.sock"):
+                owner.configure(self.file, self.state)
+            operators = private_json(self.state / "dashboard.json")["operators"]
+            self.assertEqual(list(operators), [self.account])
+            self.assertEqual(operators[self.account].get("mail", False), granted and socket and installed)
+
     def test_observed_authority_is_informational_and_validated(self):
         path = self.root / "lookup.json"
         rule = {"example.test": {"network":"first"}}

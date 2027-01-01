@@ -109,6 +109,33 @@ class DashboardServiceTests(unittest.TestCase):
                 write_json(self.file, self.cfg)
                 self.call("view", 403)
 
+    def test_owner_mail_credential_bound_to_live_admin_session(self):
+        self.cfg["networks"]["internal"] = dict(party="internal", label="Core")
+        self.cfg["operators"][mesh.OWNER].update(networks=["internal"], management=True, mail=True,
+                                                 owner_routes=True, packages=True)
+        self.cfg["packages"] = {"stalwart": "sha256:" + 64*"d"}
+        write_json(self.file, self.cfg)
+        domain, secret = "mail.example.test", "X"*43
+        rid = "managed:mail:" + domain
+        view = {domain:dict(present=True, users=["alice"], revision="a"*64)}
+        success = dict(message="Changed mailbox password.", credential=secret)
+        with patch("dashboard.management", side_effect=[view, success]) as worker:
+            proposal = self.propose(rid, "mail.user-password", user="alice")
+            self.assertNotIn(secret, json.dumps(proposal))
+            ticket = proposal["ticket"]
+            with self.other():
+                self.assertNotIn(domain, json.dumps(self.call("view")))
+                self.propose(rid, "mail.user-password", 409, user="alice")
+                self.call("confirm", 409, ticket=ticket)
+            with patch.dict(self.auth.claims, jti=SECOND):
+                self.call("confirm", 409, ticket=ticket)
+            with patch.dict(self.auth.claims, Roles=[]):
+                self.call("confirm", 403, ticket=ticket)
+            worker.assert_called_once_with(mesh.OWNER, mail="view")
+            self.assertEqual(self.call("confirm", ticket=ticket), success)
+            self.call("confirm", 409, ticket=ticket)
+            self.assertEqual(worker.call_count, 2)
+
     def test_revocation_and_lost_primary(self):
         ticket = self.propose(BLUE, "offline")["ticket"]
         self.cfg["operators"][mesh.OWNER]["networks"] = ["third"]

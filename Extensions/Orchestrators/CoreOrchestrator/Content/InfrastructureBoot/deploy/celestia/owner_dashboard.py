@@ -109,6 +109,8 @@ def configure(file, root):
         access.update(dns=access["sites"])
     if (secrets / "manage.sock").is_socket():
         access.update(management=True)
+        if cfg.get("mail_controls") is True and "stalwart" in packages:
+            access["mail"] = True
         access["menus"].extend(["keyforge", "services"])
     write_json(root / "dashboard.json", dict(schema_version=1, networks=networks, operators={account: access},
                sites=sites, operations=dict(profiles=profiles), keys=workers.get("keys"), packages=packages, catalog=cfg.get("catalog", {}),

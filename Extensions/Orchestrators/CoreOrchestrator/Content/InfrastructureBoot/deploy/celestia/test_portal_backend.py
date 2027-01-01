@@ -76,7 +76,7 @@ def serve():
         cfg = sample(root)
         with patch.dict(os.environ, CELESTIA_DASHBOARD_FILE=str(path)), mesh.fixture() as (env, server, auth, acl):
             if os.environ.get("TEST_OWNER_MANAGEMENT"):
-                cfg["operators"][mesh.OWNER].update(management=True, vpn=True)
+                cfg["operators"][mesh.OWNER].update(management=True, vpn=True, mail=True)
                 cfg["packages"]["auth-api"]="sha256:"+64*"f"
                 # Exercise the actual DNS schema, prepare, one-use approval and readback
                 # with an isolated upstream in place of a Cloudflare account.
@@ -115,8 +115,28 @@ def serve():
                     devices.clear()
                     return dict(revoked=True)
                 cleanup.enter_context(patch.object(dashboard_keys, "_vpn_request",vpn))
+                domains = {"customer.test": dict(present=True, users=["alice"], revision="a"*64),
+                           "example.test": dict(present=False, users=[], revision="b"*64)}
                 def services(account, **change):
                     assert account == mesh.OWNER
+                    if change.get("mail") == "view":
+                        return domains
+                    if change.get("mail") == "apply":
+                        domain = domains[change["domain"]]
+                        assert change["revision"] == domain["revision"] and change["until"] > time.time()
+                        action, fields = change["action"], change["fields"]
+                        domain["revision"] = dashboard_ops.digest(domain)
+                        if action == "mail.domain-create":
+                            assert not domain["present"] and not fields
+                            domain["present"] = True
+                            return dict(message="Created mail domain.")
+                        assert domain["present"]
+                        if action == "mail.user-create":
+                            assert fields["name"] not in domain["users"]
+                            domain["users"].append(fields["name"])
+                            return dict(message="Created mailbox.", credential="Z"*43)
+                        assert action == "mail.user-password" and fields["user"] in domain["users"]
+                        return dict(message="Changed mailbox password.", credential="Z"*43)
                     if change.get("services")=="view":
                         from owner_services import resource
                         spec = dict(network='internal',name='Test service',dependencies=['KeyForge','ContentForge'],

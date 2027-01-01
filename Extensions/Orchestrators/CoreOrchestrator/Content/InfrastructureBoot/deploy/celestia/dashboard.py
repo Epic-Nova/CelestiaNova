@@ -29,6 +29,9 @@ class Conflict(Exception):
 
 
 VPN_PREFIX = "key:vpn:"
+MAIL_PREFIX = "managed:mail:"
+MAIL_MESSAGES = {"mail.domain-create": "Created mail domain.", "mail.user-create": "Created mailbox.",
+                 "mail.user-password": "Changed mailbox password."}
 PARTIES = {"internal": "Internal", "first": "First party", "second": "Second party", "third": "Third party"}
 ID = re.compile("[a-zA-Z0-9._:-]{1,160}")
 
@@ -46,6 +49,9 @@ def menu_definitions():
         for field in ("label", "description", "empty", "unavailable"):
             require(menu[field].isprintable() and 0 < len(menu[field].encode()) <= 160)
         require(isinstance(menu["commands"], dict) and 0 < len(menu["commands"]) <= 64)
+        if "owner_commands" in menu:
+            require(key == "mail" and isinstance(menu["owner_commands"], dict)
+                    and menu["owner_commands"].keys() <= MAIL_MESSAGES.keys())
         definitions[key] = menu
     return definitions
 
@@ -54,7 +60,8 @@ def declared(row, action):
     # A static menu can narrow the live grant, never add commands, defaults or
     # credentials. The same check applies to direct requests without a view.
     menu = menu_definitions()[row["section"]]
-    spec = menu["commands"].get(action["id"])
+    commands = menu.get("owner_commands", {}) if row["id"].startswith(MAIL_PREFIX) else menu["commands"]
+    spec = commands.get(action["id"])
     if not spec or row["id"].partition(":")[0] != spec["source"]:
         return False
     if (action.get("download", False) is not (spec.get("mode") == "download")
@@ -184,6 +191,51 @@ def management(account, **payload):
         if response is None:
             raise Conflict
         return response
+
+
+def mailbox_name(name):
+    return (isinstance(name, str) and re.fullmatch(r"[a-z0-9._-]{1,64}", name)
+            and name != "admin" and name[0] != "." and name[-1] != "." and ".." not in name)
+
+
+def mail_rows(account, mailboxes):
+    domains = management(account, mail="view")
+    require(isinstance(domains, dict) and len(domains) <= 64)
+    for domain, data in sorted(domains.items()):
+        require(len(domain) <= 144 and sites.DOMAIN.fullmatch(domain))
+        present, users, revision = data["present"], data["users"], data["revision"]
+        require(type(present) is bool and isinstance(users, list) and (present or not users)
+                and len(users) == len(set(users)) <= 250 and all(map(mailbox_name, users))
+                and re.fullmatch("[a-f0-9]{64}", revision))
+        mailboxes[domain] = (revision, users)
+        if not present:
+            actions = [dict(id="mail.domain-create", label="Create mail domain", fields=[])]
+        else:
+            actions = [dict(id="mail.user-create", label="Create mailbox", fields=[
+                dict(id="name", label="Mailbox name", type="text", min=1, max=64, required=True)])]
+            if users:
+                actions.append(dict(id="mail.user-password", label="Change mailbox password", danger=True,
+                                    fields=[dict(id="user", label="Mailbox", type="select", required=True,
+                                                 options=sorted(users))]))
+        yield dict(id=MAIL_PREFIX + domain, section="mail", network="internal", kind="Stalwart domain",
+                   name=domain, status="healthy" if present else "unknown",
+                   detail="Mail domain configured" if present else "Available for mail setup",
+                   attributes=[dict(label="Domain", value=domain), dict(label="Provisioned", value="Yes" if present else "No"),
+                               dict(label="Mailboxes", value=str(len(users)))], actions=actions)
+
+
+def mail_result(command, result):
+    # Keep secrets out of generic status messages, audit records and tickets.
+    message = MAIL_MESSAGES[command]
+    expected = {"message"} if command == "mail.domain-create" else {"message", "credential"}
+    if not isinstance(result, dict) or set(result) != expected or result.get("message") != message:
+        raise Conflict
+    if command == "mail.domain-create":
+        return dict(message=message)
+    credential = result.get("credential")
+    if not isinstance(credential, str) or not re.fullmatch("[A-Za-z0-9_-]{43}", credential):
+        raise Conflict
+    return dict(message=message, credential=credential)
 
 
 def managed_rows(cfg, account, revisions):
@@ -479,6 +531,7 @@ class Dashboard:
 
         manages = ("internal" in networks and access.get("management") is True
                    and access.get("packages") is True)
+        manages_mail = manages and access.get("mail") is True and "stalwart" in cfg.get("packages", {})
         if op == "confirm":
             with self.lock:
                 record = self.pending.get(msg["ticket"])
@@ -501,6 +554,15 @@ class Dashboard:
                     if not manages or time.time() >= expiry:
                         raise PermissionError
                     message = management(account, **state)
+                elif rid.startswith(MAIL_PREFIX):
+                    if not manages_mail or time.time() >= min(state["until"], expiry):
+                        raise PermissionError
+                    reply = mail_result(command, management(account, **state))
+                    if (time.time() >= expiry or primary_snapshot(control)["term"] != binding[2]
+                            or ops.digest(private_json(self.path)) != binding[3]):
+                        raise Conflict
+                    audit(account, command, rid, "accepted")
+                    return reply
                 elif rid.startswith("managed:"):
                     if not manages or time.time() >= expiry:
                         raise PermissionError
@@ -569,8 +631,16 @@ class Dashboard:
                 if rid:
                     raise Conflict
                 unavailable.add("services")
+        mailboxes = {}
+        if manages_mail and (not rid or rid.startswith(MAIL_PREFIX)):
+            try:
+                resources.extend(list(mail_rows(account, mailboxes)))
+            except (OSError, ValueError, KeyError, TypeError, Conflict):
+                if rid:
+                    raise Conflict
+                warnings.append("Mail controls unavailable. Check the owner worker and Stalwart connection.")
         revisions = {}
-        if manages and (not rid or rid.startswith("managed:")):
+        if manages and not rid.startswith(MAIL_PREFIX) and (not rid or rid.startswith("managed:")):
             try:
                 resources.extend(list(managed_rows(cfg, account, revisions)))
             except (OSError, ValueError, KeyError, Conflict):
@@ -698,6 +768,18 @@ class Dashboard:
                 else:
                     preview = "Build "+fields["name"]+" with "+row["name"]+" on "+networks[row["network"]]["label"]+"."
                 state = dict(rid=rid,action=command,fields=fields,until=min(time.time()+30,expiry))
+            elif rid.startswith(MAIL_PREFIX):
+                domain = rid[len(MAIL_PREFIX):]
+                revision, users = mailboxes[domain]
+                target = domain
+                if fields:
+                    name = fields.get("name", fields.get("user"))
+                    if not mailbox_name(name) or (command == "mail.user-create" and name in users):
+                        raise BadInput
+                    target = name + "@" + domain
+                preview = action["label"] + " · " + target
+                state = dict(mail="apply", domain=domain, revision=revision, action=command,
+                             fields=dict(fields), until=min(time.time()+30, expiry))
             elif rid.startswith("managed:"):
                 role = rid.split(":")[-1]
                 if command.startswith("forge.") and "alias" in fields and not re.fullmatch("[a-z][a-z0-9-]{0,30}",fields["alias"]):

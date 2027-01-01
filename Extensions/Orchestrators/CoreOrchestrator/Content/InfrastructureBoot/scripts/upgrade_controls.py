@@ -21,14 +21,16 @@ ORIGINAL = {
     'dashboard_dns.py': [],
     'server_registry.py': ['e9afe37f528ca6d81da1e2cca1682c9409faef066374b6af1603503d5ce01fdd'],
     'dashboard_ops.py': ['66375c2cb095849f6927b0e18e5cf5bbe1f926f85d584dedf12f3dd005071e48'],
-    'dashboard-menus.schema.json': ['1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',],
+    'dashboard-menus.schema.json': ['1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',
+                                    '8584ab3a89de980dbcba67ff1756952f5420e3150a251f438265352eebeaea3f'],
     'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',
                           '73e6095626a01184236bf21daba65d05d041abd20b60f7f57d77c859d4d3761d'],
     'dashboard.py': ['fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55','5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
                          '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb',
                      'caa8fed889152957cb08276dd9f977e73de9b7a5d88ee843e6be4fde83ce41d8',
-                     '97d40ed2501fba68aaedee0b6e9d97ca178eb2900f9d4db9c3f28014c4dfc0b3'],
+                     '97d40ed2501fba68aaedee0b6e9d97ca178eb2900f9d4db9c3f28014c4dfc0b3',
+                     '95c06baf699d795ab6116afdccfd522b7274215c79bc0dfff17e8e10a4da0547'],
     'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
                            'c0bd7013f614b164c429a8093c32d029b85543edfdc92852722ff11367727363',
                            'c24c97adb568d88fba1084b960f275a2df74c3f7764388c5649dacc9de9db0f9'],
@@ -39,9 +41,11 @@ ORIGINAL = {
     'owner_dashboard.py': ['3d8d32c17bfc4aebd8ed972f53b1e70d8db4e057de2e3f0a8d41f437d74bac8f','474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
                          'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0',
-                           'f461028845b15097a4bdaebf0c975fd2f646b14e09170eea85cc39f2eed2fbb3'],
+                           'f461028845b15097a4bdaebf0c975fd2f646b14e09170eea85cc39f2eed2fbb3',
+                           'e1f5971f0e5d7154ad49927cc0b572522c7f5feeef9ada616c89fec2e4a1f95a'],
     'dashboard-menus.json': ['5a0e3e2d1481d87c0a34bf84043796aaf2676ecb4044a2757b1cc16b5e6ffb2a','d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03',
-                             '0f3e65c84a19281bc395d0e5534f7b3858375c2a5eb4c9a402279064daea75ff'],
+                             '0f3e65c84a19281bc395d0e5534f7b3858375c2a5eb4c9a402279064daea75ff',
+                             '4c6b9488faa206696167e37d59b8d5140b65ea9ef0effdf038e548263492c71b'],
 }
 
 
@@ -198,8 +202,6 @@ def install_management(root, worker, created, replaced):
     if (vault.resolve(strict=True)!=vault or vault.stat().st_uid!=10001
             or not vault.is_dir() or stat.S_IMODE(vault.stat().st_mode)!=0o700):
         raise RuntimeError('Check the native owner vault before enabling management')
-    source = base64.b64decode(worker, validate=True)
-    compile(source, 'owner_management.py', 'exec')
     folder = Path('/usr/local/lib/celestia-owner')
     folder.mkdir(mode=0o755, exist_ok=True)
     socket_path = root/'secrets/celestia/manage.sock'
@@ -207,9 +209,12 @@ def install_management(root, worker, created, replaced):
             socket_path.resolve() != socket_path or not socket_path.is_socket() or socket_path.stat().st_uid):
         raise RuntimeError('Unexpected management socket')
     unit = 'celestia-owner-management'
-    files = {folder/'owner_management.py': source,
-             Path('/etc/systemd/system/'+unit+'.socket'): SOCKET_UNIT.encode(),
+    files = {Path('/etc/systemd/system/'+unit+'.socket'): SOCKET_UNIT.encode(),
              Path('/etc/systemd/system/'+unit+'@.service'): SERVICE_UNIT.encode()}
+    for name in ('owner_management.py', 'owner_mail.py'):
+        source = base64.b64decode(worker[name], validate=True)
+        compile(source, name, 'exec')
+        files[folder/name] = source
     for path, data in files.items():
         parent=path.parent.stat()
         if path.parent.resolve()!=path.parent or parent.st_uid or parent.st_mode & 0o022:
@@ -223,15 +228,25 @@ def install_management(root, worker, created, replaced):
                 continue
             if (path.name == 'owner_management.py' and hashlib.sha256(old).hexdigest() in (
                     '90bc1b3e9aa50e5755dcd3eea05a48d0b4ac15f3c98257230e52058de53676a9',
-                    '5f12b80989bdd4cb2c7949c0dd7507b9cb95188a8b07b76098ae71759354b9f0')
+                    '5f12b80989bdd4cb2c7949c0dd7507b9cb95188a8b07b76098ae71759354b9f0',
+                    '515832f9f2d84ecdf5abe1c39bd0296afbbb2e31f0fe3c03ccb78d36460e780d')
                     or path.name == unit+'.socket' and old == LEGACY_SOCKET.encode()):
                 replaced[path] = (old, path.stat(), data)
             else:
                 raise RuntimeError('Unexpected management file: '+path.name)
     existing=[p for p in files if p.exists()]
+    # Older management installations have both units and the worker but no mail module.
+    if existing and set(files) - set(existing) - {folder/'owner_mail.py'}:
+        raise RuntimeError('Partial management installation. Review the existing service first.')
+    if not existing and socket_path.exists():
+        raise RuntimeError('Unrecognized management socket')
+    for path, data in files.items():
+        if path not in existing:
+            with path.open('xb') as out:
+                created.append(path)
+                out.write(data)
+                os.fchmod(out.fileno(),0o644)
     if existing:
-        if len(existing)!=len(files):
-            raise RuntimeError('Partial management installation. Review the existing service first.')
         for path, (old, info, data) in replaced.items():
             if path.read_bytes() != old:
                 raise RuntimeError('Management installation changed')
@@ -241,14 +256,6 @@ def install_management(root, worker, created, replaced):
             subprocess.run(['systemctl','restart',unit+'.socket'],check=True)
         start_management(socket_path)
         return
-    if socket_path.exists():
-        raise RuntimeError('Unrecognized management socket')
-    for path, data in files.items():
-        if not path.exists():
-            with path.open('xb') as out:
-                created.append(path)
-                out.write(data)
-                os.fchmod(out.fileno(),0o644)
     subprocess.run(['systemctl','daemon-reload'],check=True)
     start_management(socket_path)
 
@@ -287,6 +294,7 @@ def upgrade(root, payload, program, worker=None):
     try:
         if worker:
             install_management(root, worker, created, replaced)
+            cfg['mail_controls'] = 'stalwart' in cfg['packages']
         if path.read_bytes()!=raw:
             raise RuntimeError('Owner configuration changed')
         if changes or worker or cfg!=json.loads(raw):
@@ -302,7 +310,8 @@ def upgrade(root, payload, program, worker=None):
             probe = docker('exec', NAME,'python3','-IBc',
                      "import sys,json; sys.path.insert(0,'/opt/infrastructureboot'); import dashboard; "
                      "d=json.load(open('/state/dashboard/dashboard.json')); account=next(iter(d['operators'])); "
-                     "assert d['operators'][account]['management']; rows=dashboard.management(account); "
+                     "access=d['operators'][account]; assert access['management']; "
+                     "assert access.get('mail', False) == ('stalwart' in d['packages']); rows=dashboard.management(account); "
                      "print(len(rows),sum('versions' in row for row in rows.values()))")
             count_services, keysets=map(int,probe.split())
             if not count_services:
@@ -318,7 +327,8 @@ def upgrade(root, payload, program, worker=None):
             subprocess.run(['systemctl','daemon-reload'],check=False)
             subprocess.run(['systemctl','restart','celestia-owner-management.socket'],check=False)
         if created:
-            subprocess.run(['systemctl','disable','--now','celestia-owner-management.socket'], check=False)
+            if any(p.suffix == '.socket' for p in created):
+                subprocess.run(['systemctl','disable','--now','celestia-owner-management.socket'], check=False)
             for created_file in reversed(created):
                 created_file.unlink(missing_ok=True)
             subprocess.run(['systemctl','daemon-reload'],check=False)
@@ -340,7 +350,8 @@ def send(workspace, management=False):
         raise ValueError('Check owner identity')
     folder=Path(__file__).resolve().parents[1]/'deploy/celestia'
     payload={name:base64.b64encode((folder/name).read_bytes()).decode() for name in ORIGINAL}
-    worker=base64.b64encode(Path(__file__).with_name('owner_management.py').read_bytes()).decode() if management else None
+    worker={name:base64.b64encode(Path(__file__).with_name(name).read_bytes()).decode()
+            for name in ('owner_management.py', 'owner_mail.py')} if management else None
     program=Path(__file__).read_text().split('\ndef send(')[0]
     remote=program+'\n'+inspect.getsource(owner_receiver.public_catalog)+"""
 root=Path('/etc/celestia-owner')
@@ -356,7 +367,7 @@ with (root/'.deployment.lock').open('a') as lock, (root/'.dns-policy.lock').open
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
-    parser.add_argument('--management',action='store_true',help='Install owner-only Docker tuning and KeyForge application key controls')
+    parser.add_argument('--management',action='store_true',help='Install owner-only Docker, KeyForge and Stalwart controls')
     args=parser.parse_args()
     try:
         send(args.workspace.expanduser().resolve(), args.management)

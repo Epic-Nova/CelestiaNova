@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import owner_management as broker
 
@@ -77,6 +77,49 @@ class Management(unittest.TestCase):
         self.mock.assert_not_called()
         broker.handle(self.request('service.resources',weight='2048',restart='always'))
         self.mock.assert_called_once_with('update','--cpu-shares','2048','--restart','always',self.info['cid'])
+
+    def test_mail_uses_only_the_installed_owner_and_approved_worker_protocol(self):
+        cfg = self.root/'secrets/celestia/dashboard-owner.json'
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text(json.dumps(dict(account='owner', mail_controls=True)))
+        cfg.chmod(0o600)
+        view = dict(account='owner', mail='view')
+        request = dict(account='owner', mail='apply', domain='example.test', fields=dict(name='alice'),
+                       revision='a'*64, action='mail.user-create', until=time.time()+30)
+        with self.assertRaises(ValueError):
+            broker.handle(view)  # No installed Stalwart.
+        self.marker['images']['stalwart'] = 'sha256:' + 'd'*64
+        (self.root/'installed.json').write_text(json.dumps(self.marker))
+        helper = Mock()
+        module = Mock()
+        module.resolve.return_value = module
+        module.parent.resolve.return_value = module.parent
+        for path in (module, module.parent):
+            path.lstat.return_value = Mock(st_uid=0, st_mode=0o755)
+        with patch.object(broker, 'MAIL_MODULE', module), patch.object(broker.sys, 'path', []), \
+                patch.dict(broker.sys.modules, owner_mail=helper):
+            for change in (dict(account='someone'), dict(mail='view'), dict(fields={'password':'x'}),
+                           dict(action='mail.domain-disable'), dict(revision='a'), dict(until=time.time()-1),
+                           dict(until=time.time()+60), dict(role='app')):
+                with self.assertRaises(ValueError):
+                    broker.handle(dict(request, **change))
+            for account, allowed in [('owner', False), ('other', True)]:
+                cfg.write_text(json.dumps(dict(account=account, mail_controls=allowed)))
+                with self.assertRaises(ValueError):
+                    broker.handle(view)
+            cfg.write_text(json.dumps(dict(account='owner', mail_controls=True)))
+            module.lstat.return_value.st_uid = 10001
+            with self.assertRaises(ValueError):
+                broker.handle(view)
+            module.lstat.return_value.st_uid = 0
+            helper.inventory.assert_not_called()
+            helper.apply.assert_not_called()
+            self.assertIs(broker.handle(view), helper.inventory.return_value)
+            helper.inventory.assert_called_once_with(self.marker)
+            self.assertIs(broker.handle(request), helper.apply.return_value)
+            helper.apply.assert_called_once_with(self.marker, 'example.test', 'a'*64, 'mail.user-create',
+                                                {'name':'alice'}, request['until'])
+        self.mock.assert_not_called()
 
     def test_refuse_external_credential(self):
         path=self.folder/'keyforge_content-app-owner-app-key'
