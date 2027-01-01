@@ -212,7 +212,18 @@ def swap(r, old, image, marker, public, desired, env, target, original):
     print('NovaVerse upgraded. Previous stopped container retained as', previous)
 
 
-def remote(r, release, apply, team):
+def with_owner(marker, env):
+    subject = marker.get('initial_account')
+    check(isinstance(subject, str) and subject, 'No reserved installation owner. Use explicit --team-subject UUIDs.')
+    current = site.variables(env).get(site.SUBJECTS, '')
+    ids = current.split(',') if current else []
+    if subject not in ids:
+        ids.append(subject)
+    site.subjects(ids)
+    return ids
+
+
+def remote(r, release, apply, team, include_owner=False):
     os.umask(0o077)
     public = r.host()
     check(r.ROOT.resolve(strict=True) == r.ROOT and r.ROOT.stat().st_uid == 0
@@ -240,6 +251,9 @@ def remote(r, release, apply, team):
         pair = site.client(r)
         check(site.variables('\n'.join(auth['Config']['Env'])).get(site.INBOX) == pair['id'],
               'Check the running Auth API inbox allowlist.')
+        if include_owner:
+            check(apply and team is None, 'Choose one explicit team change with --apply.')
+            team = with_owner(marker, env)
         target = site.configuration(env, pair, team)
         desired = expected(r, old, env, target)
         if not apply:
@@ -279,25 +293,25 @@ def remote(r, release, apply, team):
             swap(r, old, image, marker, public, desired, env, target, original)
 
 
-def program(release, apply, team):
+def program(release, apply, team, include_owner=False):
     import inspect as introspection
     code = Path(__file__).read_text().split('\ndef program(')[0]
     return site.bundle() + (
         code.replace('from upgrade_portal import settings', introspection.getsource(settings))
         + "\ntry:\n"
-        f"    remote(receiver, {release!r}, {apply!r}, {team!r})\n"
+        f"    remote(receiver, {release!r}, {apply!r}, {team!r}, {include_owner!r})\n"
         "except Exception as exc:\n"
         "    sys.exit(str(exc) if type(exc) is RuntimeError else 'NovaVerse check stopped (' + type(exc).__name__ + ')')\n"
     ).encode()
 
 
-def send(workspace, apply=False, checkout=None, team=None):
+def send(workspace, apply=False, checkout=None, team=None, include_owner=False):
     import owner
     import owner_receiver
     import upgrade_portal
     release = site.pins()
     check(all(site.stock(name, release[name]) for name in (ROLE, AUTH)), 'Check the bundled website pins.')
-    helper = program(release, apply, team)
+    helper = program(release, apply, team, include_owner)
     if apply:
         return upgrade_portal.upload(workspace, ROLE, release[ROLE], helper, 'NovaVerse', checkout)
     cfg = json.loads(owner.private(workspace, 'owner.json'))
@@ -322,15 +336,17 @@ if __name__ == '__main__':
     grants = parser.add_mutually_exclusive_group()
     grants.add_argument('--team-subject', action='append', metavar='UUID',
                         help='replace team access with this Nova ID subject list (repeatable)')
+    grants.add_argument('--include-owner', action='store_true',
+                        help='add the original installation owner to the team inbox and preserve other subjects')
     grants.add_argument('--clear-team-subjects', action='store_true', help='remove explicit subject grants')
     args = parser.parse_args()
     team = [] if args.clear_team_subjects else args.team_subject
-    if not args.apply and (args.checkout or team is not None):
+    if not args.apply and (args.checkout or args.include_owner or team is not None):
         parser.error('Checkout and team options require --apply.')
     try:
         if team:
             site.subjects(team)
-        send(args.workspace.expanduser().resolve(), args.apply, args.checkout, team)
+        send(args.workspace.expanduser().resolve(), args.apply, args.checkout, team, args.include_owner)
     except RuntimeError as exc:
         sys.exit(str(exc))
     except Exception as exc:

@@ -85,6 +85,20 @@ class Website(unittest.TestCase):
                     NetworkSettings=dict(Networks={'cn-' + bridge: dict(IPAddress=ip)
                                                    for bridge, ip in receiver.networks(name)}))
 
+    def test_explicit_owner_grant_preserves_teammates_and_is_idempotent(self):
+        account = '6242864b-7ec3-43ae-ac34-63dd76d13fa2'
+        colleague = '3b5f7c09-d2c3-478a-80f3-7d416e8e8720'
+        marker = {'initial_account': account}
+        self.assertEqual(upgrade.with_owner(marker, self.base), [account])
+        env = self.base + site.SUBJECTS + '=' + colleague + '\n'
+        self.assertEqual(upgrade.with_owner(marker, env), [colleague, account])
+        self.assertEqual(upgrade.with_owner(marker, env.rstrip() + ',' + account), [colleague, account])
+        with self.assertRaisesRegex(RuntimeError, 'installation owner'):
+            upgrade.with_owner({}, self.base)
+        with self.assertRaises((ValueError, RuntimeError)):
+            upgrade.with_owner({'initial_account': 'not-an-account'}, self.base)
+        compile(upgrade.program(self.release, True, None, include_owner=True), 'upgrade', 'exec')
+
     def test_paired_release_and_self_contained_payloads(self):
         req = dict(sources=copy.deepcopy(self.release), native_roles=True)
         deployed = site.initial(Path(receiver.__file__).read_bytes(), req)
