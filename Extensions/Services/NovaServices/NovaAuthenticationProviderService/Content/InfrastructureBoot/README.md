@@ -4,6 +4,16 @@ Celestia's infrastructure deployment builds the sibling Auth API checkout using 
 
 The root bootstrap creates `.runtime/auth.env`, the KeyForge signing JWK, and separate enrollment, instance authority, and workload verifier credentials. The public profile PEM identifies the Shard. At startup, the entrypoint copies read-only mounts into a protected runtime file area and drops privileges. It applies both database migration groups, provisions the Auth API's Shard and minimal workload audience, and publishes the current API schema on that server Application. The local Compose overlay enables demo access for the seeded Shard. The Gateway and KeyForge check the JWT scope and the current profile grants through a private Auth API route.
 
+## Auth endpoint status
+
+The Owner installer enables one production worker with `CELESTIA_STATUS_REPORTER=1`. The dedicated OAuth client belongs to the first activated network owner. The worker obtains a 60-second `nova.probes.read` token with audience `nova.probes` from the local Auth API. No portal or user credentials are involved. A separate NovaVerse ingest file permits reading the selected check IDs and submitting samples for Auth API only.
+
+Every 30 seconds the worker reads the selection from the private NovaVerse bridge at `172.30.240.11:8080`. It performs reviewed GET requests on Auth loopback at `127.0.0.1:8080`. The public reads are readiness, login options and provider contracts. Protected checks cover runtime, profiles, discovery, databases, Redis, signing and password provider readiness. The client never follows redirects or forwards its credentials on public checks. Probe response bodies are discarded with a 256 KiB cap and a 1.4 second deadline per endpoint.
+
+The default set is `ready,bootstrap,contracts,runtime,auth-database,redis`. An installation can override that set using `CELESTIA_STATUS_PROBES` with `all` or comma-separated reviewed IDs. Network editor selections take precedence. Successful reads contribute to mean latency. An unavailable or unauthorized reporter leaves previous measurements to expire. Development Compose keeps its separate local health collector.
+
+Run `php test-synthetic-status.php` with PHP 8.4, cURL and pcntl to check selection, authorization, error handling and an isolated loopback HTTP fixture.
+
 ## Local package delivery
 
 Enable the `packages` Compose profile to start `registry:8080` on the artifacts network using the [NovaCDNService package registry image](../../../NovaCDNService/Content/InfrastructureBoot/Registry.Dockerfile). For example, a tarball placed at `.runtime/artifacts/packages/nova-id-login-ui-1.0.0.tgz` can be installed by internal npm clients from `http://registry:8080/packages/nova-id-login-ui-1.0.0.tgz`. Choose names that identify exact versions and grant the service read access to this directory. Keep credentials outside it.

@@ -109,6 +109,9 @@ def recipes(recipe, api_domain=''):
     for db in AuthConnection RestrictionsConnection; do
         php artisan migrate --database="$db" --path="database/migrations/$db" --force --no-interaction
     done
+    php artisan infra:seed-auth --reconcile-owner --no-interaction
+    php artisan auth:permissions --sync --no-interaction
+    php artisan nova:publish-api-schema --no-interaction
     exit 0
 fi
 """+data[len(header):]

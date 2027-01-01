@@ -50,6 +50,10 @@ COPY --from=auth_runtime nginx-site.conf /etc/laravel-nginx-site.conf
 COPY --from=auth_runtime supervisord.conf /etc/auth-supervisord.conf
 COPY --from=auth_runtime recovery-worker.conf /etc/auth-recovery-worker.conf
 COPY --from=auth_runtime status-reporter.conf /etc/auth-status-reporter.conf
+# Nova-Registration-Code-Provider 79c5a9afa2c2fb4c6747f4ce57c7faea08388357, offline release.
+COPY --from=auth_runtime registration-provider.php /opt/celestia/registration-provider.php
+RUN echo 'f46e82d7048012e8fa766233a08cb16c39fc71ecaef9c13c3e64b227021011b1  /opt/celestia/registration-provider.php' | sha256sum -c -
+COPY --from=auth_runtime synthetic-status.php /opt/celestia/synthetic-status.php
 COPY --from=auth_runtime report-auth-status.php /opt/celestia/report-auth-status.php
 
 EXPOSE 8080

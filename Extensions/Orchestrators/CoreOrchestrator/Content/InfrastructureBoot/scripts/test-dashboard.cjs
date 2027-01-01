@@ -102,6 +102,7 @@ async function run(){
    await once(auth,'listening');
    const address='https://'+host+':'+auth.address().port;
    const server=child(process.execPath,[join(web,'dist/server/entry.mjs')],{cwd:web,env:{
+     ...(process.env.TEST_OWNER_MANAGEMENT?{EPIC_NOVA_PORTAL_ENVIRONMENT:'development'}:{}),
      NODE_EXTRA_CA_CERTS:cert,EPIC_NOVA_NOVA_ID_REDIRECT_URI:origin+'/network/login/',HOST:host,PORT:String(port),PATH:process.env.PATH,HOME:dir,EPIC_NOVA_NOVA_ID_AUTH_ORIGIN:address,
      EPIC_NOVA_NOVA_ID_CLIENT_ID:client,EPIC_NOVA_NOVA_ID_CLIENT_SECRET_FILE:write('oauth',secret),
      EPIC_NOVA_NOVA_ID_SESSION_KEY_FILE:write('key',nonce()),EPIC_NOVA_CONTROL_ORIGIN:address}});
@@ -242,10 +243,61 @@ async function run(){
        if(id==='mail'){
          await page.locator('#nc-mail a[href="/network/control/vpn/"]').waitFor({timeout:3000});
          await page.locator('#nc-mail a[href="https://mlsrv1.epicnova.net/admin/"]').waitFor({timeout:3000});
+         if(management){
+           const selectDomain=name=>page.locator('#nc-rows .nc-row').filter({has:page.getByText(name,{exact:true})}).click();
+           const verifySecret=async(address,notice)=>{
+             await click('Review');
+             await click('Confirm change');
+             const panel=page.locator('.nc-issued');
+             await panel.waitFor({timeout:5000});
+             assert.equal(await panel.locator('strong').textContent(),address);
+             assert.equal(await panel.locator('code').textContent(),'Z'.repeat(43));
+             await click('I saved the password');
+             await panel.waitFor({state:'detached'});
+             await page.getByText(notice,{exact:true}).waitFor({timeout:5000});
+             assert.ok(!(await page.content()).includes('Z'.repeat(43)));
+           };
+           await selectDomain('customer.test');
+           await click('Create mailbox');
+           await page.locator('#nc-form [name=name]').fill('support');
+           await verifySecret('support@customer.test','Created mailbox.');
+           const directory=page.locator('.nc-mail-directory');
+           await directory.getByRole('searchbox').fill('ali');
+           assert.equal(await directory.locator('li').count(),1);
+           await click('New password · alice@customer.test');
+           assert.equal(await page.locator('#nc-form [name=user]').inputValue(),'alice');
+           await verifySecret('alice@customer.test','Changed mailbox password.');
+           await selectDomain('example.test');
+           await click('Create mail domain');await click('Review');await click('Confirm change');
+           await page.getByText('Created mail domain.',{exact:true}).waitFor({timeout:5000});
+           await page.getByRole('button',{name:'Create mailbox',exact:true}).waitFor({timeout:5000});
+         }
          await page.setViewportSize({width:390,height:844});
          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
          await page.setViewportSize({width:1460,height:1000});
        }
+     }
+     if(management){
+       await page.goto(origin+'/network/plan/');
+       await page.locator('.rp-button[data-action=inventory]:enabled').waitFor();
+       assert.ok(await page.locator('.pc-board [data-node]').count()>0);
+       assert.ok(await page.locator('.pc-wires').evaluate(svg=>svg.getBoundingClientRect().width>0));
+       assert.ok(await page.locator('.pc-stroke').count()>0);
+       await page.locator('[data-type="vpn"]').click();
+       await page.locator('[name=name]').fill('Developers');
+       await page.locator('[name=scope]').selectOption('Shared');
+       await page.locator('[name=principal]').fill('devs');
+       await page.locator('[name=principal]').press('Tab');
+       await page.locator('.rp-routes select').selectOption({index:0});
+       await click('Connect');
+       const [download]=await Promise.all([page.waitForEvent('download'),click('Save draft')]);
+       const saved=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+       const dev=saved.nodes.find(n=>n.label==='Developers');
+       assert.equal(dev.fields.scope,'Shared');
+       assert.equal(dev.fields.principal,'devs');
+       assert.ok(saved.edges.some(e=>e.from===dev.id));
+       await page.locator('.rp-tools input[type=file]').setInputFiles(await download.path());
+       await page.getByText('Draft opened.',{exact:false}).first().waitFor();
      }
      await page.goto(origin+'/network/control/');
      await page.locator('#nc-tabs [data-section=instances]').click();
@@ -310,7 +362,7 @@ async function run(){
        const file=await saving;
        assert.equal(file.suggestedFilename(),'vpn-123456789ab.conf');
        await file.delete();
-       const device=page.locator('#nc-rows .nc-row').filter({hasText:'lab'});
+       const device=page.locator('#nc-rows .nc-row').filter({has:page.getByText('lab',{exact:true})});
        await device.click();
        assert.match(await page.locator('#nc-details').textContent(),/My account/);
        assert.equal(await page.locator('#nc-tabs [data-section=vpn] small').textContent(),otp?'2':'1');

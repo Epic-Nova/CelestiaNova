@@ -1,0 +1,25 @@
+tcp:
+  routers:
+    storage:
+      entryPoints: [storage]
+      rule: 'ClientIP(`10.77.242.2`)'
+      service: storage
+    cdn:
+      entryPoints: [cdn]
+      rule: 'ClientIP(`10.77.242.2`)'
+      service: cdn
+    packages:
+      entryPoints: [packages]
+      rule: 'HostSNI(`package-service.internal`) && (ClientIP(`10.77.242.2`))'
+      tls: {passthrough: true}
+      service: packages
+  services:
+    storage:
+      loadBalancer:
+        servers: [{address: "172.30.247.2:8075"}]
+    cdn:
+      loadBalancer:
+        servers: [{address: "172.30.247.3:8091"}]
+    packages:
+      loadBalancer:
+        servers: [{address: "172.30.247.4:8443"}]

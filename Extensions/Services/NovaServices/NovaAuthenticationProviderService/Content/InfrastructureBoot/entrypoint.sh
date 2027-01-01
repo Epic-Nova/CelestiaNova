@@ -16,6 +16,19 @@ fi
 cp /run/secrets/infra_auth_jwk /run/auth/auth-jwk.json
 cp /run/secrets/infra_keyforge_authority /run/auth/authority.token
 cp /run/secrets/infra_auth_profile /run/auth/profile.pem
+if [ -n "${INFRA_BOOT_STORAGE_PROFILE_KEY_FILE:-}" ]; then
+    install -m 0600 /run/secrets/infra_storage_profile /run/auth/storage-profile.pem
+    install -m 0600 /run/secrets/oauth-grant-resources.json /run/auth/oauth-grant-resources.json
+fi
+if [ -n "${INFRA_SYNTHETIC_PROBE_CLIENT_ID_FILE:-}" ]; then
+    install -m 0600 /run/secrets/synthetic-probe.id /run/auth/synthetic-probe.id
+    install -m 0600 /run/secrets/synthetic-probe.token /run/auth/synthetic-probe.token
+    if [ "${CELESTIA_STATUS_REPORTER:-0}" = 1 ]; then
+        install -d -m 0700 /run/auth/supervisord
+        install -m 0600 /run/secrets/auth-status-reporter /run/auth/status-reporter-token
+        install -m 0600 /etc/auth-status-reporter.conf /run/auth/supervisord/status-reporter.conf
+    fi
+fi
 cp /run/secrets/infra_workload_verifier /run/auth/workload-verifier.token
 if [ -n "${INFRA_CDN_VERIFIER_TOKEN_FILE:-}" ]; then
     install -m 0600 /run/secrets/infra_cdn_verifier "$INFRA_CDN_VERIFIER_TOKEN_FILE"

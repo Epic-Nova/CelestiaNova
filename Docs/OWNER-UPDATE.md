@@ -1,5 +1,7 @@
 # Bestehende Installation aktualisieren
 
+**Für die aktuelle Version zuerst [Owner-Portal und Zugänge aktualisieren](OWNER-CONTROLS-UPDATE.md).** Die Reihenfolge für Portal und Auth hat sich mit dem größeren Operationskatalog geändert. Die folgenden Abschnitte dienen als Referenz für DNS, Team-Inbox und Mail.
+
 Gilt für den Ubuntu-22.04-Owner mit dem Mac als Verwaltungsgerät. Die fünf Dashboard-Repos sind bereits auf GitHub erreichbar. Dieses Update verwendet die in [InfrastructureBoot](../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/examples/ubuntu22-owner.infraboot) festgelegten Commits. Es braucht keinen erneuten Repo-Import und keine neue Serverinstallation.
 
 ## Kurzfassung

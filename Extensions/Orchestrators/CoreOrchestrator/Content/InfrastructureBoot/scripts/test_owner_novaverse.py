@@ -141,6 +141,26 @@ class Website(unittest.TestCase):
             self.assertNotIn('.env', tar.getnames())
             self.assertNotIn('local-secret', tar.getnames())
 
+    def test_production_probes_have_a_separate_private_ingest_credential(self):
+        site.prepare(self.r)
+        site.provision_reporter(self.r)
+        files=self.root/'secrets/auth-api'
+        oauth=(files/'synthetic-probe.token').read_text()
+        ingest=(files/'auth-status-reporter').read_text()
+        uid=(files/'synthetic-probe.id').read_text()
+        self.assertNotEqual(oauth,ingest)
+        self.assertNotEqual(uid,self.portal_id)
+        self.assertEqual(str(uuid.UUID(uid,version=4)),uid)
+        self.assertEqual(ingest,(self.root/'secrets/novaverse/auth-status-reporter').read_text())
+        self.assertFalse((self.root/'secrets/novaverse/synthetic-probe.token').exists())
+        self.assertTrue(all(token not in self.site.read_text()+self.auth.read_text() for token in (oauth,ingest)))
+        site.prepare(self.r)
+        site.provision_reporter(self.r)
+        self.assertEqual(oauth,(files/'synthetic-probe.token').read_text())
+        (self.root/'status-client.json').rename(self.root/'retained')
+        with self.assertRaisesRegex(RuntimeError,'Restore'):
+            site.provision_reporter(self.r)
+
     def test_retry_credentials_are_distinct_and_not_in_argv_or_env(self):
         site.prepare(self.r)
         pair = site.client(self.r)
@@ -209,11 +229,22 @@ class Website(unittest.TestCase):
         self.assertNotIn('172.30.241.22', public_auth)
         private = next(b for b in updated.split('\nserver {') if site.PRIVATE in b)
         self.assertIn('listen 172.30.241.1:443 ssl;', private)
+        self.assertIn(site.STATUS,public_auth)
+        self.assertIn('network-admin/applications',private)
+        self.assertIn('account/settings/status-roles',private)
+        self.assertIn(site.DENY_STATUS,updated)
+        old=updated.replace(site.STATUS_READ,'').replace(site.STATUS+'\n','').replace(site.DENY_STATUS+'\n','')
+        self.assertEqual(upgrade.proxy(self.r,old,self.public),updated)
         self.assertEqual(private.count('allow 172.30.241.22; deny all;'), 2)
         self.assertIn('limit_except GET { deny all; }', private)
         self.assertIn('limit_except POST { deny all; }', private)
         self.assertNotIn('oauth/token', site.PRIVATE)
         self.assertIn('inbox/attachments/(read|store)', private)
+        self.assertIn('internal/novaverse/invitations/claim', private)
+        self.assertNotIn('invitations/claim', public_auth)
+        self.assertNotIn('reservations/claim', private)
+        previous = updated.replace('|internal/novaverse/invitations/claim', '')
+        self.assertEqual(upgrade.proxy(self.r, previous, self.public), updated)
         self.assertIn('proxy_intercept_errors off;', updated)
         for drift in ('172.30.241.1:443', '172.30.242.10;', '172.30.240.11:8080'):
             with self.assertRaises(RuntimeError):

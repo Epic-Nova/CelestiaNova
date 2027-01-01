@@ -45,6 +45,40 @@ class AuthUpdate(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 auth.configuration(self.r,final+auth.SETTINGS+'=broken\n',self.client)
 
+    def test_owner_identity_is_stable_and_only_public_profile_enters_auth(self):
+        sources=site.pins()
+        req=dict(sources=sources,images={n:'sha256:'+'1'*64 for n in [*sources,'package-service','stalwart']},
+                 dashboard_zones={'epicnova.net':dict(network='first')})
+        with patch.object(receiver,'ROOT',self.root):
+            args=receiver.auth_profile_args(req,True)
+            self.assertEqual(args,receiver.auth_profile_args(req,False))
+            self.assertIn('INFRA_STORAGE_CATALOG_SHARD=infra.storage-api',args)
+            home=self.root/'storage-profile'
+            self.assertEqual((home/'private.pem').stat().st_mode & 0o777,0o600)
+            auth=self.root/'secrets/auth-api'
+            verifier=(auth/'infra_cdn_verifier').read_text().strip()
+            self.assertRegex(verifier,r'^[A-Za-z0-9_-]{43}$')
+            self.assertNotIn(verifier,str(args))
+            receiver.auth_profile_args(req,False)
+            self.assertEqual((auth/'infra_cdn_verifier').read_text().strip(),verifier)
+            profile=auth/'infra_storage_profile'
+            self.assertIn(b'BEGIN PUBLIC KEY',(profile).read_bytes())
+            self.assertNotIn(b'PRIVATE KEY',b''.join(p.read_bytes() for p in auth.iterdir()))
+            rows=json.loads((auth/'oauth-grant-resources.json').read_text())
+            ids={(row['type'],row['id']) for row in rows}
+            self.assertEqual(len(ids),len(rows))
+            self.assertTrue({('registry','package-service'),('site','epicnova.net'),
+                             ('dns','epicnova.net'),('service','auth-api'),('mail','epicnova.net')}<=ids)
+            self.assertNotIn('repository',json.dumps(rows))
+            key=(home/'private.pem').read_bytes()
+            receiver.put(profile,'unexpected')
+            with self.assertRaises(RuntimeError):
+                receiver.storage_identity()
+            self.assertEqual((home/'private.pem').read_bytes(),key)
+            (home/'private.pem').rename(self.root/'backup')
+            with self.assertRaises(FileNotFoundError):
+                receiver.storage_identity()
+
     def test_transfer_separates_auth_snapshot_from_python_and_keys(self):
         class Pipe(io.BytesIO):
             def close(self):
@@ -74,6 +108,41 @@ class AuthUpdate(unittest.TestCase):
         launch=dict(owner_sources.recipes('@celestia/auth'))['run-auth.sh']
         self.assertLess(launch.index(b'= migrate ]'),launch.index(b'infra:install-auth'))
         self.assertIn(b'php artisan migrate --database=',launch)
+
+        self.assertIn(b'php artisan infra:seed-auth --reconcile-owner',launch)
+        self.assertIn(b'php artisan auth:permissions --sync',launch)
+        self.assertIn(b'php artisan nova:publish-api-schema',launch)
+        self.assertIn('registration-provider.php',dict(owner_sources.recipes('@celestia/auth')))
+
+    def test_owner_menus_bound_to_activated_owner_and_explicit_flag(self):
+        path=self.root/'secrets/celestia/dashboard-owner.json'
+        receiver.put(path,json.dumps(dict(account=self.client)))
+        self.marker['initial_account']=self.portal
+        with self.assertRaises(RuntimeError):
+            auth.owner_menus(self.r,self.marker,True)
+        self.r.run.assert_not_called()
+        self.marker['initial_account']=self.client
+        self.r.run.return_value=''
+        auth.owner_menus(self.r,self.marker)
+        self.assertNotIn('--grant-platform-admin',self.r.run.call_args.args)
+        auth.owner_menus(self.r,self.marker,True)
+        self.assertIn('--grant-platform-admin',self.r.run.call_args.args)
+        self.assertIn('--account='+self.client,self.r.run.call_args.args)
+        for key in ('sessions','data'):
+            auth.owner_menus(self.r,self.marker,key)
+            self.assertNotIn('--grant-platform-admin',self.r.run.call_args.args)
+            self.assertIn('--grant-'+('session' if key=='sessions' else 'data')+'-management',self.r.run.call_args.args)
+
+    def test_same_image_repairs_schema_and_profiles_without_grants(self):
+        old=dict(Id='a'*64,Image=self.image,Mounts=[])
+        with patch.object(auth,'inspect',return_value=old),patch.object(auth,'probe'):
+            auth.swap(self.r,'192.0.2.1',old,{},self.marker,b'before',self.initial,self.initial)
+        calls=str(self.r.run.call_args_list)
+        self.assertIn('--reconcile-owner',calls)
+        self.assertIn('auth:permissions',calls)
+        self.assertIn('nova:publish-api-schema',calls)
+        self.assertNotIn('grant',calls)
+        self.assertNotIn('install-auth',calls)
 
     def test_failed_migration_restores_env_container_and_marker(self):
         old=dict(Id='a'*64,Image='sha256:'+'b'*64,Mounts=[])

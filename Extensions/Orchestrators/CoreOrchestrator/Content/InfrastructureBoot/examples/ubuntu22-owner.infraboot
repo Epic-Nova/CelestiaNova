@@ -60,7 +60,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Auth-API.git",
-        "ref": "9a07d85bc4a6af5bd46d3d1d966d9789d79553cf",
+        "ref": "f5bba7515eccf91bd2f997cdb79e06459c5e5039",
         "context": ".",
         "dockerfile": "@celestia/auth",
         "env_file": "env/auth-api.env",
@@ -106,7 +106,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
-        "ref": "7e2edc98eb571dc1f482592d068e4de4182b2679",
+        "ref": "bedfb358661a859ceab9ed9f25094a669ec77746",
         "context": ".",
         "dockerfile": "@celestia/portal",
         "env_file": "env/network-portal.env",
@@ -128,7 +128,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Novaverse-Website.git",
-        "ref": "0b3c6ca61dee68dc5990f9b05133b3ed08aed69f",
+        "ref": "165515a8b8714082a6958adde81277f4606aa5da",
         "context": ".",
         "dockerfile": "@celestia/laravel",
         "env_file": "env/novaverse.env",

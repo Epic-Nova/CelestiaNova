@@ -532,6 +532,100 @@ def public_catalog(req):
     return dict(version=1, packages=packages, routes=routes, containers=containers)
 
 
+def owner_identity_file(path):
+    meta = path.lstat()
+    require(stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1 and meta.st_uid == os.geteuid()
+            and not meta.st_mode & 0o077 and meta.st_size <= 8192 and path.resolve() == path,
+            'Restore the protected owner identity files.')
+    return path.read_text().strip()
+
+
+def storage_identity():
+    """Only the public profile crosses the Auth API mount. Never replace a lost key."""
+    home = ROOT/'storage-profile'
+    target = ROOT/'secrets/auth-api/infra_storage_profile'
+    if not os.path.lexists(home):
+        require(not os.path.lexists(target), 'Restore the existing Storage identity before upgrading.')
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            path = Path(temp)
+            run('openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:3072','-out',path/'private.pem')
+            (path/'private.pem').chmod(0o600)
+            put(path/'application-id',str(uuid.uuid4()))
+            path.rename(home)
+    meta = home.lstat()
+    require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.geteuid() and not meta.st_mode & 0o077
+            and home.resolve() == home, 'Check the protected Storage identity directory.')
+    identity = owner_identity_file(home/'application-id')
+    require(str(uuid.UUID(identity,version=4)) == identity, 'Invalid Storage identity.')
+    owner_identity_file(home/'private.pem')
+    public = run('openssl','pkey','-in',home/'private.pem','-passin','pass:', '-pubout')
+    require(public.startswith('-----BEGIN PUBLIC KEY-----') and
+            (not os.path.lexists(target) or owner_identity_file(target) == public),
+            'Restore the original Storage profile key.')
+    put(target,public+'\n')
+    return identity
+
+
+def grant_inventory(req):
+    """IDs only. The OAuth catalog never has to read deployment secrets or the Docker socket."""
+    catalog = public_catalog(req)
+    items = {}
+    def add(kind, key, label=None):
+        require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,95}',key), 'Invalid grant resource ID.')
+        items[kind,key] = dict(type=kind,id=key,label=label or key)
+    add('server','owner-host','Owner server')
+    add('network','owner','Owner network')
+    add('vpn','owner','Owner VPN')
+    for role in catalog['packages']:
+        add('package', role)
+        add('service', role)
+    if 'package-service' in catalog['packages']:
+        add('registry','package-service','Private package registry')
+    for row in catalog['routes'].values():
+        host = row['domain']
+        if len(host) <= 96:
+            add('domain',host)
+            add('site',host)
+            add('certificate',host)
+    plan = ROOT/'secrets/celestia/dashboard-owner.json'
+    zones = json.loads(plan.read_bytes()).get('zones',{}) if plan.exists() else req.get('dashboard_zones',{})
+    for zone, policy in sorted(zones.items()):
+        if len(zone) <= 96 and re.fullmatch(r'(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}',zone):
+            add('domain',zone)
+            add('dns',zone)
+            if 'stalwart' in catalog['packages'] and policy.get('network') == 'first':
+                add('mail',zone)
+    require(len(items) <= 128,'Too many OAuth resources for this owner inventory.')
+    return list(items.values())
+
+
+def auth_profile_args(req, migrate):
+    folder = ROOT/'secrets/auth-api'
+    identity = storage_identity()
+    verifier = folder/'infra_cdn_verifier'
+    if not os.path.lexists(verifier):
+        put(verifier,secrets.token_urlsafe(32)+'\n')
+    token = owner_identity_file(verifier)
+    workload = folder/'infra_workload_verifier'
+    require(re.fullmatch(r'[A-Za-z0-9_-]{43}',token)
+            and (not workload.exists() or owner_identity_file(workload)!=token),
+            'Restore the distinct CDN verifier.')
+    put(folder/'oauth-grant-resources.json',json.dumps(grant_inventory(req)))
+    args = ['-e','INFRA_CDN_VERIFIER_TOKEN_FILE=/run/auth/cdn-verifier.token',
+            '-e','INFRA_STORAGE_CATALOG_APPLICATION_UUID='+identity,
+            '-e','INFRA_STORAGE_CATALOG_SHARD=infra.storage-api',
+            '-e','INFRA_BOOT_STORAGE_PROFILE_KEY_FILE=/run/auth/storage-profile.pem',
+            '-e','NOVA_OAUTH_GRANT_RESOURCES_FILE=/run/auth/oauth-grant-resources.json']
+    if req.get('novaverse_login'):
+        import owner_novaverse
+        owner_novaverse.provision_reporter(sys.modules[__name__])
+        args.extend(('-e','INFRA_SYNTHETIC_PROBE_CLIENT_ID_FILE=/run/auth/synthetic-probe.id',
+                     '-e','INFRA_SYNTHETIC_PROBE_TOKEN_FILE=/run/auth/synthetic-probe.token'))
+        if not migrate:
+            args.extend(('-e','CELESTIA_STATUS_REPORTER=1'))
+    return args
+
+
 def dashboard(req, public):
     """Use one server-generated account UUID for the Auth claim and Mesh ACL."""
     digest = req.get('owner_email_hash')
@@ -990,6 +1084,8 @@ def launch(name,image,public,req,migrate=False):
     if name=='network-portal':
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':'+public))
     if name=='auth-api':
+        if req['sources'][name].get('dockerfile') == '@celestia/auth':
+            args.extend(auth_profile_args(req,migrate))
         args.extend(('-e','CELESTIA_AUTH_REPLICA='+('migrate' if migrate and req.get('auth_upgrade') else '0' if migrate else '1'),
                      '--add-host',req['sources']['auth-api']['domain']+':'+networks('gateway')[0][1],
                      '-v',str(ROOT/'secrets/provider-input')+':/run/provider-input:ro',
@@ -1016,8 +1112,9 @@ def launch(name,image,public,req,migrate=False):
         command=role_args(name,args,req)
     args.extend([image,*command])
     if migrate and name=='novaverse':
+        status = ' && php artisan status:register-celestia --gateway-feed --no-interaction' if req.get('novaverse_login') else ''
         args.extend(('sh','-ec','php artisan migrate --force --no-interaction && '
-                     'php artisan migrate --database=status --path=database/migrations/status --force --no-interaction'))
+                     'php artisan migrate --database=status --path=database/migrations/status --force --no-interaction'+status))
     elif migrate and name!='auth-api':
         args.extend(('php','artisan','migrate','--force','--no-interaction'))
     run(*args)
@@ -1111,8 +1208,10 @@ def proxy_config(req,public):
                           'proxy_pass_request_body off; proxy_set_header Content-Length ""; proxy_set_header Host '+domain+';',
                           'proxy_pass http://172.30.246.10:9081; }'])
         elif name=='auth-api':
-            lines.extend(['location ^~ /providers/ { return 404; }',
-                          'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
+            lines.append('location ^~ /providers/ { return 404; }')
+            if req.get('novaverse_login'):
+                lines.append(owner_novaverse.STATUS)
+            lines.extend(['location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://'+networks('auth-api')[0][1]+':8080; }',
                           # Jammy nginx 1.18 omits TLS 1.3 by default. Rust accepts only TLS 1.3.
                           'proxy_ssl_protocols TLSv1.3;', 'proxy_ssl_server_name on;', 'proxy_ssl_name '+domain+';', 'proxy_ssl_verify on;',
                           'proxy_ssl_trusted_certificate '+(str(ROOT/'trust/keyforge.crt') if 'gateway' in req.get('internal_tls',{}) else '/etc/ssl/certs/ca-certificates.crt')+';',
@@ -1121,7 +1220,7 @@ def proxy_config(req,public):
             if name=='novaverse':
                 lines.append(NOVAVERSE_ERRORS)
                 if req.get('novaverse_login'):
-                    lines.append(owner_novaverse.API)
+                    lines.extend((owner_novaverse.DENY_STATUS,owner_novaverse.API))
             lines.append('location / { proxy_pass http://'+networks(name)[0][1]+':'+req['sources'][name]['port']+'; }')
         lines.append('}')
     return '\n'.join(lines+['}'])+'\n'
@@ -1212,7 +1311,8 @@ def main():
         if 'server_build' in req:
             generated_services(req)
         print('NOVA_STAGE dashboard',flush=True)
-        binding=dashboard(dict(req,images=images),public)
+        req['images']=images
+        binding=dashboard(req,public)
         print('Provisioning databases',flush=True)
         run('/usr/bin/python3','-I','-',data=base64.b64decode(req['db'],validate=True))
         req['attempt']=secrets.token_hex(16)

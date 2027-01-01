@@ -1,6 +1,6 @@
 # Upgrade an existing Ubuntu owner dashboard
 
-For the coordinated Auth API, NovaVerse, Portal and Stalwart steps, start with the [existing server update](../../../../../../Docs/OWNER-UPDATE.md). The commands here cover only the Portal and Primary.
+For the coordinated Auth API, NovaVerse, Portal and Stalwart steps, start with the [existing server update](../../../../../../Docs/OWNER-CONTROLS-UPDATE.md). The commands here cover only the Portal and Primary.
 
 Use the Mac checkout on feature/mail-dns-keyforge. Connect WireGuard, insert the enrolled hardware key and ensure you have a current host backup. Schedule a short portal and control-plane interruption. No new installation or activation code is needed.
 

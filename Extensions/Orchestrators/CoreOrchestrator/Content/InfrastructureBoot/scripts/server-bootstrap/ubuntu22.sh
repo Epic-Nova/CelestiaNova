@@ -166,6 +166,22 @@ def firewall(cfg, locked):
     public = f'iifname "{wan}" ip daddr {ip}'
     bridges = ["br-cn-app", "br-cn-data", "br-cn-portal"]
     forward = [f'iifname "{br}" oifname "{br}" accept' for br in bridges]
+    if locked and cfg.get("storage_vpn") is True:
+        check(cfg["port"] != 51822)
+        # Storage peers terminate in a separate namespace. Only the encrypted
+        # transport crosses the WAN bridge, never a service TCP listener.
+        forward.append(f'iifname "{wan}" oifname "br-cn-storagewg" ct status dnat '
+                       f'ct original ip daddr {ip} ip daddr 172.30.247.18 '
+                       'udp dport 51822 ct original proto-dst 51822 accept')
+        for sources, destination, ports_allowed in (
+                ("{ 172.30.247.2, 172.30.247.5 }", 3, "8091"),
+                ("172.30.247.5", 2, "8075"),
+                ("{ 172.30.247.2, 172.30.247.3 }", 4, "{ 8080, 8443 }"),
+                ("172.30.247.5", 4, "8443")):
+            forward.append(f'iifname "br-cn-storage" oifname "br-cn-storage" ip saddr {sources} '
+                           f'ip daddr 172.30.247.{destination} tcp dport {ports_allowed} accept')
+        forward.extend(['iifname "br-cn-storage" drop', 'iifname "br-cn-storagewg" drop',
+                        'oifname "br-cn-storage" drop', 'oifname "br-cn-storagewg" drop'])
     for bridge in ("br-*", "docker0"):
         forward.append(f'iifname "{bridge}" oifname "{wan}" meta nfproto ipv4 accept')
         match = f'iifname "{wan}" oifname "{bridge}" ct status dnat ct original ip daddr {ip}'

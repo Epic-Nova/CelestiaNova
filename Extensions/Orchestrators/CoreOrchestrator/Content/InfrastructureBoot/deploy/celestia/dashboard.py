@@ -94,22 +94,70 @@ def package_attributes(image):
     return [dict(label="Image", value=repository), dict(label="Digest", value=digest)]
 
 
+# A target layout is not evidence that the tunnel or an ingress listener
+# exists. Keep references to planned routes separate from navigable endpoints.
+STORAGE_PLAN = {
+    "storage-api": ("Storage API", "public", "none", ["https://storage.api.epicnova.net"]),
+    "package-service": ("Package registry", "vpn", "none", []),
+    "cdn": ("CDN", "vpn", "public", ["https://cdn.epicnova.net"]),
+}
+ACCESS_FIELDS = {"Reachability", "API access", "Delivery access", "Public port",
+                 "Public URL", "VPN URL", "VPN IP", "VPN profile", "VPN scope"}
+
+
+def storage_access(role, installed=None):
+    """Only an operator-tested, pinned policy can be labelled configured."""
+    _, api, delivery, public = STORAGE_PLAN[role]
+    target = dict(api_access=api, delivery_access=delivery, public_urls=public,
+                  vpn_profile="storage", vpn_scope="Shared", vpn_ip="10.77.242.1")
+    configured = (isinstance(installed, dict) and installed.get("state") == "configured"
+                  and installed.get("tested") is True
+                  and all(installed.get(k) == v for k, v in target.items()))
+    private = installed.get("vpn_urls", []) if configured else []
+    # Only advertise HTTPS on the named tunnel. Do not copy upstream URLs,
+    # credentials, or arbitrary fields from an operator file into the page.
+    if not (isinstance(private, list) and len(private) <= 8 and all(
+            isinstance(url, str) and (match := re.fullmatch(r"https://10\.77\.242\.1(?::([1-9][0-9]{0,4}))?/?", url))
+            and int(match[1] or "443") <= 65535 for url in private)):
+        configured, private = False, []
+    prefix = "" if configured else "Planned "
+    modes = {"public": "Public", "vpn": "VPN only", "none": "None"}
+    values = [("Reachability", "Public and VPN" if public else "VPN only"),
+              ("API access", modes[api]), ("Delivery access", modes[delivery]),
+              ("VPN profile", target["vpn_profile"]), ("VPN scope", target["vpn_scope"]),
+              ("VPN IP", target["vpn_ip"])]
+    if public:
+        values.append(("Public port", "443/TCP"))
+        values.extend(("Public URL", url) for url in public)
+    values.extend(("VPN URL", url) for url in private)
+    return [dict(label="Access state", value="Configured" if configured else "Planned"),
+            *[dict(label=prefix + field, value=value) for field, value in values]]
+
+
 def deployment_rows(cfg, access, networks, site_networks):
     # Approved release inventory, independent of the live package worker's
     # connectivity. Never project image credentials or the deployment inputs.
     if "internal" in networks and access.get("packages") is True:
         catalog = cfg.get("catalog", {})
         sources = catalog.get("packages", {}) if catalog.get("version") == 1 else {}
+        owner = access.get("owner_routes") is True
+        policies = catalog.get("service_access", {})
         for role, image in sorted(cfg.get("packages", {}).items()):
             attrs = package_attributes(image)
             source = sources.get(role, {})
             pin = image.rsplit("@", 1)[-1]
             approved = source.get("digest") == pin
             website = None
-            owner = access.get("owner_routes") is True
             if approved and catalog.get("containers", {}).get(role) == "cn-owner-" + role:
                 attrs.append(dict(label="Container name", value="cn-owner-" + role))
-            if (approved and role not in ("network-portal", "stalwart")
+            if role in STORAGE_PLAN:
+                if (owner and approved and role in ("storage-api","cdn")
+                        and catalog.get("containers", {}).get(role) == "cn-storage-" + role + "-1"):
+                    attrs.append(dict(label="Container name", value="cn-storage-" + role + "-1"))
+                if owner:
+                    policy = policies.get(role) if approved and isinstance(policies, dict) else None
+                    attrs.extend(storage_access(role, policy))
+            elif (approved and role not in ("network-portal", "stalwart")
                     and re.fullmatch(r"https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.git",
                                      source.get("repository", ""))
                     and re.fullmatch("[a-f0-9]{40}", source.get("ref", ""))
@@ -135,6 +183,15 @@ def deployment_rows(cfg, access, networks, site_networks):
                        name=role, status="healthy", detail="Pinned by Plan • runtime health reported separately",
                        attributes=attrs,
                        actions=[])
+        # Legacy owners may only have package-service. Never invent package
+        # pins, healthy instances, application keys or actions for missing roles.
+        if owner and "package-service" in cfg.get("packages", {}):
+            for role, (name, *_) in STORAGE_PLAN.items():
+                if role not in cfg["packages"]:
+                    yield dict(id="service:" + role, network="internal", section="fleet",
+                               kind="Planned service", name=name, status="unknown",
+                               detail="Planned access only · no installed package",
+                               attributes=storage_access(role), actions=[])
         # Owner inventory is useful even before the mesh sends a heartbeat.
         # These entries carry no commands or inferred health.
         for role, section, label in (("gateway", "gateways", "Rust gateway"),
@@ -334,14 +391,28 @@ def service_links(resources):
             dict(label="VPN profile", value="vpn-" + r["id"].split(":")[-1][:11] + ".conf")
             for r in resources if r["section"] == "vpn" and re.fullmatch("key:vpn:[a-f0-9]{64}", r["id"]))
     for row in resources:
-        kind, _, role = row["id"].partition(":")
-        if kind != "managed" or role not in packages:
+        if not row["id"].startswith(("package:", "plan-site:", "site:")):
             continue
-        attrs = packages[role]["attributes"]
-        # A Plan digest and the observed running image are independent facts.
-        linked = {"Domain", "Zone", "Public URL", "VPN URL", "VPN IP", "VPN profile", "VPN scope",
-                  "Git repository", "Build context", "Commit"}
-        row["attributes"].extend(attr for attr in attrs if attr["label"] in linked)
+        labels = {a["label"] for a in row["attributes"]}
+        if "Access state" not in labels and labels & {"Public URL", "VPN URL"}:
+            mode = "Public" if "Public URL" in labels else "VPN only"
+            if {"Public URL", "VPN URL"} <= labels:
+                mode = "Public and VPN"
+            row["attributes"].extend([dict(label="Access state", value="Configured"),
+                                      dict(label="Reachability", value=mode)])
+    # A Plan digest and the observed running image are independent facts.
+    access = ACCESS_FIELDS | {"Planned " + field for field in ACCESS_FIELDS} | {"Access state"}
+    for row in resources:
+        kind, _, role = row["id"].partition(":")
+        if kind == "mesh":
+            role = next((a["value"] for a in row["attributes"] if a["label"] == "Package role"), None)
+            linked = access
+        elif kind == "managed":
+            linked = access | {"Domain", "Zone", "Git repository", "Build context", "Commit"}
+        else:
+            continue
+        if role in packages and row["network"] == packages[role]["network"]:
+            row["attributes"].extend(attr for attr in packages[role]["attributes"] if attr["label"] in linked)
 
 
 def menu_sections(resources, requested, unavailable):
@@ -698,6 +769,8 @@ class Dashboard:
                         fields['args'].update(widget='arguments')
                         fields['packages'].update(widget='checklist',options=[s for s in attrs['Packages'].split(',') if s!='none'])
                         fields['env'].update(widget='references',bindings=json.loads(attrs['KeyForge']))
+                    if row["id"].startswith(MAIL_PREFIX) and action["id"] in MAIL_MESSAGES:
+                        action["depth"] = "auto"
                     if action["id"].startswith("dns.record.") and not action.get('danger'):
                         action["depth"]='auto'
                     if action["id"] in {"dns.zone", "gateway.propose", "fleet.assign"}:

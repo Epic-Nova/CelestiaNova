@@ -1,0 +1,142 @@
+# Opt-in owner overlay, used only with storage.compose.yaml. No published TCP ports.
+# The owner HTTPS gateway has the only public data listener. See Docs/STORAGE-VPN.md.
+x-private-router: &private-router
+  image: ${INFRA_GATEWAY_IMAGE:-traefik:v3.7.19}
+  profiles: [storage]
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+
+services:
+  storage-api:
+    networks: !override
+      storage-data:
+        ipv4_address: 172.30.247.2
+    extra_hosts: !override
+      auth-api: 172.30.247.4
+    ports: !reset []
+    depends_on: !override
+      storage-uplink: {condition: service_started}
+      cdn: {condition: service_healthy}
+
+  cdn:
+    profiles: !override [storage]
+    networks: !override
+      storage-data:
+        ipv4_address: 172.30.247.3
+    extra_hosts: !override
+      auth-api: 172.30.247.4
+    ports: !reset []
+    depends_on: !override
+      storage-uplink: {condition: service_started}
+
+  # The existing Package Service remains the sole owner of its signing policy,
+  # database and archive. Its mTLS stream crosses this bridge unchanged.
+  storage-uplink:
+    <<: *private-router
+    networks:
+      storage-data:
+        ipv4_address: 172.30.247.4
+        aliases: [package-service.internal]
+      owner-app:
+        ipv4_address: 172.30.241.247
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --entrypoints.verifier.address=172.30.247.4:8080
+      - --entrypoints.packages.address=172.30.247.4:8443
+      - --providers.file.filename=/etc/traefik/routes.yml
+      - --providers.file.watch=false
+    volumes:
+      - type: bind
+        source: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/storage-vpn/uplink.yml
+        target: /etc/traefik/routes.yml
+        read_only: true
+        bind: {create_host_path: false}
+
+  storage-vpn:
+    profiles: [storage]
+    image: infrastructureboot/storage-wireguard:local
+    build: ${CELESTIA_EXTENSIONS_DIRECTORY:?Select the verified Extensions directory}/Orchestrators/Networking/WireGuardOrchestrator/Content/InfrastructureBoot
+    entrypoint: [/bin/sh, /opt/storage-tunnel]
+    networks:
+      storage-edge:
+        gw_priority: 1
+        ipv4_address: 172.30.247.18
+      storage-data:
+        ipv4_address: 172.30.247.5
+    ports:
+      - target: 51822
+        published: "51822"
+        host_ip: "${CELESTIA_STORAGE_VPN_ADDRESS:?Set the exact owner public IPv4 address}"
+        protocol: udp
+    volumes:
+      - type: bind
+        source: /etc/celestia-owner/storage/wg0.conf
+        target: /etc/wireguard/wg0.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/storage-vpn/tunnel.sh
+        target: /opt/storage-tunnel
+        read_only: true
+        bind: {create_host_path: false}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    tmpfs:
+      - /run:noexec,nosuid,nodev,mode=0700
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(wg show wg0 listen-port)\" = 51822 && ip -4 -o addr show dev wg0 | grep -q 'inet 10[.]77[.]242[.]1/24 '"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+
+  # No IP forwarding. Three fixed TCP listeners live inside the tunnel namespace.
+  storage-access:
+    <<: *private-router
+    network_mode: service:storage-vpn
+    depends_on:
+      storage-vpn: {condition: service_healthy, restart: true}
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --entrypoints.storage.address=10.77.242.1:8075
+      - --entrypoints.cdn.address=10.77.242.1:8091
+      - --entrypoints.packages.address=10.77.242.1:8443
+      - --providers.file.filename=/etc/traefik/routes.yml
+      - --providers.file.watch=false
+    volumes:
+      - type: bind
+        source: ${CELESTIA_INFRASTRUCTURE_ASSETS:?Select the Celestia deployment assets}/deploy/storage-vpn/management.yml
+        target: /etc/traefik/routes.yml
+        read_only: true
+        bind: {create_host_path: false}
+
+networks:
+  storage-data:
+    internal: true
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-cn-storage
+    ipam:
+      config:
+        - subnet: 172.30.247.0/28
+  storage-edge:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-cn-storagewg
+    ipam:
+      config:
+        - subnet: 172.30.247.16/28
+  owner-app:
+    external: true
+    name: cn-app

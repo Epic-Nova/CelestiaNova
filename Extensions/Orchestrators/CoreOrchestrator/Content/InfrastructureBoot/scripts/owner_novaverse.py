@@ -19,16 +19,23 @@ ALIAS = AUTH_HOST + ':172.30.241.1'
 MAIL_ALIAS = 'mlsrv1.epicnova.net:172.30.240.14'
 SECRET = 'novaverse-client-secret'
 INBOX = 'NOVAVERSE_INBOX_CLIENT_IDS'
+REGISTRATION = 'NOVAVERSE_REGISTRATION_CLIENT_ID'
 SUBJECTS = 'EPICNOVA_TEAM_SUBJECTS'
 NAME = 'cn-owner-' + ROLE
 PREVIOUS = ('5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
-            '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a')
+            '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a',
+            '92d558483ac75009d81a88e0498d2fbb250d2c8cce51f7ad8b14115093d545fd')
 # The exact listener and the source-specific rule are both required. In
 # particular the public /api/v1/ ACL must remain exclusive to the portal.
-READ = 'authentication/bootstrap|authentication-providers/contracts'
+STATUS_READ = '|network-admin/applications|authorisation/list|account/settings/status-roles'
+DENY_STATUS = 'location ^~ /api/status/health-probes/ { return 404; }'
+READ = 'authentication/bootstrap|authentication-providers/contracts' + STATUS_READ
+STATUS = '\n'.join('location ^~ /api/status/' + uri + '/ { allow 172.30.242.10; deny all; '
+                   'proxy_pass http://172.30.240.11:8080; }' for uri in ('network-admin','network-policy'))
 WRITE = ('authentication/exchange|authentication/challenges'
          '(/[A-Za-z0-9_-]{43}/steps/(password|totp|profile-selection))?'
-         '|internal/novaverse/inbox/attachments/(read|store)')
+         '|internal/novaverse/inbox/attachments/(read|store)'
+         '|internal/novaverse/invitations/claim')
 PRIVATE = '\n'.join(
     'location ~ "^/api/v1/(' + paths + ')$" { if ($request_uri != $uri) { return 404; } '
     'allow 172.30.241.22; deny all; limit_except ' + method + ' { deny all; } '
@@ -148,7 +155,8 @@ def subjects(values):
 
 def configuration(text, pair, team=None):
     values = variables(text)
-    settings = dict(NOVA_ID_AUTH_API_URL='https://' + AUTH_HOST, NOVA_ID_CLIENT_ID=pair['id'],
+    settings = dict(STATUS_AUTH_API_REPORTER_SECRET_FILE='/run/secrets/auth-status-reporter',
+                    NOVA_ID_AUTH_API_URL='https://' + AUTH_HOST, NOVA_ID_CLIENT_ID=pair['id'],
                     NOVA_ID_CLIENT_SECRET_FILE='/run/secrets/' + SECRET,
                     NOVA_ID_AUTO_PROVISION='true', NOVA_ID_LEGACY_LOCAL_AUTH_ENABLED='false',
                     NOVA_TRUSTED_PROXY='172.30.240.1', SESSION_DRIVER='database', SESSION_SECURE_COOKIE='true',
@@ -168,13 +176,48 @@ def configuration(text, pair, team=None):
     return text.rstrip('\n') + '\n' + extra
 
 
+def registration_grants(current, client):
+    values = variables(current)
+    for name in (INBOX, REGISTRATION):
+        check(values.get(name, client) == client, 'Review conflicting NovaVerse grants.')
+        if name not in values:
+            current = current.rstrip('\n') + '\n' + name + '=' + client + '\n'
+    return current
+
+
+def provision_reporter(r, *, website=False):
+    """A distinct ingest token, never the owner's or portal's credential."""
+    path = r.ROOT/'status-client.json'
+    auth = r.ROOT/'secrets'/AUTH
+    site = r.ROOT/'secrets'/ROLE
+    files = ('synthetic-probe.id', 'synthetic-probe.token', 'auth-status-reporter')
+    if not os.path.lexists(path):
+        check(not any(os.path.lexists(auth/f) for f in files) and not os.path.lexists(site/files[2]),
+              'Restore the original status client. Credentials will not be rotated.')
+        exclusive(path,json.dumps([str(uuid.uuid4()),secrets.token_hex(32),secrets.token_hex(32)]))
+    values = json.loads(private(path))
+    check(isinstance(values,list) and len(values)==3 and str(uuid.UUID(values[0],version=4))==values[0]
+          and values[1]!=values[2] and all(re.fullmatch('[a-f0-9]{64}',s) for s in values[1:]),
+          'Invalid owner status credentials.')
+    for folder, name, value in ([(site,files[2],values[2])] if website else
+                                [(auth,key,val) for key,val in zip(files,values)]):
+        target = folder/name
+        check(folder.resolve() == folder and folder.stat().st_uid in ((0,82) if website else (0,))
+              and not folder.stat().st_mode & 0o077, 'Review status credential directory.')
+        if not os.path.lexists(target):
+            exclusive(target,value)
+            if website and folder.stat().st_uid == 82:
+                os.chown(target,82,-1)
+        check(private(target,folder.stat().st_uid)==value,'Restore the original status credential.')
+
+
 def mount(r, pair, *, create=True):
     folder = r.ROOT/'secrets'/ROLE
     if create:
         folder.mkdir(mode=0o700, exist_ok=True)
     check(folder.resolve() == folder and folder.stat().st_uid in (0, 82)
           and not folder.stat().st_mode & 0o077
-          and all(p.name in (SECRET, 'stalwart-password', 'novaverse-mail.json') for p in folder.iterdir()),
+          and all(p.name in (SECRET, 'stalwart-password', 'novaverse-mail.json', 'auth-status-reporter') for p in folder.iterdir()),
           'Unexpected NovaVerse secret directory.')
     if os.path.lexists(folder/'novaverse-mail.json'):
         private(folder/'novaverse-mail.json', 82)
@@ -196,10 +239,11 @@ def prepare(r):
     site = r.ROOT/'env/novaverse.env'
     updated = configuration(private(site), pair)
     current = private(auth)
-    check(variables(current).get(INBOX, pair['id']) == pair['id'], 'Unexpected inbox allowlist.')
-    if INBOX not in variables(current):
-        r.put(auth, current.rstrip('\n') + '\n' + INBOX + '=' + pair['id'] + '\n')
+    amended = registration_grants(current, pair['id'])
+    if amended != current:
+        r.put(auth, amended)
     mount(r, pair)
+    provision_reporter(r, website=True)
     r.put(site, updated)
 
 

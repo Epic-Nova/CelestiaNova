@@ -8,6 +8,37 @@ import dashboard
 
 
 class OwnerMail(unittest.TestCase):
+    def test_private_domain_approvals_do_not_change_live_mail(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as work, patch.object(mail,'ROOT',Path(work).resolve()):
+            folder=mail.ROOT/'mail-setup'
+            folder.mkdir(mode=0o700)
+            marker=mail.ROOT/'installed.json'
+            marker.write_text('{"mail_domains":["example.org"]}')
+            path=folder/'domains.json'
+            for domain in ('a.test','b.example.org','a.test'):
+                mail.update_domains(domain,False)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(path.read_text()),['a.test','b.example.org'])
+            mail.update_domains('a.test',True)
+            self.assertEqual(json.loads(path.read_text()),['b.example.org'])
+            self.assertEqual(json.loads(marker.read_text()),{'mail_domains':['example.org']})
+            for value in ('','-d.org','domain','ok.test/..','bad..name','*.example.org'):
+                with self.assertRaises(ValueError):
+                    mail.update_domains(value,False)
+            path.write_text(json.dumps(['d'+str(i)+'.test' for i in range(32)]))
+            with self.assertRaises(ValueError):
+                mail.update_domains('extra.test',False)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                mail.update_domains('d0.test',True)
+            path.unlink()
+            path.symlink_to(marker)
+            with self.assertRaises(OSError):
+                mail.update_domains('a.test',False)
+
     def test_listener(self):
         old='http {\nserver { listen 10.77.240.1:443 ssl default_server; allow 10.77.240.2; deny all; }\n}\n'
         new=mail.configured(old)
@@ -22,12 +53,13 @@ class OwnerMail(unittest.TestCase):
     def test_mail_uses_internal_grant(self):
         catalog=dict(version=1,packages={'stalwart':{}})
         cfg=dict(packages={'stalwart':'sha256:'+'1'*64},catalog=catalog)
-        def rows(grant=True,network='internal'):
-            return list(dashboard.deployment_rows(cfg,dict(packages=grant),[network],[]))
+        def rows(grant=True,network='internal',owner=True):
+            return list(dashboard.deployment_rows(cfg,dict(packages=grant,owner_routes=owner),[network],[]))
         self.assertEqual(rows(False),[])
         self.assertEqual(rows(True,'first'),[])
         self.assertEqual(rows()[-1]['attributes'][0]['value'],'Setup required')
         catalog['mail_admin']=True
+        self.assertEqual(rows(owner=False)[-1]['attributes'][0]['value'],'Setup required')
         self.assertEqual(rows()[-1]['attributes'][0]['value'],'VPN only')
         self.assertIn('mail',[s['id'] for s in dashboard.menu_sections(rows(),[],[])])
 

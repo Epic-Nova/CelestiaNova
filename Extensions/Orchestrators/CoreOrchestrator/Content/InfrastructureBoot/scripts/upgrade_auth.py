@@ -9,6 +9,7 @@ import secrets
 import signal
 import sys
 import tempfile
+import uuid
 
 import owner_novaverse as site
 
@@ -33,7 +34,7 @@ def configuration(r, text, client):
         return text
     check(client.lower() not in site.variables(text)[SETTINGS].lower().split(',')
           and values.get(site.INBOX, client) == client, 'Review conflicting NovaVerse grants.')
-    return text if site.INBOX in values else text + site.INBOX + '=' + client + '\n'
+    return site.registration_grants(text, client)
 
 
 def inspect(r):
@@ -61,6 +62,31 @@ def validate(r, old, image, text):
     return dict(cpu_shares=shares, restart=policy)
 
 
+def publish(r):
+    # Also repair stale publications when Docker has reused the current image.
+    for command in (('infra:seed-auth','--reconcile-owner'), ('auth:permissions', '--sync'), ('nova:publish-api-schema',)):
+        r.run('docker','exec','--user','www-data',NAME,'php','artisan',*command,'--no-interaction',timeout=120)
+
+
+def owner_menus(r, marker, grant=False):
+    account = str(uuid.UUID(marker['initial_account']))
+    check(json.loads((r.ROOT/'secrets/celestia/dashboard-owner.json').read_bytes())['account'] == account,
+          'Owner identity does not match the dashboard. No role change.')
+    args = ['php','artisan','infra:owner-menus','--account='+account,'--no-interaction']
+    if grant:
+        args.append({True: '--grant-platform-admin', 'sessions': '--grant-session-management',
+                     'data': '--grant-data-management'}[grant])
+    try:
+        result = r.run('docker','exec','--user','www-data',NAME,*args,timeout=45)
+    except RuntimeError:
+        raise RuntimeError('Check the installed Auth release, published schema and activated initial network owner. '
+                           'Run upgrade_auth.py --apply before checking owner menus.') from None
+    for line in result.splitlines():
+        if line.startswith(('Published Auth sections:', 'Initial owner has ', 'Network administration only.',
+                            'Session management: ', 'Data management: ')):
+            print(line)
+
+
 def probe(r, with_inbox):
     # Exercise the actual Laravel boot, routes and migration result. No token or user data leaves the host.
     code = """require "vendor/autoload.php";
@@ -70,8 +96,22 @@ if (!in_array(trim(file_get_contents("/run/auth/portal-client-id")),
    config("authentication-providers.account_settings.client_ids", []), true)) exit(2);
 if (!Illuminate\\Support\\Facades\\Schema::connection("AuthConnection")->hasColumn("AttachedData","ClientAttachmentSlot")) exit(3);
 """
+    code += r"""if (!app(App\Services\Authentication\RegistrationProvider::class)->installed()
+    || !Illuminate\Support\Facades\Schema::connection("AuthConnection")->hasTable("AccountInvitations")) exit(5);
+$publication = app(App\Services\EndpointSchemaPublication::class)->publishedSchema();
+$contracts = App\Services\EndpointSchemaManifest::contracts();
+$expected = App\Services\DashboardSchemaPublication::project(App\Services\DashboardSchemaPublication::auth(), array_keys($contracts));
+if (($publication["route_prefix"] ?? null) !== "auth" || ($publication["dashboard"] ?? null) !== $expected
+    || count($publication["operations"] ?? []) !== count($contracts)) exit(7);
+foreach ($contracts as $operation => $contract) if (($publication["operations"][$operation] ?? null) !== $contract) exit(8);
+$ids = array_column($publication["dashboard"]["sections"] ?? [], "id");
+if (array_diff(["accounts","invitations","roles","permissions","scopes"],$ids)) exit(6);
+"""
     if with_inbox:
-        code += """if (!in_array("api/v1/internal/novaverse/inbox/attachments/{action}",
+        code += """if (!config("services.novaverse_registration_client")
+    || !in_array("api/v1/internal/novaverse/invitations/claim",
+       array_map(fn($route) => $route->uri(), app("router")->getRoutes()->getRoutes()), true)
+    || !in_array("api/v1/internal/novaverse/inbox/attachments/{action}",
     array_map(fn($route) => $route->uri(), app("router")->getRoutes()->getRoutes()), true)) exit(4);
 """
     r.run('docker','exec','--user','www-data',NAME,'php','-r',code,timeout=60)
@@ -96,15 +136,16 @@ def swap(r, public, old, runtime, marker, original, before, after):
     image = marker['images'][ROLE]
     website = site.INBOX in site.variables(after)
     if image == old['Image'] and before == after:
+        publish(r)
         probe(r, website)
         r.put(installed,json.dumps(marker,indent=2))
         print('Auth API already current.')
         return
     attempt = secrets.token_hex(16)
     previous = NAME+'-previous-'+attempt
-    req = dict(sources=marker['sources'], attempt=attempt, runtime={ROLE: runtime}, auth_upgrade=True,
+    req = dict(sources=marker['sources'], images=marker['images'], novaverse_login=website, attempt=attempt, runtime={ROLE: runtime}, auth_upgrade=True,
                native_roles=any(m['Destination']=='/etc/ssl/certs/ca-certificates.crt' for m in old['Mounts']))
-    print('Stopping Auth for pending migrations. No bootstrap seeds or key rotation.', flush=True)
+    print('Stopping Auth for pending migrations. Reconciling API profiles without rotating keys.', flush=True)
     r.run('docker','rename',old['Id'],previous)
     try:
         r.run('docker','update','--restart','no',old['Id'])
@@ -135,7 +176,7 @@ def swap(r, public, old, runtime, marker, original, before, after):
     print('Auth upgraded. Stopped previous container retained as',previous)
 
 
-def remote(r, apply):
+def remote(r, apply, menus=False, grant=False):
     os.umask(0o077)
     public = r.host()
     check(r.ROOT.resolve(strict=True)==r.ROOT and r.ROOT.stat().st_uid==0
@@ -155,6 +196,10 @@ def remote(r, apply):
         old = inspect(r)
         runtime = validate(r,old,marker['images'][ROLE],before)
         check(not r.run('docker','ps','-aq','--filter','name=^/'+NAME+'-migration$'), 'Check the existing Auth migration job.')
+        if menus or grant:
+            check(not apply and source['ref'] == update['ref'], 'Run upgrade_auth.py --apply first.')
+            owner_menus(r, marker, grant)
+            return
         pair = None
         if site.stock(site.ROLE,marker['sources'].get(site.ROLE,{})):
             if apply or os.path.lexists(r.ROOT/'novaverse-client.json'):
@@ -168,31 +213,38 @@ def remote(r, apply):
         marker['images'][ROLE] = r.build(incoming,work)[ROLE]
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         swap(r,public,old,runtime,marker,original,before,after)
+        print('Published Auth menus verified. No roles changed. Use --check-menus to inspect owner access.')
 
 
-def send(workspace,apply=False,checkout=None):
+def send(workspace,apply=False,checkout=None,menus=False,grant=False):
     import upgrade_portal
     source = site.pins()[ROLE]
     check(site.stock(ROLE,source), 'Check the bundled Auth pin.')
     code = ('import types,sys\nsite = types.ModuleType("owner_novaverse")\n'
             'sys.modules["owner_novaverse"] = site\n'
-            f'exec({Path(site.__file__).read_bytes()!r},site.__dict__)\napply={apply!r}\n').encode()
+            f'exec({Path(site.__file__).read_bytes()!r},site.__dict__)\napply={apply!r}\nmenus={menus!r}\ngrant={grant!r}\n').encode()
     upgrade_portal.upload(workspace,ROLE,source,code+Path(__file__).read_bytes(),'Auth API',checkout)
 
 
 if __name__ == 'upgrade':
     try:
-        remote(receiver,apply)
+        remote(receiver,apply,menus,grant)
     except Exception as exc:
         sys.exit(str(exc) if isinstance(exc,RuntimeError) else 'Auth upgrade stopped: '+type(exc).__name__)
 elif __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
-    parser.add_argument('--apply',action='store_true',help='Build, migrate MariaDB and replace the Auth replica')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--check-menus',action='store_true',help='Read published Auth menus and initial owner access')
+    mode.add_argument('--grant-owner-admin',action='store_true',help='Explicitly grant platform administration to the activated first network owner only')
+    mode.add_argument('--grant-owner-sessions',action='store_true',help='Also allow the verified platform owner to audit and revoke sessions')
+    mode.add_argument('--grant-owner-data',action='store_true',help='Also grant the verified platform owner the trusted role and generic attachment management')
+    mode.add_argument('--apply',action='store_true',help='Build, migrate MariaDB and replace the Auth replica')
     parser.add_argument('--checkout',type=Path,help='Local repository containing the pinned revision')
     args=parser.parse_args()
     try:
-        send(args.workspace.expanduser().resolve(),args.apply,args.checkout)
+        grant = 'sessions' if args.grant_owner_sessions else 'data' if args.grant_owner_data else args.grant_owner_admin
+        send(args.workspace.expanduser().resolve(),args.apply,args.checkout,args.check_menus,grant)
     except RuntimeError as exc:
         sys.exit(str(exc))
     except Exception as exc:

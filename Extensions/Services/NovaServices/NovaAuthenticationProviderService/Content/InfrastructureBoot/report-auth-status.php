@@ -3,8 +3,19 @@
 declare(strict_types=1);
 
 use App\Services\Health\ServiceHealthReporter;
+use Celestia\Status\SyntheticStatus;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
+
+if (getenv('CELESTIA_STATUS_REPORTER') === '1') {
+    try {
+        require __DIR__.'/synthetic-status.php';
+        SyntheticStatus::production()->run();
+    } catch (Throwable) {
+        fwrite(STDERR, "Synthetic status reporter configuration unavailable.\n");
+        exit(1);
+    }
+}
 
 require '/srv/auth/vendor/autoload.php';
 $app = require '/srv/auth/bootstrap/app.php';

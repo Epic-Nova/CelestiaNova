@@ -11,7 +11,7 @@ if(origin!=='https://auth.api.epicnova.net'){
   console.log('Unexpected gateway origin. Check portal environment settings.');
   process.exit(1);
 }
-for (const path of ['/gateway/v1/status','/','/api/v1/discovery/endpoints?page=1&per_page=10','/api/v1/discovery/endpoints?page=1&per_page=50']){
+for (const path of ['/gateway/v1/status','/','/api/v1/discovery/endpoints?page=1&per_page=10','/api/v1/discovery/endpoints?page=1&per_page=50','/api/auth/v1/discovery/endpoints?page=1&per_page=20']){
   try {
     const response=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
     const body=await response.json().catch(()=>null);

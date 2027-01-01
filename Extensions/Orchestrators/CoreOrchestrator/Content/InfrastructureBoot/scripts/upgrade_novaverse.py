@@ -26,7 +26,10 @@ def proxy(r, original, public):
         text = r.proxy_config(dict(sources=sources, novaverse_login=enabled), public)
         return listener + text.split(listener)[1].split('\n}\n')[0] + '\n}'
     before, after = private(False), private(True)
-    check(original.count(listener) == 1 and (before in original or after in original)
+    existing = after.replace(site.STATUS_READ, '')
+    previous = existing.replace('|internal/novaverse/invitations/claim', '')
+    earlier = after.replace('|internal/novaverse/invitations/claim', '')
+    check(original.count(listener) == 1 and any(block in original for block in (before, previous, earlier, existing, after))
           and original.count('location ^~ /api/v1/ { allow 172.30.242.10; deny all; '
                              'proxy_pass http://172.30.240.10:8080; }') == 1,
           'Review the custom Auth listener before enabling NovaVerse.')
@@ -36,8 +39,18 @@ def proxy(r, original, public):
           re.match(r'\nlisten ' + re.escape(public) + r':443 ssl;\nserver_name epicnova\.net(?: www\.epicnova\.net)?;\n',
                    blocks[0]) and ('/api/nova-id/' not in blocks[0] or site.API + '\n' + route in blocks[0]),
           'Review the custom NovaVerse HTTPS route.')
-    text = original.replace(before, after)
-    return text if site.API + '\n' + route in text else text.replace(route, site.API + '\n' + route)
+    text = original.replace(before, after).replace(previous, after).replace(existing, after).replace(earlier, after)
+    acl = 'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://172.30.240.10:8080; }'
+    if site.STATUS not in text:
+        check('/api/status/network-' not in text, 'Review custom status routes.')
+        text = text.replace(acl, site.STATUS + '\n' + acl)
+    check(text.count(site.STATUS) == 1, 'Review duplicate status routes.')
+    if site.API + '\n' + route not in text:
+        text = text.replace(route, site.API + '\n' + route)
+    if site.DENY_STATUS not in text:
+        check('/api/status/health-probes/' not in text, 'Review custom status ingress.')
+        text = text.replace(site.API, site.DENY_STATUS + '\n' + site.API)
+    return text
 
 
 def inspect(r, name):
@@ -187,8 +200,7 @@ def swap(r, old, image, marker, public, desired, env, target, original):
             r.run('docker', 'stop', old['Id'])
             r.put(path, target)
             cleanup.callback(remove_attempt, r, attempt)
-            if old['Image'] != image:
-                r.launch(ROLE, image, public, req, migrate=True)
+            r.launch(ROLE, image, public, req, migrate=True)
             r.launch(ROLE, image, public, req)
             fresh = inspect(r, ROLE)
             check(fresh['Image'] == image and settings(fresh) == desired
@@ -280,11 +292,13 @@ def remote(r, release, apply, team, include_owner=False):
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         site.register(r, apply=True)
         site.mount(r, pair)
+        site.provision_reporter(r, website=True)
         stack.enter_context(site.bridge(r))
         stack.enter_context(publish(r, nginx, amended))
         marker['images'][ROLE] = image
         marker['sources'][ROLE]['ref'] = release[ROLE]['ref']
         if image == old['Image'] and settings(old) == desired and env == target:
+            r.run('docker','exec','--user','www-data',NAME,'php','artisan','status:register-celestia','--gateway-feed','--no-interaction')
             site.verify(r, public)
             if marker != json.loads(original):
                 r.put(r.ROOT/'installed.json', json.dumps(marker, indent=2))

@@ -53,6 +53,40 @@ class Controls(unittest.TestCase):
         self.assertEqual(calls[2][0],'journalctl')
         self.assertIn(unit,calls[2])
 
+    def test_storage_verification_is_bound_to_owner_and_installed_images(self):
+        image='sha256:'+'1'*64
+        marker=dict(sources={},images={'package-service':image})
+        def fresh():
+            return dict(public_ip='192.0.2.31',packages=dict(marker['images']),catalog=owner_receiver.public_catalog(marker))
+        receipt=dict(public_ip='192.0.2.31',version=1,checked_at=int(module.time.time()))
+        for bad in (dict(receipt,checked_at=0),dict(receipt,public_ip='192.0.2.32'),dict(receipt,token='refuse')):
+            with self.assertRaises(RuntimeError):
+                module.storage_inventory(fresh(),None,bad)
+        cfg=fresh()
+        def inspect(*cmd):
+            if cmd[-1]=='cn-owner-package-service':
+                return image+' true healthy private'
+            name=cmd[-1].removeprefix('cn-storage-').removesuffix('-1')
+            ports='published' if name=='storage-vpn' else 'private'
+            return image+' true healthy '+ports+' cn-storage '+name
+        with patch.object(module,'docker',side_effect=inspect):
+            module.storage_inventory(cfg,None,receipt)
+            previous=cfg['catalog']['storage_overlay']
+            policies=cfg['catalog']['service_access']
+            self.assertEqual(policies['package-service']['public_urls'],[])
+            self.assertEqual(policies['cdn']['api_access'],'vpn')
+            self.assertEqual(policies['storage-api']['api_access'],'public')
+            self.assertEqual(len(cfg['packages']),3)
+            second=fresh()
+            module.storage_inventory(second,previous)
+            self.assertEqual(second,cfg)
+        with patch.object(module,'docker',return_value=image+' true healthy published cn-storage storage-api'):
+            clean=fresh()
+            module.storage_inventory(clean,previous)
+            self.assertEqual(clean,fresh())
+            with self.assertRaises(RuntimeError):
+                module.storage_inventory(clean,None,receipt)
+
     def test_exact_payload_and_catalog(self):
         with patch.object(owner,'private',return_value=b'{"identity":"/fake"}'), \
              patch.object(owner.bootstrap,'owner_connection',return_value=contextlib.nullcontext(['ssh'])), \

@@ -29,7 +29,8 @@ SYSTEM = Path('/etc/systemd/system')
 WG = 'wg-quick@wg-cn-vpn.service'
 PRIMARY = 'cn-owner-celestia'
 OLD_HELPERS = ('5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
-               '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a')
+               '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a',
+               '92d558483ac75009d81a88e0498d2fbb250d2c8cce51f7ad8b14115093d545fd')
 OLD_WORKERS = {'owner_vpn.py': '6525f3cd7f862c3dd9249540c5373eff7a2e4c93307fbade33439cbc18329cb0',
                'owner_vpn_auth.php': '723deb5a94dfcc9b6f5d460d40db6837a0b73ec147dc840384a82c7f05159896'}
 PHP = ['docker', 'exec', '-i', '--user', 'www-data', '--workdir', '/srv/auth', 'cn-owner-auth-api', 'php']

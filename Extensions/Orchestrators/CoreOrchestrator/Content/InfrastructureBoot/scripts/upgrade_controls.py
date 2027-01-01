@@ -25,7 +25,9 @@ ORIGINAL = {
                                     '8584ab3a89de980dbcba67ff1756952f5420e3150a251f438265352eebeaea3f'],
     'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',
                           '73e6095626a01184236bf21daba65d05d041abd20b60f7f57d77c859d4d3761d'],
-    'dashboard.py': ['fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55','5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
+    'dashboard.py': ['57fb882d94d019c6100fdc668ab80643d4c7dbf78d93ae926de1757bb60d2015',
+                     'a7787f217e73832aae9d230b4d32655280cb2a9feace5270615175e723a21321',
+                     'fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55','5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
                          '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb',
                      'caa8fed889152957cb08276dd9f977e73de9b7a5d88ee843e6be4fde83ce41d8',
@@ -260,7 +262,67 @@ def install_management(root, worker, created, replaced):
     start_management(socket_path)
 
 
-def upgrade(root, payload, program, worker=None):
+def validate_storage_receipt(receipt):
+    if (not isinstance(receipt,dict) or set(receipt)!={'version','public_ip','checked_at'}
+            or type(receipt['version']) is not int or receipt['version']!=1
+            or type(receipt['checked_at']) is not int or not -30<=time.time()-receipt['checked_at']<=900
+            or not isinstance(receipt['public_ip'],str) or not re.fullmatch(r'[0-9.]{7,15}',receipt['public_ip'])):
+        raise RuntimeError('Run the storage verification again and use its fresh receipt.')
+
+
+def storage_container(name, service=None):
+    """Collect no environment variables, mounts, image history or labels beyond Compose identity."""
+    document=docker('inspect','--type','container','--format',
+        '{{.Image}} {{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} '
+        '{{if .HostConfig.PortBindings}}published{{else}}private{{end}} '
+        '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}}', name)
+    row=document.split()
+    if (len(row)<4 or not re.fullmatch('sha256:[0-9a-f]{64}',row[0]) or row[1]!='true' or row[2] not in ('healthy','none')
+            or row[3]!=('published' if service=='storage-vpn' else 'private')
+            or (service and row[4:]!=['cn-storage',service])):
+        raise RuntimeError('Check the running storage deployment and private port bindings.')
+    return row[0]
+
+
+def storage_inventory(cfg, previous, receipt=None):
+    """Link the tested overlay to this inventory, without changing the owner installation marker."""
+    if receipt is not None:
+        validate_storage_receipt(receipt)
+        if receipt['public_ip']!=cfg.get('public_ip'):
+            raise RuntimeError('The verified ingress is not this owner host.')
+    elif not previous:
+        return
+    try:
+        # Receipt is an operator's local check result. Verify live identities independently on the host.
+        pins={role:storage_container('cn-storage-'+role+'-1',role) for role in
+              ('storage-api','cdn','storage-vpn','storage-access','storage-uplink')}
+        pins['package-service']=storage_container('cn-owner-package-service')
+        if (cfg['packages'].get('package-service','').rsplit('@',1)[-1]!=pins['package-service']
+                or any(role in cfg['packages'] for role in ('storage-api','cdn'))):
+            raise RuntimeError('The storage layout no longer matches the original package service.')
+        if receipt is None and (not isinstance(previous,dict) or previous.get('pins')!=pins
+                                or previous.get('public_ip')!=cfg.get('public_ip')):
+            raise RuntimeError('Storage deployment changed.')
+    except (RuntimeError,subprocess.SubprocessError):
+        if receipt is not None:
+            raise
+        print('Storage access returned to planned. Verify the current deployment before registering it again.')
+        return
+    catalog=cfg['catalog']
+    catalog['storage_overlay']=dict(pins=pins,**receipt) if receipt is not None else previous
+    policies=catalog['service_access']={}
+    for role,host in [('storage-api','storage.api.epicnova.net'),('cdn','cdn.epicnova.net'),('package-service',None)]:
+        if role!='package-service':
+            cfg['packages'][role]=pins[role]
+            catalog['packages'][role]=dict(digest=pins[role])
+            catalog['containers'][role]='cn-storage-'+role+'-1'
+        policies[role]=dict(state='configured',tested=True,vpn_profile='storage',vpn_scope='Shared',
+                            vpn_ip='10.77.242.1',vpn_urls=[],public_urls=['https://'+host] if host else [],
+                            api_access='public' if role=='storage-api' else 'vpn',
+                            delivery_access='public' if role=='cdn' else 'none')
+
+
+def upgrade(root, payload, program, worker=None, receipt=None):
     path=root/'secrets/celestia/dashboard-owner.json'
     info=path.lstat()
     if path.resolve(strict=True)!=path or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode)!=0o600:
@@ -271,13 +333,15 @@ def upgrade(root, payload, program, worker=None):
     if (marker.get('initial_account')!=cfg['account'] or
         docker('inspect','--format','{{.State.Health.Status}}',NAME)!='healthy'):
         raise RuntimeError('Check installation identity and Primary health')
+    previous=cfg.get('catalog',{}).get('storage_overlay')
     cfg['catalog']=public_catalog(marker)
     nginx=root/'nginx.conf'
     if nginx.exists() and 'ssl_certificate /etc/celestia-owner/secrets/edge/mail-admin.crt;' in nginx.read_text():
         cfg['catalog']['mail_admin']=True
-    cfg['packages']=marker['images']
+    cfg['packages']=dict(marker['images'])
     if set(cfg['catalog']['packages'])!=set(cfg['packages']):
         raise RuntimeError('Invalid package metadata')
+    storage_inventory(cfg,previous,receipt)
     # Never infer a different public delegation from DNS during an upgrade.
     zone=cfg['zones'].get('epicnova.net',{})
     pair=zone.get('nameservers',[])
@@ -340,9 +404,11 @@ def upgrade(root, payload, program, worker=None):
         raise
 
 
-def send(workspace, management=False):
+def send(workspace, management=False, receipt=None):
     import owner
     import owner_receiver
+    if receipt is not None:
+        validate_storage_receipt(receipt)
     cfg=json.loads(owner.private(workspace,'owner.json'))
     pin=workspace/Path(cfg.get('host_key') or 'host.pub').expanduser()
     identity=Path(cfg['identity']).expanduser()
@@ -358,7 +424,7 @@ root=Path('/etc/celestia-owner')
 with (root/'.deployment.lock').open('a') as lock, (root/'.dns-policy.lock').open('a') as dns:
     for f in (lock,dns):
         fcntl.flock(f,fcntl.LOCK_EX | fcntl.LOCK_NB)
-    upgrade(root, """+repr(payload)+","+repr(program)+","+repr(worker)+")"
+    upgrade(root, """+repr(payload)+","+repr(program)+","+repr(worker)+","+repr(receipt)+")"
     with owner.bootstrap.owner_connection(identity,pin) as ssh:
         subprocess.run([*ssh,'sudo -n /usr/bin/python3 -IB -'],input=remote.encode(),
                        env=owner.bootstrap.fido_env(),check=True)
@@ -368,8 +434,16 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
     parser.add_argument('--management',action='store_true',help='Install owner-only Docker, KeyForge and Stalwart controls')
+    parser.add_argument('--storage-receipt',type=Path,help='Link the checked cn-storage overlay to the dashboard')
     args=parser.parse_args()
+    receipt=None
+    if args.storage_receipt:
+        path=args.storage_receipt.expanduser()
+        if path.is_symlink() or not path.is_file() or path.stat().st_size>512:
+            parser.error('Choose the small JSON receipt from storage_access.py check.')
+        receipt=json.loads(path.read_bytes())
+        validate_storage_receipt(receipt)
     try:
-        send(args.workspace.expanduser().resolve(), args.management)
+        send(args.workspace.expanduser().resolve(), args.management, receipt)
     except subprocess.CalledProcessError as error:
         sys.exit(f'Controls upgrade failed (exit {error.returncode}). Check the server messages above.')
