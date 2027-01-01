@@ -5,8 +5,8 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 | Etappe | Prüfkriterium | Stand |
 |---|---|---|
 | 1 Bestand | Controller, veröffentlichte Operationen, Rollen, Ansichten, Storage, Paketdienst und Fleet abgleichen | [geprüft](AUTH-ABGLEICH.md) |
-| 2 Auth | Katalog synchronisieren, Zugriffe auf Felder und Ressourcen prüfen, eigene OAuth-Clients verwalten | offen |
-| 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | offen |
+| 2 Auth | Katalog synchronisieren, Zugriffe auf Felder und Ressourcen prüfen, eigene OAuth-Clients verwalten | 26 Tests, 431 Prüfungen |
+| 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | 43 Portaltests bestanden |
 | 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | offen |
 | 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | offen |
 | 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | offen |
@@ -21,3 +21,7 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 - Autoscaling ist aus. Bei expliziter Freigabe gelten harte Planlimits, vor AWS zuerst vorhandene Hosts und Proxmox prüfen. EC2 stellt Rechenleistung bereit, S3 speichert Objekte.
 - Second-Party-Erweiterungen laufen nur in den freigegebenen Netzen. Auch signierte Skripte erhalten keine Bearer-Tokens, Cookies oder beliebigen API-Zugriff.
 - Die Oberfläche verwendet die NovaVerse-Typografie und gibt der Aufgabe den Platz. Eine Kontenverwaltung, ein Zonen-Editor und eine Deployment-Ansicht sollen sich unterschiedlich bedienen lassen.
+
+## Auth
+
+Die [Anleitung für Entwicklerzugriff](https://github.com/Epic-Nova/Auth-API/blob/feature/gateway-token-context/DEVELOPER-ACCESS.md) enthält die Reihenfolge für Migration, Katalog und Schema. Der Discovery-Befehl ermittelt 244 Routeneinträge und 926 Rechte. Die Feldrichtlinien sind zusätzliche Einschränkungen auf Bearer-Routen und müssen pro Operation eingerichtet werden. Für Trusted Developer gelten bis zur Freigabe weiterer Scopes dieselben OAuth-Grenzen wie für Developer. 20 neue Rollen werden angelegt, ohne sie Konten zuzuweisen.
