@@ -193,6 +193,52 @@ async function run(){
          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
          await page.setViewportSize({width:1460,height:1000});
        }
+       if(id==='vpn'){
+         const panel=page.locator('#nc-vpn');
+         await panel.waitFor();
+         assert.doesNotMatch(await page.locator('#nc-workspace').textContent(),/owner\.conf/);
+         assert.equal(await page.locator('#nc-count').textContent(),otp?'1':'0');
+         assert.equal(await page.locator('#nc-rows .nc-row').count(),otp?1:0);
+         if(management){
+           await panel.getByRole('button',{name:'New VPN profile'}).click();
+           const target=page.locator('#nc-form [name=target]');
+           assert.ok(await target.isDisabled());
+           await page.getByLabel('Another account').check();
+           assert.ok(await target.isVisible());
+           await target.fill('alice@example.test');
+           await page.locator('#nc-form [name=device]').fill('lab');
+           await page.setViewportSize({width:390,height:844});
+           assert.ok(await page.locator('#nc-modal').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth));
+           assert.match(await page.locator('#nc-form').textContent(),/encrypted channel/);
+           await page.locator('#nc-form [name=otp]').fill('000000');
+           const file=page.waitForEvent('download');
+           await click('Create and download .conf');
+           const issued=await file;
+           assert.equal(issued.suggestedFilename(),'vpn-123456789ab.conf');
+           await issued.delete();
+           const device=page.locator('#nc-rows .nc-row').filter({hasText:'alice@example.test'});
+           await device.waitFor();
+           assert.match(await page.locator('#nc-feedback').textContent(),/verified account holder/);
+           assert.equal(await page.locator('#nc-count').textContent(),otp?'2':'1');
+           assert.equal(await page.locator('#nc-form [name=otp]').count(),0);
+           await page.locator('#nc-search').fill('10000000-0000-0000-0000-000000000001');
+           await device.click();
+           const details=await page.locator('#nc-details').textContent();
+           assert.match(details,/Alice/);
+           assert.match(details,/alice@example\.test/);
+           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+           await page.setViewportSize({width:1460,height:1000});
+           await click('Revoke device');
+           await click('Review');
+           await page.getByRole('dialog').getByText(/alice@example\.test/).waitFor();
+           await click('Confirm change');
+           await device.waitFor({state:'detached'});
+         }else{
+           assert.equal(await panel.locator('button').count(),0);
+           await panel.locator('summary').click();
+           assert.match(await panel.textContent(),/python3 enable_vpn.py --check/);
+         }
+       }
        if(id==='mail'){
          await page.locator('#nc-mail a[href="/network/control/vpn/"]').waitFor({timeout:3000});
          await page.locator('#nc-mail a[href="https://mlsrv1.epicnova.net/admin/"]').waitFor({timeout:3000});
@@ -244,7 +290,8 @@ async function run(){
      }
      await screenshot('control');
      await click('VPN profiles');
-     await page.locator('#nc-help').waitFor();
+     await page.locator('#nc-vpn').waitFor();
+     assert.equal(await page.locator('#nc-tabs [data-section=vpn] small').textContent(),otp?'1':'0');
      const mobile=async()=>{
        await page.setViewportSize({width:390,height:844});
        await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -253,16 +300,20 @@ async function run(){
        await page.setViewportSize({width:1460,height:1000});
      };
      if(management){
-       await click('Create and download .conf');
+       await click('New VPN profile');
+       assert.ok(await page.getByLabel('My account').isChecked());
+       assert.equal(await page.locator('[name=target]').inputValue(),'');
        await page.locator('[name=device]').fill('lab');
        await page.locator('[name=otp]').fill('000000');
        const saving=page.waitForEvent('download');
-       await click('Download');
+       await click('Create and download .conf');
        const file=await saving;
        assert.equal(file.suggestedFilename(),'vpn-123456789ab.conf');
        await file.delete();
        const device=page.locator('#nc-rows .nc-row').filter({hasText:'lab'});
        await device.click();
+       assert.match(await page.locator('#nc-details').textContent(),/My account/);
+       assert.equal(await page.locator('#nc-tabs [data-section=vpn] small').textContent(),otp?'2':'1');
        await click('Revoke device');
        await click('Review');
        await click('Confirm change');
@@ -344,7 +395,7 @@ async function run(){
      await page.getByText('Sign in to Nova ID again to continue.').waitFor();
      assert.equal(await page.locator('#nc-rows .nc-row').count(),0);
      assert.deepEqual(errs,[]);
-     console.log('PASS portal login, CSRF, approval, four networks, owner menus, Git source assignment, scoped weight, PEM, website and logout',otp?'with verified KeyForge profile':'with empty VPN');
+     console.log('PASS portal login, CSRF, approval, four networks, owner menus, Git source assignment, scoped weight, PEM, website and logout',management?'with personal and delegated VPN enrollment':otp?'with verified KeyForge profile':'with empty VPN');
    }catch(error){
      console.log('Feedback:',await page.locator('#nc-feedback').textContent().catch(()=>''),await page.locator('#nc-error').textContent().catch(()=>''),errs);
      throw error;
