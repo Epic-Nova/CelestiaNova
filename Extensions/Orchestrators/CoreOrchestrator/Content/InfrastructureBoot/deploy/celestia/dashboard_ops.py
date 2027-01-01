@@ -105,7 +105,21 @@ def checked_projection(item):
                     text(option, 256)
 
 
-def resource(profile_id, profile, sites=()):
+# Keep each record page below the wire limit. Only a worker DNS snapshot can
+# use the larger local bound. Its pages and revision are replaced atomically.
+DNS_SNAPSHOT_LIMIT = 12 * 1024 * 1024
+
+
+def read_snapshot(root, profile):
+    if profile["kind"] != "dns":
+        return optional(root / "snapshot.json")
+    try:
+        return private_json(root / "snapshot.json", limit=DNS_SNAPSHOT_LIMIT)
+    except FileNotFoundError:
+        return {}
+
+
+def resource(profile_id, profile, sites=(), pages=None):
     require(LABEL.fullmatch(profile_id) and LABEL.fullmatch(profile["network"]))
     kind = profile["kind"]
     item = dict(id=f"ops:{profile_id}:unavailable", section="fleet" if kind == "packages" else kind,
@@ -117,7 +131,7 @@ def resource(profile_id, profile, sites=()):
         item["name"] = label
         root = private_directory(profile)
         job = optional(root / "job.json")
-        snapshot = optional(root / "snapshot.json")
+        snapshot = read_snapshot(root, profile)
         if snapshot.get("binding") != binding(profile) or snapshot.get("profile") != profile_id:
             return item
         require(re.fullmatch(r"[a-f0-9]{64}|offline", snapshot["revision"]))
@@ -136,13 +150,28 @@ def resource(profile_id, profile, sites=()):
             if phase in ("uncertain", "failed", "expired", "conflict", "denied") and item["status"] == "healthy":
                 item["status"] = "degraded"
         checked_projection(item)
+        if current and kind == "dns" and pages is not None:
+            extra = []
+            for n, part in enumerate(snapshot.get("record_pages", []), 1):
+                actions = [a for a in part["actions"] if job.get("phase") not in BUSY
+                           and a["id"] in ("dns.edit", "dns.remove") and a["id"] in profile["commands"]]
+                other = dict(item, id=item["id"] + "." + str(n), actions=actions,
+                             attributes=[dict(label="Parent", value=item["id"]), *part["attributes"]])
+                checked_projection(other)
+                extra.append(other)
+            pages.extend(extra)
     except (OSError, KeyError, TypeError, ValueError):
         item.update(status="offline", detail="Local worker unavailable", actions=[], attributes=[])
     return item
 
 
 def view(config, account):
-    return [resource(key, profile, config.get("sites", ())) for key, profile in config.get("profiles", {}).items()]
+    rows = []
+    for key, profile in config.get("profiles", {}).items():
+        pages = []
+        rows.append(resource(key, profile, config.get("sites", ()), pages))
+        rows.extend(pages)
+    return rows
 
 
 def inputs_for(action, inputs):
@@ -167,8 +196,11 @@ def prepare(config, account, id, command, inputs):
     profile = config["profiles"].get(key)
     if not profile or command not in profile["commands"]:
         raise PermissionError
-    item = resource(key, profile, config.get("sites", ()))
+    pages = []
+    item = resource(key, profile, config.get("sites", ()), pages)
     if item["id"] != id:
+        item = next((p for p in pages if p["id"] == id), None)
+    if item is None:
         raise Conflict
     action = next((a for a in item["actions"] if a["id"] == command), None)
     if not action:
@@ -176,7 +208,7 @@ def prepare(config, account, id, command, inputs):
     inputs_for(action, inputs)
     details = [f'{f["label"]} = {inputs[f["id"]]}' for f in action["fields"]]
     if command == "dns.website":
-        snap = private_json(private_directory(profile) / "snapshot.json")
+        snap = read_snapshot(private_directory(profile), profile)
         if snap["revision"][:24] != revision:
             raise Conflict
         details.extend(f'{r["name"]} {r["type"]} {r["value"]}' for r in snap["additions"])

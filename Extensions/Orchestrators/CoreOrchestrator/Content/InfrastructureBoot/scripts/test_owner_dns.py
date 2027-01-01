@@ -166,6 +166,19 @@ class Dns(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.prepare(dns.COMMANDS[2], {})
 
+    def test_managed_records_are_visible_without_provider_metadata_or_commands(self):
+        for flag in ['auto_added','managed_by_apps','managed_by_argo_tunnel','managed_by_cloudflare']:
+            self.api.rows[0]['meta'] = {flag:True, 'opaque':'hidden'}
+            self.worker.cache.clear()
+            row = self.call(op='view')[1]
+            fields = {a['label']:a['value'] for a in row['attributes']}
+            self.assertEqual(fields['Access'],'Cloudflare managed')
+            self.assertEqual(fields['Value'],'1.1.1.1')
+            self.assertNotIn('hidden',json.dumps(row))
+            self.assertFalse(row['actions'])
+            with self.assertRaises(PermissionError):
+                self.prepare(dns.COMMANDS[2], {})
+
     def test_policy_is_independent_of_browser_and_rechecked(self):
         for change in (dict(account='other'), dict(networks=['second']), dict(networks='first')):
             with self.assertRaises(PermissionError):

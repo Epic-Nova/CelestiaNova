@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from dashboard_ops import (BUSY, START_WITHIN, Conflict, binding, digest, inputs_for, lease,
+from dashboard_ops import (DNS_SNAPSHOT_LIMIT, BUSY, START_WITHIN, Conflict, binding, digest, inputs_for, lease,
                            locked, optional, private_directory)
 from server_registry import LABEL, private_json, require, write_json
 
@@ -98,7 +98,9 @@ class Target:
                    actions=[a for a in self.actions if a["id"] in self.p["commands"]])
         if getattr(self, "additions", None):
             doc["additions"] = self.additions
-        require(len(json.dumps(doc).encode()) <= 12288)
+        require(len(json.dumps(doc).encode()) <= (48000 if isinstance(self, DNS) else 12288))
+        if getattr(self, "record_pages", None):
+            doc["record_pages"] = self.record_pages
         return doc
 
 
@@ -160,7 +162,7 @@ class DNS(Target):
         self.revision = current["revision"]
         name = self.p["zone"]
         self.detail = f"{name} · r{self.revision}"
-        self.fields = [("Backend", self.p["backend"]), ("Active revision", self.revision)]
+        self.fields = [("Backend", self.p["backend"]), ("Active revision", self.revision), ("Zone name", name)]
         if self.p["backend"] == "postgresql":
             db = self.call("sync", "show")
             self.fields.append(("Catalog revision", db["revision"]))
@@ -172,7 +174,7 @@ class DNS(Target):
         self.zone = next((z for z in self.spec["zones"] if z["name"].lower().rstrip(".") == name), None)
         zone = self.zone or {}
         self.actions.append(action("dns.zone", "Edit SOA" if zone else "Create approved zone",
-                                   field("primaryNameServer", "Primary NS", zone.get("primaryNameServer", self.p.get("nameserver", "ns." + name))),
+                                   field("primaryNameServer", "Primary NS", zone.get("primaryNameServer", "ns." + name if self.zone else self.p.get("nameserver", "ns." + name))),
                                    field("responsibleMailbox", "SOA mailbox", zone.get("responsibleMailbox", "hostmaster." + name)),
                                    *(field(k, k.capitalize(), zone.get(k, v),
                                            bounds=(int(k in ("refresh", "retry", "expire")), 2147483647)) for k, v in SOA.items())))
@@ -181,7 +183,10 @@ class DNS(Target):
             self.fields.append(("Zone", "Not yet created"))
             return self.revision
         ttl = zone.get("ttl", SOA["ttl"])
-        self.fields.extend([("Primary NS", zone.get("primaryNameServer", self.p.get("nameserver", "ns." + name))),
+        self.fields.extend([("Primary NS", zone.get("primaryNameServer", "ns." + name)),
+                            ("SOA mailbox", zone.get("responsibleMailbox", "hostmaster." + name)),
+                            ("Serial", self.revision),
+                            *((k.capitalize(), zone.get(k, v)) for k, v in SOA.items() if k != "ttl"),
                             ("Default TTL", ttl), ("Records", len(zone["records"]))])
         record = [field("name", "Owner", "@"), field("type", "Type", "A", options=RECORDS),
                   field("value", "Record value", length=768), field("ttl", "TTL (seconds)", ttl, bounds=(0, 2147483647))]
@@ -189,22 +194,40 @@ class DNS(Target):
         if self.revision > 1:
             self.actions.append(action("dns.restore", "Restore zone revision",
                                        field("revision", "Archived revision", bounds=(1, self.revision - 1)), danger=True))
-        indices = []
+        # Keep absolute positions in a single revision. Every page has its
+        # own selector so an index cannot be moved between approval targets.
         offset = self.p.get("offset", 0)
-        require(type(offset) is int and 0 <= offset < 4096)
-        for i, row in enumerate(zone["records"][offset:offset + 25], offset + 1):
-            value = f'{row["name"]} {row.get("ttl",ttl)} {row["type"]} {row["value"]}'
-            if not value.isprintable() or len(value.encode()) > 1200:
-                self.fields.append((f"#{i}", "Use local editor for this record"))
-                continue
-            if sum(len(v.encode()) for k, v in self.fields if k.startswith("#")) + len(value.encode()) > 4000:
-                break
-            self.fields.append((f"#{i}", value))
-            indices.append(str(i))
-        if indices:
-            selector = field("record", "Record number", options=indices)
-            self.actions.extend([action("dns.edit", "Replace record", selector, *record),
+        require(type(offset) is int and 0 <= offset < 4096 and len(zone["records"]) <= 4096)
+        self.record_pages = []
+        pairs, indices, used = [], [], 0
+
+        def emit():
+            commands = []
+            if indices:
+                selector = field("record", "Record number", options=indices)
+                commands.extend([action("dns.edit", "Replace record", selector, *record),
                                  action("dns.remove", "Delete record", selector, danger=True)])
+            if not any(k.startswith("#") for k, _ in self.fields):
+                self.fields.extend(pairs)
+                self.actions.extend(commands)
+            else:
+                self.record_pages.append(dict(attributes=attributes(pairs),
+                                              actions=[a for a in commands if a["id"] in self.p["commands"]]))
+
+        for i, row in enumerate(zone["records"][offset:], offset + 1):
+            value = f'{row["name"]} {row.get("ttl",ttl)} {row["type"]} {row["value"]}'
+            if not value.isprintable() or len(value.encode()) > 8192:
+                value = f'{row["name"]} {row.get("ttl",ttl)} {row["type"]} [Value exceeds display limit]'
+            size = len(json.dumps(value))
+            if pairs and (len(pairs) == 80 or used + size > 20000):
+                emit()
+                pairs, indices, used = [], [], 0
+            pairs.append((f"#{i}", value))
+            used += size
+            if len(value.encode()) <= 1200 and row["value"].isprintable() and len(row["value"]) <= 768:
+                indices.append(str(i))
+        if pairs:
+            emit()
         self.additions, self.site_scope = [], None
         if "dns.website" in self.p["commands"]:
             for domain in self.site_candidates(name):
@@ -481,7 +504,10 @@ def publish(runtime, key, profile, root):
     try:
         target = TARGETS[profile["kind"]](runtime, profile)
         snapshot = target.snapshot(key)
-        write_json(root / "snapshot.json", snapshot)
+        if profile["kind"] == "dns":
+            write_json(root / "snapshot.json", snapshot, limit=DNS_SNAPSHOT_LIMIT)
+        else:
+            write_json(root / "snapshot.json", snapshot)
         return target, snapshot
     except Exception:
         # Never retain an actionable snapshot after a failed observation.
@@ -506,10 +532,18 @@ def authorize(job, profile, snapshot):
             and permits(profile.get("commands"), cmd)
             and (cmd != "dns.website" or permits(grant.get("sites"), network))):
         raise PermissionError
-    action_def = next((a for a in snapshot["actions"] if a["id"] == cmd), None)
+    identifier = f'ops:{key}:{snapshot["revision"][:24]}'
+    part = snapshot
+    if profile["kind"] == "dns" and job["resource"] != identifier:
+        suffix = job["resource"].removeprefix(identifier + ".")
+        if not re.fullmatch("[1-9][0-9]{0,3}", suffix) or int(suffix) > len(snapshot.get("record_pages", [])):
+            raise Conflict
+        identifier += "." + suffix
+        part = snapshot["record_pages"][int(suffix)-1]
+    action_def = next((a for a in part["actions"] if a["id"] == cmd), None)
     if (profile != cfg["operations"]["profiles"].get(key)
             or job["binding"] != snapshot["binding"] or job["lease"] != lease()
-            or job["resource"] != f'ops:{key}:{snapshot["revision"][:24]}' or not action_def):
+            or job["resource"] != identifier or not action_def):
         raise Conflict
     inputs_for(action_def, job["inputs"])
 

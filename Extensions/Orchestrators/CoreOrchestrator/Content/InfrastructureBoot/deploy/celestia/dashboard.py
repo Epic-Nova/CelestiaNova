@@ -143,6 +143,8 @@ def deployment_rows(cfg, access, networks, site_networks):
         attrs = [("Zone", zone), ("Nameservers", ", ".join(spec["nameservers"])),
                  ("Addresses", ", ".join(spec["addresses"])), ("Observed NS", ", ".join(ns) or "Unknown"),
                  ("Delegation", "matched" if matched else "pending")]
+        if ns and observation.get("soa", {}).get(zone):
+            attrs.append(("Observed SOA", observation["soa"][zone]))
         yield dict(id="delegation:" + zone, network=rule["network"], section="dns", kind="Nameservers",
                    name=zone, status="healthy" if matched else "degraded",
                    detail="Resolver sees expected NS" if matched else "Awaiting delegation or propagation",

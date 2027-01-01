@@ -22,7 +22,7 @@ FILES = {"CELESTIA_DASHBOARD_FILE": "dashboard.json",
 
 
 def observed(rules, path, stop):
-    rows = {}
+    rows, authority = {}, {}
     for zone, policy in rules.items():
         if stop.is_set():
             return
@@ -32,9 +32,19 @@ def observed(rules, path, stop):
             ns = sorted({n.lower() for n in lookup(zone, "NS")})
             if len(ns) <= 16 and all(DOMAIN.fullmatch(n) and len(n) <= 253 for n in ns):
                 rows[zone] = ns
+                # Resolver output is informational. It never sets write grants or delegation policy.
+                if ns and all(n.endswith(".ns.cloudflare.com") for n in ns):
+                    answers = lookup(zone, "SOA")
+                    if len(answers) == 1:
+                        parts = next(iter(answers)).split()
+                        if (len(parts) == 7 and parts[0].lower().rstrip(".") in ns
+                                and all(DOMAIN.fullmatch(x.lower().rstrip(".")) and len(x) <= 254 for x in parts[:2])
+                                and all(x.isascii() and x.isdigit() and len(x) <= 10
+                                        and int(x) <= 4294967295 for x in parts[2:])):
+                            authority[zone] = " ".join(parts)
         except (OSError, ValueError, Conflict, subprocess.TimeoutExpired):
             pass
-    write_json(path, dict(timestamp=int(time.time()), nameservers=rows))
+    write_json(path, dict(timestamp=int(time.time()), nameservers=rows, soa=authority))
 
 
 def configure(file, root):

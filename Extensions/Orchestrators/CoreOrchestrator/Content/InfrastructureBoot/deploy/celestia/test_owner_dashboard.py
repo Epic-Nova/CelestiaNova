@@ -78,6 +78,18 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertEqual(services["service:stalwart"]["attributes"][0]["value"], "Setup required")
         self.assertFalse(list(dashboard.deployment_rows(cfg, dict(access, packages=False), {"internal"}, set())))
 
+    def test_observed_authority_is_informational_and_validated(self):
+        path = self.root / "lookup.json"
+        rule = {"example.test": {"network":"first"}}
+        ns = "jake.ns.cloudflare.com"
+        soa = ns + ". dns.cloudflare.com. 205 100 30 900 60"
+        for value in (soa, "bogus", soa.replace(ns, "foreign.example.test"), soa.replace("60", "-1")):
+            with patch.object(owner, "lookup", side_effect=[{ns}, {value}]):
+                owner.observed(rule, path, threading.Event())
+            seen = private_json(path)
+            self.assertEqual(seen["nameservers"],{"example.test":[ns]})
+            self.assertEqual(seen["soa"],{"example.test":soa} if value == soa else {})
+
     def test_owner_control_and_delegation(self):
         with patch.object(owner, "lookup", return_value={"NS.EXAMPLE.TEST"}), owner.enabled(self.state):
             origin = private_json(self.state / "sites" / "origin.json")

@@ -39,22 +39,22 @@ def number(value, lower=1, upper=UINT64):
     return value
 
 
-def private_json(path):
+def private_json(path, *, limit=MAX_BYTES):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as src:
         st = os.fstat(fd)
         require(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid()
                 and stat.S_IMODE(st.st_mode) == 0o600 and st.st_nlink == 1)
-        raw = src.read(MAX_BYTES + 1)
-        require(len(raw) <= MAX_BYTES)
+        raw = src.read(limit + 1)
+        require(len(raw) <= limit)
         data = json.loads(raw)
         require(isinstance(data, dict))
         return data
 
 
-def write_json(path, data):
+def write_json(path, data, *, limit=MAX_BYTES):
     raw = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-    require(len(raw) <= MAX_BYTES)
+    require(len(raw) <= limit)
     fd, tmp = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as out:

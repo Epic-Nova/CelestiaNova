@@ -304,6 +304,31 @@ class Operations(unittest.TestCase):
                     self.assertEqual(self.phase(), "conflict")
             apply.assert_not_called()
 
+    def test_dns_full_catalog_and_page_bound_confirmation(self):
+        self.update(kind="dns", zone="example.test", backend="local",
+                    commands=["dns.zone", "dns.edit", "dns.remove", "dns.add"])
+        zone = dict(name="example.test", refresh=125, retry=35, ttl=600,
+                    records=[dict(type="A",name=f"www{i}",value="192.0.2.1") for i in range(1,171)])
+        current = dict(revision=17,specification=dict(zones=[zone]))
+        with patch.object(worker.DNS,"call",return_value=current), patch.object(worker.DNS,"apply") as apply:
+            worker.cycle(RUNTIME,"node")
+            rows = ops.view(self.cfg["operations"],ACCOUNT)
+            self.assertEqual(len(rows),3)
+            fields = {a["label"]:a["value"] for row in rows for a in row["attributes"]}
+            self.assertEqual(fields["Serial"],"17")
+            self.assertEqual(fields["Refresh"],"125")
+            self.assertEqual(fields["#170"],"www170 600 A 192.0.2.1")
+            self.assertEqual(fields["Parent"],rows[0]["id"])
+            with self.assertRaises(ValueError):
+                ops.prepare(self.cfg["operations"], ACCOUNT, rows[1]["id"], "dns.remove", {"record":"170"})
+            self.request(rows[2],"dns.remove",{"record":"170"})
+            worker.cycle(RUNTIME,"node")
+            apply.assert_called_once_with("dns.remove",{"record":"170"})
+            current["revision"] += 1
+            worker.cycle(RUNTIME,"node")
+            with self.assertRaises(ops.Conflict):
+                ops.prepare(self.cfg["operations"], ACCOUNT, rows[2]["id"], "dns.remove", {"record":"170"})
+
     def test_postgres_drift_blocks_dns_edits(self):
         self.update(kind="dns", zone="example.test", backend="postgresql", commands=["dns.zone", "dns.refresh"])
         with patch.object(worker.DNS, "call", side_effect=[dict(revision=1, specification={"zones": []}),

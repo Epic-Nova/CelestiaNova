@@ -345,9 +345,12 @@ def resources(schema, zone, grant, records):
             continue
         row = dict(base, id=resource_id(version, record['id']), name=name, kind=kind,
                    attributes=attrs(details + [('Name', name), ('Type', kind)]), actions=[])
+        meta = record.get('meta') or {}
+        managed = (record.get('locked') or (kind in ('NS','SOA') and name == zone)
+                   or not isinstance(meta, dict) or any(meta.get(key) for key in
+                   ('auto_added', 'managed_by_apps', 'managed_by_argo_tunnel', 'managed_by_cloudflare')))
         try:
-            check(not record.get('locked') and not any(record.get('meta', {}).get(key)
-                  for key in ('auto_added', 'managed_by_apps', 'managed_by_argo_tunnel')))
+            check(not managed)
             values = fields_for(record, schema['types'][kind])
             payload(schema, zone, grant, values)
             row['attributes'].extend(attrs([('Value', values['value']),
@@ -358,7 +361,14 @@ def resources(schema, zone, grant, records):
         except (ValueError, KeyError, TypeError, AttributeError):
             # Unknown or provider-managed records remain visible without granting
             # destructive actions or accepting their data as defaults.
+            row['attributes'].extend(attrs([('Access', 'Cloudflare managed' if managed else 'Unsupported format'),
+                                            ('TTL', 'Auto' if record.get('ttl') == 1 else record.get('ttl', '')),
+                                            ('Proxy', 'Proxied' if record.get('proxied') else 'DNS only')]))
             value = record.get('content')
+            try:
+                value = fields_for(record, schema['types'][kind])['value']
+            except (KeyError, TypeError, AttributeError, ValueError):
+                pass
             if isinstance(value, str) and value.isprintable() and len(value.encode()) <= 8192:
                 row['attributes'].append(dict(label='Value', value=value))
             row.update(detail='Read only · provider-managed or unsupported format', status='unknown')

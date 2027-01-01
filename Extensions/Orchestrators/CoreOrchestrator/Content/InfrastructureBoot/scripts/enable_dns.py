@@ -131,7 +131,21 @@ def install(packet):
     config = SECRETS/'dashboard-owner.json'
     check(config.resolve(strict=True) == config and stat.S_IMODE(config.stat().st_mode) == 0o600)
     initial = config.read_bytes()
-    policy = grants(json.loads(initial), marker, packet['zones'], packet['read_only'])
+    if packet.get('upgrade'):
+        # Keep the existing token on the host. Never reconstruct grants from user input.
+        for path in (STATE, STATE/'policy', STATE/'token'):
+            secure(path)
+            check(stat.S_IMODE(path.stat().st_mode) == (0o700 if path == STATE else 0o600))
+        policy = json.loads((STATE/'policy').read_bytes())
+        zones = [name + '=' + grant['id'] for name, grant in policy['zones'].items()]
+        read_only = all(not grant['commands'] for grant in policy['zones'].values())
+        check(grants(json.loads(initial), marker, zones, read_only) == policy,
+              'Zone permissions changed. Review access before replacing the policy.')
+        packet['token'] = (STATE/'token').read_text()
+        packet['replace'] = True
+        packet['read_only'] = read_only
+    else:
+        policy = grants(json.loads(initial), marker, packet['zones'], packet['read_only'])
     check(run('docker', 'inspect', '--format', '{{.Image}}', PRIMARY) == marker['images']['celestia'])
     check(run('docker', 'exec', PRIMARY, 'id', '-u') == '10001' and run('docker', 'exec', PRIMARY, 'id', '-g') == '10001')
     check(run('docker', 'exec', PRIMARY, 'python3', '-IBc',
@@ -185,7 +199,8 @@ def install(packet):
         if previous:
             run('systemctl', 'stop', UNIT + '.socket', UNIT + '.service')
         for path, data in files.items():
-            put(path, data, 0o600 if path.parent == STATE else 0o644)
+            if not (packet.get('upgrade') and path.parent == STATE):
+                put(path, data, 0o600 if path.parent == STATE else 0o644)
         run('systemctl', 'daemon-reload')
         run('systemctl', 'enable', '--now', UNIT + '.socket')
         check(SOCKET.is_socket() and SOCKET.stat().st_gid == 10001 and SOCKET.stat().st_uid == 0)
@@ -223,10 +238,13 @@ def main():
     import owner
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace', nargs='?', type=Path, default=Path.home()/'.celestia-owner')
-    parser.add_argument('--zone', action='append', required=True, metavar='DOMAIN=ZONE_ID')
+    parser.add_argument('--zone', action='append', metavar='DOMAIN=ZONE_ID')
     parser.add_argument('--read-only', action='store_true', help='List records without allowing mutations')
     parser.add_argument('--replace', action='store_true', help='Replace the entire broker grant list and API token')
+    parser.add_argument('--upgrade', action='store_true', help='Update an installed broker using the unchanged server policy and credentials')
     args = parser.parse_args()
+    if (args.upgrade and (args.zone or args.replace or args.read_only)) or (not args.upgrade and not args.zone):
+        parser.error('Choose --upgrade alone or supply the complete --zone list')
     base = args.workspace.expanduser().resolve()
     cfg = json.loads(owner.private(base, 'owner.json'))
     pin = base/Path(cfg.get('host_key') or 'host.pub').expanduser()
@@ -234,9 +252,9 @@ def main():
     check(sys.stdin.isatty() and identity.is_absolute(), 'Use a terminal and a pinned owner identity')
     here = Path(__file__).parent
     with owner.bootstrap.owner_connection(identity, pin) as ssh:
-        token = getpass.getpass('Cloudflare zone-scoped API token (hidden): ').strip()
-        check(re.fullmatch('[a-zA-Z0-9_-]{20,128}', token), 'Invalid token format')
-        packet = dict(zones=args.zone, read_only=args.read_only, replace=args.replace,
+        token = '' if args.upgrade else getpass.getpass('Cloudflare zone-scoped API token (hidden): ').strip()
+        check(args.upgrade or re.fullmatch('[a-zA-Z0-9_-]{20,128}', token), 'Invalid token format')
+        packet = dict(upgrade=args.upgrade, zones=args.zone, read_only=args.read_only, replace=args.replace,
                       program=Path(__file__).read_text().split('\ndef main(')[0],
                       worker=(here/'owner_dns_broker.py').read_text(),
                       schema=(here/'owner_dns_records.json').read_text(), token=token)

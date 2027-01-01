@@ -163,21 +163,35 @@ async function run(){
        assert.equal(await page.locator('#nc-tabs').isVisible(),false);
        if(id!=='dns')assert.equal(await page.locator('#nc-guide').isVisible(),false);
        if(id==='dns' && management){
+         const editor=page.locator('#nc-zone-editor');
+         const managed=editor.locator('.dz-managed');
+         await managed.getByText('Managed by Cloudflare').waitFor();
+         assert.equal(await managed.locator('.dz-ops button').count(),0);
+         assert.ok((await managed.textContent()).includes('jade.ns.cloudflare.com'));
+         assert.ok((await managed.textContent()).includes('managed-origin.example.net'));
          await page.locator('#nc-record').click();
-         await click('Continue');
-         const proxy=page.locator('#nc-inputs [name=proxy]');
+         assert.equal(await page.locator('dialog[open]').count(),0);
+         const proxy=editor.locator('[name=proxy]');
          await proxy.selectOption('Proxied');
-         await page.locator('#nc-inputs [name=type]').selectOption('TXT');
+         assert.equal(await editor.locator('[name=ttl]').isDisabled(),true);
+         await editor.locator('[name=type]').selectOption('SRV');
+         assert.equal(await editor.locator('.dz-parts input').count(),4);
+         await editor.locator('[name=type]').selectOption('TXT');
          assert.equal(await proxy.isDisabled(),true);
          assert.equal(await proxy.inputValue(),'DNS only');
-         await page.locator('#nc-inputs [name=name]').fill('_portal');
-         await page.locator('#nc-inputs [name=value]').fill('operator-test');
-         await click('Review');
+         await editor.locator('[name=name]').fill('_portal');
+         await editor.locator('[name=value]').fill('operator-test');
+         await click('Review change');
+         await editor.getByRole('button',{name:'Confirm change'}).waitFor();
+         assert.equal(await page.locator('dialog[open]').count(),0);
          await click('Confirm change');
          await page.getByText(/Cloudflare confirmed the record change/).waitFor();
-         await page.locator('#nc-record-type').selectOption('TXT');
-         assert.deepEqual(await page.locator('#nc-rows .nc-row b').allTextContents(),['_portal.example.net']);
-         await page.locator('#nc-record-type').selectOption('');
+         await editor.locator('[data-type=TXT]').click();
+         assert.deepEqual(await editor.locator('.dz-name').allTextContents(),['_portal.example.net']);
+         await editor.locator('[data-type=""]').click();
+         await page.setViewportSize({width:390,height:844});
+         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+         await page.setViewportSize({width:1460,height:1000});
        }
        if(id==='mail'){
          await page.locator('#nc-mail a[href="/network/control/vpn/"]').waitFor({timeout:3000});

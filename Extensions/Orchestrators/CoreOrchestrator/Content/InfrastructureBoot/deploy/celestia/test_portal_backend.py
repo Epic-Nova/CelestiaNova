@@ -83,7 +83,16 @@ def serve():
                 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
                 import dashboard_dns
                 from test_owner_dns import SCHEMA, POLICY, FakeApi, dns
-                broker=dns.Broker(SCHEMA,dict(POLICY,account=mesh.OWNER),FakeApi())
+                from test_owner_dns import values, body
+                public=FakeApi()
+                for i, (name,kind,value) in enumerate((
+                        ('api','A','1.1.1.1'), ('www','AAAA','2606:4700:4700::1111'),
+                        ('assets','CNAME','edge.example.net'), ('@','MX','10 mail.example.net'),
+                        ('_submission._tcp','SRV','10 5 587 mail.example.net'),
+                        ('managed','CNAME','managed-origin.example.net')),4):
+                    record=body(values(name=name,type=kind,value=value))
+                    public.rows.append(dict(record,id=str(i)*32,modified_on='2027-01-01',locked=name=='managed'))
+                broker=dns.Broker(SCHEMA,dict(POLICY,account=mesh.OWNER),public)
                 cfg['operators'][mesh.OWNER]['sites'].append('first')
                 cfg['operators'][mesh.OWNER]['dns']=['first']
                 cleanup.enter_context(patch.object(dashboard_dns,'rpc',lambda ops, account, **command:
