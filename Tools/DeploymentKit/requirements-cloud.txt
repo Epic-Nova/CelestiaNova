@@ -1,0 +1,2 @@
+boto3==1.45.11
+cryptography>=43

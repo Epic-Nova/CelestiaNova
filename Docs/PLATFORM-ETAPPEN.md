@@ -8,7 +8,7 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 | 2 Auth | Katalog synchronisieren, Zugriffe auf Felder und Ressourcen prüfen, eigene OAuth-Clients verwalten | 26 Tests, 431 Prüfungen |
 | 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | 43 Portaltests bestanden |
 | 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | 5 lokale Repos und Isolation geprüft, GitHub-Anlage offen |
-| 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | offen |
+| 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | CLI, Signatur und Transfer lokal geprüft |
 | 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | offen |
 | 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | offen |
 
@@ -31,3 +31,7 @@ Die [Anleitung für Entwicklerzugriff](https://github.com/Epic-Nova/Auth-API/blo
 Jede Erweiterung hat eine eigene Git-Historie. Die fünf Repos heißen Nova-Dashboard-Auth, Nova-Dashboard-DNS, Nova-Dashboard-VPN, Nova-Dashboard-Sites und Nova-Dashboard-Services. Das Archiv mit den Quellbundles enthält import_dashboard_repos.sh. Der Aufruf ohne Parameter stellt die Repos lokal wieder her. Mit --publish legt der Import die Repos privat in Epic-Nova an und prüft die Sichtbarkeit vor dem Push. Dem Cloud-GitHub-Zugang fehlt das Recht, Repos anzulegen.
 
 Die Web Foundation stellt die Funktionen defineDashboard und runDashboardHook bereit. Ein Hook erhält ausschließlich IDs, Anzahlen und Auswahlzustände für seine Oberfläche. Er liefert Hinweise, Balken, Kennzahlen oder fokussierbare Verweise. Weder HTML noch frei ausführbare Aktionen werden übernommen. Die Browserprüfung läuft mit node scripts/check-dashboard-isolation.mjs. Verbindungsfehler lassen die Standardansicht bedienbar.
+
+## Auslieferung
+
+[Pakete, Storage, KeyForge und CDN](../Tools/DeploymentKit/DASHBOARD-RELEASE.md) beschreiben den privaten Rollout. Der lokale Test verwendet echte TLS-Verbindungen mit simuliertem Objektspeicher. Öffentliche DNS-Einträge, produktive Schlüssel und Cloudzugänge wurden nicht verändert.

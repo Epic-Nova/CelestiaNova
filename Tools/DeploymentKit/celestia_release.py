@@ -91,6 +91,14 @@ def validate_deployment(manifest: dict[str, Any]) -> None:
     if not SAFE_VERSION.fullmatch(str(manifest["version"])):
         raise ReleaseError("Version must be SemVer")
     runtime = manifest["runtime"]
+    if isinstance(runtime, dict) and runtime.get("kind") == "dashboard-extension":
+        if (set(runtime) != {"kind", "surface", "sha256"} or
+                runtime["surface"] not in ("auth", "dns", "vpn", "sites", "services") or
+                not re.fullmatch("[a-f0-9]{64}", str(runtime["sha256"])) or
+                manifest["operations"] != [] or manifest["healthChecks"] != [{"kind": "extension-digest"}] or
+                manifest["secrets"] != {"mode": "external-env-file", "requiredKeys": []}):
+            raise ReleaseError("Invalid dashboard package")
+        return
     if isinstance(runtime, dict) and runtime.get("kind") == "celestia-image":
         if (set(runtime) != {"kind", "imageId"} or manifest["packageId"] != "net.epicnova.celestia-base"
                 or not re.fullmatch("sha256:[0-9a-f]{64}", str(runtime["imageId"]))
@@ -342,6 +350,14 @@ def safe_extract(package: pathlib.Path, destination: pathlib.Path) -> dict[str, 
     for name, digest in expected.items():
         if sha256_file(destination / pathlib.PurePosixPath(name)) != digest:
             raise ReleaseError(f"Checksum mismatch: {name}")
+    runtime = deployment["runtime"]
+    if runtime["kind"] == "dashboard-extension":
+        spec = read_json(destination / "payload/extension.json")
+        digest = runtime["sha256"]
+        if (spec.get("id") != deployment["packageId"] or spec.get("version") != deployment["version"] or
+                spec.get("surface") != runtime["surface"] or spec.get("sha256") != digest or
+                sha256_file(destination / "payload" / (digest + ".js")) != digest):
+            raise ReleaseError("Dashboard identity or digest mismatch")
     return deployment
 
 
