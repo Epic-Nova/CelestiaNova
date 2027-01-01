@@ -55,7 +55,7 @@ ExecStart=/usr/bin/python3 -IB {APP}/owner_vpn.py --authorize
     'celestia-vpn.socket': f"""[Socket]
 ListenSequentialPacket={SECRETS}/vpn.sock
 SocketMode=0660
-SocketGroup=10001
+ExecStartPost=/usr/bin/chgrp -h +10001 {SECRETS}/vpn.sock
 RemoveOnStop=yes
 [Install]
 WantedBy=sockets.target

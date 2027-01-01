@@ -27,11 +27,12 @@ Description=Celestia Cloudflare record socket
 [Socket]
 ListenStream={SOCKET}
 SocketMode=0660
-SocketGroup=10001
+ExecStartPost=/usr/bin/chgrp -h +10001 {SOCKET}
 RemoveOnStop=yes
 [Install]
 WantedBy=sockets.target
 """
+LEGACY_SOCKET = SOCKET_FILE.replace(f'ExecStartPost=/usr/bin/chgrp -h +10001 {SOCKET}', 'SocketGroup=10001')
 SERVICE_FILE = f"""[Unit]
 Description=Celestia Cloudflare record broker
 After=network-online.target
@@ -173,7 +174,7 @@ def install(packet):
             previous[path] = path.read_bytes()
     if previous:
         check(packet['replace'] and set(previous) == set(files)
-              and previous[SYSTEM/(UNIT + '.socket')] == SOCKET_FILE.encode()
+              and previous[SYSTEM/(UNIT + '.socket')] in (SOCKET_FILE.encode(), LEGACY_SOCKET.encode())
               and previous[SYSTEM/(UNIT + '.service')] == SERVICE_FILE.encode(),
               'Check the existing broker installation. Use --replace for a full policy and token replacement.')
         check(SOCKET.is_socket() and not SOCKET.is_symlink() and SOCKET.stat().st_uid == 0)

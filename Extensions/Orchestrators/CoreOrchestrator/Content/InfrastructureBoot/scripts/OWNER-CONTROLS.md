@@ -13,6 +13,12 @@ The first command fetches the reviewed portal commit with local Git credentials 
 
 Each upgrade has separate recovery. If only the Primary update fails, the portal can remain upgraded. Check its output before retrying. The Primary module repair lives in its writable container layer. Reapply after recreation from the old image, or use the updated owner image. Do not copy dashboard-owner.json or installed.json into a public directory.
 
+## Retry after a management socket failure
+
+If the portal upgrade succeeded and the Primary rollback finished, update the Mac checkout and retry only `python3 upgrade_controls.py --management`. No new portal image or activation code is needed. The installer checks the socket owner, group and mode before restarting the Primary. On Ubuntu 22.04 the new socket units assign the numeric container group after binding, so the host does not need a group named or numbered 10001. Do not make the socket world-writable.
+
+If starting the socket fails again, capture the **Server diagnostics before rollback** lines. To see the previous attempt on the Ubuntu host even after the installer removed the unit, use `sudo journalctl -u celestia-owner-management.socket --no-pager -n 30`. A partial installation or an unknown module needs inspection before retrying. Keep the existing backups.
+
 ## Owner controls
 
 The management option enables a host socket for the original owner. It validates the container and assigned image before changing a restart policy or CPU shares. Docker hosts without CPU shares only offer restart settings. Keep the Docker socket off the portal. The top-right menu contains **Control depth**, **Settings** and **Sign out**. **Auto** is the compact view. **Minimal**, **Normal**, **Intermediate** and **Advanced** progressively expose schema fields. The depth changes presentation only.

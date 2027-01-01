@@ -2,10 +2,13 @@ import base64
 import contextlib
 import hashlib
 import json
+import stat
+import subprocess
+from types import SimpleNamespace
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import owner
 import owner_receiver
@@ -13,6 +16,42 @@ import upgrade_controls as module
 
 
 class Controls(unittest.TestCase):
+    def test_socket_group_without_host_account(self):
+        import enable_dns, enable_vpn
+        for name, body in [('manage',module.SOCKET_UNIT), ('dns',enable_dns.SOCKET_FILE),
+                           ('vpn',enable_vpn.UNITS['celestia-vpn.socket'])]:
+            self.assertNotIn('SocketGroup=',body)
+            self.assertIn('SocketMode=0660',body)
+            self.assertIn('ExecStartPost=/usr/bin/chgrp -h +10001 '
+                          '/etc/celestia-owner/secrets/celestia/'+name+'.sock',body)
+        self.assertIn('SocketGroup=10001',module.LEGACY_SOCKET)
+        self.assertIn('SocketGroup=10001',enable_dns.LEGACY_SOCKET)
+
+    def test_management_checks_socket_before_primary_restart(self):
+        path=Mock()
+        with patch.object(module.subprocess,'run'), contextlib.redirect_stderr(None):
+            for uid,gid,mode in [(0,10001,stat.S_IFSOCK|0o660),(0,0,stat.S_IFSOCK|0o660),
+                                 (10001,10001,stat.S_IFSOCK|0o660),(0,10001,stat.S_IFSOCK|0o666),
+                                 (0,10001,stat.S_IFREG|0o660)]:
+                path.lstat.return_value=SimpleNamespace(st_mode=mode,st_uid=uid,st_gid=gid)
+                if (uid,gid,mode)==(0,10001,stat.S_IFSOCK|0o660):
+                    module.start_management(path)
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'0660'):
+                        module.start_management(path)
+
+    def test_failed_socket_reports_unit_before_cleanup(self):
+        unit='celestia-owner-management.socket'
+        with patch.object(module.subprocess,'run',side_effect=[
+                subprocess.CalledProcessError(1,'systemctl'),None,subprocess.TimeoutExpired('journalctl',6)]) as run, \
+                contextlib.redirect_stderr(None), self.assertRaisesRegex(RuntimeError,unit):
+            module.start_management(Mock())
+        calls=[call.args[0] for call in run.call_args_list]
+        self.assertEqual(calls[0],['systemctl','enable','--now',unit])
+        self.assertEqual(calls[1][:3],['systemctl','show',unit])
+        self.assertEqual(calls[2][0],'journalctl')
+        self.assertIn(unit,calls[2])
+
     def test_exact_payload_and_catalog(self):
         with patch.object(owner,'private',return_value=b'{"identity":"/fake"}'), \
              patch.object(owner.bootstrap,'owner_connection',return_value=contextlib.nullcontext(['ssh'])), \

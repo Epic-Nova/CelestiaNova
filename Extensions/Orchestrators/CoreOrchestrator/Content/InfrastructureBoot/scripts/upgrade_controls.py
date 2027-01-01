@@ -128,18 +128,21 @@ def restart():
     raise RuntimeError('Primary health timeout')
 
 
+# Jammy systemd 249 resolves SocketGroup through NSS even for a numeric GID.
+# Assign the container GID after bind on every activation without a host group.
 SOCKET_UNIT = """[Unit]
 Description=Celestia owner service controls
 [Socket]
 ListenStream=/etc/celestia-owner/secrets/celestia/manage.sock
 Accept=yes
 SocketMode=0660
-SocketGroup=10001
+ExecStartPost=/usr/bin/chgrp -h +10001 /etc/celestia-owner/secrets/celestia/manage.sock
 RemoveOnStop=yes
 MaxConnections=16
 [Install]
 WantedBy=sockets.target
 """
+LEGACY_SOCKET = SOCKET_UNIT.replace('ExecStartPost=/usr/bin/chgrp -h +10001 /etc/celestia-owner/secrets/celestia/manage.sock', 'SocketGroup=10001')
 SERVICE_UNIT = """[Unit]
 Description=Celestia owner service request
 [Service]
@@ -157,6 +160,29 @@ PrivateDevices=yes
 RestrictAddressFamilies=AF_UNIX
 ReadWritePaths=/etc/celestia-owner/native/vault /etc/celestia-owner/.deployment.lock -/var/lib/celestia-owner-rotation -/var/lib/celestia-owner-builds/queue
 """
+
+
+def start_management(path):
+    unit = 'celestia-owner-management.socket'
+    since = int(time.time()) - 1
+    try:
+        subprocess.run(['systemctl','enable','--now',unit],check=True)
+        info = path.lstat()
+        if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0 or info.st_gid != 10001
+                or stat.S_IMODE(info.st_mode) != 0o660):
+            raise RuntimeError('Expected manage.sock owned by root:10001 with mode 0660')
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        # Capture evidence before the rollback removes the unit and reloads systemd.
+        print('Management socket failed. Server diagnostics before rollback:',file=sys.stderr,flush=True)
+        for command in (
+            ['systemctl','show',unit,'-p','LoadState,ActiveState,SubState,Result,Listen'],
+            ['journalctl','--no-pager','-o','cat','--since','@'+str(since),'-u',unit,'-n','16'],
+        ):
+            try:
+                subprocess.run(command,stdout=sys.stderr,timeout=6,check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                print(command[0]+' unavailable',file=sys.stderr)
+        raise RuntimeError('Cannot start '+unit+' ('+str(error)+')') from None
 
 
 def install_management(root, worker, created):
@@ -182,12 +208,14 @@ def install_management(root, worker, created):
             raise RuntimeError('Unsafe management installation directory')
         if path.exists() or path.is_symlink():
             if (path.is_symlink() or not path.is_file() or path.stat().st_uid or
-                    path.stat().st_mode & 0o022 or path.read_bytes()!=data):
+                    path.stat().st_mode & 0o022 or (path.read_bytes()!=data and not (
+                        path.name==unit+'.socket' and path.read_bytes()==LEGACY_SOCKET.encode()))):
                 raise RuntimeError('Unexpected management file: '+path.name)
     existing=[p for p in files if p.exists()]
     if existing:
-        if len(existing)!=len(files) or not socket_path.is_socket():
+        if len(existing)!=len(files):
             raise RuntimeError('Partial management installation. Review the existing service first.')
+        start_management(socket_path)
         return
     if socket_path.exists():
         raise RuntimeError('Unrecognized management socket')
@@ -198,9 +226,7 @@ def install_management(root, worker, created):
                 out.write(data)
                 os.fchmod(out.fileno(),0o644)
     subprocess.run(['systemctl','daemon-reload'],check=True)
-    subprocess.run(['systemctl','enable','--now',unit+'.socket'],check=True)
-    if not socket_path.is_socket() or socket_path.stat().st_gid!=10001:
-        raise RuntimeError('Management socket unavailable')
+    start_management(socket_path)
 
 
 def upgrade(root, payload, program, worker=None):
@@ -301,4 +327,7 @@ if __name__=='__main__':
     parser.add_argument('workspace',nargs='?',type=Path,default=Path.home()/'.celestia-owner')
     parser.add_argument('--management',action='store_true',help='Install owner-only Docker tuning and KeyForge application key controls')
     args=parser.parse_args()
-    send(args.workspace.expanduser().resolve(), args.management)
+    try:
+        send(args.workspace.expanduser().resolve(), args.management)
+    except subprocess.CalledProcessError as error:
+        sys.exit(f'Controls upgrade failed (exit {error.returncode}). Check the server messages above.')
