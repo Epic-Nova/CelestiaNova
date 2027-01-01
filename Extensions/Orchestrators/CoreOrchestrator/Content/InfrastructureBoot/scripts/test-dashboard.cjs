@@ -341,7 +341,13 @@ async function run(){
        await mobile();
      }
      await page.locator('#nc-layers .nc-third').click();
-     assert.equal(await page.locator('#nc-rows .nc-row').count(),2);
+     assert.equal(await page.locator('#nc-rows .nc-row').count(),3);
+     await page.locator('#nc-rows .nc-row').filter({hasText:'app.customer.test'}).click();
+     const associated=page.locator('#sd-hosting');
+     await associated.waitFor();
+     assert.equal(await associated.getByRole('link',{name:'Open service'}).getAttribute('href'),
+       '/network/control/instances/?service=novaverse');
+     assert.equal(await page.locator('#nc-details').getByRole('button',{name:'Upload release'}).count(),0);
      await click('All layers');
      await page.locator('#nc-tabs [data-section=instances]').click();
      await page.locator('#nc-rows .nc-row').filter({hasText:'blue'}).click();
@@ -383,6 +389,38 @@ async function run(){
      await page.getByText(/link app.customer.test to git:novaverse/).waitFor();
      await click('Confirm change');
      await page.getByText('git:novaverse',{exact:true}).waitFor();
+     const detail='/network/control/instances/?service=novaverse';
+     if(management){
+       assert.match(await associated.textContent(),/cn-owner-novaverse/);
+       assert.equal(await associated.getByRole('link',{name:'APP_KEY settings'}).getAttribute('href'),detail+'#sd-app-key');
+     }
+     await associated.getByRole('link',{name:'Open service'}).click();
+     await page.locator('#sd-package').waitFor();
+     assert.equal(page.url(),origin+detail);
+     assert.equal(await page.locator('#nc-heading').textContent(),'NovaVerse');
+     assert.equal(await page.locator('#nc-workspace').isVisible(),false);
+     assert.equal(await page.locator('#sd-access a').first().getAttribute('href'),'https://app.customer.test/');
+     assert.match(await page.locator('#sd-package').textContent(),/Test\/Website\.git/);
+     assert.match(await page.locator('#sd-websites').textContent(),/git:novaverse/);
+     assert.equal(await page.locator('#nc-service a[href="/network/plan/"]').count(),1);
+     await click('Check DNS');
+     await click('Cancel');
+     if(management){
+       await click('Tune container');
+       assert.equal(await page.locator('[name=weight]').inputValue(),'1024');
+       await click('Cancel');
+       await click('Assign version');
+       assert.deepEqual(await page.locator('dialog [name=alias] option').allTextContents(),['current','next']);
+       await click('Cancel');
+     }else{
+       assert.equal(await page.locator('#sd-app-key').count(),0);
+       assert.equal(await page.locator('#sd-containers button').count(),0);
+     }
+     await page.locator('#sd-dns').getByRole('link',{name:'Open DNS'}).first().click();
+     const chosen=await page.locator('#nc-zone-editor select').first().inputValue();
+     assert.deepEqual(JSON.parse(chosen),['client','customer.test','CoreDNS']);
+     await page.goto(origin+'/network/control/');
+     await page.locator('#nc-rows .nc-row').first().waitFor();
      await click('Disconnect');
      await page.locator('#nc-connect').waitFor();
      assert.equal(revoked,1);
