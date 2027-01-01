@@ -303,7 +303,7 @@ class OwnerUpdate(unittest.TestCase):
         again=self.make()
         self.assertEqual(list(again.completed),['network-portal'])
         self.assertEqual([k for k,_ in again.plan(target,False)],
-             ['auth-api','auth-menus','novaverse','novaverse-check','primary','wireguard','dns','health'])
+             ['auth-api','auth-menus','novaverse','novaverse-check','primary','wireguard','team-vpn','dns','health'])
         target['versions']['network-portal']['image']='sha256:'+'2'*64
         self.assertEqual(again.plan(target,False)[0][0],'network-portal')
         self.pin.return_value='another server'
@@ -341,7 +341,12 @@ class OwnerUpdate(unittest.TestCase):
             self.assertEqual(website.call_count,2)
             primary.assert_called_once()
             self.assertTrue(primary.call_args.kwargs['management'])
-            worker.assert_called_once()
+            self.assertEqual(worker.call_count, 2)
+            publish, health = worker.call_args_list
+            self.assertEqual(publish.args[0], '/usr/bin/python3 -IB -')
+            self.assertIn(b'celestia-vpn-team.socket', publish.args[1])
+            self.assertNotIn(b'wg-quick@wg-cn-vpn.service', publish.args[1])
+            self.assertEqual(health.args[0], '/bin/bash -s')
             subprocess.run(['bash','-n'],input=worker.call_args.args[1],check=True)
             self.login.assert_called_once()
         u=self.make()

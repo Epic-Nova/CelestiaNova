@@ -4,13 +4,17 @@ The optional listener gives each enrolled device HTTPS access to the private das
 
 ## Operator approval and downloads
 
-Install the [coordinated Owner 2.0.6 update](../../../../../../Docs/OWNER-UPDATE-2.0.6.md) before testing enrollment. Under **Connect to Celestia**, the **Stay connected for one hour** switch applies to this signed-in browser on the home network. Turn it off for a five-minute connection. The portal renews short access tokens only within the original approval window. Disconnecting, signing out or changing networks ends the approval.
+Install the [coordinated Owner 2.0.7 update](../../../../../../Docs/OWNER-UPDATE-2.0.7.md) before testing enrollment. Under **Connect to Celestia**, the **Stay connected for one hour** switch applies to this signed-in browser on the home network. Turn it off for a five-minute connection. The portal renews short access tokens only within the original approval window. Disconnecting, signing out or changing networks ends the approval.
 
 Each device needs a fresh Nova ID authenticator code. If you just signed in, wait for the next code. Check the browser downloads and refresh the device list after any interruption. If a device exists and you lost its private file, revoke just that device before creating its replacement.
 
-## Team Dashboard delivery from Owner 2.0.5
+## Team Dashboard delivery
 
-Follow the [coordinated update and personal delivery guide](../../../../../../Docs/OWNER-UPDATE-2.0.5.md). After the update, check portal enrollment with `python3 upgrade_auth.py --check-2fa`. A person with the appropriate staff grants can sign in to NovaVerse before receiving network access. The team grants do not issue a peer or grant portal administration.
+Owner 2.0.7 lists assigned devices separately from one-time downloads. The local `celestia-vpn-team.socket` exposes the device name and tunnel address for the signed-in Nova ID. The account that issued an assignment cannot see that assignment as its own. A missing worker is reported separately from an empty device list.
+
+**Download setup scripts (ZIP)** retrieves the protected CDN object `cdn:Protected/novaverse/team/vpn/setup.zip` through the authenticated team route. The scripts need a separate device profile and internal CA certificate. Downloading them leaves any personal offer intact. See the [installation and verification steps](../../../../../../Docs/OWNER-UPDATE-2.0.7.md).
+
+After the update, check portal enrollment with `python3 upgrade_auth.py --check-2fa`. A person with the [appropriate staff grants](../../../../../../Docs/OWNER-UPDATE-2.0.5.md) can sign in to NovaVerse before receiving network access. The team grants do not issue a peer or grant portal administration.
 
 For **Another account**, run `python3 publish_vpn.py "$HOME/Downloads/vpn-DEVICEID.conf"` with the actual one-time device file in a private owner terminal. Confirm the recipient UUID. Share the handoff key, ZIP checksum and CA fingerprint separately with that person through a trusted channel. They sign in to NovaVerse within ten minutes of redemption and open [Team Dashboard](https://epicnova.net/dashboard). The encrypted offer expires after 30 minutes or one download. The tunnel remains active until revoked. Never distribute the owner profile, the owner update or any signing key.
 

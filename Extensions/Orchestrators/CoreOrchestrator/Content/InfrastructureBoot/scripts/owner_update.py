@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 
+import enable_team_vpn
 import enable_vpn
 import owner
 import owner_canvas
@@ -416,6 +417,7 @@ grep -q '^/api/v1/discovery/endpoints?page=1&per_page=10 HTTP 200 JSON' <<<"$rep
                      ('primary', lambda: upgrade_controls.send(self.workspace, management=True, package=self))])
         if target['vpn'] or vpn:
             jobs.append(('wireguard', self.vpn))
+        jobs.append(('team-vpn', lambda: self.worker('/usr/bin/python3 -IB -', enable_team_vpn.payload(self.entries))))
         if target['dns']:
             jobs.append(('dns', self.dns))
         jobs.append(('health', self.verify))
@@ -473,6 +475,8 @@ def wizard(ui, path, workspace):
                     changes.append(role + '   ' + old + ' → ' + new +
                                    (tr('   ✓ verified','   ✓ geprüft') if update.observed(role, target) else ''))
                 changes.extend(['', '  ·  '.join(name for name, _ in jobs), '',
+                    tr('NovaVerse reads assigned devices via a local socket. The protected CDN ZIP contains setup scripts only.',
+                       'NovaVerse liest zugewiesene Geräte über einen lokalen Socket. Das geschützte CDN-ZIP enthält nur Installationsskripte.'), '',
                     tr('Pause writes and inbox jobs. Confirm a tested backup of MariaDB, owner files and keys. '
                        'The server builds the images, applies migrations and updates Primary controls. '
                        'Brief downtime is expected. A container rollback cannot undo database changes.',

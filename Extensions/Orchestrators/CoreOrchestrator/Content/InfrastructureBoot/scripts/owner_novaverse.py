@@ -219,7 +219,10 @@ def mount(r, pair, *, create=True):
         folder.mkdir(mode=0o700, exist_ok=True)
     check(folder.resolve() == folder and folder.stat().st_uid in (0, 82)
           and not folder.stat().st_mode & 0o077
-          and all(p.name in (SECRET, 'stalwart-password', 'novaverse-mail.json', 'auth-status-reporter') for p in folder.iterdir()),
+          and all(p.name in (SECRET, 'stalwart-password', 'novaverse-mail.json', 'auth-status-reporter')
+                  or (p.name == 'team-vpn.sock' and not p.is_symlink() and p.is_socket()
+                      and p.stat().st_uid == 82 and stat.S_IMODE(p.stat().st_mode) == 0o600)
+                  for p in folder.iterdir()),
           'Unexpected NovaVerse secret directory.')
     if os.path.lexists(folder/'novaverse-mail.json'):
         private(folder/'novaverse-mail.json', 82)
