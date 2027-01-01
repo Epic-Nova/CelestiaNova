@@ -83,6 +83,7 @@ class Fleet(Registry):
                     rows.append({"host": host, "role": role, "assigned": bool(assigned or role in node.get("initial", [])),
                                  "targetVersion": latest[0] if latest else None, "released": released,
                                  "activeVersion": report.get("active", {}).get("version"),
+                                 "activeSha256": report.get("active", {}).get("sha256"),
                                  "confirmed": bool(target and report.get("target") == target),
                                  "pending": sorted(report.get("pending", {}).values()),
                                  "featureSeconds": policy["roles"][role]["feature_seconds"]})

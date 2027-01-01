@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 OLD = '37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5'
-NEW = '5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2'
+NEW = 'fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55'
 
 SCRIPT = r"""set -eu
 name=cn-owner-celestia

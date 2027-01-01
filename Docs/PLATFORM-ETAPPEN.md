@@ -9,7 +9,7 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 | 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | 43 Portaltests bestanden |
 | 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | 5 lokale Repos und Isolation geprüft, GitHub-Anlage offen |
 | 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | CLI, Signatur und Transfer lokal geprüft |
-| 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | offen |
+| 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | [38 lokale Tests](../Tools/DeploymentKit/PLACEMENT.md), Provider simuliert |
 | 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | offen |
 
 ## Entscheidungen
@@ -35,3 +35,13 @@ Die Web Foundation stellt die Funktionen defineDashboard und runDashboardHook be
 ## Auslieferung
 
 [Pakete, Storage, KeyForge und CDN](../Tools/DeploymentKit/DASHBOARD-RELEASE.md) beschreiben den privaten Rollout. Der lokale Test verwendet echte TLS-Verbindungen mit simuliertem Objektspeicher. Öffentliche DNS-Einträge, produktive Schlüssel und Cloudzugänge wurden nicht verändert.
+
+## Desktop und Freigabeweg – vereinbarte Regeln
+
+**A · Desktop.** Ein kleiner Hintergrundclient zeigt Projekte, aktive lokale Dienste, VPN-Status, Gäste, nächste Rücksetzung und den nächsten zulässigen Veröffentlichungsschritt. Ein Projekt erhält Zugang zu seinem Entwicklungsnetz. Wenn Auth und Gateway parallel lokal laufen, ersetzen sie gemeinsam genau diese beiden Dienste für diesen Arbeitsbereich. Die übrigen Abhängigkeiten kommen aus der bedarfsgesteuerten, selbst gehosteten Testumgebung. Bei einem lokalen Ausfall muss der Client den Fehler anzeigen. Er darf die Anfrage nicht unbemerkt an Produktion leiten.
+
+**B · Isolation und Daten.** Jeder Arbeitsbereich beginnt privat. Eingeladene Entwickler erhalten befristeten Zugriff mit eigener Identität. Die Datenbanken des Arbeitsbereichs werden alle sieben Tage mit Migrationen und Testdaten neu aufgebaut. Verbundene Projekte werden gemeinsam zurückgesetzt. Der Start eines konfigurierten Dienstes weckt die Umgebung. Nach 30 inaktiven Minuten pausiert die Rechenleistung. Die Daten bleiben bis zur Rücksetzung erhalten. Bewusst ausgewählte Testdaten sollen wiederverwendbar bleiben. Produktivdaten und Schlüssel bleiben ausgeschlossen. Die Rücksetzung eines privaten Arbeitsbereichs darf keine gemeinsam genutzte Stufe löschen. Gäste erhalten ausgewählte Dienste, optional lesenden Testdatenbankzugriff. Nur geprüfte Testdaten aus der Versionsverwaltung überstehen den Reset.
+
+**C · Freigabeweg.** Dev Testing → Dev Alpha → Dev Beta → Dev Release → Testing (Testing) → Testing Alpha → Testing Beta → Testing Release → Production Canary → menschliche Freigabe → Production Release. Pro Freigabe wechselt genau ein Dienst die Stufe, auch wenn mehrere lokal laufen. Die Produktionsfreigabe erfordert einen Release Manager mit einer anderen Konto-ID als der Uploader. Der erste Upload landet privat. Jede weitere Stufe erfordert die Nachweise der vorherigen Stufe für denselben Paket-Hash. Neue Inhalte beginnen von vorn. Paketdienst und Deployment prüfen die Reihenfolge serverseitig. Tokens sind an Umgebung und Deployment gebunden. Der bestehende Schalter für die Platzierung in Produktion ersetzt diese Freigabekette nicht.
+
+Diese drei Schritte sind ein Entwurf. Die Regeln gelten erst nach Implementierung und Test. Eine Desktop-Sitzung, ein automatischer Datenbank-Reset oder ein Produktions-Rollout wird durch diesen Plan nicht gestartet.

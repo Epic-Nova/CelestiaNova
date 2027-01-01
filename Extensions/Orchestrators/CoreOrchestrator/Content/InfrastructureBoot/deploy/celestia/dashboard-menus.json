@@ -156,10 +156,11 @@
     {
       "id": "services",
       "label": "Service builds",
-      "description": "Choose a Celestia extension, connect its ContentForge packages and review the image build.",
+      "description": "Build a service with ContentForge packages or review where to deploy an approved release.",
       "empty": "No service extensions are approved for this network. Configure the service builder on the owner host.",
       "unavailable": "Service builds are unavailable. Check the owner build worker.",
       "commands": {
+        "placement.apply": {"source": "build", "danger": true, "fields": {"host": "select"}},
         "build.image": {"source": "build", "fields": {"name": "text", "binary": "select", "args": "text", "env": "text", "packages": "text"}}
       }
     }

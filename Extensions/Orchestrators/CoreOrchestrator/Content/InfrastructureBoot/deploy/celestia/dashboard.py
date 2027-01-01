@@ -612,9 +612,17 @@ class Dashboard:
                 import dashboard_dns as dns
                 preview, state = dns.prepare(operations, account, rid, command, fields)
             elif rid.startswith("build:"):
-                if not manages or command!='build.image':
+                placement = rid.startswith("build:place:")
+                if not manages or command != ("placement.apply" if placement else "build.image"):
                     raise PermissionError
-                preview = "Build "+fields["name"]+" with "+row["name"]+" on "+networks[row["network"]]["label"]+"."
+                if placement:
+                    cfg = {item["label"]: item["value"] for item in row["attributes"]}
+                    destination = row["detail"] if fields["host"] == "auto" else fields["host"] + " · fleet"
+                    preview = (row["name"] + " · " + row["network"] + " / " + cfg["environment"] + " / " +
+                               cfg["deployment"] + " · " + cfg["package"] + " " + cfg["version"] +
+                               " · SHA256 " + cfg["sha256"] + " · " + destination)
+                else:
+                    preview = "Build "+fields["name"]+" with "+row["name"]+" on "+networks[row["network"]]["label"]+"."
                 state = dict(rid=rid,action=command,fields=fields,until=min(time.time()+30,expiry))
             elif rid.startswith("managed:"):
                 role = rid.split(":")[-1]

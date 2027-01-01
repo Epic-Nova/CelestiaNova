@@ -291,10 +291,14 @@ class SplitTests(unittest.TestCase):
             request("/v1/channels/stable/net.epicnova.test/latest", "base", destination=packages)
         with self.assertRaises(RuntimeError):
             request(meta, "package", destination=packages)
+        with self.assertRaises(RuntimeError):
+            request(assign, "controller", {"expectedTarget": "0"*64})
+        self.assertFalse(self.admin(client, "fleet", operation="list")["items"][0]["assigned"])
         self.assertTrue(request(assign, "controller", {})["assigned"])
         plan = request("/v1/fleet/approve/mirai/dns", "controller", {})
         host = request("/v1/fleet/plan/mirai/dns", "host", {})
         self.assertEqual(plan["target"], host["target"])
+        self.assertEqual(request(assign, "controller", {"expectedTarget": plan["target"]})["target"], plan["target"])
         with self.assertRaises(RuntimeError):
             request(meta, "host", destination=packages)
         with self.assertRaises(RuntimeError):
@@ -307,6 +311,7 @@ class SplitTests(unittest.TestCase):
         self.assertTrue(request("/v1/fleet/report/mirai/dns", "host", receipt)["recorded"])
         result = self.admin(client, "fleet", operation="list")
         self.assertTrue(result["items"][0]["confirmed"])
+        self.assertEqual(result["items"][0]["activeSha256"], host["sha256"])
         self.assertEqual(result["items"][0]["activeVersion"], "1.0.0")
         self.assertNotIn("token", json.dumps(result))
         with self.assertRaises(RuntimeError):

@@ -191,14 +191,22 @@ def resource(extension, spec, job):
 
 def view(account):
     specs = catalog(account)
+    placements = []
+    if (ROOT/'placement.json').exists():
+        import owner_placement
+        placements = owner_placement.resources(account)
     if not specs:
-        return []
+        return placements
     job = current()
-    return [resource(extension, spec, job) for extension, spec in sorted(specs.items())]
+    return [resource(extension, spec, job) for extension, spec in sorted(specs.items())] + placements
 
 
 def apply(account, rid, command, fields):
     # owner_management holds the deployment lock through this operation.
+    if rid.startswith('build:place:'):
+        import owner_placement
+        check(command == 'placement.apply')
+        return owner_placement.enqueue(account, rid, fields)
     _, extension, _ = rid.split(':')
     spec = catalog(account)[extension]
     previous = current()

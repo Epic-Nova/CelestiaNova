@@ -42,12 +42,19 @@ class Registry:
         if name(role) not in node["allowed"]:
             raise PermissionError()
         # No network wait while a SQLite write transaction is open.
-        release = self.catalog(role, config["roles"][role]) if self.catalog and action != "assign" else None
+        pinned = action == "assign" and "expectedTarget" in body
+        release = self.catalog(role, config["roles"][role]) if self.catalog and (action != "assign" or pinned) else None
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if action == "assign":
                 db.execute("""INSERT INTO fleet (host,role,assigned) VALUES (?,?,1)
                            ON CONFLICT(host,role) DO UPDATE SET assigned=1,last_notice=0""", (host, role))
+                if pinned:
+                    # Roll the assignment back too if the package moved during review.
+                    target = self.plan(db, config, host, role, int(time.time()), release)["target"]
+                    if target != body["expectedTarget"]:
+                        raise PermissionError("Placement changed")
+                    return {"assigned": True, "target": target}
                 return {"assigned": True}
             plan = self.plan(db, config, host, role, int(time.time()), release)
             if action == "approve":

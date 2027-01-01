@@ -31,6 +31,10 @@ def check_job(job):
     name(job["host"])
     name(job["role"])
     fields = {"action", "host", "role", "priority"}
+    if action in ("assign", "reconcile"):
+        fields.add("expectedTarget")
+        if "expectedTarget" in job and not re.fullmatch("[0-9a-f]{64}", job["expectedTarget"]):
+            raise ValueError("Invalid placement constraint")
     if action == "reconcile":
         fields.update(("DownloadType", "target"))
         if "target" in job and not re.fullmatch("[0-9a-f]{64}", job["target"]):

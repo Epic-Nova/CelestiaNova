@@ -21,7 +21,7 @@ ORIGINAL = {
     'dashboard_dns.py': [],
     'dashboard-menus.schema.json': ['1217a5c1746702ca6ec14d3221985e31df4ce22884610f717e51fb34a4313418',],
     'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',],
-    'dashboard.py': ['c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
+    'dashboard.py': ['5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
                          '3a658c43948ec7b9215ec68fda85c898a06f3bd1ee28b1b8e2a21dc50c4103a7','37f8f9175edb2fef814bf64e7b0c06f9c03ea3f57c6da1de6486e37442a971e5',
                      '898e053dec4158eca304a72f212a624d46aae0e015df3160805f0ed9124c17fb'],
     'dashboard_sites.py': ['8d15fc3a30e6bb630169b986677b50a8755b8ede9ec56555b80c6e2322aada03',
@@ -33,7 +33,7 @@ ORIGINAL = {
     'owner_dashboard.py': ['474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
                          'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0'],
-    'dashboard-menus.json': ['d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
+    'dashboard-menus.json': ['5a0e3e2d1481d87c0a34bf84043796aaf2676ecb4044a2757b1cc16b5e6ffb2a','d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03'],
 }
 
 
@@ -185,7 +185,7 @@ def start_management(path):
         raise RuntimeError('Cannot start '+unit+' ('+str(error)+')') from None
 
 
-def install_management(root, worker, created):
+def install_management(root, worker, created, replaced):
     vault=root/'native/vault'
     if (vault.resolve(strict=True)!=vault or vault.stat().st_uid!=10001
             or not vault.is_dir() or stat.S_IMODE(vault.stat().st_mode)!=0o700):
@@ -208,13 +208,27 @@ def install_management(root, worker, created):
             raise RuntimeError('Unsafe management installation directory')
         if path.exists() or path.is_symlink():
             if (path.is_symlink() or not path.is_file() or path.stat().st_uid or
-                    path.stat().st_mode & 0o022 or (path.read_bytes()!=data and not (
-                        path.name==unit+'.socket' and path.read_bytes()==LEGACY_SOCKET.encode()))):
+                    path.stat().st_nlink!=1 or path.stat().st_mode & 0o022):
+                raise RuntimeError('Unexpected management file: '+path.name)
+            old = path.read_bytes()
+            if old == data:
+                continue
+            if (path.name == 'owner_management.py' and hashlib.sha256(old).hexdigest() == '90bc1b3e9aa50e5755dcd3eea05a48d0b4ac15f3c98257230e52058de53676a9'
+                    or path.name == unit+'.socket' and old == LEGACY_SOCKET.encode()):
+                replaced[path] = (old, path.stat(), data)
+            else:
                 raise RuntimeError('Unexpected management file: '+path.name)
     existing=[p for p in files if p.exists()]
     if existing:
         if len(existing)!=len(files):
             raise RuntimeError('Partial management installation. Review the existing service first.')
+        for path, (old, info, data) in replaced.items():
+            if path.read_bytes() != old:
+                raise RuntimeError('Management installation changed')
+            replace(path, data, info)
+        if any(p.suffix == '.socket' for p in replaced):
+            subprocess.run(['systemctl','daemon-reload'],check=True)
+            subprocess.run(['systemctl','restart',unit+'.socket'],check=True)
         start_management(socket_path)
         return
     if socket_path.exists():
@@ -259,9 +273,10 @@ def upgrade(root, payload, program, worker=None):
     signal.signal(signal.SIGHUP,signal.SIG_IGN)
     changes=update(False)
     created=[]
+    replaced={}
     try:
         if worker:
-            install_management(root, worker, created)
+            install_management(root, worker, created, replaced)
         if path.read_bytes()!=raw:
             raise RuntimeError('Owner configuration changed')
         if changes or worker or cfg!=json.loads(raw):
@@ -286,6 +301,12 @@ def upgrade(root, payload, program, worker=None):
         print('Primary healthy. Installed package count:',count)
     except BaseException:
         print('Restoring previous controls.',file=sys.stderr)
+        for p,(old,prior,updated) in replaced.items():
+            if p.is_file() and not p.is_symlink() and p.read_bytes()==updated:
+                replace(p,old,prior)
+        if any(p.suffix == '.socket' for p in replaced):
+            subprocess.run(['systemctl','daemon-reload'],check=False)
+            subprocess.run(['systemctl','restart','celestia-owner-management.socket'],check=False)
         if created:
             subprocess.run(['systemctl','disable','--now','celestia-owner-management.socket'], check=False)
             for created_file in reversed(created):

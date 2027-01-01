@@ -33,6 +33,35 @@ StandardError=null
 """
 
 
+PLACEMENT = b"""[Unit]
+Description=Apply reviewed Celestia placements and verify receipts
+After=network-online.target
+ConditionPathExists=/var/lib/celestia-owner-builds/placement.json
+[Service]
+Type=oneshot
+TimeoutStartSec=900
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/celestia-owner/owner_placement.py --worker
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/celestia-owner-builds/queue
+"""
+
+TIMER = b"""[Unit]
+Description=Collect Celestia fleet placement receipts
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+AccuracySec=5
+[Install]
+WantedBy=timers.target
+"""
+
+
 def install(path, data):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         out.write(data)
@@ -64,8 +93,11 @@ def approve(specs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('policy', type=Path, help='root-owned approved JSON file')
+    parser.add_argument('policy', type=Path, nargs='?', help='root-owned approved service image catalog')
+    parser.add_argument('--placement', type=Path, help='root-owned placement policy for approved packages')
     args = parser.parse_args()
+    if not (args.policy or args.placement):
+        parser.error('Pass a catalog or --placement POLICY')
     os.umask(0o077)
     builder.check(os.geteuid() == 0)
     builder.trusted(builder.LIB, True)
@@ -77,15 +109,33 @@ def main():
     with (builder.OWNER.parent/'.deployment.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         builder.check(not builder.busy(builder.current()))
-        specs = approve(builder.read(args.policy.absolute()))
-        for name in ('owner_services.py','service_runtime.py'):
-            data = (SCRIPTS/name).read_bytes()
+        specs = approve(builder.read(args.policy.absolute())) if args.policy else {}
+        sources = [SCRIPTS/name for name in ('owner_services.py','service_runtime.py')]
+        if args.placement:
+            import owner_placement as placement
+            cfg = builder.read(args.placement.absolute(), 1024**2)
+            builder.check(0 < len(cfg['offerings']) <= 32 and len(cfg['hosts']) <= 128 and len(cfg.get('capacity', {})) <= 64)
+            for offering in cfg['offerings']:
+                placement.resource(cfg, {}, offering)
+            kit = SCRIPTS.parents[5]/'Tools/DeploymentKit'
+            sources.extend((SCRIPTS/'owner_placement.py', kit/'fleet_common.py', kit/'fleet_secrets.py'))
+        for source in sources:
+            name = source.name
+            data = source.read_bytes()
             compile(data, name, 'exec')
             install(builder.LIB/name, data)
         install(Path('/etc/systemd/system')/builder.UNIT, UNIT)
+        if args.placement:
+            install(Path('/etc/systemd/system')/placement.UNIT, PLACEMENT)
+            install(Path('/etc/systemd/system/celestia-placement.timer'), TIMER)
         subprocess.run(['/usr/bin/systemctl','daemon-reload'], check=True)
-        builder.save(builder.ROOT/'catalog.json', specs)
-    print('Approved service image builders:', ', '.join(sorted(specs)))
+        if args.policy:
+            builder.save(builder.ROOT/'catalog.json', specs)
+            print('Approved service image builders:', ', '.join(sorted(specs)))
+        if args.placement:
+            builder.save(builder.ROOT/placement.POLICY, cfg)
+            subprocess.run(['/usr/bin/systemctl','enable','--now','celestia-placement.timer'], check=True)
+            print('Placement policy installed. Open Services to review a placement.')
 
 
 if __name__ == '__main__':

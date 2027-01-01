@@ -57,12 +57,20 @@ class Node:
         host = job["host"]
         origin = self.cfg["workers"][host]
         if job["action"] == "assign":
-            return call(self.cfg, self.cfg.get("fleet_registry", self.cfg["registry"]), f"/v1/fleet/assign/{host}/{job['role']}",
-                        {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "controller", "controller_token_file"))
+            constraint = {"expectedTarget": job["expectedTarget"]} if "expectedTarget" in job else {}
+            receipt = call(self.cfg, self.cfg.get("fleet_registry", self.cfg["registry"]), f"/v1/fleet/assign/{host}/{job['role']}",
+                           constraint, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "controller", "controller_token_file"))
+            if constraint and receipt.get("target") != job["expectedTarget"]:
+                raise PermissionError("Unconfirmed placement")
+            return receipt
         if job["action"] == "reconcile":
             approval = call(self.cfg, self.cfg.get("fleet_registry", self.cfg["registry"]), f"/v1/fleet/approve/{host}/{job['role']}",
                             {}, mutual="fleet_registry" in self.cfg, **authorization(self.cfg, "controller", "controller_token_file"))
+            # A caller can narrow a placement, never supply the primary's approval.
+            if "expectedTarget" in job and job["expectedTarget"] != approval["target"]:
+                raise PermissionError("Release changed after review")
             job = dict(job, target=approval["target"])
+            job.pop("expectedTarget", None)
             self.fence(self.cfg["instance"], term)
         return call(self.cfg, origin, "/execute", {"term": term, "job": job}, mutual=True, timeout=240)
 
@@ -103,6 +111,8 @@ class Node:
         for job in jobs:
             check_job(job)
             if "target" in job or job["host"] not in peer["hosts"] or job["action"] not in peer["actions"]:
+                raise PermissionError()
+            if "expectedTarget" in job and peer["kind"] != "client":
                 raise PermissionError()
             if peer["kind"] in {"network", "relay"} and job["action"] == "assign":
                 raise PermissionError()

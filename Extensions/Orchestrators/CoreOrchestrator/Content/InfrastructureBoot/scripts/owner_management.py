@@ -247,7 +247,8 @@ def handle(request):
         if view:
             return owner_services.view(request['account'])
         check(set(request)=={'account','rid','action','fields','until'} and time.time()<request['until']<=time.time()+31
-              and request['action']=='build.image' and request['rid'].startswith('build:'))
+              and request['rid'].startswith('build:')
+              and request['action']==('placement.apply' if request['rid'].startswith('build:place:') else 'build.image'))
         return owner_services.apply(request['account'],request['rid'],request['action'],request['fields'])
     roles = set(marker['images'])
     check(0 < len(roles) <= 64 and all(re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', name) for name in roles))
