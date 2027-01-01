@@ -4,7 +4,7 @@
 [Upgrade an existing owner dashboard](scripts/OWNER-CONTROLS.md) to use installed packages and Git sources.
 
 
-This flow targets a fresh Ubuntu 22.04 owner install. Start with the [Mac setup guide](MAC-SETUP.md). The [example](examples/ubuntu22-owner.infraboot) pins the [Auth API](https://github.com/Epic-Nova/Auth-API/commit/5ea9955ff338a26997f2ddcc12efe1bc318e868c) and [network portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/ba543c0f543d764f78597f485c8e81a1b04dd73c). For an existing server, follow the [coordinated upgrade](../../../../../Docs/OWNER-UPDATE.md) with its paired NovaVerse revision and migrations. The installer will refuse to overwrite it.
+This flow targets a fresh Ubuntu 22.04 owner install. Start with the [Mac setup guide](MAC-SETUP.md). The [example](examples/ubuntu22-owner.infraboot) pins the [Auth API](https://github.com/Epic-Nova/Auth-API/commit/62c5136a6818e62e01d9893fab50530b67dbddad) and [network portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/ba543c0f543d764f78597f485c8e81a1b04dd73c). For an existing server, follow the [coordinated upgrade](../../../../../Docs/OWNER-UPDATE.md) with its paired NovaVerse revision and migrations. The installer will refuse to overwrite it.
 
 ## Before installing
 

@@ -26,10 +26,12 @@ def proxy(r, original, public):
         text = r.proxy_config(dict(sources=sources, novaverse_login=enabled), public)
         return listener + text.split(listener)[1].split('\n}\n')[0] + '\n}'
     before, after = private(False), private(True)
-    existing = after.replace(site.STATUS_READ, '')
-    previous = existing.replace('|internal/novaverse/invitations/claim', '')
-    earlier = after.replace('|internal/novaverse/invitations/claim', '')
-    check(original.count(listener) == 1 and any(block in original for block in (before, previous, earlier, existing, after))
+    stock = {after}
+    for suffix in (site.STATUS_READ, '|internal/novaverse/invitations/claim', '|internal/novaverse/team/access'):
+        stock.update({value.replace(suffix, '') for value in stock})
+    stock.add(before)
+    match = [block for block in stock if block in original]
+    check(original.count(listener) == 1 and len(match) == 1
           and original.count('location ^~ /api/v1/ { allow 172.30.242.10; deny all; '
                              'proxy_pass http://172.30.240.10:8080; }') == 1,
           'Review the custom Auth listener before enabling NovaVerse.')
@@ -39,7 +41,7 @@ def proxy(r, original, public):
           re.match(r'\nlisten ' + re.escape(public) + r':443 ssl;\nserver_name epicnova\.net(?: www\.epicnova\.net)?;\n',
                    blocks[0]) and ('/api/nova-id/' not in blocks[0] or site.API + '\n' + route in blocks[0]),
           'Review the custom NovaVerse HTTPS route.')
-    text = original.replace(before, after).replace(previous, after).replace(existing, after).replace(earlier, after)
+    text = original.replace(match[0], after)
     acl = 'location ^~ /api/v1/ { allow 172.30.242.10; deny all; proxy_pass http://172.30.240.10:8080; }'
     if site.STATUS not in text:
         check('/api/status/network-' not in text, 'Review custom status routes.')

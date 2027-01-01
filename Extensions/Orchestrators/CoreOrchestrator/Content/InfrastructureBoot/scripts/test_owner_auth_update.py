@@ -21,6 +21,8 @@ class AuthUpdate(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
         self.r=Mock(ROOT=self.root,put=receiver.put,settings_clients=receiver.settings_clients,networks=receiver.networks)
+        self.r.totp_setting=receiver.totp_setting
+        self.r.TOTP_FLAG=receiver.TOTP_FLAG
         self.portal='11111111-2222-4333-8444-555555555555'
         self.client='22222222-2222-4333-8444-555555555555'
         self.initial='APP_KEY=unchanged\nINFRA_PORTAL_NOVA_ID_CLIENT_ID_FILE=/run/auth/portal-client-id\nINFRA_PORTAL_NOVA_ID_CLIENT_SECRET_FILE=/run/auth/portal-client-secret\n'
@@ -44,6 +46,38 @@ class AuthUpdate(unittest.TestCase):
             self.assertNotIn('secret=',final)
             with self.assertRaises(RuntimeError):
                 auth.configuration(self.r,final+auth.SETTINGS+'=broken\n',self.client)
+
+    def test_authenticator_defaults_on_and_respects_opt_out(self):
+        key=receiver.TOTP_FLAG
+        expected=receiver.settings_clients(self.initial,self.portal)
+        self.assertEqual(site.variables(expected)[key],'true')
+        disabled=expected.replace(key+'=true',key+'=false')
+        self.assertEqual(receiver.settings_clients(disabled,self.portal),disabled)
+        self.assertEqual(receiver.totp_setting(disabled,enable=True),expected)
+        with self.assertRaises(RuntimeError):
+            receiver.totp_setting(disabled+key+'=true\n',enable=True)
+        for result in ('client','provider','policy','unknown'):
+            self.r.run.return_value=result
+            with self.assertRaises(RuntimeError):
+                auth.enrollment_state(self.r)
+
+    def test_enable_without_migration_or_grants_and_restore_on_failed_verification(self):
+        old=dict(Id='a'*64,Image=self.image,Mounts=[],Config=dict(Env=['APP_KEY=unchanged']))
+        runtime=dict(restart='always')
+        after=receiver.totp_setting(self.initial,enable=True)
+        self.r.run.return_value=''
+        for state in ('disabled','enabled'):
+            self.r.launch.reset_mock()
+            with patch.object(auth,'inspect',return_value=old),patch.object(auth,'validate',return_value=runtime), \
+                 patch.object(auth,'probe'),patch.object(auth,'publish') as publish, \
+                 patch.object(auth,'enrollment_state',return_value=state):
+                with (self.assertRaises(RuntimeError) if state=='disabled' else contextlib.nullcontext()):
+                    auth.swap(self.r,'192.0.2.1',old,runtime,self.marker,b'before',self.initial,after,enrollment_only=True)
+                self.r.launch.assert_called_once()
+                self.assertEqual(self.r.launch.call_args.kwargs,dict(existing_auth_env=old['Config']['Env']))
+                publish.assert_not_called()
+                self.assertEqual(self.path.read_text(),self.initial if state=='disabled' else after)
+                self.assertEqual((self.root/'installed.json').read_text(),'before')
 
     def test_owner_identity_is_stable_and_only_public_profile_enters_auth(self):
         sources=site.pins()

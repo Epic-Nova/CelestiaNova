@@ -42,6 +42,25 @@ def require(ok, why):
         raise RuntimeError(why)
 
 
+TOTP_FLAG = 'AUTH_ACCOUNT_SETTINGS_TOTP_ENROLLMENT_ENABLED'
+
+
+def totp_setting(text, *, enable=False):
+    """Default on for the owner stack. Respect an explicit operator opt-out on upgrades."""
+    key = TOTP_FLAG + '='
+    lines = text.splitlines(keepends=True)
+    found = [i for i, line in enumerate(lines) if line.startswith(key)]
+    require(len(found) <= 1, 'Duplicate Authenticator enrollment setting.')
+    if not found:
+        return text + ('' if not text or text.endswith('\n') else '\n') + key + 'true\n'
+    index = found[0]
+    require(lines[index][len(key):].strip().lower() in ('true', 'false', '0', '1'),
+            'Check the Authenticator enrollment setting.')
+    if enable:
+        lines[index] = key + 'true\n'
+    return ''.join(lines)
+
+
 def settings_clients(text, portal):
     """Allow only the private portal client and deliberately configured peers."""
     key = 'AUTH_ACCOUNT_SETTINGS_CLIENT_IDS='
@@ -58,7 +77,7 @@ def settings_clients(text, portal):
         lines[lines.index(key+current[0])] = value
     else:
         lines.append(value)
-    return '\n'.join(lines)+'\n'
+    return totp_setting('\n'.join(lines)+'\n')
 
 
 # Only these category names and numeric metadata may cross the diagnostics channel.
@@ -1019,7 +1038,7 @@ def report_migration(container,status):
     failure(('docker','wait'),int(status) if re.fullmatch('[0-9]{1,3}',status) else -1,category)
 
 
-def launch(name,image,public,req,migrate=False):
+def launch(name,image,public,req,migrate=False,*,existing_auth_env=None):
     container='cn-owner-'+name+('-migration' if migrate else '')
     links=networks(name)
     args=['docker','create','--name',container,'--label','celestia.bootstrap='+req['attempt'],'--security-opt','no-new-privileges',
@@ -1091,7 +1110,19 @@ def launch(name,image,public,req,migrate=False):
         args.extend(('--add-host',req['sources']['auth-api']['domain']+':'+public))
     if name=='auth-api':
         if req['sources'][name].get('dockerfile') == '@celestia/auth':
-            args.extend(auth_profile_args(req,migrate))
+            if existing_auth_env is None:
+                args.extend(auth_profile_args(req,migrate))
+            else:
+                # A configuration-only replacement cannot regenerate credentials,
+                # grant inventory or status clients. Reuse just the profile bindings.
+                require(not migrate, 'Cannot reuse replica settings for migrations.')
+                bindings = {'INFRA_CDN_VERIFIER_TOKEN_FILE','INFRA_STORAGE_CATALOG_APPLICATION_UUID',
+                            'INFRA_STORAGE_CATALOG_SHARD','INFRA_BOOT_STORAGE_PROFILE_KEY_FILE',
+                            'NOVA_OAUTH_GRANT_RESOURCES_FILE','INFRA_SYNTHETIC_PROBE_CLIENT_ID_FILE',
+                            'INFRA_SYNTHETIC_PROBE_TOKEN_FILE','CELESTIA_STATUS_REPORTER'}
+                for entry in existing_auth_env:
+                    if entry.partition('=')[0] in bindings:
+                        args.extend(('-e', entry))
         args.extend(('-e','CELESTIA_AUTH_REPLICA='+('migrate' if migrate and req.get('auth_upgrade') else '0' if migrate else '1'),
                      '--add-host',req['sources']['auth-api']['domain']+':'+networks('gateway')[0][1],
                      '-v',str(ROOT/'secrets/provider-input')+':/run/provider-input:ro',

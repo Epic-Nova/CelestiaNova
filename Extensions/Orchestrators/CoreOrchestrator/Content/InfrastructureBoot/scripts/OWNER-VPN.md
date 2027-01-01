@@ -2,6 +2,12 @@
 
 The optional listener gives each enrolled device HTTPS access to the private dashboard at `10.77.240.1`. SSH and the Stalwart admin site remain restricted to the original owner tunnel. Keep the bootstrap WireGuard file and hardware key available for administration.
 
+## Team Dashboard delivery from Owner 2.0.5
+
+Follow the [coordinated update and personal delivery guide](../../../../../../Docs/OWNER-UPDATE-2.0.5.md). After the update, check portal enrollment with `python3 upgrade_auth.py --check-2fa`. A person with the appropriate staff grants can sign in to NovaVerse before receiving network access. The team grants do not issue a peer or grant portal administration.
+
+For **Another account**, run `python3 publish_vpn.py "$HOME/Downloads/vpn-DEVICEID.conf"` with the actual one-time device file in a private owner terminal. Confirm the recipient UUID. Share the handoff key, ZIP checksum and CA fingerprint separately with that person through a trusted channel. They sign in to NovaVerse within ten minutes of redemption and open [Team Dashboard](https://epicnova.net/dashboard). The encrypted offer expires after 30 minutes or one download. The tunnel remains active until revoked. Never distribute the owner profile, the owner update or any signing key.
+
 ## Enable on an existing Ubuntu 22.04 host
 
 Use the owner workstation with its original WireGuard connection, hardware key, current backup and a private terminal. Complete the [portal and control upgrade](OWNER-CONTROLS.md) first. The VPN menu can appear before the optional enrollment service is installed. Check its status from this scripts directory.

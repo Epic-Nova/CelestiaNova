@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 ROLES = ('network-portal', 'auth-api', 'novaverse')
 MAX_PACKAGE = 128 * 1024 * 1024
-RELEASE = 'owner-2.0.4'
+RELEASE = 'owner-2.0.5'
 # 2.0.2 and 2.0.3 differed only in the NovaVerse updater. 2.0.4 needs
 # its own signed-off archive, including the new website build context.
 PREVIOUS_202 = '9495c5d5488b09a480941fd39f2371f82cf687293fb1726820b24a916157fc99'
@@ -35,7 +35,9 @@ WORKER_FILES = (
 # The uploader runs exclusively from the checked-out, trusted client. Require the
 # exact receiver and migration logic that the publisher tested alongside the images.
 HELPERS = ('owner_update_remote.py', 'upgrade_portal.py', 'upgrade_auth.py', 'upgrade_novaverse.py', 'upgrade_controls.py',
-           'owner_receiver.py', 'owner_sources.py', 'owner_novaverse.py', 'enable_dns.py', 'enable_vpn.py', 'check_services.sh')
+           'owner_receiver.py', 'owner_sources.py', 'owner_novaverse.py', 'enable_dns.py', 'enable_vpn.py', 'check_services.sh',
+           'publish_vpn.py', 'team-vpn/Windows.cmd', 'team-vpn/macOS.command', 'team-vpn/Linux.sh',
+           'team-vpn/setup.py', 'team-vpn/README.txt')
 
 
 class Invalid(ValueError):

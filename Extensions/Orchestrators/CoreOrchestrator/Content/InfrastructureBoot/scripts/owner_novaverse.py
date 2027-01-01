@@ -35,7 +35,7 @@ STATUS = '\n'.join('location ^~ /api/status/' + uri + '/ { allow 172.30.242.10; 
 WRITE = ('authentication/exchange|authentication/challenges'
          '(/[A-Za-z0-9_-]{43}/steps/(password|totp|profile-selection))?'
          '|internal/novaverse/inbox/attachments/(read|store)'
-         '|internal/novaverse/invitations/claim')
+         '|internal/novaverse/invitations/claim|internal/novaverse/team/access')
 PRIVATE = '\n'.join(
     'location ~ "^/api/v1/(' + paths + ')$" { if ($request_uri != $uri) { return 404; } '
     'allow 172.30.241.22; deny all; limit_except ' + method + ' { deny all; } '
