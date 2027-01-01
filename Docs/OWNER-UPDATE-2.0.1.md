@@ -1,3 +1,5 @@
+> **Zurückgezogen.** Verwende [Owner-Update 2.0.2](OWNER-UPDATE-2.0.2.md). Das alte Portalarchiv enthält ein benötigtes Menüschema nicht.
+
 # Celestia Nova · Owner-Update 2.0.1
 
 Dieses Update ist für einen bereits eingerichteten, gesperrten Ubuntu-22.04-Owner mit einem registrierten Mac. Für einen **weiteren** Server gibt es ein separates Worker-Archiv. Das Update enthält privaten Quellcode. Bewahre beide Downloads intern auf.

@@ -19,6 +19,7 @@ import time
 import enable_vpn
 import owner
 import owner_canvas
+import owner_receiver
 from owner_language import tr
 import owner_release as release
 import upgrade_auth
@@ -33,6 +34,28 @@ class Cancelled(Exception):
 
 class Stopped(Exception):
     """Only explicitly safe, local text is passed to the UI."""
+
+
+def build_hint(reason):
+    match = re.fullmatch(r'NOVA_FAIL docker-build -?\d{1,3} ([a-z0-9-]+)', reason)
+    if not match:
+        return ''
+    hints = {
+        'portal-schema': ('A portal menu schema is missing. Use a corrected update package.',
+                          'Ein Menüschema des Portals fehlt. Verwende ein korrigiertes Update-Paket.'),
+        'asset-import': ('The build cannot resolve a source import. Check the packaged files.',
+                         'Ein Quellimport fehlt. Prüfe den Inhalt des Pakets.'),
+        'npm-lock': ('The package manifest and npm lockfile disagree. Check the release.',
+                     'Paketbeschreibung und npm-Lockdatei weichen ab. Prüfe das Release.'),
+        'npm-integrity': ('npm rejected a dependency checksum. Check the package registry and release.',
+                          'npm hat eine Prüfsumme abgelehnt. Prüfe die Paketquelle und das Release.'),
+        'npm-fetch': ('npm could not fetch dependencies. Check DNS and HTTPS from the build network.',
+                      'npm konnte Abhängigkeiten nicht laden. Prüfe DNS und HTTPS im Build-Netz.'),
+        'command': ('Check the first error in the host’s Docker Buildx history.',
+                    'Prüfe den ersten Fehler im Buildx-Verlauf auf dem Server.'),
+    }
+    hint = hints.get(match[1])
+    return tr(*hint) if hint else ''
 
 
 def select_package(ui):
@@ -97,6 +120,7 @@ class Update:
         self.output = {}
         self.stage = 'owner'
         self.reason = ''
+        self.activity = None
         self.admin = False
         self.verified = False
         cfg = json.loads(owner.private(workspace, 'owner.json'))
@@ -116,6 +140,8 @@ class Update:
         # No identity, server output, secrets or raw exception messages in the local journal.
         data = dict(package=self.digest, host=release.sha(self.host.encode()), images=self.completed,
                     stage=self.stage, result=status, reason=self.reason, time=int(time.time()))
+        if status == 'failed' and self.activity:
+            data['build'] = self.activity
         with tempfile.NamedTemporaryFile(dir=self.workspace, delete=False) as fresh:
             fresh.write(json.dumps(data, sort_keys=True).encode()+b'\n')
             fresh.flush()
@@ -186,13 +212,19 @@ class Update:
                     line = raw.strip()
                     label = owner_canvas.image_status(line, self.stage, None)
                     if label:
+                        # The renderer has validated the category and bounded the counters.
+                        _, kind, vertex, _, _, elapsed, _ = line.split()
+                        if kind not in (b'done', b'error', b'cached', b'complete'):
+                            self.activity = dict(activity=kind.decode('ascii'), vertex=int(vertex), seconds=int(elapsed))
                         emit(label)
                     elif line.startswith(b'Initial owner has '):
                         self.admin = b'platform' in line.lower()
                     elif line == b'Network administration only.':
                         self.admin = False
-                    elif re.fullmatch(rb'NOVA_FAIL [a-z0-9-]{1,48} -?\d{1,4} [a-z0-9-]{1,48}',line):
-                        self.reason = line.decode('ascii')
+                    elif re.fullmatch(rb'NOVA_FAIL [a-z0-9-]{1,48} -?\d{1,3} [a-z0-9-]{1,48}',line):
+                        _, operation, _, category = line.decode('ascii').split()
+                        if operation in owner_receiver.OPS | {'other'} and category in owner_receiver.REASONS:
+                            self.reason = line.decode('ascii')
                     elif b'Unrecognized installed module' in line or b'Existing backup' in line:
                         self.reason = 'review-installed-module'
                     elif line.startswith(b'Stopping Auth for pending') or line.startswith(b'Stopping only NovaVerse'):
@@ -267,7 +299,7 @@ grep -q '^/api/v1/discovery/endpoints?page=1&per_page=10 HTTP 200 JSON' <<<"$rep
 
     def install(self, jobs, progress):
         for index, (label, action) in enumerate(jobs):
-            self.stage, self.reason = label, ''
+            self.stage, self.reason, self.activity = label, '', None
             self.record('running')
             def emit(line):
                 progress(line, f'{release.RELEASE}   /   {index+1} · {len(jobs)}', 100 * index // len(jobs))
@@ -344,6 +376,8 @@ def wizard(ui, path, workspace):
     except Exception as exc:
         if isinstance(exc, Stopped):
             message = str(exc)
+        elif isinstance(exc, release.owner_sources.BuildInputError):
+            message = str(exc)
         elif ui.stage == 1 or isinstance(exc, release.Invalid):
             message = tr('Package mismatch. Check the download and update Celestia Nova from the same release.',
                          'Paketprüfung fehlgeschlagen. Prüfe den Download und aktualisiere Celestia Nova auf denselben Stand.')
@@ -356,7 +390,12 @@ def wizard(ui, path, workspace):
         if update and ui.stage == 5:
             with contextlib.suppress(OSError):
                 update.record('failed')
-            message += '\n' + update.stage + '  ' + update.reason + '\n' + str(update.receipt)
+            message += '\n' + update.stage + '  ' + update.reason
+            if update.activity:
+                message += '  ·  ' + tr(*owner_canvas.BUILD_LABELS[update.activity['activity']])
+            if hint := build_hint(update.reason):
+                message += '\n' + hint
+            message += '\n' + str(update.receipt)
         ui.finish(message, error=True)
         return 1
 

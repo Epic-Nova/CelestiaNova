@@ -19,6 +19,7 @@ import time
 NAME = 'cn-owner-celestia'
 BASE = Path('/opt/infrastructureboot')
 ORIGINAL = {
+    'dashboard_traefik.py': [],
     'network_directory.py': [],
     'mesh_control.py': ['eb766ab3491e52bb003ed97441cb94bdabb907f2c4c8cda37e98ff7c875712ee'],
     'dashboard_servers.py': [],
@@ -32,7 +33,8 @@ ORIGINAL = {
                                     '8584ab3a89de980dbcba67ff1756952f5420e3150a251f438265352eebeaea3f'],
     'dashboard_keys.py': ['d01284053fd2dfb0281235495487b7c8ef103ed043fd417e6bf27e8975effa0a',
                           '73e6095626a01184236bf21daba65d05d041abd20b60f7f57d77c859d4d3761d'],
-    'dashboard.py': ['1f4193820d4c52a0b1ffdd1a1d0f3a9960b8483f7febfba12318f602ab8357e2',
+    'dashboard.py': ['a24ccf8147a06a08990e6013f9aa5d2ffdd4a0d5e79c734654409af85cd35639',
+                     '1f4193820d4c52a0b1ffdd1a1d0f3a9960b8483f7febfba12318f602ab8357e2',
                      '57fb882d94d019c6100fdc668ab80643d4c7dbf78d93ae926de1757bb60d2015',
                      'a7787f217e73832aae9d230b4d32655280cb2a9feace5270615175e723a21321',
                      'fc6d558980751d10c1e51e5a45045f89e5e40743e6068186d2029c03ab628a55','5b67ad2b7ca8af3005223762756bd6da4c57a4e666cd48c4be10756e1779f9e2','c8e80ae9860a1416005e3b3a683b691ecacb4e5c230f6fc09500aea5c5357193','1d00956f64fde937dcfdd1e3a659172a4c45e965c51186773d4dfc1f9bb28a76',
@@ -49,13 +51,15 @@ ORIGINAL = {
                                 '362df852063254a0b45982413ba79dd024f2b3e7d10f2709f332e1686300c6fe'],
     # cb3f8da shipped with server builds. The inventory-only repair updated
     # dashboard.py independently, leaving this module at its original revision.
-    'owner_dashboard.py': ['37e0319f59baf782901343a0368c68868c8dd3704a1c54cfd34a4b91ffe9c134',
+    'owner_dashboard.py': ['8b4294b0a62dd46748876814667b6b02f6a5016adb970bcc408d7d687600b0be',
+                           '37e0319f59baf782901343a0368c68868c8dd3704a1c54cfd34a4b91ffe9c134',
                            '3d8d32c17bfc4aebd8ed972f53b1e70d8db4e057de2e3f0a8d41f437d74bac8f','474b02989915535b4506ce35aaf38404511e3fda067b9dd74606710a18420eb0','ad5e32179791eb9fc7595bbd5ac40c06f394c491ceabde4d01b466d84d202924',
                          'f36f5b83edd32ef2c777f5d17ca02068b734a4a1b2d7aa04cf50ebb3de41f4b3',
                            '3e400c3c079de36e11eadcb73cb951b2dce33a313526c26d0f36a1fe7fd70aa0',
                            'f461028845b15097a4bdaebf0c975fd2f646b14e09170eea85cc39f2eed2fbb3',
                            'e1f5971f0e5d7154ad49927cc0b572522c7f5feeef9ada616c89fec2e4a1f95a'],
-    'dashboard-menus.json': ['7695adeb3fbb27b63746d9a362a8aaf3cf47a485411e2af8a75a6fc6462c9d3e',
+    'dashboard-menus.json': ['4b901bd9771ef2fb57495a1ac7a319dbda1a5fecd14ba1ceecb68244ac1668d8',
+                     '7695adeb3fbb27b63746d9a362a8aaf3cf47a485411e2af8a75a6fc6462c9d3e',
                              '5a0e3e2d1481d87c0a34bf84043796aaf2676ecb4044a2757b1cc16b5e6ffb2a','d75028201cf148038a7d6bed6a947fe1bbd5fa1666a35e8b4c0a68783884d784','45bd1b475bc04ad3cab2c635815d2ef8b923ba29ebebcf0a9ed0c6e18866ec03',
                              '0f3e65c84a19281bc395d0e5534f7b3858375c2a5eb4c9a402279064daea75ff',
                              '4c6b9488faa206696167e37d59b8d5140b65ea9ef0effdf038e548263492c71b'],

@@ -1,0 +1,24 @@
+services:
+  pulse-traefik:
+    image: celestia/pulse-traefik:2.0.2
+    pull_policy: never
+    network_mode: "service:gateway-host-proxy"
+    depends_on:
+      gateway-host-proxy:
+        condition: service_healthy
+        restart: true
+    command: ["gateway-tls"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    init: true
+    restart: unless-stopped
+    mem_limit: 96m
+    pids_limit: 8
+    volumes:
+      - type: bind
+        source: "${PULSE_SNAPSHOT_DIR:?Select one empty private output directory on this host}"
+        target: /out
+        bind:
+          create_host_path: false

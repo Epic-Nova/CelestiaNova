@@ -236,6 +236,14 @@ async function run(){
        assert.equal(await page.locator('.nc-orbits').isVisible(),false);
        assert.equal(await page.locator('#nc-tabs').isVisible(),false);
        if(id!=='dns')assert.equal(await page.locator('#nc-guide').isVisible(),false);
+       if(id==='gateways' && management){
+         await page.locator('#nc-rows button').filter({hasText:'Traefik · ingress'}).click({timeout:4000});
+         const measurements=page.locator('#nc-details .nc-observations');
+         await measurements.waitFor({timeout:4000});
+         assert.match(await measurements.innerText(),/≤ 100 ms/);
+         assert.match(await measurements.innerText(),/5.00%/);
+         assert.equal(await page.locator('#nc-details .nc-actions button').count(),0);
+       }
        if(id==='dns' && management){
          const editor=page.locator('#nc-zone-editor');
          const managed=editor.locator('.dz-managed');

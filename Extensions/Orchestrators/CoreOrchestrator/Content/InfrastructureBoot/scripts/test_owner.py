@@ -145,6 +145,33 @@ class TestOwner(unittest.TestCase):
         self.assertNotIn(b'--from=auth_runtime',auth['Dockerfile'])
         self.assertIn(b'COPY .celestia/entrypoint.sh',auth['Dockerfile'])
 
+    def test_portal_schema_imports_checked_after_filtering(self):
+        repo = self.root/'portal'
+        src = repo/sources.PORTAL_SRC
+        (src/'scripts').mkdir(parents=True)
+        (src/'schemas').mkdir()
+        def git(*args):
+            return sources.git(*args, directory=repo)
+        git('init','-q')
+        (repo/'auth.json').write_text('private')
+        for name in ('auth.json','auth-workspace.json'):
+            (src/'schemas'/name).write_text('{}')
+            (src/'scripts/entry.ts').write_text(f'import view from "../schemas/{name}";')
+            git('add','-f','.')
+            git('-c','user.name=User','-c','user.email=git@example.test','commit','-qm',name)
+            rev = git('rev-parse','HEAD').decode().strip()
+            (repo/'.git/FETCH_HEAD').write_text(rev+'\n')
+            spec = dict(context='.',ref=rev,dockerfile='@celestia/portal')
+            out = self.root/(name+'.tar.gz')
+            if name == 'auth.json':
+                with self.assertRaises(sources.BuildInputError):
+                    sources.context(repo,spec,out)
+            else:
+                sources.context(repo,spec,out)
+                with tarfile.open(out) as tf:
+                    self.assertIn(sources.PORTAL_SRC+'schemas/'+name,tf.getnames())
+                    self.assertFalse(any(Path(p).name=='auth.json' for p in tf.getnames()))
+
     def test_portal_https_build(self):
         req=dict(images={},archives={'network-portal':{'recipe':'.celestia/Dockerfile'}},
                  sources={'network-portal':{'domain':'dashboard.example.org'}})

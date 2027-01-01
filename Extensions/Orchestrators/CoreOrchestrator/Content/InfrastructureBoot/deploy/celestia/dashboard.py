@@ -201,6 +201,9 @@ def deployment_rows(cfg, access, networks, site_networks):
                            kind="Installed service", name=label, status="unknown",
                            detail="Installed by Plan · live observations reported separately",
                            attributes=package_attributes(cfg["packages"][role]), actions=[])
+        if "gateways" in access.get("menus", []) and access.get("ingress") is True:
+            from dashboard_traefik import observations
+            yield from observations()
         if "stalwart" in cfg.get("packages", {}) and ("stalwart" in sources or "mail" in access.get("menus", [])):
             available = catalog.get("mail_admin") is True and access.get("owner_routes") is True
             yield dict(id="service:stalwart", network="internal", section="mail", kind="Mail server",

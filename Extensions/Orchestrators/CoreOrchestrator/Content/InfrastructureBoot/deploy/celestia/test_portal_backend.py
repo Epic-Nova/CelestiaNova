@@ -109,7 +109,24 @@ def serve():
                     proof=dict(at=now, until=now+900, authority="a"*64))
                 hosts.save(registry, data, registry.snapshot(primary=True)["term"])
             if os.environ.get("TEST_OWNER_MANAGEMENT"):
-                cfg["operators"][mesh.OWNER].update(management=True, vpn=True, mail=True)
+                import dashboard_traefik
+                reader = root / 'pulse-traefik'
+                (reader / 'ingress').mkdir(parents=True)
+                cleanup.enter_context(patch.object(dashboard_traefik, 'ROOT', reader))
+                collect = dashboard_traefik.observations
+                def measurements():
+                    # Refresh the passive host fixture even for slow browser runs.
+                    timestamp = int(time.time()*1000)
+                    data = [2,60,120,4,6,.042,.1]
+                    write_json(reader/'ingress/samples-v1.json',dict(version=1,streams=[
+                        ['traefik.gateway-tls',key,dashboard_traefik.UNITS[key],[[timestamp,value]]]
+                        for key,value in zip(('state','window','requests','http.4xx','http.5xx',
+                                              'duration.mean','duration.p95.upper'),data)]))
+                    return collect()
+                cleanup.enter_context(patch.object(dashboard_traefik, 'observations', measurements))
+                grant = cfg["operators"][mesh.OWNER]
+                grant.update(management=True, vpn=True, mail=True, ingress=True)
+                grant["menus"].append("gateways")
                 cfg["packages"]["auth-api"]="sha256:"+64*"f"
                 # Exercise the actual DNS schema, prepare, one-use approval and readback
                 # with an isolated upstream in place of a Cloudflare account.

@@ -26,3 +26,12 @@ collection.
 
 This interface is in-process. A service that exposes samples to a remote
 caller owns authentication and authorization for that access.
+
+## Traefik entry points
+
+The [optional Ingress collector](Content/Traefik/README.md) runs beside a
+Traefik 3 proxy and records typed HTTP windows with PulseCore's TelemetryStore.
+It uses its own single-writer directory. The Primary reads private snapshots
+through a read-only mount. No network request is performed during operator
+inventory retrieval. HTTP durations come from completed histogram observations.
+Missing metrics never imply zero latency or a successful active probe.

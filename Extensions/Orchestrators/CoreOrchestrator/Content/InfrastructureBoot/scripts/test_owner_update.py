@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -20,6 +21,19 @@ import upgrade_portal
 
 
 class OwnerUpdate(unittest.TestCase):
+    @staticmethod
+    def portal(missing=False):
+        body = io.BytesIO()
+        entries = {'scripts/entry.ts': b'import layout from "../schemas/auth-workspace.json";'}
+        if not missing:
+            entries['schemas/auth-workspace.json'] = b'{}'
+        with tarfile.open(fileobj=body, mode='w:gz') as archive:
+            for name, content in entries.items():
+                item = tarfile.TarInfo('apps/network-portal/src/' + name)
+                item.size = len(content)
+                archive.addfile(item, io.BytesIO(content))
+        return body.getvalue()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -29,7 +43,9 @@ class OwnerUpdate(unittest.TestCase):
         self.enterContext(patch.object(release, 'LOCK', self.lock))
         self.files = {p.relative_to(release.BASE).as_posix():p.read_bytes() for p in release.modules()}
         self.files.update({'images/'+role+'.tar.gz': role.encode() for role in release.ROLES})
+        self.files['images/network-portal.tar.gz'] = self.portal()
         self.files[release.WORKER] = b"worker"
+        self.files[release.PULSE] = b"optional-collector"
         self.publish(self.files)
         (self.root/'owner.json').write_text('{"identity":"/fake/owner.pub"}')
         (self.root/'owner.json').chmod(0o600)
@@ -44,6 +60,27 @@ class OwnerUpdate(unittest.TestCase):
 
     def make(self):
         return updater.Update(self.root,*release.read(self.path))
+
+    def test_pinned_portal_without_its_schema_is_rejected_before_connection(self):
+        self.files['images/network-portal.tar.gz'] = self.portal(missing=True)
+        self.publish(self.files)
+        with self.assertRaises(release.owner_sources.BuildInputError):
+            self.make()
+        self.pin.assert_not_called()
+        self.login.assert_not_called()
+
+    def test_failed_build_journal_only_keeps_recognized_activity_and_reason(self):
+        u = self.make()
+        u.stage = 'network-portal'
+        with u.messages(Mock()):
+            os.write(u.output['stdout'], b'NOVA_BUILD astro 11 0 0 13 0\nNOVA_FAIL docker-build 1 portal-schema\n'
+                                       b'NOVA_FAIL docker-build 1 secret\nNOVA_FAIL secret 1 command\n')
+        u.record('failed')
+        data = json.loads(u.receipt.read_bytes())
+        self.assertEqual(data['build'], dict(activity='astro', vertex=11, seconds=13))
+        self.assertEqual(data['reason'], 'NOVA_FAIL docker-build 1 portal-schema')
+        self.assertTrue(updater.build_hint(data['reason']))
+        self.assertNotIn('secret', str(data))
 
     @staticmethod
     def target():
@@ -102,7 +139,7 @@ class OwnerUpdate(unittest.TestCase):
                 prefix = Path(owner_receiver.__file__).read_bytes()+Path(upgrade_portal.__file__).read_bytes()
                 request=owner_receiver.receive(io.BytesIO(sink.raw[len(prefix):]),self.root)
                 self.assertEqual(request['sources']['network-portal'],release.sources()['network-portal'])
-                self.assertEqual((self.root/'network-portal').read_bytes(),b'network-portal')
+                self.assertEqual((self.root/'network-portal').read_bytes(),self.files['images/network-portal.tar.gz'])
             self.pin.return_value='changed'
             with self.assertRaises(updater.Stopped):
                 update.connection(self.root)

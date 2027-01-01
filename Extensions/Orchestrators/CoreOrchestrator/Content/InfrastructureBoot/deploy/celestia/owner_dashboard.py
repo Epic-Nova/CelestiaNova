@@ -113,7 +113,7 @@ def configure(file, root):
                                  commands=["dns.zone", "dns.add", "dns.edit", "dns.remove", "dns.website"])
     access = dict(networks=list(networks), sites=sorted({rule["network"] for rule in rules.values()}),
                   menus=["instances", "gateways", "sites", "dns", "mail", "vpn", "certificates",
-                         "fleet", "backups", "servers", "storage"], packages=True, owner_routes=True,
+                         "fleet", "backups", "servers", "storage"], packages=True, owner_routes=True, ingress=True,
                   servers=True, storage=True,
                   keys="keys" in workers, vpn=workers.get("vpn", False), profiles={k: p["commands"] for k, p in profiles.items()})
     if (secrets / "dns.sock").is_socket():

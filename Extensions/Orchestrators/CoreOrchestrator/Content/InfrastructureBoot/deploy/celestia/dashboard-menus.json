@@ -18,7 +18,7 @@
     {
       "id": "gateways",
       "label": "Gateways",
-      "description": "Inspect ingress health and traffic. The coordinator votes on proposed concurrency limits and target latency.",
+      "description": "PulseCore shows measured HTTP traffic by Traefik entry point. API tests are separate. Refresh for the latest observation.",
       "empty": "No gateways or policy profiles match this view.",
       "unavailable": "Gateway observations are unavailable. Check the coordinator and refresh.",
       "commands": {

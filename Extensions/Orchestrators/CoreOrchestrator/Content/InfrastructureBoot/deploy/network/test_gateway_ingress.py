@@ -107,6 +107,23 @@ def verify_compose(workspace, health_host):
     dev = compose(workspace, (*BASE, "deploy/datastores.compose.yaml", "deploy/network.compose.yaml",
                              "deploy/auth.compose.yaml", "deploy/providers.compose.yaml", "deploy/dev-auth.compose.yaml"),
                   {**dev_values, "COMPOSE_PROFILES": "native,providers"})
+    # The optional collector is packaged separately from the native release.
+    pulse = ASSETS.parents[3] / 'Core/PulseCore/Content/Traefik'
+    if pulse.is_dir():
+        mounts_dir = str(workspace / "observations")
+        with_probe = compose(workspace, (*PRODUCTION, PROXY, pulse/'pulse.compose.yaml'),
+                             {**base_values, "PULSE_SNAPSHOT_DIR": mounts_dir})
+        dev_probe = compose(workspace, (*BASE, "deploy/datastores.compose.yaml", "deploy/network.compose.yaml",
+                            "deploy/auth.compose.yaml", "deploy/providers.compose.yaml", "deploy/dev-auth.compose.yaml",
+                            pulse/'pulse-network.compose.yaml'),
+                            {**dev_values, "COMPOSE_PROFILES": "native,providers", "PULSE_SNAPSHOT_DIR": mounts_dir})
+        for config, original, service in ((with_probe, proxied, "gateway-host-proxy"),(dev_probe, dev, "gateway")):
+            reader = config['pulse-traefik']
+            assert reader['network_mode'] == 'service:' + service
+            assert reader['read_only'] and reader['user'] == '10001:10001'
+            assert published_ports(config) == published_ports(original)
+            assert set(mounts(reader)) == {'/out'} and mounts(reader)['/out']['source'] == mounts_dir
+        assert mounts(dev_probe['celestia-primary'])['/run/secrets/pulse-traefik/local']['read_only']
     assert published_ports(dev)["gateway"] == [("127.0.0.1", "18080", 8080)]
     assert not dev["gateway-runtime"].get("ports")
     assert dev["gateway-runtime"]["environment"]["GATEWAY_INSTANCE_DEV_HTTP_PORT"] == "18080"

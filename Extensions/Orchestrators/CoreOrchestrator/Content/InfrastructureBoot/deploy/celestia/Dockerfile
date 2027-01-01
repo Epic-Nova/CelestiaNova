@@ -12,7 +12,7 @@ COPY --from=celestia_release / /opt/celestianova/
 # The Primary runs as 10001 even if the owner staged the sources under umask 077.
 COPY --chmod=0644 owner_runtime.py private_health.py daemon.py /opt/infrastructureboot/
 COPY --chmod=0644 dashboard.py dashboard-menus.json dashboard-menus.schema.json dashboard_sites.py dashboard_dns.py dashboard_inject.py dashboard_origin.py dashboard_keys.py dashboard_ops.py dashboard_ops_worker.py owner_dashboard.py owner_dns.py /opt/infrastructureboot/
-COPY --chmod=0644 dashboard_servers.py dashboard_storage.py network_directory.py /opt/infrastructureboot/
+COPY --chmod=0644 dashboard_traefik.py dashboard_servers.py dashboard_storage.py network_directory.py /opt/infrastructureboot/
 COPY --chmod=0644 mesh_control.py server_registry.py topology.py websites.py /opt/infrastructureboot/
 
 RUN test -x /opt/celestianova/bin/CelestiaNova \

@@ -69,7 +69,12 @@ SIGNALS = {
     'registry-auth': (b'pull access denied', b'failed to authorize', b'unauthorized:'),
     'image-platform': (b'no matching manifest', b'no match for platform'),
     'image-missing': (b'manifest unknown', b'manifest not found'),
-    'asset-import': (b'unresolved_import', b'could not resolve import', b'could not resolve "./', b"could not resolve './"),
+    'portal-schema': (b'could not resolve "../schemas/', b"could not resolve '../schemas/",
+                      b'could not resolve "../../schemas/', b"could not resolve '../../schemas/"),
+    'asset-import': (b'unresolved_import', b'could not resolve import', b'could not resolve ".', b"could not resolve '."),
+    'npm-lock': (b'can only install packages when your package.json', b'npm error missing:', b'npm error invalid: lock file'),
+    'npm-integrity': (b'npm error code eintegrity',),
+    'npm-fetch': (b'npm error code eai_again', b'npm error code enotfound', b'npm error code etimedout'),
     'dns': (b'could not resolve host', b'temporary failure resolving', b'no such host', b'temporary failure in name resolution'),
     'tls': (b'x509:', b'certificate verify failed', b'certificate signed by unknown'),
     'connection': (b'connection refused', b'connection reset', b'network is unreachable'),
@@ -117,6 +122,7 @@ def build_step(line):
         text=step[3]
     for prefix,kind in (
         (b'RUN cargo fetch','fetch'),(b'RUN apt','packages'),(b'RUN mkdir /work','native'),
+        (b'RUN npm ci','npm'),(b'> node scripts/build.mjs','foundation'),(b'> astro build','astro'),
         (b'RUN ','run'),(b'COPY ','copy'),(b'FROM ','base'),(b'WORKDIR ','workdir'),
         (b'Compiling ','rust'),(b'Downloaded ','fetch'),(b'Updating crates.io','fetch'),
         (b'Building CXX','cpp'),(b'Building C ','cpp'),(b'Linking ','link'),

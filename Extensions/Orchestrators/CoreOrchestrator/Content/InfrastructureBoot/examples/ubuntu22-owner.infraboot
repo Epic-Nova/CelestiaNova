@@ -106,7 +106,7 @@
       "configuration_depth": "auto",
       "source": {
         "repository": "https://github.com/Epic-Nova/Nova-Web-Foundation.git",
-        "ref": "79860244ebc3ae0523811fa9c94789ba687676c8",
+        "ref": "ba543c0f543d764f78597f485c8e81a1b04dd73c",
         "context": ".",
         "dockerfile": "@celestia/portal",
         "env_file": "env/network-portal.env",

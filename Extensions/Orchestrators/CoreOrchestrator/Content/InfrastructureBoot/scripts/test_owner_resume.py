@@ -114,3 +114,11 @@ class ResumeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 receiver.run('docker','build','--progress=plain')
             self.assertEqual(failure.call_args.args[-1],'asset-import')
+
+    def test_portal_build_error_is_specific(self):
+        for text,reason in [(b'[UNRESOLVED_IMPORT] Could not resolve "../schemas/auth.json" from "src/scripts/auth-workspace.ts"', 'portal-schema'),
+                            (b'npm error code EINTEGRITY','npm-integrity'), (b'npm error code EAI_AGAIN','npm-fetch')]:
+            with patch.object(receiver,'stream_build',return_value=subprocess.CompletedProcess([],1,b'',text)), \
+                    patch.object(receiver,'failure') as failure, self.assertRaises(RuntimeError):
+                receiver.run('docker','build','--progress=plain')
+            self.assertEqual(failure.call_args.args[-1],reason)

@@ -25,7 +25,7 @@ const git = (repo, ref, dockerfile, domain, port, name, context='.') => ({
 });
 const sources = {
     'auth-api':git('Auth-API','5ea9955ff338a26997f2ddcc12efe1bc318e868c','@celestia/auth','auth.api.epicnova.net','8080','auth-api'),
-    'network-portal':git('Nova-Web-Foundation','79860244ebc3ae0523811fa9c94789ba687676c8','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
+    'network-portal':git('Nova-Web-Foundation','ba543c0f543d764f78597f485c8e81a1b04dd73c','@celestia/portal','dashboard.network.epicnova.net','4321','network-portal'),
     novaverse:git('Novaverse-Website','165515a8b8714082a6958adde81277f4606aa5da','@celestia/laravel','epicnova.net','8080','novaverse'),
     'document-center':git('Nova-Document-Center','69ac612fc234012694524b67f111f8c32a332341','docker/Dockerfile','docs.epicnova.net','3001','document-center'),
     'everything-gorgeous-api':git('Everything-Gorgeous','170e7985f0180094b5bc45246ad18db71f68a157','@celestia/laravel','','8080','everything-gorgeous-api'),

@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 import os
+import posixpath
 from owner_language import tr
 from pathlib import Path, PurePosixPath
 import re
@@ -148,6 +149,28 @@ def docker_context(path):
             yield archive
 
 
+PORTAL_SRC = "apps/network-portal/src/"
+SCHEMA_IMPORT = re.compile(
+    rb"""\b(?:from\s*|import\s*(?:\(\s*)?)['"]((?:\.\.?/)+schemas/[A-Za-z0-9._/-]+\.json)['"]"""
+)
+
+
+def check_portal_schemas(archive):
+    """Check literal schema imports in the filtered tar, never in the working tree."""
+    files = {member.name: member for member in archive if member.isfile()}
+    for name, module in files.items():
+        if not name.startswith(PORTAL_SRC) or not name.endswith((".ts", ".js", ".astro", ".mjs", ".tsx")):
+            continue
+        with archive.extractfile(module) as stream:
+            for path in SCHEMA_IMPORT.findall(stream.read()):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path.decode("ascii")))
+                if target not in files:
+                    # Credential exclusions always win, even for nested UI files.
+                    raise BuildInputError(tr(
+                        "A portal schema is missing from the filtered build. Check the release and reserved filenames.",
+                        "Im gefilterten Portal-Build fehlt ein Schema. Prüfe die Version und reservierte Dateinamen."))
+
+
 def context(repository, source, result, *, api_domain=''):
     commit = source["ref"]
     if source["context"] != "." and not CONTEXT.fullmatch(source["context"]):
@@ -223,6 +246,9 @@ def context(repository, source, result, *, api_domain=''):
                     out.addfile(entry,io.BytesIO(data))
     if not found:
         raise BuildInputError("Missing selected Dockerfile in "+source["context"])
+    if recipe == "@celestia/portal":
+        with tarfile.open(result, "r:gz") as archive:
+            check_portal_schemas(archive)
     return ".celestia/Dockerfile" if custom else recipe
 
 
