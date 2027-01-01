@@ -10,7 +10,14 @@ Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen
 | 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | 5 lokale Repos und Isolation geprüft, GitHub-Anlage offen |
 | 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | CLI, Signatur und Transfer lokal geprüft |
 | 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | [38 lokale Tests](../Tools/DeploymentKit/PLACEMENT.md), Provider simuliert |
-| 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | offen |
+| 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | lokal geprüft, Live-Abnahme offen |
+
+## Kurzfassung
+
+- ✅ Auth, Portal und Celestia sind auf den Feature-Branches. 222 Tests bestanden, 5 RabbitMQ-Tests übersprungen.
+- 🖥️ [Mac-Client](../Tools/DeploymentKit/workspace/README.md) mit `bash Celestia.command --desktop` starten. Entwicklungsprofil erforderlich. Pause nach 30 Minuten Inaktivität, neue Testdaten alle sieben Tage.
+- 🔐 [Freigabe](../Tools/DeploymentKit/PROMOTION.md) für genau einen Dienst pro Schritt. Nach einem gesunden Canary muss ein Release Manager zustimmen, der das Paket nicht hochgeladen hat.
+- 🟡 Offen sind der Mac-Test, das echte VPN, der vollständige Docker-Start, die Live-Anbindung der Anbieter und fünf private GitHub-Repos. Kein Produktions-Rollout.
 
 ## Entscheidungen
 
@@ -36,12 +43,40 @@ Die Web Foundation stellt die Funktionen defineDashboard und runDashboardHook be
 
 [Pakete, Storage, KeyForge und CDN](../Tools/DeploymentKit/DASHBOARD-RELEASE.md) beschreiben den privaten Rollout. Der lokale Test verwendet echte TLS-Verbindungen mit simuliertem Objektspeicher. Öffentliche DNS-Einträge, produktive Schlüssel und Cloudzugänge wurden nicht verändert.
 
-## Desktop und Freigabeweg – vereinbarte Regeln
+## Desktop und Freigabeweg
 
-**A · Desktop.** Ein kleiner Hintergrundclient zeigt Projekte, aktive lokale Dienste, VPN-Status, Gäste, nächste Rücksetzung und den nächsten zulässigen Veröffentlichungsschritt. Ein Projekt erhält Zugang zu seinem Entwicklungsnetz. Wenn Auth und Gateway parallel lokal laufen, ersetzen sie gemeinsam genau diese beiden Dienste für diesen Arbeitsbereich. Die übrigen Abhängigkeiten kommen aus der bedarfsgesteuerten, selbst gehosteten Testumgebung. Bei einem lokalen Ausfall muss der Client den Fehler anzeigen. Er darf die Anfrage nicht unbemerkt an Produktion leiten.
+**A · Desktop.** Das [Menü für macOS](../Tools/DeploymentKit/workspace/README.md) zeigt lokale Dienste, VPN-Status, Gastzugänge, die nächste Rücksetzung und den Freigabeschritt. Die lokale Agentensoftware prüft nur konfigurierte Ports. Bei paralleler Arbeit an Auth und Gateway werden beide Dienste im privaten Testnetz ausgelassen. Die übrigen Abhängigkeiten laufen auf dem Entwicklungshost. Bei einem Ausfall bleibt der betroffene lokale Weg gesperrt, bis der Dienst zurückkehrt oder aus dem Profil entfernt wird.
 
-**B · Isolation und Daten.** Jeder Arbeitsbereich beginnt privat. Eingeladene Entwickler erhalten befristeten Zugriff mit eigener Identität. Die Datenbanken des Arbeitsbereichs werden alle sieben Tage mit Migrationen und Testdaten neu aufgebaut. Verbundene Projekte werden gemeinsam zurückgesetzt. Der Start eines konfigurierten Dienstes weckt die Umgebung. Nach 30 inaktiven Minuten pausiert die Rechenleistung. Die Daten bleiben bis zur Rücksetzung erhalten. Bewusst ausgewählte Testdaten sollen wiederverwendbar bleiben. Produktivdaten und Schlüssel bleiben ausgeschlossen. Die Rücksetzung eines privaten Arbeitsbereichs darf keine gemeinsam genutzte Stufe löschen. Gäste erhalten ausgewählte Dienste, optional lesenden Testdatenbankzugriff. Nur geprüfte Testdaten aus der Versionsverwaltung überstehen den Reset.
+**B · Daten und Zugriff.** Eine zusammengehörige Projektgruppe hat eine eigene Sieben-Tage-Frist. Nach 30 Minuten ohne aktive Nutzung pausiert die Umgebung und behält ihre Daten. Bei Fristablauf werden die privaten Volumes entfernt. Die nächste Generation bezieht Testdaten aus geprüften, versionierten SQL-Dateien und führt für die Auth API die Laravel-Migrationen und Seeder aus. Eine pausierte Umgebung wird beim nächsten Start neu befüllt. Der Assistent lädt zu genau einem Dienst für eine Stunde ein. Der PostgreSQL-Lesezugriff ist optional. MariaDB-Zugangsdaten für Auth bleiben beim Eigentümer. Die Gastberechtigung ersetzt keine API-Anmeldung.
 
-**C · Freigabeweg.** Dev Testing → Dev Alpha → Dev Beta → Dev Release → Testing (Testing) → Testing Alpha → Testing Beta → Testing Release → Production Canary → menschliche Freigabe → Production Release. Pro Freigabe wechselt genau ein Dienst die Stufe, auch wenn mehrere lokal laufen. Die Produktionsfreigabe erfordert einen Release Manager mit einer anderen Konto-ID als der Uploader. Der erste Upload landet privat. Jede weitere Stufe erfordert die Nachweise der vorherigen Stufe für denselben Paket-Hash. Neue Inhalte beginnen von vorn. Paketdienst und Deployment prüfen die Reihenfolge serverseitig. Tokens sind an Umgebung und Deployment gebunden. Der bestehende Schalter für die Platzierung in Produktion ersetzt diese Freigabekette nicht.
+**C · Freigabe.** Die [Paketdienste mit aktiver Freigaberichtlinie](../Tools/DeploymentKit/PROMOTION.md) prüfen den vorherigen Schritt, dasselbe Paket, denselben Hash und die aktuellen Testnachweise. Die Stufen auf Testing verwenden das bestehende Environment staging. Production Canary ist eine isolierte Zielgruppe innerhalb der Produktion. Der Paketstatus allein stellt keinen gültigen Gateway-Token aus und schaltet keinen Live-Traffic um.
 
-Diese drei Schritte sind ein Entwurf. Die Regeln gelten erst nach Implementierung und Test. Eine Desktop-Sitzung, ein automatischer Datenbank-Reset oder ein Produktions-Rollout wird durch diesen Plan nicht gestartet.
+~~~mermaid
+flowchart LR
+  Dev["Dev Testing"] --> DA["Dev Alpha"] --> DB["Dev Beta"] --> DR["Dev Release"]
+  DR --> TT["Testing · Testing"] --> TA["Testing · Alpha"] --> TB["Testing · Beta"] --> TR["Testing · Release"]
+  TR --> C["Production Canary"]
+  C --> H{"Canary gesund und durch einen vom Uploader unabhängigen Release Manager freigegeben?"}
+  H -->|Ja| R["Production Release"]
+  H -->|Nein| S["Veröffentlichung gesperrt"]
+~~~
+
+## Abnahme und verbleibende Schritte
+
+| Testauswahl | Bestanden | Übersprungen |
+|---|---:|---:|
+| [Auth API](https://github.com/Epic-Nova/Auth-API/commit/a22dd7068a618c77130bd21fae0ff6551c66398b) mit 431 Assertions | 26 | 0 |
+| [Web Foundation und Portal](https://github.com/Epic-Nova/Nova-Web-Foundation/commit/5f0e081f540ae72470150ebf7eda9b23e40f20e7) | 43 | 0 |
+| Dashboard einschließlich isoliertem KeyForge-Worker und Chromium | 39 | 0 |
+| Installation, Plan, Controls, Migration und Platzierung | 60 | 0 |
+| Deployment Kit einschließlich Entwicklungsnetz und Freigabe | 54 | 5 |
+| Gesamt | 222 | 5 |
+
+Zusätzlich hat der Browser den Weg von der Anmeldung über die vier Netztypen, die Git-Zuweisung und den VPN-Download bis zur Abmeldung durchlaufen. Der Primary und der KeyForge-Worker liefen mit einer Test-PKI. Auth, DNS und Hostbeobachtungen waren in diesem Test simuliert. Das Portal wurde mit und ohne VPN-Profil geprüft. Der separate Agententest prüft die Verbindung mit gegenseitiger TLS-Authentifizierung und die TCP-Weiterleitung über Loopback. PostgreSQL hat die Pause, Rücksetzung, erneute Befüllung und den verweigerten Schreibzugriff eines Gasts bestätigt. Der Auth-Installer lief zweimal mit einer temporären MariaDB und erzeugte 39 Tabellen in Auth und 20 in Restrictions.
+
+- **Mac und VPN** – Swift-Syntax und Shell geprüft. Die native App benötigt noch einen Build auf macOS, ein eingeschriebenes Gerät und einen realen WireGuard-Test mit zwei Personen.
+- **Compute** – Docker Compose hat die Konfiguration mit null, einem und zwei lokalen Diensten akzeptiert. Der vollständige Containerstart scheiterte am Speicherplatz des Cloud-Rechners. Die Datenbanktests liefen deshalb direkt. Der Betreiber muss die freigegebenen Images, die anwendungsspezifischen Testdaten, die Verbindungsdaten und die Dienstkonfigurationen einsetzen. Das enthaltene Beispiel allein bildet keine ganze Firma ab.
+- **Veröffentlichung** – Die Broker-Tests brauchen eine isolierte RabbitMQ-Instanz mit den passenden Identitäten. Die CI muss Tests ausführen, der Monitor die Canary-Gesundheit melden und der Publisher freigegebene Pakete in das nächste isolierte Register übertragen. Die Richtlinie ist pro Paketdienst einzurichten. Das Desktop-Programm lehnt ungeschützte Upload-Ziele ab.
+- **Live-Betrieb** – Die fünf privaten GitHub-Repos, die Inventarquelle, die CDN-Domain, Zertifikate, Signaturfreigaben, Storage und produktiven Provider-Zugänge sind noch einzurichten. Automatische Skalierung bleibt deaktiviert. Für die spätere Paketfreigabe sind auch die Abhängigkeitswarnungen des Standardbranches zu prüfen.
+
+Das gemeinsame Update-Paket und die Umstellung des laufenden Netzes warten weiterhin auf die Freigabe des Betreibers.
