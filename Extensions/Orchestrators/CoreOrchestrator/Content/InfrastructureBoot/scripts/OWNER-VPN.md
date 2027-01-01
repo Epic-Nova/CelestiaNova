@@ -1,16 +1,26 @@
-# Personal WireGuard profiles for the owner dashboard
+# WireGuard profiles for Nova ID accounts
 
 The optional listener gives each enrolled device HTTPS access to the private dashboard at `10.77.240.1`. SSH and the Stalwart admin site remain restricted to the original owner tunnel. Keep the bootstrap WireGuard file and hardware key available for administration.
 
 ## Enable on an existing Ubuntu 22.04 host
 
-Use the owner Mac with its original WireGuard connection, hardware key, current backup and a private terminal. Schedule a short Primary restart. Complete the [portal and control upgrade](OWNER-CONTROLS.md) first. From this scripts directory run
+Use the owner workstation with its original WireGuard connection, hardware key, current backup and a private terminal. Complete the [portal and control upgrade](OWNER-CONTROLS.md) first. The VPN menu can appear before the optional enrollment service is installed. Check its status from this scripts directory.
+
+```sh
+python3 enable_vpn.py --check
+```
+
+The read-only check distinguishes an absent or outdated installation, a failing worker and an owner access denial. It checks the current administrator role, the host and Primary grants, authenticator enrollment, socket access from the Primary and consistency of live peers with the saved assignments. It never requests a code, issues a profile or repairs peers. Check the owner grant or restore missing files before retrying a broken installation.
+
+To enable a new listener or upgrade known worker versions, run
 
 ```sh
 python3 enable_vpn.py
 ```
 
-This checks the locked bootstrap, installed image identities and owner UUID. It adds a separate `wg-cn-vpn` interface and server key, verifies and updates the managed nftables baseline, grants the new subnet access to the dashboard nginx host and enables the authenticated worker socket. Existing bootstrap peer, routes, SSH settings and other virtual hosts remain unchanged. The installer refuses customized or conflicting installations and attempts to restore the previous controls if setup fails. Keep console access available during the upgrade.
+The installer checks the locked bootstrap, installed image identities and owner UUID. The first install adds a separate `wg-cn-vpn` interface and server key, verifies and updates the managed nftables baseline, grants the new subnet access to the dashboard nginx host and enables the authenticated worker socket. Allow for a brief Primary restart. Existing bootstrap peer, routes, SSH settings and other virtual hosts remain unchanged.
+
+On an existing installation the upgrade replaces recognized worker versions and restarts the request service. It retains the WireGuard interface, server key, devices and policy. The installer refuses customized or conflicting installations and attempts to restore the previous controls if setup fails. Keep console access available during the upgrade. Repeat the check and refresh the VPN page. An older worker supports personal profiles until upgraded.
 
 Allow inbound UDP 51821 at the hosting provider for the new listener. The host needs a free `10.77.241.0/24` subnet and the stock dashboard on `10.77.240.1:443`. The client route covers only that one address. Leave the owner VPN port unchanged.
 
@@ -26,16 +36,18 @@ This is a separate, explicit change to future **Nova ID sign-ins**. Enlarge the 
 
 ## Create and revoke
 
-1. Sign in, approve operator access and open [VPN profiles](https://dashboard.network.epicnova.net/network/control/vpn/).
-2. Choose **New VPN profile**. Pick a unique device name of up to 32 ASCII letters, digits, hyphens or underscores. Use a fresh code from your own authenticator. A code consumed during login or enrollment cannot be reused.
-3. Save the private `.conf` once. Import it into WireGuard on the named device using a secure transfer if necessary. Keep it out of backups shared with other users. Configure trusted private DNS or a hosts entry for `dashboard.network.epicnova.net` pointing to `10.77.240.1` and verify the internal CA fingerprint before trusting it there. Test from another device. Both tunnel types route the same dashboard address.
-4. For a lost file, failed transfer or retired device, refresh the list and choose **Revoke device** on that entry. Review and confirm, then create a replacement if needed. Revoking the tunnel currently in use can disconnect the browser before it receives the confirmation.
+1. Sign in as the network owner, approve operator access and open [VPN profiles](https://dashboard.network.epicnova.net/network/control/vpn/).
+2. Choose **New VPN profile**. Select **My account** or **Another account**. For a recipient, enter their verified primary email or account UUID. They need an active Nova ID account with a verified primary email. They can receive the profile before they have portal access. No portal membership, dashboard grants or administrator rights are added.
+3. Pick a unique device name of up to 32 ASCII letters, digits, hyphens or underscores. Use a fresh six-digit code from **your own** authenticator. A code consumed during login or enrollment cannot be reused. If issuance is denied, check the target account, device name and owner authorization before retrying with a fresh code.
+4. Save the one-time `.conf` in a private location. Check the assigned name, email and UUID in the device list. Verify the recipient independently and deliver the file through a secure out-of-band channel. Never put it in a ticket, shared chat or ordinary email. After import into WireGuard, remove transfer copies. Anyone with a copy can use that tunnel until it is revoked.
+5. On the named device configure trusted private DNS or a hosts entry for `dashboard.network.epicnova.net` pointing to `10.77.240.1`. Verify the internal CA fingerprint before trusting it there. Test from another device. Both tunnel types route the same dashboard address.
+6. For a lost file, interrupted transfer, account closure or retired device, refresh the list and choose **Revoke device** on that entry. Verify the recipient and device in the confirmation before proceeding. Revoke a profile before replacing it. Revoking the tunnel currently in use can disconnect the browser before it receives the confirmation.
 
-The host retains public peer keys and device assignments in `/var/lib/celestia-vpn/peers.json`. It restores these on interface startup. It keeps no copy of a device private key. Up to 16 profiles per account and five creation attempts per minute are allowed. The older [KeyForge download adapter](../deploy/celestia/dashboard_keys.md) remains available for separately assigned, sealed resources.
+The host retains public peer keys and assignments in the private `/var/lib/celestia-vpn/peers.json`. For assigned devices this includes the issuing administrator and the recipient's UUID, verified email and first active profile name at issue time. Name and email changes are not synchronized. Existing personal entries remain valid. The worker restores peers on interface startup and keeps no device private key. Each issuer and each recipient can have up to 16 profiles. Issuance is limited to five attempts per minute per administrator. The older [KeyForge download adapter](../deploy/celestia/dashboard_keys.md) remains available for separately assigned, sealed resources.
 
 ## Operator checks
 
-The stock installation grants the initial owner only. Primary checks the current operator, internal network and VPN grant. A root-only host policy independently lists permitted account UUIDs in `/etc/celestia-owner/vpn/policy.json`. The worker associates devices with the requesting account. A separate service revalidates the operator session and role inside Auth API and atomically consumes a fresh TOTP for each new profile. No browser input selects an account, route, endpoint, role or key.
+The stock installation grants the initial owner only. The Primary checks the current operator, internal network and VPN grant. The root-only host policy in `/etc/celestia-owner/vpn/policy.json` lists permitted **issuers**. Recipients need no entry there. Only the issuer manages the profiles they created. A separate service revalidates the operator session and role inside Auth API, resolves the target through the private Auth CLI and atomically consumes a fresh issuer TOTP for each new profile. The host chooses routes, endpoints and keys.
 
 Revoking a dashboard role prevents further actions. Separately revoke active peers before withdrawing access. For emergency withdrawal remove the UUID from the root policy and run `sudo /usr/bin/python3 -IB /etc/celestia-owner/vpn/owner_vpn.py --sync` on the host. This removes its peers from persistent and live state. To suspend all device access, stop `celestia-vpn.socket`, `celestia-vpn.service` and `wg-quick@wg-cn-vpn.service` together. Keep the independent owner interface running.
 
