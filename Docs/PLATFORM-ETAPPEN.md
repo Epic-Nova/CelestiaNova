@@ -1,0 +1,23 @@
+# Arbeitsplan für das Developer Portal
+
+Die Etappen werden anhand von Tests und überprüfbaren Artefakten abgeschlossen. Ein lokaler Test ist keine Produktionsabnahme. Das gemeinsame Celestia-Update wartet auf die Freigabe des Betreibers.
+
+| Etappe | Prüfkriterium | Stand |
+|---|---|---|
+| 1 Bestand | Controller, veröffentlichte Operationen, Rollen, Ansichten, Storage, Paketdienst und Fleet abgleichen | [geprüft](AUTH-ABGLEICH.md) |
+| 2 Auth | Katalog synchronisieren, Zugriffe auf Felder und Ressourcen prüfen, eigene OAuth-Clients verwalten | offen |
+| 3 Portal | Aufgabenbezogene Auth-Ansichten, anpassbare Übersicht, reale Kennzahlen und Netzfilter | offen |
+| 4 Erweiterungen | Private Einzelrepos, Komponenten, TypeScript-Hooks, isolierte Ausführung, Paketprüfung, Partnergrenzen | offen |
+| 5 Veröffentlichung | Storage-Steuerung, direkte Übertragung, CDN, Freigabe, Signatur und Package-CLI | offen |
+| 6 Provisionierung | Manuelle und automatische Platzierung, Provider, Limits, Vorschau, Bereitstellung und Status | offen |
+| 7 Abnahme | Integrationsprüfungen, Anleitung, Git-Abgleich, getrennte Liste offener Live-Tests | offen |
+
+## Entscheidungen
+
+- Eine Dashboard-Erweiterung hat ein eigenes privates Repository. Ein versioniertes Extension-Paket enthält zugehörige Inhalte und separat ladbare Webartefakte.
+- Developer veröffentlichen privat. Trusted Developer benötigen eine Umgebungsfreigabe. Produktion braucht Release Manager und Signatur. Neue Rollen werden ohne implizite zusätzliche Rechte angelegt.
+- Berechtigungen berücksichtigen Netzwerk, Umgebung, Deployment und Ressource. Leserechte, Schreibrechte und Ausführung sind unabhängig. Discovery schlägt Rechte vor und erteilt keine.
+- Entwickler verwalten ihre eigenen OAuth-Clients innerhalb einer Positivliste. Sensible Scopes brauchen eine ausdrückliche Freigabe.
+- Autoscaling ist aus. Bei expliziter Freigabe gelten harte Planlimits, vor AWS zuerst vorhandene Hosts und Proxmox prüfen. EC2 stellt Rechenleistung bereit, S3 speichert Objekte.
+- Second-Party-Erweiterungen laufen nur in den freigegebenen Netzen. Auch signierte Skripte erhalten keine Bearer-Tokens, Cookies oder beliebigen API-Zugriff.
+- Die Oberfläche verwendet die NovaVerse-Typografie und gibt der Aufgabe den Platz. Eine Kontenverwaltung, ein Zonen-Editor und eine Deployment-Ansicht sollen sich unterschiedlich bedienen lassen.

@@ -1,5 +1,7 @@
 # 🌌 Celestia Nova · Projektübersicht
 
+[Arbeitsplan und Abnahme der Plattform](../PLATFORM-ETAPPEN.md)
+
 🔐 [Erstanmeldung, Admin-Rolle und DNS-Umzug](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/FIRST-LOGIN.md) · Plan zeigt den Einmalcode nach der Installation. VPN-Downloads benötigen den separaten KeyForge-Dienst.
 
 📦 **[Portfolio im Monorepo](../../Extensions/Orchestrators/CoreOrchestrator/Content/InfrastructureBoot/MAC-SETUP.md#portfolio-aus-einem-monorepo)** · In **Plan → F2 → F3 Pin Git** den gemeinsamen Commit prüfen. Laravel und Astro erhalten je einen Build-Ordner, eine Domain und eine eigene Laufzeitdatei. [Testumfang](../Done.md#portfolio-im-monorepo)
