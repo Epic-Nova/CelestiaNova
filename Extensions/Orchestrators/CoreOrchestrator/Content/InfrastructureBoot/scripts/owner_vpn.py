@@ -68,10 +68,31 @@ def authorize(request):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(2.35)
         conn.connect(AUTH)
-        conn.sendall(json.dumps(request).encode())
+        conn.sendall(json.dumps(request, ensure_ascii=False).encode())
         conn.shutdown(socket.SHUT_WR)
         with conn.makefile('rb') as reply:
-            allowed(reply.read(3) == b'OK')
+            raw = reply.read(1025)
+    if 'target' not in request:
+        allowed(raw == b'OK')
+        return
+    # A legacy verifier can consume a code but cannot resolve an assignment.
+    # Never silently issue a personal profile when a target was requested.
+    allowed(0 < len(raw) <= 1024 and raw.startswith(b'{'))
+    target = json.loads(raw)
+    allowed(recipient(target))
+    return target
+
+
+def recipient(target):
+    return (isinstance(target, dict) and set(target) == {'id', 'email', 'name'}
+            and all(isinstance(v, str) and v.isprintable() for v in target.values())
+            and UUID.fullmatch(target['id']) and len(target['name'].encode()) <= 96
+            and len(target['email'].encode()) <= 254 and re.fullmatch(r'[^@\s]+@[^@\s]+', target['email']))
+
+
+def assigned(row):
+    # 'account' is always the issuer. Old personal entries have no recipient.
+    return row['target']['id'] if 'target' in row else row['account']
 
 
 def validate(peers):
@@ -79,14 +100,15 @@ def validate(peers):
     seen = set()
     for public, row in peers.items():
         key(public)
-        check(set(row) == {'account', 'device', 'address'} and UUID.fullmatch(row['account'])
+        check(set(row) - {'target'} == {'account', 'device', 'address'} and UUID.fullmatch(row['account'])
+              and ('target' not in row or recipient(row['target']))
               and DEVICE.fullmatch(row['device']) and row['address'] in POOL
-              and (row['account'], row['device'].lower()) not in seen)
-        seen.add((row['account'], row['device'].lower()))
+              and (assigned(row), row['device'].lower()) not in seen)
+        seen.add((assigned(row), row['device'].lower()))
     check(len({row['address'] for row in peers.values()}) == len(peers))
 
 
-def reconcile(peers):
+def reconcile(peers, *, verify_only=False):
     # This interface belongs exclusively to this worker. Synchronize only peer
     # public keys and /32s. Never open the server configuration or bootstrap WG.
     validate(peers)
@@ -96,6 +118,9 @@ def reconcile(peers):
         return dict(line.split(None, 1) for line in wg('show', INTERFACE, 'allowed-ips').splitlines())
 
     live = current()
+    if verify_only:
+        check(live == expected)
+        return
     changes = []
     for public in live.keys() - expected.keys():
         changes.extend(('peer', key(public), 'remove'))
@@ -118,15 +143,21 @@ def replace(peers, updated):
         raise
 
 
-def identifier(account, public):
-    return hashlib.sha256((account + ':' + public).encode()).hexdigest()
+def identifier(account, public, target=None):
+    binding = account + ':' + public
+    if target:
+        binding += ':' + target['id']
+    return hashlib.sha256(binding.encode()).hexdigest()
 
 
 def handle(req, sync=False):
-    with (ROOT / 'lock').open('ab') as lock:
+    probe = not sync and set(req) == {'account', 'command'} and req['command'] == 'vpn.status'
+    with (ROOT / 'lock').open('rb' if probe else 'ab') as lock:
         fcntl.flock(lock, fcntl.LOCK_NB | fcntl.LOCK_EX)
         policy = json.loads(POLICY.read_bytes())
         check(isinstance(policy['accounts'], list) and all(UUID.fullmatch(a) for a in policy['accounts']))
+        if not sync:
+            allowed(req['account'] in policy['accounts'])
         address = str(ipaddress.IPv4Address(policy['endpoint']))
         check(key(policy['public']) == wg('show', INTERFACE, 'public-key')
               and wg('show', INTERFACE, 'listen-port') == '51821')
@@ -134,6 +165,10 @@ def handle(req, sync=False):
         validate(peers)
         # Permanently remove withdrawn local grants, even after a reboot.
         valid = {k: v for k, v in peers.items() if v['account'] in policy['accounts']}
+        if probe:
+            check(valid == peers)
+            reconcile(peers, verify_only=True)
+            return dict(assignment=True)
         if valid != peers:
             write(ROOT / 'peers.json', valid)
         peers = valid
@@ -142,28 +177,39 @@ def handle(req, sync=False):
             return
 
         account = req['account']
-        allowed(account in policy['accounts'])
-        own = {identifier(account, public): public for public, row in peers.items() if row['account'] == account}
+        own = {identifier(account, public, row.get('target')): public
+               for public, row in peers.items() if row['account'] == account}
         available = len(own) < 16 and len(peers) < len(POOL)
         if set(req) == {'account'}:
-            return dict(available=available, devices=[
-                dict(id=i, device=peers[k]['device'], address=peers[k]['address']) for i, k in own.items()])
+            return dict(available=available, assignment=True, devices=[
+                dict(id=i, device=peers[k]['device'], address=peers[k]['address'],
+                     target=peers[k].get('target')) for i, k in own.items()])
         allowed(UUID.fullmatch(req['jti']))
         if req['command'] == 'vpn.revoke':
             allowed(set(req) == {'command', 'account', 'jti', 'id'} and req['id'] in own)
             authorize(req)
             replace(peers, {k: v for k, v in peers.items() if k != own[req['id']]})
             return dict(revoked=True)
-        allowed(set(req) == {'command', 'account', 'jti', 'device', 'otp'} and req['command'] == 'vpn.create'
+        allowed(set(req) - {'target'} == {'command', 'account', 'jti', 'device', 'otp'} and req['command'] == 'vpn.create'
                 and available and DEVICE.fullmatch(req['device']) and re.fullmatch('[0-9]{6}', req['otp'])
-                and all(req['device'].lower() != peers[k]['device'].lower() for k in own.values()))
+                and ('target' not in req or isinstance(req['target'], str) and req['target'].isprintable()
+                     and 0 < len(req['target'].encode()) <= 254 and not re.search(r'\s', req['target'])))
+        def capacity(target_id):
+            assigned_peers = [row for row in peers.values() if assigned(row) == target_id]
+            allowed(len(assigned_peers) < 16 and
+                    all(req['device'].lower() != row['device'].lower() for row in assigned_peers))
+        if 'target' not in req:
+            capacity(account)
         # Persist only attempt timestamps. A restart cannot reset the throttle.
         limiter = ROOT / (account + '.attempts')
         now = time.time()
         attempts = [t for t in json.loads(limiter.read_bytes()) if t > now - 60] if limiter.exists() else []
         allowed(len(attempts) < 5)
         write(limiter, [*attempts, now])
-        authorize(req)
+        target = authorize(req)
+        if 'target' in req:
+            allowed(recipient(target))
+            capacity(target['id'])
         private = key(wg('genkey'))
         public = key(wg('pubkey', data=private + '\n'))
         check(public not in peers and public != policy['public'])
@@ -179,8 +225,11 @@ Endpoint = {address}:51821
 AllowedIPs = 10.77.240.1/32
 PersistentKeepalive = 25
 """
-        replace(peers, {**peers, public: dict(account=account, device=req['device'], address=ip)})
-        return dict(filename='vpn-' + identifier(account, public)[:11] + '.conf',
+        row = dict(account=account, device=req['device'], address=ip)
+        if 'target' in req:
+            row['target'] = target
+        replace(peers, {**peers, public: row})
+        return dict(filename='vpn-' + identifier(account, public, target)[:11] + '.conf',
                     data=base64.b64encode(content.encode()).decode())
 
 

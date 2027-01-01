@@ -101,11 +101,15 @@ def serve():
                 def vpn(account, **change):
                     assert account == mesh.OWNER
                     if not change:
-                        return dict(available=True,devices=devices)
+                        return dict(available=True,assignment=True,devices=devices)
                     assert change["jti"] == auth.claims["jti"]
                     if change["command"]=="vpn.create":
                         assert change["device"]=="lab" and change["otp"]=="000000"
-                        devices.append(dict(device="lab",id="b"*64,address="10.77.241.2/32"))
+                        target = None
+                        if change.get("target"):
+                            assert change["target"] == "alice@example.test"
+                            target = dict(id="10000000-0000-0000-0000-000000000001", name="Alice", email=change["target"])
+                        devices.append(dict(device="lab",id="b"*64,address="10.77.241.2/32",target=target))
                         return dict(filename="vpn-123456789ab.conf",data=base64.b64encode(b"[Interface]\n# lab").decode())
                     assert change["command"]=="vpn.revoke" and change["id"]=="b"*64
                     devices.clear()

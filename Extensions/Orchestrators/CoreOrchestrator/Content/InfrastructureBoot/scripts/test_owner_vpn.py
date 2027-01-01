@@ -1,5 +1,6 @@
 """Offline VPN policy, device lifecycle, pinned setup and Dashboard boundary."""
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -57,9 +58,13 @@ class Devices(unittest.TestCase):
 
     def auth(self, req):
         service.allowed(req['jti'] == JTI)
+        if 'target' in req:
+            service.allowed(req['target'] in ('bob@example.test', BOB))
         if 'otp' in req:
             service.allowed(req['otp'] != '000000' and req['otp'] not in self.used)
             self.used.add(req['otp'])
+        if 'target' in req:
+            return dict(id=BOB, email='bob@example.test', name='Bob')
 
     def wg(self, *args, data=''):
         if args[0] in ('genkey', 'pubkey'):
@@ -135,7 +140,65 @@ class Devices(unittest.TestCase):
         conn.getsockopt.return_value = struct.pack('iII', 1, 10001, 10001)
         conn.recv.return_value = json.dumps(dict(account=ALICE, before=time.monotonic()+10)).encode()
         service.respond(conn)
-        self.assertEqual(json.loads(conn.send.call_args.args[0]), dict(devices=[], available=True))
+        self.assertEqual(json.loads(conn.send.call_args.args[0]), dict(devices=[], available=True, assignment=True))
+
+    def test_issue_to_account_without_grant_and_preserve_legacy_device(self):
+        self.accounts([ALICE])
+        self.create()
+        original = json.loads(self.peers.read_bytes())
+        self.assertNotIn('target', next(iter(original.values())))
+        inputs = dict(device='My_iPad', target='bob@example.test', otp='234567')
+        with patch.object(service, 'authorize', wraps=self.auth) as verify:
+            filename, profile = dashboard_keys.vpn_create(ALICE, JTI, inputs)
+            verify.assert_called_once_with(dict(account=ALICE, command='vpn.create', jti=JTI, **inputs))
+        self.assertNotIn(b'bob', profile)
+        self.assertNotIn('234567', self.peers.read_text())
+        self.assertEqual(json.loads(self.policy.read_text())['accounts'], [ALICE])
+        self.active.clear()
+        service.handle(None, sync=True)
+        self.assertEqual(len(self.active), 2)
+        rows = dashboard_keys.vpn_view(ALICE)
+        self.assertEqual([f['id'] for f in rows[0]['actions'][0]['fields']], ['device', 'target', 'otp'])
+        self.assertEqual(filename, 'vpn-'+rows[2]['id'].split(':')[-1][:11]+'.conf')
+        values = {a['label']:a['value'] for a in rows[2]['attributes']}
+        self.assertEqual([values[k] for k in ('Account', 'Email', 'Account ID')], ['Bob', 'bob@example.test', BOB])
+        with self.assertRaises(PermissionError):
+            dashboard_keys.vpn_view(BOB)
+        self.accounts([ALICE, BOB])
+        self.assertEqual(len(dashboard_keys.vpn_view(BOB)), 1)
+        with self.assertRaises(PermissionError):
+            dashboard_keys.vpn_revoke(BOB, JTI, rows[2]['id'])
+        with self.assertRaises(PermissionError):
+            dashboard_keys.vpn_create(ALICE, JTI, dict(inputs, target=BOB, otp='345678'))
+        dashboard_keys.vpn_revoke(ALICE, JTI, rows[2]['id'])
+        self.assertEqual(json.loads(self.peers.read_text()), original)
+        dashboard_keys.vpn_create(ALICE, JTI, dict(inputs, target=BOB, otp='456789'))
+        self.accounts([BOB])
+        service.handle(None, sync=True)
+        self.assertFalse(self.active)
+
+    def test_invalid_assignment_or_legacy_verifier_cannot_fall_back_to_self(self):
+        inputs = dict(device='Desk', target=BOB, otp='234567')
+        for target in ('not-activated@example.test', 'unknown', ' ', 'a\nb', 'x'*255, {'account':BOB}):
+            with self.assertRaises(PermissionError):
+                dashboard_keys.vpn_create(ALICE, JTI, dict(inputs, target=target))
+        with patch.object(service, 'authorize', return_value=None), self.assertRaises(PermissionError):
+            dashboard_keys.vpn_create(ALICE, JTI, inputs)
+        self.assertFalse(self.active)
+        with patch.object(dashboard_keys, '_vpn_request', return_value=dict(available=True, devices=[])):
+            fields = dashboard_keys.vpn_view(ALICE)[0]['actions'][0]['fields']
+            self.assertEqual([f['id'] for f in fields], ['device', 'otp'])
+
+    def test_diagnostic_never_changes_the_ledger_or_interface(self):
+        self.create()
+        probe = dict(command='vpn.status', account=ALICE)
+        with patch.object(service, 'write', side_effect=AssertionError):
+            self.assertEqual(service.handle(probe), dict(assignment=True))
+            self.active.clear()
+            with self.assertRaises(ValueError):
+                service.handle(probe)
+        self.assertFalse(self.active)
+        self.assertEqual(len(json.loads(self.peers.read_text())), 1)
 
     def test_bad_code_throttle_unlisted_duplicate_and_replay(self):
         for bad in ['bad/name', 'a\nPostUp=echo', 'x'*33, '', '../x']:
@@ -187,9 +250,24 @@ class Devices(unittest.TestCase):
             dashboard.validate(msg)
             return backend.execute(controller, {}, ALICE, JTI, time.time()+30, msg)
         cmd = dict(id='key:vpn:new', command='vpn.create', inputs=dict(device='Pad', otp='123456'))
+        # Stock disabled view from the owner screenshot. A missing worker,
+        # denied host policy and a failed worker need different remedies.
+        def section():
+            return next(s for s in call()['sections'] if s['id']=='vpn')
+        self.assertIn('no VPN provisioning grant', section()['empty'])
+        grant.update(packages=True, vpn=False)
+        with patch.object(Path, 'is_socket', return_value=False):
+            self.assertEqual(section()['state'], 'unavailable')
+            self.assertIn('VPN setup required', section()['empty'])
+            self.assertEqual(call()['resources'], [])
         with self.assertRaises(dashboard.Conflict):
             call('download', **cmd)
         grant['vpn'] = True
+        with patch.object(dashboard_keys, 'vpn_view', side_effect=PermissionError):
+            self.assertIn('host policy', section()['empty'])
+        with patch.object(dashboard_keys, 'vpn_view', side_effect=ConnectionRefusedError):
+            self.assertIn('worker is unavailable', section()['empty'])
+        self.assertEqual(section()['state'], 'ready')
         with self.assertRaises(PermissionError):
             call('prepare', **cmd)
         with self.assertRaises(dashboard.BadInput):
@@ -211,13 +289,92 @@ class Devices(unittest.TestCase):
         grant['vpn'] = True
         call('confirm', ticket=call('prepare', **args)['ticket'])
         self.assertFalse(self.active)
+        with patch('sys.stderr', new_callable=io.StringIO) as logs:
+            inputs = dict(cmd['inputs'], target='bob@example.test', otp='234567')
+            call('download', **dict(cmd, inputs=inputs))
+            args['id'] = call()['resources'][1]['id']
+            review = call('prepare', **args)
+            for label in ('Bob', 'bob@example.test', BOB):
+                self.assertIn(label, review['preview'])
+            call('confirm', ticket=review['ticket'])
+            for part in ('Bob', 'bob@example.test', BOB, '234567'):
+                self.assertNotIn(part, logs.getvalue())
+        self.assertFalse(self.active)
 
 
 class Setup(unittest.TestCase):
+    def owner_tree(self):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        stat = Path.stat
+        def metadata(path, *args, **kwargs):
+            info = list(stat(path, *args, **kwargs))
+            if path.is_relative_to(root):
+                info[4] = 10001 if path.name == 'dashboard-workers.json' else 0
+            return os.stat_result(info)
+        stack.enter_context(patch.object(Path, 'stat', metadata))
+        stack.enter_context(patch.object(installer.signal, 'signal'))
+        self.addCleanup(os.umask, os.umask(0o077))
+        return root, stack
+
+    def test_stock_missing_worker_check_and_new_install(self):
+        root, stack = self.owner_tree()
+        app, data, system, secrets = (root/name for name in ('vpn', 'data', 'units', 'secrets'))
+        system.mkdir()
+        secrets.mkdir()
+        stack.enter_context(patch.multiple(installer, ROOT=root, APP=app, DATA=data, SYSTEM=system,
+                                           CONF=root/'wg.conf', AUTH=app/'owner_vpn_auth.php', SECRETS=secrets))
+        brief = dict(initial_account=ALICE, images={'celestia':'image', 'auth-api':'image'},
+                     sources={'network-portal':{'domain':'dashboard.test'}})
+        (root/'installed.json').write_text(json.dumps(brief))
+        (secrets/'dashboard-owner.json').write_text(json.dumps(dict(account=ALICE)))
+        block = ('server {\nlisten 10.77.240.1:443 ssl;\nserver_name dashboard.test;\nssl_protocols TLSv1.3;\n'
+                 'allow 10.77.240.2;\ndeny all;\nlocation = / { return 302 /network/control/; }\n'
+                 'location / { proxy_pass http://172.30.242.10:8080; }\n}\n')
+        (root/'nginx.conf').write_text(block)
+        helper = f"""from pathlib import Path
+HELPER, RULES, STATE = (Path({str(root)!r})/name for name in ('helper', 'rules', 'state'))
+def verify_control_plane(state): pass
+def firewall(cfg, locked): return 'updated'
+def verified_rules(): return 'checked'
+def put(path, data, mode): path.write_text(data)
+"""
+        (root/'helper').write_text(helper)
+        (root/'rules').write_text('baseline')
+        (root/'state').write_text(json.dumps(dict(phase='locked', config={'address':'1.1.1.1', 'port':51820})))
+        def run(*cmd, **kwargs):
+            if cmd[:2] == ('docker', 'inspect'):
+                return 'image'
+            if 'id' in cmd:
+                return '10001'
+            if 'python3' in cmd:
+                return 'True'
+            if cmd[:1] == ('wg',):
+                return SERVER
+            return 'OK'
+        operations = stack.enter_context(patch.object(installer, 'run', side_effect=run))
+        stack.enter_context(patch.object(installer, 'put', lambda p, text, *a, **kw: p.write_text(text)))
+        stack.enter_context(patch.object(installer, 'preflight'))
+        stack.enter_context(patch.object(installer, 'restart'))
+        probe = stack.enter_context(patch.object(installer, 'probe'))
+        with self.assertRaisesRegex(RuntimeError, 'worker is not installed'):
+            installer.install(helper, 'worker', 'auth', True)
+        self.assertTrue(all(call.args[0]=='docker' for call in operations.call_args_list))
+        self.assertFalse(app.exists())
+        self.assertEqual((root/'nginx.conf').read_text(), block)
+        installer.install(helper, 'worker', 'auth')
+        self.assertTrue(json.loads((secrets/'dashboard-workers.json').read_text())['vpn'])
+        self.assertEqual(json.loads((app/'policy.json').read_text())['accounts'], [ALICE])
+        self.assertEqual((data/'peers.json').read_text(), '{}')
+        self.assertIn('allow 10.77.241.0/24;', (root/'nginx.conf').read_text())
+        self.assertEqual(probe.call_count, 2)
+
     def test_payload_and_unchanged_default_bootstrap(self):
         code = installer.payload()
         compile(code, 'remote', 'exec')
         self.assertNotIn(b'--enroll', code)
+        compile(installer.payload(True), 'diagnostic', 'exec')
         src = (HOME/'scripts/server-bootstrap/ubuntu22.sh').read_text().split("<<'PYTHON'\n",1)[1].split('\nPYTHON\n')[0]
         ns = dict(__name__='fixture')
         exec(src, ns)
@@ -232,6 +389,70 @@ class Setup(unittest.TestCase):
         self.assertEqual(''.join(line for line in enabled.splitlines(True)
                                  if not any(x in line for x in ('wg-cn-vpn', '51821', '10.77.241.0'))), normal)
         self.assertIn('-/run/docker.sock', installer.UNITS['celestia-vpn.service'])
+
+    def test_existing_upgrade_refuses_custom_files_and_rolls_back_without_resetting_peers(self):
+        root, stack = self.owner_tree()
+        app, data, system = (root/name for name in ('vpn', 'data', 'units'))
+        for folder in (app, data, system):
+            folder.mkdir(mode=0o700)
+        worker, auth = app/'owner_vpn.py', app/'owner_vpn_auth.php'
+        old = {}
+        for path in (worker, auth):
+            path.write_text('old ' + path.name)
+            old[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        for name, body in installer.UNITS.items():
+            (system/name).write_text(body)
+        state = data/'peers.json'
+        state.write_text('original')
+        stack.enter_context(patch.multiple(installer, APP=app, AUTH=auth, SYSTEM=system, DATA=data, OLD_WORKERS=old))
+        stack.enter_context(patch.object(installer, 'put', lambda p, text, mode: p.write_text(text)))
+        run = stack.enter_context(patch.object(installer, 'run'))
+        probe = stack.enter_context(patch.object(installer, 'probe'))
+        def upgrade(read_only=False):
+            installer.existing(ALICE, 'new worker', 'new auth', read_only)
+        with self.assertRaisesRegex(RuntimeError, 'needs an upgrade'):
+            upgrade(True)
+        run.assert_not_called()
+        probe.side_effect = RuntimeError('failed post-upgrade check')
+        with self.assertRaisesRegex(RuntimeError, 'post-upgrade'):
+            upgrade()
+        self.assertEqual(worker.read_text(), 'old owner_vpn.py')
+        self.assertEqual(auth.read_text(), 'old owner_vpn_auth.php')
+        probe.side_effect = None
+        upgrade()
+        self.assertEqual((worker.read_text(), auth.read_text()), ('new worker', 'new auth'))
+        self.assertTrue(all(installer.WG not in call.args for call in run.call_args_list))
+        run.reset_mock()
+        upgrade(True)
+        auth.write_text('custom')
+        with self.assertRaisesRegex(RuntimeError, 'Unrecognized'):
+            upgrade()
+        run.assert_not_called()
+        self.assertEqual(state.read_text(), 'original')
+
+    def test_probe_distinguishes_denied_grants_and_worker_failure(self):
+        with patch.object(installer.socket, 'socket') as sock, patch.object(installer, 'run') as run, \
+                patch.object(installer, 'SECRETS') as secrets:
+            listener = secrets/'vpn.sock'
+            listener.resolve.return_value = listener
+            listener.stat.return_value = Mock(st_uid=0, st_gid=10001, st_mode=0o660)
+            reply = sock.return_value.__enter__.return_value.makefile.return_value.__enter__.return_value
+            reply.read.return_value = b'DENIED'
+            with self.assertRaisesRegex(RuntimeError, 'network administrator role'):
+                installer.probe(ALICE)
+            reply.read.return_value = b'OK'
+            run.return_value = 'denied'
+            with self.assertRaisesRegex(RuntimeError, 'host policy'):
+                installer.probe(ALICE)
+            run.return_value = 'ready'
+            installer.probe(ALICE)
+            self.assertIn("command='vpn.status'", run.call_args.args[-1])
+            listener.stat.return_value.st_gid = 0
+            with self.assertRaisesRegex(RuntimeError, 'root:10001'):
+                installer.probe(ALICE)
+            run.side_effect = RuntimeError
+            with self.assertRaisesRegex(RuntimeError, 'worker unavailable'):
+                installer.probe(ALICE)
 
     def test_approval_socket_and_qr_bounds(self):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
@@ -271,6 +492,64 @@ class Setup(unittest.TestCase):
         for unsupported in (mail, block+block, block.replace('deny all;', ''), block.replace('242.10', '240.14')):
             with self.assertRaises(RuntimeError):
                 installer.proxy(unsupported, 'dashboard.test')
+
+
+@unittest.skipUnless(os.environ.get('AUTH_TEST_ROOT'), 'Set AUTH_TEST_ROOT to an Auth-API checkout with Composer dependencies')
+class AuthLookup(unittest.TestCase):
+    def test_real_nova_id_lookup_on_isolated_sqlite(self):
+        # Exercise the actual Auth models and email canonicalizer without a
+        # provider, external database, OAuth client or portal grant.
+        source = (HOME/'scripts/owner_vpn_auth.php').read_text().removeprefix('<?php').split("if (PHP_SAPI")[0]
+        fixture = r"""
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+foreach (['AuthConnection', 'RestrictionsConnection'] as $name) {
+    config(['database.connections.'.$name => ['driver' => 'sqlite', 'database' => ':memory:']]);
+    DB::purge($name);
+}
+$db = DB::connection('AuthConnection');
+$ban = DB::connection('RestrictionsConnection');
+$db->statement('CREATE TABLE Accounts (AccountIdentifier, ClosedAt, DeletedAt)');
+$db->statement('CREATE TABLE Authenticatable (AuthenticatableIdentifier, AuthenticatableType, DeletedAt)');
+$db->statement('CREATE TABLE EmailIdentities (AuthenticatableIdentifier, OriginalEmailAddress, CanonicalIdentityKey, bIsPrimary, VerifiedAt)');
+$db->statement('CREATE TABLE Profiles (ProfileIdentifier, AccountIdentifier, ProfileStatus, ProfileName, ProfileNickname, DeletedAt)');
+$ban->statement('CREATE TABLE BannedAuthenticatable (BanIdentifier, BannedAuthenticatable, BanStatus, BanType, BannedAt, BanExpires)');
+$ban->statement('CREATE TABLE BannedAuthenticatableBannedIn (BanIdentifier)');
+$id = '20000000-0000-0000-0000-000000000002';
+$email = 'bob@example.test';
+$key = app(EmailAddressRegistry::class)->canonicalKey($email);
+$db->insert("INSERT INTO Authenticatable VALUES (?, 'Account', null)", [$id]);
+$db->insert("INSERT INTO EmailIdentities VALUES (?, ?, ?, 1, '2026-01-01')", [$id, $email, $key]);
+function denied($target) {
+    try { vpnRecipient($target); } catch (RuntimeException $error) { return; }
+    throw new Exception('Invalid target accepted');
+}
+denied($email);
+$db->insert("INSERT INTO Accounts VALUES (?, null, null)", [$id]);
+if (vpnRecipient($id)['name'] !== '') throw new Exception('No-profile account');
+$db->insert("INSERT INTO Profiles VALUES ('first', ?, 'Active', 'Bob', 'Bob B.', null)", [$id]);
+$expected = ['id' => $id, 'email' => $email, 'name' => 'Bob B.'];
+if (vpnRecipient('bob@EXAMPLE.test') !== $expected || vpnRecipient($id) !== $expected) throw new Exception('Binding');
+denied('missing@example.test');
+$db->update('UPDATE EmailIdentities SET bIsPrimary=0');
+denied($email);
+$db->update('UPDATE EmailIdentities SET bIsPrimary=1, VerifiedAt=null');
+denied($id);
+$db->update("UPDATE EmailIdentities SET VerifiedAt='2026-01-01'");
+$db->update("UPDATE Accounts SET ClosedAt='2026-01-01'");
+denied($id);
+$db->update("UPDATE Accounts SET ClosedAt=null, DeletedAt='2026-01-01'");
+denied($email);
+$db->update("UPDATE Accounts SET DeletedAt=null");
+$ban->insert("INSERT INTO BannedAuthenticatable VALUES (1, ?, 'Active', 'Global', '2026-01-01', null)", [$id]);
+denied($id);
+echo "verified";
+"""
+        environment = dict(os.environ, APP_ENV='testing', CACHE_STORE='array', SESSION_DRIVER='array', LOG_CHANNEL='null')
+        result = subprocess.run([os.environ.get('PHP_BIN', 'php'), '-r', source + fixture],
+                                cwd=os.environ['AUTH_TEST_ROOT'], env=environment, capture_output=True, timeout=20)
+        self.assertEqual((result.returncode, result.stdout), (0, b'verified'), result.stderr[:800])
 
 
 if __name__ == '__main__':

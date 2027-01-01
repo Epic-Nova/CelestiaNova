@@ -305,26 +305,45 @@ def vpn_view(account):
     for item in result["devices"]:
         device = _identifier(item["device"])
         _require(re.fullmatch("[a-f0-9]{64}", item["id"]))
+        target = item.get("target")
+        attrs = [dict(label="Account", value="My account"), dict(label="Account ID", value=account)]
+        if target is not None:
+            _require(set(target) == {"id", "name", "email"}
+                     and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", target["id"])
+                     and target["email"].isprintable() and 0 < len(target["email"].encode()) <= 254
+                     and target["name"].isprintable() and len(target["name"].encode()) <= 96)
+            attrs = [dict(label="Account", value=target["name"] or "Nova ID"),
+                     dict(label="Email", value=target["email"]), dict(label="Account ID", value=target["id"])]
         rows.append(dict(id=VPN_PREFIX + item["id"], section="vpn", network="internal",
                          name=device, kind="WireGuard", status="healthy", detail="Dashboard HTTPS only",
-                         attributes=[dict(label="Address", value=item["address"]),
+                         attributes=[*attrs, dict(label="Address", value=item["address"]),
                                      dict(label="Download", value="Issued once · revoke to replace")],
                          actions=[dict(id="vpn.revoke", label="Revoke device", danger=True, fields=[])]))
     if result["available"] is True:
         action = dict(id="vpn.create", label="Create and download .conf", download=True, fields=[
             dict(id="device", label="Device name (letters, digits, - or _)", type="text", required=True, max=32),
             dict(id="otp", label="Fresh Nova ID authenticator code", type="secret", required=True)])
+        if result.get("assignment") is True:
+            action["fields"].insert(1, dict(id="target", label="Account email or UUID (blank for yourself)",
+                                             type="text", required=False, max=254))
         rows.insert(0, dict(id=VPN_PREFIX + "new", section="vpn", network="internal", status="healthy",
                             kind="WireGuard", name="New VPN profile",
-                            detail="One private file per device. Revoke a lost profile before replacing it.",
+                            detail="One download per device. Deliver the private file securely to its recipient.",
                             attributes=[dict(label="Access", value="Dashboard HTTPS only")], actions=[action]))
     return rows
 
 
 def vpn_create(account, jti, inputs):
-    if not re.fullmatch("[a-zA-Z0-9_-]{1,32}", inputs["device"]) or not re.fullmatch("[0-9]{6}", inputs["otp"]):
+    if (set(inputs) - {"target"} != {"device", "otp"} or not re.fullmatch("[a-zA-Z0-9_-]{1,32}", inputs["device"])
+            or not re.fullmatch("[0-9]{6}", inputs["otp"])):
         raise PermissionError
-    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.create", **inputs)
+    target = inputs.get("target", "")
+    if not isinstance(target, str) or not target.isprintable() or len(target.encode()) > 254 or re.search(r"\s", target):
+        raise PermissionError
+    fields = dict(device=inputs["device"], otp=inputs["otp"])
+    if target:
+        fields["target"] = target
+    reply = _vpn_request(account, jti=_identifier(jti), command="vpn.create", **fields)
     _require(re.fullmatch(r"vpn-[0-9a-f]{11}\.conf", reply["filename"]))
     data = base64.b64decode(reply["data"], validate=True)
     _require(data.startswith(b"[Interface]") and 0 < len(data) <= 1024)
@@ -346,7 +365,7 @@ def _rpc(config, request, *, vpn=False):
         conn.settimeout(2.95)
         conn.connect(config["socket"])
         _require(_peer(conn) == config["uid"])
-        packet = json.dumps(dict(request, before=time.monotonic() + 0.1)).encode()
+        packet = json.dumps(dict(request, before=time.monotonic() + 0.1), ensure_ascii=not vpn).encode()
         _require(len(packet) <= 2048 and conn.send(packet) == len(packet))
         raw = conn.recv(65537)
         _require(0 < len(raw) <= 65536)

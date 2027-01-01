@@ -4,14 +4,66 @@
 // revision change as Nova ID sign-in. No password, secret or grant output.
 use App\Http\Middleware\ConfirmPublishedAuthOperation;
 use App\Models\Authorisation\BannedAuthenticatable;
+use App\Models\Authentication\Account;
 use App\Models\Authentication\AttachedAuthenticationProvider;
+use App\Models\Authentication\EmailIdentity;
 use App\Models\Authentication\IssuedToken;
+use App\Models\Authentication\Profile;
 use App\Services\Authentication\LoginFactorPolicy;
+use App\Services\Authentication\LoginProfileSelection;
 use App\Services\Authentication\NativeOperatorAccess;
+use App\Services\Authentication\PortalAccountAccess;
 use App\Services\Authentication\ProviderCredentialAttachments;
 use App\Services\Authentication\ProviderVerificationClient;
+use App\Services\Identity\EmailAddressRegistry;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+// Resolve one existing Nova ID. No directory listing, invitations or role grants.
+// The operator identity, authorization and TOTP always stay with the issuer.
+function vpnRecipient(string $target): array
+{
+    if ($target === '' || strlen($target) > 254 || preg_match('/[\p{C}\s]/u', $target) !== 0) {
+        throw new RuntimeException();
+    }
+    $registry = app(EmailAddressRegistry::class);
+    $email = EmailIdentity::query()->where('bIsPrimary', true)->whereNotNull('VerifiedAt');
+    if (Str::isUuid($target)) {
+        $email->where('AuthenticatableIdentifier', strtolower($target));
+    } else {
+        $key = $registry->canonicalKey($target);
+        if ($key === null) {
+            throw new RuntimeException();
+        }
+        $email->where('CanonicalIdentityKey', $key);
+    }
+    $identity = $email->sole();
+    $id = $identity->AuthenticatableIdentifier;
+    $address = $identity->OriginalEmailAddress;
+    if (! Str::isUuid($id) || ! is_string($address) || strlen($address) > 254
+        || $registry->canonicalKey($address) !== $identity->CanonicalIdentityKey
+        || ! Account::query()->whereNull('ClosedAt')->whereKey($id)
+            ->whereHas('authenticatable', fn ($query) => $query->where('AuthenticatableType', 'Account'))->exists()
+        || BannedAuthenticatable::blocksGlobalAccess($id)) {
+        throw new RuntimeException();
+    }
+    $profile = Profile::query()->where('AccountIdentifier', $id)->where('ProfileStatus', 'Active')
+        ->orderBy('ProfileIdentifier')->first();
+    $name = $profile ? app(LoginProfileSelection::class)->displayName($profile) : '';
+    $name = trim(preg_replace('/[\p{C}\s]+/u', ' ', $name));
+
+    return ['id' => $id, 'email' => $address, 'name' => mb_strcut($name, 0, 96, 'UTF-8')];
+}
+
+function vpnAuthenticator(string $id)
+{
+    return AttachedAuthenticationProvider::query()->where('AuthenticatableIdentifier', $id)
+        ->where('ProviderState', 'Verified')->where('bIsPrimary', false)
+        ->whereHas('authenticationProvider', fn ($provider) => $provider
+            ->where('ProviderFriendlyIdentifier', ProviderVerificationClient::TOTP)
+            ->where('ProviderState', 'PublicAvailable')->where('bCanUserLoginWithProvider', true));
+}
 
 if (PHP_SAPI !== 'cli') {
     exit(1);
@@ -21,17 +73,24 @@ try {
     $app = require 'bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     $request = json_decode(stream_get_contents(STDIN, 2049), true, 4, JSON_THROW_ON_ERROR);
-    if ($request === ['command' => 'vpn.check']) {
+    $role = 'com.epicnova.roles.network-administrator';
+    if ($request['command'] === 'vpn.check') {
         $totp = ProviderVerificationClient::TOTP;
         if (isset(config('authentication-providers.providers')[$totp])
             && app(LoginFactorPolicy::class)->canFollow(ProviderVerificationClient::PASSWORD, $totp)) {
-            echo 'OK';
+            $id = $request['account'];
+            $owner = Account::query()->whereNull('ClosedAt')->find($id);
+            if ($owner === null || BannedAuthenticatable::blocksGlobalAccess($id)
+                || ! in_array($role, app(PortalAccountAccess::class)->privileges($owner->authenticatable)['Roles'], true)) {
+                echo 'DENIED';
+            } else {
+                echo vpnAuthenticator($id)->count() === 1 ? 'OK' : 'ENROLL';
+            }
         }
         exit;
     }
     $id = $request['account'];
     $jti = $request['jti'];
-    $role = 'com.epicnova.roles.network-administrator';
     $token = IssuedToken::query()->where('TokenState', 'Active')->where('TokenType', 'Access')
         ->where('IssuedToAuthenticatable', $id)->whereNull('IssuedRefreshTokenJTI')->findOrFail($jti);
     $claims = json_decode($token->TokenPayload, true, 16, JSON_THROW_ON_ERROR);
@@ -45,12 +104,12 @@ try {
         || ! in_array($role, $current['Roles'], true)) {
         exit(1);
     }
+    $reply = 'OK';
     if ($request['command'] === 'vpn.create') {
-        $attachment = AttachedAuthenticationProvider::query()->where('AuthenticatableIdentifier', $id)
-            ->where('ProviderState', 'Verified')->where('bIsPrimary', false)
-            ->whereHas('authenticationProvider', fn ($provider) => $provider
-                ->where('ProviderFriendlyIdentifier', ProviderVerificationClient::TOTP)
-                ->where('ProviderState', 'PublicAvailable')->where('bCanUserLoginWithProvider', true))->sole();
+        if (isset($request['target'])) {
+            $reply = json_encode(vpnRecipient($request['target']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        }
+        $attachment = vpnAuthenticator($id)->sole();
         $store = app(ProviderCredentialAttachments::class);
         $credential = $store->read($attachment);
         if ($credential === null || ! preg_match('/\A[0-9]{6}\z/', $request['otp'])) {
@@ -67,7 +126,7 @@ try {
         exit(1);
     }
     if ($claims['exp'] > time() && $token->fresh()?->TokenState === 'Active') {
-        echo 'OK';
+        echo $reply;
     }
 } catch (Throwable) {
     exit(1);

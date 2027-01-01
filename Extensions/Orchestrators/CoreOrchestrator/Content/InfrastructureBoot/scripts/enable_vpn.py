@@ -1,5 +1,6 @@
 """Install the optional, dashboard-only WireGuard listener on a stock Ubuntu owner host."""
 import argparse
+import contextlib
 import fcntl
 import getpass
 import hashlib
@@ -29,6 +30,8 @@ WG = 'wg-quick@wg-cn-vpn.service'
 PRIMARY = 'cn-owner-celestia'
 OLD_HELPERS = ('5236d67c3b41003f13224b423ebd85588ff7c92cc52962c8bcc9355693202b7e',
                '2b5679f4b86042a3517bebb2a60f2fe3b27af7b9cd1f6f0d0fbf050544b61f8a')
+OLD_WORKERS = {'owner_vpn.py': '6525f3cd7f862c3dd9249540c5373eff7a2e4c93307fbade33439cbc18329cb0',
+               'owner_vpn_auth.php': '723deb5a94dfcc9b6f5d460d40db6837a0b73ec147dc840384a82c7f05159896'}
 PHP = ['docker', 'exec', '-i', '--user', 'www-data', '--workdir', '/srv/auth', 'cn-owner-auth-api', 'php']
 UNITS = {
     'celestia-vpn-auth.socket': """[Socket]
@@ -127,19 +130,95 @@ def preflight():
             check(not subnet.overlaps(ipaddress.ip_network(route['dst'], strict=False)), 'VPN route conflict')
 
 
-def probe(account):
+def probe(account, *, configured=True):
     # Verify both socket services before exposing the new dashboard action.
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-        conn.settimeout(4)
-        conn.connect('/run/celestia-vpn-auth.sock')
-        conn.sendall(b'{"command":"vpn.check"}')
-        conn.shutdown(socket.SHUT_WR)
-        with conn.makefile('rb') as reply:
-            check(reply.read(3) == b'OK', 'Check Nova ID login providers and Auth API version')
-    # Exercise the real read-only mount as the Primary, including SO_PEERCRED.
-    code = ("import sys; sys.path.insert(0,'/opt/infrastructureboot'); import dashboard_keys as k; "
-            "k.vpn_view(" + repr(account) + "); print('ready')")
-    check(run('docker', 'exec', PRIMARY, 'python3', '-IBc', code) == 'ready')
+    try:
+        for unit in (WG, 'celestia-vpn-auth.socket', 'celestia-vpn.socket'):
+            run('systemctl', 'is-active', '--quiet', unit)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(4)
+            conn.connect('/run/celestia-vpn-auth.sock')
+            conn.sendall(json.dumps(dict(command='vpn.check', account=account)).encode())
+            conn.shutdown(socket.SHUT_WR)
+            with conn.makefile('rb') as reply:
+                status = reply.read(8)
+    except (RuntimeError, OSError):
+        raise RuntimeError('VPN worker unavailable. Check the WireGuard interface and both VPN sockets.') from None
+    check(status != b'DENIED', 'Access denied. Verify the initial owner account and live network administrator role.')
+    check(status in (b'OK', b'ENROLL'), 'Check the VPN Auth worker, Nova ID login providers and Auth API version.')
+    listener = SECRETS/'vpn.sock'
+    check(listener.is_socket() and listener.resolve(strict=True) == listener
+          and listener.stat().st_uid == 0 and listener.stat().st_gid == 10001
+          and stat.S_IMODE(listener.stat().st_mode) == 0o660,
+          'VPN worker socket unavailable. Expected vpn.sock owned by root:10001 with mode 0660.')
+    # Verify the actual mount and generated dashboard grant. This request
+    # compares live peers against the ledger without reconciling or writing.
+    code = f"""
+import sys
+sys.path.insert(0,'/opt/infrastructureboot')
+from dashboard_keys import _vpn_request
+from server_registry import private_json
+try:
+    if {configured!r}:
+        grant = private_json('/state/dashboard/dashboard.json')['operators'].get({account!r}, {{}})
+        if grant.get('vpn') is not True or 'internal' not in grant.get('networks', []):
+            raise PermissionError
+    result = _vpn_request({account!r}, command='vpn.status')
+    print('ready' if result.get('assignment') is True else 'incompatible')
+except PermissionError:
+    print('denied')
+"""
+    try:
+        response = run('docker', 'exec', PRIMARY, 'python3', '-IBc', code)
+    except RuntimeError:
+        raise RuntimeError('VPN worker unavailable. Check the Primary socket, ledger and live WireGuard peers.') from None
+    check(response != 'denied', 'Access denied. Check the Primary VPN grant and issuing account in the host policy.')
+    check(response == 'ready', 'Upgrade the VPN worker with python3 enable_vpn.py.')
+    if configured and status == b'ENROLL':
+        print('No single verified owner authenticator. Review Nova ID settings and enrollment in OWNER-VPN.md.')
+
+
+def existing(account, worker, verifier, check_only):
+    """Upgrade known modules in place, keeping the server key, peers and ACL."""
+    for folder in (APP, DATA):
+        check(folder.resolve(strict=True) == folder and folder.is_dir() and folder.stat().st_uid == 0
+              and not folder.stat().st_mode & 0o077, 'Review the private VPN directories.')
+    changes = {}
+    for path, new in [(APP/'owner_vpn.py', worker), (AUTH, verifier),
+                      *((SYSTEM/name, unit) for name, unit in UNITS.items())]:
+        info = path.lstat()
+        check(path.resolve(strict=True) == path and stat.S_ISREG(info.st_mode) and info.st_uid == 0
+              and info.st_nlink == 1 and not info.st_mode & 0o022, 'Unsafe VPN worker or service file.')
+        old = path.read_text()
+        if old == new:
+            continue
+        legacy = (path.name == 'celestia-vpn.socket' and old == new.replace(
+            'ExecStartPost=/usr/bin/chgrp -h +10001 ' + str(SECRETS/'vpn.sock'), 'SocketGroup=10001'))
+        check(legacy or hashlib.sha256(old.encode()).hexdigest() == OLD_WORKERS.get(path.name),
+              'Unrecognized VPN module or unit. Preserve the installation for review.')
+        changes[path] = (old, new, stat.S_IMODE(info.st_mode))
+    if not changes:
+        probe(account)
+        print('VPN worker ready. Owner access and account assignment verified.')
+        return
+    check(not check_only, 'Existing VPN worker needs an upgrade. Run python3 enable_vpn.py.')
+    run(*PHP, '-l', data=verifier)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    # An accepted auth instance exits within three seconds. Stop only the
+    # request worker during the swap. Existing WireGuard peers stay online.
+    def swap(index):
+        run('systemctl', 'stop', 'celestia-vpn.socket', 'celestia-vpn.service')
+        for path, versions in changes.items():
+            put(path, versions[index], versions[2])
+        run('systemctl', 'daemon-reload')
+        run('systemctl', 'start', 'celestia-vpn.socket', 'celestia-vpn.service')
+    try:
+        swap(1)
+        probe(account)
+    except BaseException:
+        swap(0)
+        raise
+    print('VPN worker upgraded. Existing devices and WireGuard keys retained.')
 
 
 def restart():
@@ -151,7 +230,7 @@ def restart():
     raise RuntimeError('Primary health timeout')
 
 
-def install(helper, worker, verifier):
+def install(helper, worker, verifier, check_only=False):
     os.umask(0o077)
     brief = json.loads((ROOT/'installed.json').read_bytes())
     account = str(uuid.UUID(brief['initial_account']))
@@ -160,10 +239,6 @@ def install(helper, worker, verifier):
         check(run('docker', 'inspect', '--format', '{{.Image}}', 'cn-owner-' + name) == brief['images'][name])
     check(run('docker', 'exec', PRIMARY, 'id', '-u') == '10001'
           and run('docker', 'exec', PRIMARY, 'id', '-g') == '10001')
-    check(run('docker', 'exec', PRIMARY, 'python3', '-IBc',
-              "import sys; sys.path.insert(0,'/opt/infrastructureboot'); from dashboard_keys import vpn_view; "
-              "import dashboard; print('vpn.create' in dashboard.menu_definitions()['vpn']['commands'])") == 'True',
-          'Run upgrade_controls.py first')
     # Never re-pin unverified live rules or replace a customized bootstrap helper.
     boot = {'__name__': 'bootstrap'}
     exec(compile(helper, 'bootstrap', 'exec'), boot)
@@ -184,10 +259,21 @@ def install(helper, worker, verifier):
               and stat.S_IMODE(info.st_mode) == 0o600)
     previous = workers.read_text() if workers.exists() else None
     options = json.loads(previous) if previous else {}
+    if cfg.get('dashboard_vpn') is not True:
+        check(not any(os.path.lexists(p) for p in (APP, DATA, CONF, SECRETS/'vpn.sock', *(SYSTEM/n for n in UNITS)))
+              and not options.get('vpn'), 'Incomplete VPN installation. Review the existing configuration before enabling.')
+        check(not check_only, 'VPN worker is not installed. Update the portal and controls, then run python3 enable_vpn.py.')
+    check(run('docker', 'exec', PRIMARY, 'python3', '-IBc',
+              "import sys; sys.path.insert(0,'/opt/infrastructureboot'); from dashboard_keys import vpn_view; "
+              "import dashboard; print('target' in dashboard.menu_definitions()['vpn']['commands']"
+              "['vpn.create'].get('optional',{}))") == 'True',
+          'Run upgrade_controls.py first')
     if cfg.get('dashboard_vpn') is True:
-        check(options.get('vpn') is True and (APP/'owner_vpn.py').read_text() == worker and AUTH.read_text() == verifier)
-        probe(account)
-        print('Dashboard WireGuard is already enabled.')
+        check(options.get('vpn') is True, 'Access denied. Check the Primary VPN grant before continuing.')
+        check(all((APP/name).is_file() for name in (*OLD_WORKERS, 'policy.json')) and
+              (DATA/'peers.json').is_file() and CONF.is_file() and all((SYSTEM/name).is_file() for name in UNITS),
+              'Incomplete VPN installation. Restore the missing worker, configuration or peer state from backup.')
+        existing(account, worker, verifier, check_only)
         return
     preflight()
     nginx = ROOT/'nginx.conf'
@@ -230,7 +316,7 @@ PostUp = /usr/bin/python3 -IB {APP}/owner_vpn.py --sync
         started = True
         run('systemctl', 'enable', '--now', *services)
         run('systemctl', 'start', 'celestia-vpn.service')
-        probe(account)
+        probe(account, configured=False)
         # Recheck the sealed baseline immediately before the atomic nft batch.
         boot['verify_control_plane'](state)
         migrated = True
@@ -279,19 +365,32 @@ PostUp = /usr/bin/python3 -IB {APP}/owner_vpn.py --sync
     print('VPN enabled for dashboard HTTPS only. Allow inbound UDP 51821 at the provider.')
 
 
-def payload():
+def execute(helper, worker, verifier, check_only):
+    with contextlib.ExitStack() as stack:
+        for path in (ROOT/'.deployment.lock', ROOT/'gateway-repair.lock', Path('/var/lib/celestia-bootstrap/lock')):
+            if check_only and path.name == 'gateway-repair.lock' and not path.exists():
+                continue
+            lock = stack.enter_context(path.open('rb' if check_only else 'a'))
+            mode = fcntl.LOCK_SH if check_only else fcntl.LOCK_EX
+            fcntl.flock(lock, mode | fcntl.LOCK_NB)
+        install(helper, worker, verifier, check_only)
+
+
+def payload(check_only=False):
     folder = Path(__file__).parent
     helper = (folder/'server-bootstrap/ubuntu22.sh').read_text().split("<<'PYTHON'\n", 1)[1].split("\nPYTHON\n", 1)[0] + '\n'
     worker = (folder/'owner_vpn.py').read_text()
     verifier = (folder/'owner_vpn_auth.php').read_text()
     compile(worker, 'worker', 'exec')
     program = Path(__file__).read_text().split('\ndef payload(')[0]
-    return (program + """
-with (ROOT/'.deployment.lock').open('a') as owner, (ROOT/'gateway-repair.lock').open('a') as proxy_lock, \\
-     Path('/var/lib/celestia-bootstrap/lock').open('a') as bootstrap:
-    for lock in (owner, proxy_lock, bootstrap):
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    install(""" + repr(helper) + ',' + repr(worker) + ',' + repr(verifier) + ')').encode()
+    return (program + f"""
+try:
+    execute({helper!r}, {worker!r}, {verifier!r}, {check_only!r})
+except RuntimeError as error:
+    sys.exit(str(error))
+except Exception as error:
+    sys.exit('Check the locked owner installation and VPN files (' + type(error).__name__ + ')')
+""").encode()
 
 
 def qr_lines(qr):
@@ -351,7 +450,9 @@ def main():
     import owner
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workspace', nargs='?', type=Path, default=Path.home()/'.celestia-owner')
-    parser.add_argument('--enroll', action='store_true', help='Enroll the initial owner in Nova ID authenticator sign-in')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--enroll', action='store_true', help='Enroll the initial owner in Nova ID authenticator sign-in')
+    modes.add_argument('--check', action='store_true', help='Read-only diagnosis of the owner grant and VPN worker')
     args = parser.parse_args()
     workspace = args.workspace.expanduser().resolve()
     cfg = json.loads(owner.private(workspace, 'owner.json'))
@@ -362,8 +463,10 @@ def main():
         if args.enroll:
             enroll(ssh, owner.bootstrap.fido_env())
         else:
-            subprocess.run([*ssh, 'sudo -n /usr/bin/python3 -IB -'], input=payload(),
-                           env=owner.bootstrap.fido_env(), check=True)
+            result = subprocess.run([*ssh, 'sudo -n /usr/bin/python3 -IB -'], input=payload(args.check),
+                                    env=owner.bootstrap.fido_env())
+            if result.returncode:
+                sys.exit(result.returncode)
 
 
 if __name__ == '__main__':

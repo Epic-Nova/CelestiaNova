@@ -471,16 +471,26 @@ class Dashboard:
             return dict(message=message)
 
         warnings = []
+        vpn_issue = None
         resources = list(deployment_rows(cfg, access, networks, site_networks)) if op == "view" else []
         if "vpn" in requested and access.get("keys") is False:
             unavailable.add("certificates")
             if access.get("vpn") is not True or "internal" not in networks:
                 unavailable.add("vpn")
+                if "internal" in networks and access.get("packages") is True and not Path(keys.VPN_SOCKET).is_socket():
+                    vpn_issue = "VPN setup required. Run python3 enable_vpn.py --check on the owner workstation."
+                else:
+                    vpn_issue = "This account has no VPN provisioning grant. Contact the network owner."
         rid = msg.get("id", "")
         if (not rid or rid.startswith(VPN_PREFIX)) and access.get("vpn") is True and "internal" in networks:
             requested.add("vpn")
             try:
                 resources.extend(keys.vpn_view(account))
+            except PermissionError:
+                if rid:
+                    raise
+                unavailable.add("vpn")
+                vpn_issue = "VPN access denied. Check the issuing account in the owner host policy."
             except (OSError, ValueError, KeyError, TypeError):
                 if rid:
                     raise
@@ -575,7 +585,12 @@ class Dashboard:
                         for field in action["fields"]:
                             if field["id"] in {"ttl", "refresh", "retry", "expire", "minimum"} and field.get("value"):
                                 field["depth"] = "advanced" if field["id"] != "ttl" else "intermediate"
-            return page(snapshot, exposed, resources, msg.get("cursor", 0), warnings, requested, unavailable)
+            result = page(snapshot, exposed, resources, msg.get("cursor", 0), warnings, requested, unavailable)
+            if vpn_issue:
+                for section in result["sections"]:
+                    if section["id"] == "vpn" and section["state"] == "unavailable":
+                        section["empty"] = vpn_issue
+            return result
         row = next((r for r in resources if r["id"] == rid), None)
         if row is None:
             raise Conflict
@@ -583,6 +598,9 @@ class Dashboard:
         action = next((a for a in row["actions"] if a["id"] == command), None)
         if not action or bool(action.get("download")) != (op == "download"):
             raise PermissionError
+        if (rid == VPN_PREFIX + "new" and command == "vpn.create" and "target" not in fields
+                and any(f["id"] == "target" and not f["required"] for f in action["fields"])):
+            fields = dict(fields, target="")  # Personal request from a pre-assignment portal.
         allowed_inputs(action, fields)
         if op == "download":
             if not rid.startswith("key:"):
@@ -609,7 +627,8 @@ class Dashboard:
                 if command == "weight":
                     preview += " · " + str(target["weight"]) + " → " + fields["weight"]
             elif rid.startswith(VPN_PREFIX) and command == "vpn.revoke":
-                preview, state = "Disconnect " + row["name"] + " and revoke its WireGuard profile", None
+                owner = " · ".join(a["value"] for a in row["attributes"] if a["label"] in ("Account", "Email", "Account ID"))
+                preview, state = "Revoke WireGuard profile " + row["name"] + " for " + owner, None
             elif rid.startswith("dns:"):
                 import dashboard_dns as dns
                 preview, state = dns.prepare(operations, account, rid, command, fields)

@@ -94,11 +94,11 @@
     {
       "id": "vpn",
       "label": "VPN profiles",
-      "description": "Create or revoke a personal WireGuard profile. Downloads require fresh two-factor verification. Keep the .conf file on its device.",
-      "empty": "No personal WireGuard profiles match this view. Ask a network administrator to enroll your device.",
-      "unavailable": "WireGuard is unavailable. Check device provisioning or the KeyForge download worker.",
+      "description": "Create or revoke a dashboard WireGuard profile for a Nova ID. A new profile requires the issuing administrator’s fresh authenticator code.",
+      "empty": "No WireGuard profiles match this view. Ask a network administrator to enroll your device.",
+      "unavailable": "The VPN worker is unavailable. On the owner workstation run python3 enable_vpn.py --check.",
       "commands": {
-        "vpn.create": {"source": "key", "mode": "download", "fields": {"device": "text", "otp": "secret"}},
+        "vpn.create": {"source": "key", "mode": "download", "fields": {"device": "text", "otp": "secret"}, "optional": {"target": "text"}},
         "vpn.revoke": {"source": "key", "mode": "review", "danger": true},
         "download": {"source": "key", "mode": "download", "fields": {"otp": "secret"}}
       }
